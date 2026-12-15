@@ -267,7 +267,8 @@ fn a_second_message_waits_for_the_first_to_be_typed_then_finds_it_working() {
     let first = w.client().spawn(|c| c.send_to("a", "first", false));
     w.terminal.wait_hung();
     let second = w.client().spawn(|c| c.send_to("a", "second", false));
-    std::thread::sleep(std::time::Duration::from_millis(50));
+    // Let go once the second waits at the gate (#1695: not a fixed 50ms, after which a late second never waited).
+    w.hub().until_waiting_to_type("a", 1);
     release.store(true, Ordering::SeqCst);
     let (first, second) = (first.join().unwrap(), second.join().unwrap());
     assert_eq!(first["detail"], "sent via fake pane a");

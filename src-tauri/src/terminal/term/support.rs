@@ -30,6 +30,13 @@ pub(super) fn fake(starts: &Arc<M<Vec<u32>>>, delay: u64) -> Result<(u64, Open),
     Ok((gen, Open::new("fake", gen, pair.master, child)?))
 }
 
+/// How many opens have joined `sid`'s opening in flight and wait for its answer (0 with none in flight): what a
+/// test waits for before letting that opening land, rather than a fixed time a loaded run can outlast (#1695).
+pub(super) fn joiners(sid: &str) -> usize {
+    let p = crate::locking::lock(open_terms(), "open_terms").opening.get(sid).cloned();
+    p.map_or(0, |p| crate::locking::lock(&p.0, "term opening").waiting.len())
+}
+
 pub(super) fn alive(pid: u32) -> bool {
     std::process::Command::new("/bin/kill").args(["-0", &pid.to_string()]).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success())
 }

@@ -332,11 +332,15 @@ mod tests {
     fn two_opens_at_once_start_one_client_and_a_replaced_one_is_ended() {
         let sid = format!("dedupe-{}", std::process::id());
         let starts = Arc::new(M::new(vec![]));
-        // Two clicks while the first opening is still on its SSH round trip.
+        // Two clicks while the first opening is still on its SSH round trip: its trip ends only once the second
+        // has joined it (#1695: fixed waits on each side lost the race under a full run's load).
         let (s1, s2, a, b) = (starts.clone(), starts.clone(), sid.clone(), sid.clone());
-        let first = std::thread::spawn(move || once(&a, 20, 4, || fake(&s1, 400)));
-        std::thread::sleep(std::time::Duration::from_millis(100));
-        let second = std::thread::spawn(move || once(&b, 20, 4, || fake(&s2, 400)));
+        let ((on_trip, on_its_way), (go, trip_back)) = (std::sync::mpsc::channel(), std::sync::mpsc::channel::<()>());
+        let first = std::thread::spawn(move || once(&a, 20, 4, || { on_trip.send(()).unwrap(); trip_back.recv().unwrap(); fake(&s1, 0) }));
+        on_its_way.recv().unwrap();
+        let second = std::thread::spawn(move || once(&b, 20, 4, || fake(&s2, 0)));
+        assert!(until(|| joiners(&sid) == 1), "the second open joins the first");
+        go.send(()).unwrap();
         let (g1, g2) = (first.join().unwrap().unwrap(), second.join().unwrap().unwrap());
         assert_eq!(crate::locking::lock(&starts, "starts").len(), 1, "one client, not two");
         assert_eq!(g1, g2, "the second joined the first");
@@ -352,9 +356,11 @@ mod tests {
         let (s3, c) = (starts.clone(), sid.clone());
         close(&sid);
         assert!(until(|| !alive(pid2)));
-        let late = std::thread::spawn(move || once(&c, 20, 4, || fake(&s3, 300)));
-        std::thread::sleep(std::time::Duration::from_millis(100));
+        let ((on_trip, on_its_way), (go, trip_back)) = (std::sync::mpsc::channel(), std::sync::mpsc::channel::<()>());
+        let late = std::thread::spawn(move || once(&c, 20, 4, || { on_trip.send(()).unwrap(); trip_back.recv().unwrap(); fake(&s3, 0) }));
+        on_its_way.recv().unwrap();
         close(&sid);
+        go.send(()).unwrap();
         late.join().unwrap().unwrap();
         let pid3 = crate::locking::lock(&starts, "starts")[2];
         assert!(until(|| !alive(pid3)), "nobody wanted it: ended");
@@ -381,7 +387,7 @@ mod tests {
         std::thread::spawn(move || {
             let _ = joined_tx.send(once(&b, 20, 4, || Err("the joiner launched its own".into())));
         });
-        std::thread::sleep(std::time::Duration::from_millis(200));
+        assert!(until(|| joiners(&sid) == 1), "the second open joins the first (#1695: not a fixed 200ms)");
         go.send(()).unwrap();
         assert!(first.join().is_err(), "the launch panicked");
         let r = joined.recv_timeout(std::time::Duration::from_secs(5)).expect("the open that joined it is answered, not left waiting");
@@ -432,10 +438,15 @@ mod tests {
     fn a_real_pty_whose_reader_never_reads_fills_up_and_its_write_fails_in_time() {
         let sid = format!("full-{}", std::process::id());
         // Raw mode, as a tmux client's terminal is, and nothing ever reading it: the pty's input buffer fills.
+        // Typed into only once stty has run, as its mark says (#1695: a fixed 300ms, and a loaded run typed into
+        // a cooked pty, which drops what it can't hold rather than filling up).
+        let raw = std::env::temp_dir().join(format!("cue-term-raw-{}", std::process::id()));
+        let _ = std::fs::remove_file(&raw);
         let mut c = CommandBuilder::new("/bin/sh");
-        c.args(["-c", "stty raw -echo; exec sleep 30"]);
+        c.args(["-c", "stty raw -echo; : > \"$0\"; exec sleep 30", &raw.to_string_lossy()]);
         let pid = record(&sid, c, None);
-        std::thread::sleep(std::time::Duration::from_millis(300)); // stty has run
+        assert!(until(|| raw.exists()), "stty has run");
+        let _ = std::fs::remove_file(&raw);
         let chunk = "k".repeat(4096);
         let t0 = std::time::Instant::now();
         let mut failed = None;
@@ -459,14 +470,17 @@ mod tests {
         let starts = Arc::new(M::new(vec![]));
         let (go, hang) = std::sync::mpsc::channel::<()>();
         let (a, s1) = (sid.clone(), starts.clone());
-        // Its SSH round trip never comes back (until the test lets it).
+        let (on_trip, on_its_way) = std::sync::mpsc::channel();
+        // Its SSH round trip never comes back (until the test lets it). Joined only once it's on its way (#1695:
+        // not a fixed 100ms).
         let first = std::thread::spawn(move || {
             once(&a, 20, 4, || {
+                on_trip.send(()).unwrap();
                 let _ = hang.recv();
                 fake(&s1, 0)
             })
         });
-        std::thread::sleep(std::time::Duration::from_millis(100));
+        on_its_way.recv().unwrap();
         let t0 = std::time::Instant::now();
         let joined = once_within(&sid, 20, 4, std::time::Duration::from_millis(300), || panic!("joined: never launches its own"));
         assert!(joined.unwrap_err().contains("still opening"));

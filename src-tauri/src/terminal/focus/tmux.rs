@@ -165,18 +165,36 @@ mod tests {
         }
         let name = format!("cue-type-{}", std::process::id());
         let pane = tmux_out(&["new-session", "-d", "-s", &name, "-x", "80", "-y", "10", "-P", "-F", "#{pane_id}", "cat"]).unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(300));
+        // Typed into once cat runs there, not the shell that starts it (#1695: a fixed 300ms).
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while tmux_out(&["display-message", "-p", "-t", &pane, "#{pane_current_command}"]).unwrap_or_default().trim() != "cat" && std::time::Instant::now() < end {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
         let o = Origin { tmux_pane: pane.clone(), ..Default::default() };
-        let t0 = std::time::Instant::now();
-        type_into(&o, "it's a two\nline message").unwrap();
-        let took = t0.elapsed();
-        std::thread::sleep(std::time::Duration::from_millis(300));
-        let screen = session_screen(&o);
+        // Timed by Cue's clock, a fake one: its waits move it by the whole wait, and only they do, so what it shows
+        // is how long Cue waited before Enter, not how long a loaded Mac took to start tmux (#1695: 1s of the
+        // wall's clock, which a full run's load outlasted with no wait at all).
+        let clock = crate::clock::fake::Fake::frozen(0);
+        clock.install();
+        let t0 = crate::clock::now_mono_ms();
+        let typed = type_into(&o, "it's a two\nline message");
+        let took = crate::clock::now_mono_ms() - t0;
+        crate::clock::fake::Fake::uninstall();
+        typed.unwrap();
+        let gap = (crate::terminal::focus::typing::enter_gap("it's a two\nline message") * 1000.0) as u64;
+        // cat's echo of both lines, looked for up to 10s (#1695: one look after a fixed 300ms).
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let shows = |s: &Result<String, String>| s.as_ref().is_ok_and(|s| s.contains("it's a two") && s.contains("line message"));
+        let mut screen = session_screen(&o);
+        while !shows(&screen) && std::time::Instant::now() < end {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            screen = session_screen(&o);
+        }
         run("tmux", &["kill-session", "-t", &name]);
         // cat echoes what Enter submitted: both lines, the quote intact.
         let screen = screen.unwrap();
         assert!(screen.contains("it's a two") && screen.contains("line message"), "{screen:?}");
-        assert!(took < std::time::Duration::from_secs(1), "Enter went as soon as the paste showed, not after the whole gap: {took:?}");
+        assert!(took < gap, "Enter went as soon as the paste showed, not after the whole gap: waited {took}ms of {gap}ms");
         assert!(type_into(&o, "x").is_err(), "a pane that's gone says so");
     }
 

@@ -787,9 +787,15 @@ mod tests {
         let script = open_script(&s, "echo started from cue", "~", "my app");
         let out = std::process::Command::new("/bin/sh").args(["-c", &remote_command(&script)]).output().unwrap();
         let out = String::from_utf8_lossy(&out.stdout).to_string();
-        std::thread::sleep(std::time::Duration::from_millis(900));
         let pane = out.lines().find_map(|l| l.strip_prefix("PANE:")).unwrap_or("").split('|').next().unwrap_or("").to_string();
-        let screen = std::process::Command::new(crate::terminal::focus::tmux_bin()).args(["capture-pane", "-p", "-t", &pane]).output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
+        // Its line shows once it has run, looked for up to 10s (#1695: one look after a fixed 900ms).
+        let capture = || std::process::Command::new(crate::terminal::focus::tmux_bin()).args(["capture-pane", "-p", "-t", &pane]).output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let mut screen = capture();
+        while !screen.contains("started from cue") && std::time::Instant::now() < end {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            screen = capture();
+        }
         let windows = std::process::Command::new(crate::terminal::focus::tmux_bin()).args(["list-windows", "-t", &s, "-F", "#{window_name}"]).output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
         let _ = std::process::Command::new(crate::terminal::focus::tmux_bin()).args(["kill-session", "-t", &s]).status();
         assert!(pane.starts_with('%'), "it says which pane: {out:?}");

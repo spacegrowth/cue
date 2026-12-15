@@ -56,7 +56,12 @@ fn a_long_wait_is_reported_by_the_watchdog_naming_holder_and_waiter() {
     let (let_go, holder) = hold(&W, "watchdog test lock", "watchdog-test holder");
     let patience = Patience { report_after: Duration::from_millis(50), panic_after: None };
     let waiter = std::thread::Builder::new().name("watchdog-test waiter".into()).spawn(move || *lock_with(&W, "watchdog test lock", patience) + 1).unwrap();
-    std::thread::sleep(Duration::from_millis(400));
+    // Let go once the watchdog has told of the wait (#1695: a fixed 400ms, and a loaded run let go before the
+    // waiter had even begun to wait).
+    let end = std::time::Instant::now() + Duration::from_secs(20);
+    while !report::said().iter().any(|e| e.contains("LOCK WAIT watchdog test lock:")) && std::time::Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(10));
+    }
     let_go.send(()).unwrap();
     holder.join().unwrap();
     assert_eq!(waiter.join().unwrap(), 1, "it gets the lock once let go");

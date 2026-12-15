@@ -149,22 +149,50 @@ fn the_watcher_hands_an_event_over_within_a_fraction_of_a_second() {
     let home = std::env::temp_dir().join(format!("cue-watch-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(home.join(".cue/in")).unwrap();
-    let mut c = Watcher::start(&watch_script(), &home, Stdio::piped());
+    // Its rounds counted: the `sleep` each one ends with is a stand-in, first on its PATH, that numbers the round
+    // (in ~/.cue/rounds) and says it ("@@round N") before it sleeps. A link to the one program the stand-ins share
+    // (fake_claude::runner), not a new program here: macOS checks a new one first, slowly (#1689).
+    let bin = home.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::write(bin.join("steps"), "echo >> \"$HOME/.cue/rounds\"; echo \"@@round $(wc -l < \"$HOME/.cue/rounds\")\"; exec /bin/sleep \"$@\"\n").unwrap();
+    std::os::unix::fs::symlink(crate::testing::fake_claude::runner(), bin.join("sleep")).unwrap();
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap_or_default());
+    let mut c = Watcher(Command::new("/bin/sh").arg("-c").arg(watch_script()).env("HOME", &home).env("PATH", path).stdout(Stdio::piped()).spawn().unwrap());
     let rx = c.lines();
-    assert_eq!(rx.recv_timeout(Duration::from_secs(3)).unwrap().0, "@@hb", "it says it's alive first");
-    std::thread::sleep(Duration::from_millis(250));
+    let round = |l: &str| l.strip_prefix("@@round ").map(|n| n.trim().parse::<usize>().unwrap());
+    let first = loop {
+        let (l, _) = rx.recv_timeout(Duration::from_secs(10)).expect("it starts its rounds");
+        if round(&l).is_none() {
+            break l;
+        }
+    };
+    assert_eq!(first, "@@hb", "it says it's alive first");
+    // Dropped mid-second, a few rounds after a beat: a watcher that looked only at its once-a-second beat would
+    // hand it over up to nine rounds later.
+    let rounds = || std::fs::read_to_string(home.join(".cue/rounds")).map_or(0, |s| s.lines().count());
+    let since_beat = rounds();
+    let end = std::time::Instant::now() + Duration::from_secs(10);
+    while rounds() < since_beat + 3 && std::time::Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(10));
+    }
     std::fs::write(home.join(".cue/in/123-4.json"), "{\"event\":\"stop\"}\n").unwrap();
-    let dropped = std::time::Instant::now();
-    let (line, at) = loop {
-        let (l, at) = rx.recv_timeout(Duration::from_secs(3)).expect("the event comes through");
-        if l != "@@hb" {
-            break (l, at);
+    // Counted just after it was dropped (a round begun before then counts as its own round, never as a later one).
+    let dropped_in = rounds();
+    // The last round begun before it came: by the count, not by the wall's clock, which a busy Mac starting `mv` and
+    // `tr` slowly stretched past 400ms in a full run, rounds and all (#1695, after #1688).
+    let mut last = dropped_in;
+    let line = loop {
+        let (l, _) = rx.recv_timeout(Duration::from_secs(10)).expect("the event comes through");
+        match round(&l) {
+            Some(n) => last = last.max(n),
+            None if l != "@@hb" => break l,
+            None => {}
         }
     };
     drop(c);
     let _ = std::fs::remove_dir_all(&home);
     assert_eq!(line, r#"@@123-4 {"event":"stop"}"#);
-    assert!(at.duration_since(dropped) < Duration::from_millis(400), "within a few tenths of a second: {:?}", at.duration_since(dropped));
+    assert!(last - dropped_in <= 1, "handed over at its next look, a tenth of a second's round: dropped in round {dropped_in}, came after round {last}");
 }
 
 #[test]
@@ -185,7 +213,7 @@ fn a_new_watcher_ends_the_one_before_and_gets_every_event() {
     let mut c = Watcher::start(&watch_script(), &home, Stdio::piped());
     let rx = c.lines();
     assert_eq!(rx.recv_timeout(Duration::from_secs(3)).unwrap().0, "@@hb");
-    let gone = (0..30).any(|_| {
+    let gone = (0..100).any(|_| {
         std::thread::sleep(Duration::from_millis(100));
         matches!(old.0.try_wait(), Ok(Some(_)))
     });
@@ -331,7 +359,7 @@ fn a_permission_waits_for_cues_answer_while_cue_is_watching() {
     let h2 = home.clone();
     // Cue's side: answer whatever question shows up.
     let answerer = std::thread::spawn(move || {
-        for _ in 0..50 {
+        for _ in 0..300 {
             std::thread::sleep(Duration::from_millis(100));
             if let Some((f, id)) = question_in(&h2) {
                 send_answer(&h2, &id, &answer_to(&f, r#"{"decision":"allow"}"#));
@@ -356,14 +384,14 @@ fn an_answer_without_the_questions_code_is_never_taken() {
     std::fs::write(home.join(".cue/watching"), format!("{now}\n")).unwrap();
     let h2 = home.clone();
     let answerer = std::thread::spawn(move || {
-        for _ in 0..50 {
+        for _ in 0..300 {
             std::thread::sleep(Duration::from_millis(100));
             let Some((f, id)) = question_in(&h2) else { continue };
             let out = h2.join(format!(".cue/out/{id}.json"));
             // The agent's tries: the answer bare (as before codes), and under a code of its own.
             for forged in [r#"{"decision":"allow"}"#.to_string(), super::events::answer_file("ffffffffffffffffffffffffffffffff", r#"{"decision":"allow"}"#)] {
                 std::fs::write(&out, forged).unwrap();
-                for _ in 0..30 {
+                for _ in 0..150 {
                     std::thread::sleep(Duration::from_millis(100));
                     if !out.exists() {
                         break;
@@ -396,7 +424,7 @@ fn a_permission_keeps_waiting_through_an_empty_read_of_the_stamp() {
         std::fs::write(h2.join(".cue/watching"), "").unwrap();
         std::thread::sleep(Duration::from_millis(1200));
         std::fs::write(h2.join(".cue/watching"), format!("{now}\n")).unwrap();
-        for _ in 0..50 {
+        for _ in 0..300 {
             std::thread::sleep(Duration::from_millis(100));
             if let Some((f, id)) = question_in(&h2) {
                 send_answer(&h2, &id, &answer_to(&f, r#"{"decision":"allow"}"#));
@@ -420,7 +448,7 @@ fn a_question_cue_has_taken_still_gets_its_answer_after_the_line_goes_quiet() {
     let h2 = home.clone();
     // Cue takes the question, then goes quiet for a minute (asleep, Wi-Fi), then answers.
     let answerer = std::thread::spawn(move || {
-        for _ in 0..50 {
+        for _ in 0..300 {
             std::thread::sleep(Duration::from_millis(100));
             if let Some((f, id)) = question_in(&h2) {
                 let answer = answer_to(&f, r#"{"decision":"allow"}"#);
@@ -569,7 +597,7 @@ fn a_checked_tool_call_on_a_machine_waits_for_cue_or_is_stopped_once_cue_had_it(
     let take = |gone: bool| {
         let (h2, answer) = (home.clone(), answer.clone());
         std::thread::spawn(move || {
-            for _ in 0..50 {
+            for _ in 0..300 {
                 std::thread::sleep(Duration::from_millis(100));
                 // A question once it's whole (`<id>.json`), as Cue takes them: never the hook's `<id>.tmp` it's still
                 // writing, which a busy Mac left there long enough to be read half written or moved away (#1421).
@@ -642,7 +670,7 @@ fn a_remote_ask_carries_claudes_always_choices_and_an_always_answer_carries_the_
     let (h2, r2) = (home.clone(), rule.clone());
     // Cue's side: the ask as Cue gets it, then your Always… pick, answered as events::handle answers it.
     let answerer = std::thread::spawn(move || {
-        for _ in 0..50 {
+        for _ in 0..300 {
             std::thread::sleep(Duration::from_millis(100));
             if let Some(f) = std::fs::read_dir(h2.join(".cue/in")).ok().and_then(|mut d| d.next()).and_then(|e| e.ok()) {
                 let ev: Value = serde_json::from_str(&std::fs::read_to_string(f.path()).unwrap()).unwrap();

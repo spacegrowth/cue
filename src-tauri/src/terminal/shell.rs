@@ -99,19 +99,23 @@ pub fn run(cwd: &str, line: &str) -> Result<Ran, String> {
 /// own last line with its exit code — the proof the script ran, an ssh failure having none. The line
 /// is stopped there after `secs` (it and everything it started: ending ssh here wouldn't reach it),
 /// and a stopped one says __CUE_TIMEOUT__ before its code.
+/// The timer is one `sleep` with nothing under it, which the line's own wrapper stops as the line ends: stopping
+/// a timer that was a shell with its `sleep` under it went by a look at the process table, and a timer shell slow
+/// to start its `sleep` (a loaded machine) started it after that look, so it was left running (#1695).
 fn remote_script(cwd: &str, line: &str, secs: u64) -> String {
     format!(
         r#"cd {dir} 2>/dev/null || {{ echo NODIR; exit 0; }}
-t="${{TMPDIR:-/tmp}}/cue-ran-$$"
 tree() {{ for c in $(ps -eo pid=,ppid= | awk -v q="$1" '$2==q {{print $1}}'); do tree "$c"; done; echo "$1"; }}
+sleep {secs} >/dev/null 2>&1 &
+w=$!
+(
 (
 {line}
-) </dev/null &
+) </dev/null
+c=$?; kill "$w" 2>/dev/null; exit "$c"
+) &
 p=$!
-( sleep {secs}; : > "$t"; kill -TERM $(tree "$p") 2>/dev/null ) >/dev/null 2>&1 &
-w=$!
-wait "$p"; c=$?
-if [ -e "$t" ]; then rm -f "$t"; printf '\n__CUE_TIMEOUT__'; else kill $(tree "$w") 2>/dev/null; fi
+if wait "$w"; then kill -TERM $(tree "$p") 2>/dev/null; wait "$p"; c=$?; printf '\n__CUE_TIMEOUT__'; else wait "$p"; c=$?; fi
 printf '\n__CUE_EXIT__:%d\n' "$c""#,
         dir = crate::machines::remote_dir(cwd)
     )

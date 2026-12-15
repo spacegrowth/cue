@@ -152,9 +152,18 @@ mod tests {
                 let script = format!("printf '%s\\n' '────────' '{box_line}' '────────'; exec cat");
                 let out = std::process::Command::new(crate::focus::tmux_bin()).args(["new-session", "-d", "-s", &name, "-x", "120", "-y", "20", "-P", "-F", "#{pane_id}", "sh", "-c", &script]).output().unwrap();
                 let pane = String::from_utf8_lossy(&out.stdout).trim().to_string();
-                std::thread::sleep(std::time::Duration::from_millis(400));
+                // Its box is on screen before Cue looks (#1695: a fixed 400ms).
+                assert!(until(|| crate::focus::tmux_screen(&pane).unwrap_or_default().contains(box_line.trim_end())), "{box_line} shown");
                 (name, pane)
             };
+            // Whether `ok` holds within 10s, looked at every 20ms.
+            fn until(ok: impl Fn() -> bool) -> bool {
+                let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+                while !ok() && std::time::Instant::now() < end {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                ok()
+            }
             let in_pane = |sid: &str, pane: &str| {
                 let path = dir.join(format!("{sid}.jsonl"));
                 cached_log(&path, hour - 60_000, 150_000, 3600);
@@ -171,7 +180,7 @@ mod tests {
             assert_eq!(events("t2"), ["held:typed"]);
             assert!(!screen(&typed).contains("Hand off:"), "nothing typed over yours");
             assert_eq!(events("t1"), ["shown:session"]);
-            assert!(screen(&empty).contains("Hand off: write a short note") && screen(&empty).contains("HANDOFF-t1.md"), "{}", screen(&empty));
+            assert!(until(|| screen(&empty).contains("Hand off: write a short note") && screen(&empty).contains("HANDOFF-t1.md")), "{}", screen(&empty));
             let h = crate::db::handoff("t1").unwrap();
             assert_eq!((h.skill.as_str(), h.ahead), (crate::hub::CUE_HANDOFF, crate::hub::AHEAD_SESSION));
             hub.cache_tick();

@@ -162,14 +162,15 @@ fn quick_sends_while_one_is_on_its_way_go_in_the_order_sent() {
     w.hosted.hang_next_send(release.clone());
     let before = w.hosted.sent().len();
     let mut sends = vec![];
-    for text in ["one", "two", "three", "four"] {
+    for (i, text) in ["one", "two", "three", "four"].into_iter().enumerate() {
         let to = sid.clone();
         sends.push(w.client().spawn(move |c| c.hub.send_to_session(&to, text, &[], false)));
         if text == "one" {
             w.hosted.wait_hung();
         } else {
-            // On its way to the gate before the next one is sent, as a person's next send is.
-            std::thread::sleep(std::time::Duration::from_millis(150));
+            // Waiting at the gate before the next one is sent, as a person's next send is (#1695: not a fixed
+            // 150ms, which a loaded run outlasted and sent the next first).
+            w.hub().until_waiting_to_type(&sid, i);
         }
     }
     release.store(true, std::sync::atomic::Ordering::SeqCst);
