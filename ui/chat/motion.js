@@ -10,14 +10,15 @@ const CMO_FADE_MS = 140;
 const THINK_SWEEP_MS = 1600;
 /** The chats whose new rows come in this way (not a Desk list or reader, which patchKids also keeps). */
 const CMO_CHATS = "[data-chat], .dk-chat, [data-thread-for]";
-/** A spring with no overshoot (critically damped) as a CSS linear() easing, or a close curve where linear() is unknown. */
-const cmoEase = (() => {
-  const pts = [];
-  for (let i = 0; i <= 24; i++) { const w = 9.2 * i / 24; pts.push(+(1 - (1 + w) * Math.exp(-w)).toFixed(4)); }
-  pts[24] = 1;
-  const lin = `linear(${pts.join(", ")})`;
-  return typeof CSS !== "undefined" && CSS.supports?.("animation-timing-function", lin) ? lin : "cubic-bezier(.2, .8, .2, 1)";
-})();
+/** How far along a flight is at `p` of its time (0 to 1): a spring with no overshoot (critically damped), and a plain
+ *  ease-out for the short ways. */
+const cmoSpring = (p) => { const w = 9.2 * p; return 1 - (1 + w) * Math.exp(-w); };
+const cmoOut = (p) => 1 - (1 - p) ** 3;
+/** How long the copy sits on the box before it lifts off: the draw that emptied the box is painted in the frames right
+ *  after it, which run long, and a flight begun in them lost its fastest part to them. */
+const CMO_WAIT_MS = 50;
+/** The places a flight is worked out at; between two of them it goes straight. */
+const CMO_STEPS = 48;
 /** A selector for chat `list` that a draw keeps (the attribute its kept place goes by, chat/patch.js KEPT_IN_PLACE). */
 function cmoChatSel(list) {
   for (const a of ["data-chat-keep", "data-desk-chat", "data-thread-for"]) {
@@ -85,6 +86,28 @@ function cmoArrive(list, el, said) {
   if (words && said.includes(words)) return;
   el.animate({ opacity: [0, 1] }, { duration: CMO_MS, easing: "cubic-bezier(.3, 0, .2, 1)" }).id = "cmo-in";
 }
+/** Copies in the air. While one flies the window isn't drawn again (app/render.js renderMain holds the draw): each
+ *  draw holds the page for three or more frames in a long chat, and two or three come right after a Send (it went,
+ *  the state after it, its steps), so the copy was seen at the box and next almost at the bubble, the flight between
+ *  skipped (#1676, measured frame by frame). The row it flies to is hidden until then anyway. Once you press
+ *  something (the pointer, Enter, Esc, Tab, a shortcut) nothing waits any more: what you asked for is drawn at once. */
+let cmoAir = 0;
+const cmoHolds = () => cmoAir > 0;
+/** One copy is there (or gone), or with `all` you pressed something: the draws that waited happen now, once. */
+function cmoArrived(all) {
+  cmoAir = all ? 0 : Math.max(0, cmoAir - 1);
+  if (!cmoAir && typeof heldDraw !== "undefined" && heldDraw) { heldDraw = false; render(); }
+}
+addEventListener("pointerdown", () => { if (cmoAir) cmoArrived(true); }, true);
+addEventListener("keydown", (e) => { if (cmoAir && (e.metaKey || e.ctrlKey || ["Enter", "Escape", "Tab"].includes(e.key))) cmoArrived(true); }, true);
+/** A copy takes to the air: what to call once it's there, or gone (called for it if it never says so). */
+function cmoTakeOff() {
+  cmoAir++;
+  let up = true;
+  const down = () => { if (up) { up = false; cmoArrived(); } };
+  setTimeout(down, CMO_MS + 400);
+  return down;
+}
 const cmoPx = (n) => `${n}px`;
 const cmoClear = (c) => !c || c === "transparent" || /,\s*0\)$/.test(c);
 /** The colour behind `el`: its nearest fill, its own or an ancestor's. */
@@ -111,6 +134,23 @@ function cmoCopyOf(list, row, bubble, b) {
   document.body.append(ghost);
   return ghost;
 }
+/** The copy `ghost` on its way from edges `a` to `z`, where it stays: moved and sized by a transform alone, its words
+ *  sized back inside it so they stay as they are. Its left, top, width and height were animated before, so the page
+ *  was laid out again at every frame and the flight stalled on some (#1676, the same recording); a transform isn't. */
+function cmoGlide(ghost, a, z, ms, ease, wait = 0) {
+  const out = [], inn = [];
+  for (let i = 0; i <= CMO_STEPS; i++) {
+    const e = i === CMO_STEPS ? 1 : ease(i / CMO_STEPS), at = (k) => a[k] + (z[k] - a[k]) * e;
+    const sx = at("width") / z.width, sy = at("height") / z.height;
+    out.push({ transform: `translate(${at("left") - z.left}px, ${at("top") - z.top}px) scale(${sx}, ${sy})` });
+    inn.push({ transform: `scale(${1 / sx}, ${1 / sy})` });
+  }
+  Object.assign(ghost.style, cmoEdges(z));
+  const how = { duration: ms, easing: "linear", delay: wait, fill: "backwards" };
+  const f = ghost.animate(out, how);
+  f.inner = ghost.firstChild.animate(inn, how);
+  return f;
+}
 /** The box lifts off and shrinks into the bubble: a copy flies above the page (the chat clips what's outside it) from
  *  the box's edges to the bubble's, and fades into the bubble once it's there.
  *  What flickered (recorded frame by frame in the app's engine, #1676), and what the copy is now:
@@ -131,16 +171,14 @@ function cmoFromBox(list, row, from) {
   const ghost = cmoCopyOf(list, row, bubble, b);
   const hide = document.head.appendChild(document.createElement("style"));
   hide.textContent = `${cmoChatSel(list)} > .mg-you:not(:has(~ .mg-you)) > * { visibility: hidden; }`;
-  const glide = (a, z, ms, easing) => ghost.animate({ left: [cmoPx(a.left), cmoPx(z.left)], top: [cmoPx(a.top), cmoPx(z.top)],
-    width: [cmoPx(a.width), cmoPx(z.width)], height: [cmoPx(a.height), cmoPx(z.height)] }, { duration: ms, easing });
-  const at = performance.now();
+  const at = performance.now(), arrived = cmoTakeOff();
   let to = b, flight = null;
-  const gone = () => { if (list._cmoAim === aim) delete list._cmoAim; hide.remove(); ghost.remove(); };
+  const gone = () => { if (list._cmoAim === aim) delete list._cmoAim; hide.remove(); ghost.remove(); arrived(); };
   const same = (r) => ["left", "top", "width", "height"].every((k) => Math.abs(r[k] - to[k]) < 1);
   const target = () => (list.isConnected ? list.querySelector(mine)?.getBoundingClientRect() : null);
   /** The copy on its way from `a` to `z`; once there (and not sent elsewhere meanwhile) it settles. */
-  const fly = (a, z, ms, easing) => {
-    const f = (flight = glide(a, z, ms, easing));
+  const fly = (a, z, ms, ease, wait) => {
+    const f = (flight = cmoGlide(ghost, a, z, ms, ease, wait));
     f.finished.then(() => { if (flight === f) settle(); }, () => {});
   };
   // A draw mid-flight moved the bubble (a line landing under it, its status line changing, the chat put at its end
@@ -151,8 +189,8 @@ function cmoFromBox(list, row, from) {
     if (!r?.width || same(r) || ghost.classList.contains("cmo-landed")) return;
     const from = ghost.getBoundingClientRect(), was = flight;
     to = r;
-    Object.assign(ghost.style, edges(r));
-    fly(from, r, Math.max(100, CMO_MS - (performance.now() - at)), "cubic-bezier(.2, .8, .2, 1)");
+    fly(from, r, Math.max(100, CMO_MS - (performance.now() - at)), cmoOut);
+    was?.inner.cancel();
     was?.cancel();
   };
   list._cmoAim = aim;
@@ -165,18 +203,19 @@ function cmoFromBox(list, row, from) {
     ghost.classList.add("cmo-landed");
     const out = ghost.animate({ opacity: [1, 0] }, { duration: CMO_FADE_MS, easing: "linear" });
     out.id = "cmo-out";
-    const done = () => { if (list._cmoAim === stay) delete list._cmoAim; ghost.remove(); };
+    const faded = cmoTakeOff(), done = () => { if (list._cmoAim === stay) delete list._cmoAim; ghost.remove(); faded(); };
     out.finished.then(done, done);
   };
-  // Arrived: it lands if the bubble is still there, else goes the last bit to where it is now.
+  // Arrived: the draws that waited for it happen under it (your row still hidden), then it lands if the bubble is
+  // still there, else goes the last bit to where it is now.
   const settle = () => {
+    arrived();
     const r = target();
     if (!r?.width) return gone();
     if (same(r)) return land();
     const from = to;
     to = r;
-    Object.assign(ghost.style, edges(r));
-    fly(from, r, 120, "cubic-bezier(.3, 0, .2, 1)");
+    fly(from, r, 120, cmoOut);
   };
-  fly(from, b, CMO_MS, cmoEase);
+  fly(from, b, CMO_MS, cmoSpring, CMO_WAIT_MS);
 }

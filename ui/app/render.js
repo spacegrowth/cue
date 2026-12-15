@@ -114,6 +114,9 @@ let windowDraw = null;
 
 function renderMain() {
   if (windowDraw) return windowDraw();
+  // Your message is on its way from the box to its bubble: a draw holds the page for several frames, and the flight
+  // skipped them. It waits until the copy is there (chat/motion.js cmoHolds), the theme's part of it too.
+  if (typeof cmoHolds === "function" && cmoHolds()) { heldDraw = true; return; }
   projTheme();
   applyTheme();
   // You're dragging out a selection: a redraw would wipe it. It waits until you let go.

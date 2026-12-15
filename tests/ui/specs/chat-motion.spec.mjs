@@ -29,8 +29,10 @@ const watchGhosts = (page) => page.evaluate(() => {
   new MutationObserver((recs) => {
     for (const r of recs) for (const n of r.addedNodes) {
       if (n.nodeType !== 1 || !n.classList.contains("cmo-ghost")) continue;
-      const a = n.getAnimations()[0], k = a?.effect?.getKeyframes?.() || [];
-      window.__ghosts.push({ text: n.textContent, ms: a?.effect?.getTiming?.().duration, from: k[0], to: k.at(-1) });
+      // It's at its start as it's added (the box's edges), and its own edges are where it ends (the bubble's).
+      const a = n.getAnimations()[0], k = a?.effect?.getKeyframes?.() || [], r = n.getBoundingClientRect();
+      const moved = new Set(k.flatMap((f) => Object.keys(f)).filter((p) => !["offset", "computedOffset", "easing", "composite"].includes(p)));
+      window.__ghosts.push({ text: n.textContent, ms: a?.effect?.getTiming?.().duration, moved: [...moved], from: { top: r.top, width: r.width }, to: { left: n.style.left, width: n.style.width } });
     }
   }).observe(document.body, { childList: true });
 });
@@ -70,6 +72,8 @@ test("Send: the box lifts off and shrinks into the new bubble, in 340 ms", async
   const g = await page.evaluate(() => window.__ghosts[0]);
   expect(g.text).toContain("Check the narrow window too");
   expect(g.ms).toBe(340);
+  // Moved and sized by a transform alone: left, top, width or height would lay the page out again at every frame.
+  expect(g.moved).toEqual(["transform"]);
   // It starts where the box is and ends on the bubble.
   expect(Math.abs(parseFloat(g.from.top) - box.y)).toBeLessThan(2);
   expect(Math.abs(parseFloat(g.from.width) - box.width)).toBeLessThan(2);
@@ -79,6 +83,35 @@ test("Send: the box lifts off and shrinks into the new bubble, in 340 ms", async
   // Once it's there the copy is gone and the bubble shows.
   await expect(page.locator(".cmo-ghost")).toHaveCount(0);
   await expect(mine.locator(".mg-text")).toBeVisible();
+});
+
+test("smooth on Send: while the copy flies the window isn't drawn again, the draws wait until it's there; one you press for doesn't", async ({ page, cue }) => {
+  const chat = await openItem(page, cue);
+  // In the page, frame by frame, so nothing depends on how fast the test's own steps reach it: at a frame mid-flight a
+  // draw is asked for (as the state, or the send's own answer, would), and at the next the pointer goes down first.
+  await page.evaluate(() => {
+    window.__held = [];
+    const flying = () => { const g = document.querySelector(".cmo-ghost:not(.cmo-landed)"); return !!g && g.getAnimations().some((a) => a.playState === "running"); };
+    const ask = () => { const was = document.querySelector(".dk-right .dk-chat").lastElementChild; renderMain(); return { flying: flying(), waits: heldDraw, drawn: document.querySelector(".dk-right .dk-chat").lastElementChild !== was || !document.contains(was) }; };
+    new MutationObserver((recs, mo) => {
+      if (!recs.some((r) => [...r.addedNodes].some((n) => n.nodeType === 1 && n.classList.contains("cmo-ghost")))) return;
+      mo.disconnect();
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        window.__held.push(ask());
+        requestAnimationFrame(() => { document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); window.__held.push({ ...ask(), holds: cmoHolds() }); });
+      }));
+    }).observe(document.body, { childList: true });
+  });
+  await send(page, "Check the narrow window too");
+  await page.locator(".dk-right [data-desk-send]").click();
+  await expect.poll(() => page.evaluate(() => window.__held.length)).toBe(2);
+  const [first, pressed] = await page.evaluate(() => window.__held);
+  expect(first).toEqual({ flying: true, waits: true, drawn: false });
+  expect(pressed.holds, "nothing waits once you press").toBe(false);
+  // What waited is drawn once the copy is there: your message as gone, not Sending, and nothing left waiting.
+  await expect(page.locator(".cmo-ghost")).toHaveCount(0);
+  await expect(chat.locator('.cv-you[data-key^="y:"]').filter({ hasText: "Check the narrow window too" })).toHaveCount(1);
+  expect(await page.evaluate(() => [heldDraw, cmoHolds()])).toEqual([false, false]);
 });
 
 test("no flicker on Send: nothing of your row shows while the copy flies, though a draw swaps the row mid-flight; the copy is solid and fades out exactly over the bubble", async ({ page, cue }) => {

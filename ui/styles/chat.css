@@ -431,8 +431,8 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
 /* Your bubble on its way from the box (chat/motion.js cmoFromBox): a solid copy above the page that shrinks from the
    box's edges to the bubble's, its words laid out once at the bubble's width (they don't wrap anew as it shrinks);
    its fill and outline are the copy's own (set there), not the words'. */
-.cmo-ghost { position: fixed; z-index: 50; margin: 0; pointer-events: none; overflow: hidden; }
-.cmo-ghost > .mg-you { display: block; max-width: none; margin: 0; }
+.cmo-ghost { position: fixed; z-index: 50; margin: 0; pointer-events: none; overflow: hidden; transform-origin: 0 0; will-change: transform, opacity; }
+.cmo-ghost > .mg-you { display: block; max-width: none; margin: 0; transform-origin: 0 0; will-change: transform; }
 .cmo-ghost > .mg-you > .mg-text { max-width: none; background: none !important; box-shadow: none !important; }
 .cmo-ghost > .mg-you > .mg-text::after { display: none !important; }
 /* Settings → General → Color: the ten swatches (core/colors.js swatchPicker). */
