@@ -1,6 +1,7 @@
 // + New opens short: a name, your three recent folders (the one it'll use filled), and Start. A click on another
 // folder picks it without moving the others; … opens All options at the folder field.
 import { test, expect, choose } from "./cue.mjs";
+import { compareShot } from "./shots.mjs";
 
 // #1680: Pi's Model row lists Pi's own models; ChatGPT (no flag: Cue picks Pi's ChatGPT model) unless you pick another.
 test("+ New's Model row for Pi lists Pi's models, starts on ChatGPT, and passes the model you pick", async ({ cue, page }) => {
@@ -38,6 +39,41 @@ test("+ New's Model row for Pi says how to sign in to ChatGPT when Pi isn't", as
   const hint = page.locator('.nf-row:has(#new-pi-model) .nf-hint');
   await expect(hint).toHaveText(/^Pi isn't signed in to ChatGPT here: run pi in a terminal, type \/login and pick ChatGPT/);
   await expect(hint).toHaveClass(/\bwarn\b/);
+});
+
+// #1706: a long model list keeps each row its full height (it scrolls instead of squeezing the rows), so no name loses
+// its letters' bottoms ("gpt" read "qpt") and the highlight sits on the row pointed at. Every Cue dropdown shares these
+// rows (New Desk's Model, Desk settings' model too).
+test("+ New's Model menu for Pi shows a long list of models whole, the highlight on the row pointed at", async ({ cue, page }) => {
+  await cue.open("many-sessions", { frozen: true });
+  // The fake runs in the page, so it builds the list itself.
+  await cue.override("models_list", (a) => a.agent !== "pi" ? { models: [{ value: "default", label: "Default" }], reading: false }
+    : { reading: false, chatgpt: "openai-codex/gpt-6.3-astra", error: null, models: ["deepseek/deepseek-flash", "deepseek/deepseek-v4-pro",
+      ...["5.6-luna", "5.6-sol", "5.6-terra", "6-astra", "6-luna", "6-sol", "6.1-sol", "6.1-terra", "6.2-astra", "6.2-sol", "6.3-astra"].map((v) => `openai-codex/gpt-${v}`)]
+      .map((value) => ({ value, label: value.split("/")[1], desc: "" })) });
+  await page.keyboard.press("Meta+n");
+  await page.locator('[data-lv="nf-more"]').click();
+  await page.locator('[data-lv="agent"][data-agent="pi"]').click();
+  const row = page.locator('.nf-row:has(#new-pi-model)');
+  await row.locator(".csel-b").click();
+  const pop = row.locator(".csel-pop"), opts = row.locator(".csel-o");
+  await expect(opts).toHaveCount(15);   // ChatGPT, 13 models, Other…
+  // Each row as tall as its text needs; the list scrolls to reach the rest.
+  const fit = await opts.evaluateAll((os) => os.map((o) => ({ t: o.textContent, cut: o.scrollHeight - o.clientHeight, h: o.offsetHeight })));
+  for (const f of fit) expect(f.cut, `"${f.t}" is cut off at the bottom`).toBe(0);
+  expect(new Set(fit.map((f) => f.h)).size, "every row the same height").toBe(1);
+  expect(await pop.evaluate((p) => p.scrollHeight > p.clientHeight), "the list scrolls").toBe(true);
+  // The highlight is the row's own box, and the text sits inside it.
+  const o = opts.nth(5);
+  await o.hover();
+  const [box, text] = await o.evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return [el.getBoundingClientRect(), r.getBoundingClientRect()].map(({ top, bottom }) => ({ top, bottom })); });
+  expect(text.top).toBeGreaterThanOrEqual(box.top);
+  expect(text.bottom).toBeLessThanOrEqual(box.bottom);
+  expect(await o.evaluate((el) => el.matches(":hover") && getComputedStyle(el).backgroundColor !== "rgba(0, 0, 0, 0)"), "the row pointed at is highlighted").toBe(true);
+  await page.mouse.move(0, 0);
+  const r = compareShot("new-pi-model-long-list", await pop.screenshot({ animations: "disabled" }));
+  expect(r.baseline, "baseline for new-pi-model-long-list").not.toBe("missing");
+  expect(r.differ, "new-pi-model-long-list: pixels that differ from tests/ui/baseline/new-pi-model-long-list.png").toBe(0);
 });
 
 test("+ New starts in the recent folder you clicked, the others staying where they were", async ({ cue, page }) => {
