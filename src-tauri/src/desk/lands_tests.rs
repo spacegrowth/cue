@@ -188,14 +188,18 @@ fn all_the_steps_together_are_stopped_past_the_total_time() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let d = dir.to_string_lossy().to_string();
-    TEST_TOTAL_CAP.with(|c| c.set(Some(std::time::Duration::from_millis(1500))));
+    // #1707: 2s past the first step's second for a login shell to start: on a loaded Mac one took over the half second
+    // a 1500ms total left it, so the second step found no time left and didn't start.
+    let total = std::time::Duration::from_secs(3);
+    TEST_TOTAL_CAP.with(|c| c.set(Some(total)));
     // Each step is well under its own cap; a step left running in the background counts too.
-    let steps: Vec<String> = ["sleep 1", "(sleep 5) & echo started", "echo never >> ran"].map(String::from).to_vec();
+    let steps: Vec<String> = ["sleep 1", "(sleep 30) & echo started", "echo never >> ran"].map(String::from).to_vec();
     let t = std::time::Instant::now();
     let e = run_steps(&d, &steps).unwrap_err();
     TEST_TOTAL_CAP.with(|c| c.set(None));
-    assert!(t.elapsed() < std::time::Duration::from_secs(4), "{:?}", t.elapsed());
-    assert_eq!((e.step.as_str(), e.why.as_str()), (steps[1].as_str(), "was stopped: your steps took over 1500ms in all"));
+    let took = t.elapsed();
+    assert!(took >= total && took < total + std::time::Duration::from_millis(2500), "stopped at the total, not before: {took:?}");
+    assert_eq!((e.step.as_str(), e.why.as_str()), (steps[1].as_str(), "was stopped: your steps took over 3s in all"));
     assert!(!dir.join("ran").exists());
     assert_eq!(cap_words(TOTAL_CAP), "30 minutes");
     let _ = std::fs::remove_dir_all(&dir);

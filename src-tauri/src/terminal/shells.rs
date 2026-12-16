@@ -316,6 +316,18 @@ fn what(pid: i32) -> String {
     }
 }
 
+/// What group `g` in front of shell `shell` runs, once it runs it: None while the group's first process is still a copy
+/// of the shell, made to run the line typed but not yet that program (a moment; on a loaded Mac long enough to be
+/// seen, #1707).
+fn started_as(g: i32, shell: Option<u32>) -> Option<String> {
+    let name = what(g);
+    (shell.map(|s| what(s as i32)).as_deref() != Some(name.as_str())).then_some(name)
+}
+
+/// How many times round `watch` waits for a group to start its program before naming it as it is: a subshell, or a
+/// shell started in the shell, stays one.
+const STARTING_TRIES: u8 = 3;
+
 /// Each shell in tmux: its shell's process, and the process group in the foreground of its terminal
 /// (one tmux trip and one `ps` for all of them).
 fn kept_foreground() -> Vec<(String, Option<u32>, Option<i32>)> {
@@ -347,22 +359,35 @@ fn watch(app: AppHandle) {
     }
     std::thread::spawn(move || {
         let mut seen: HashMap<String, Option<i32>> = HashMap::new();
+        let mut tries: HashMap<String, u8> = HashMap::new();
         loop {
             std::thread::sleep(std::time::Duration::from_millis(800));
             let any_kept = !crate::locking::lock(&KEPT, "KEPT").is_empty();
-            let mut now: HashMap<String, Option<i32>> = crate::terminal::term::foreground(PREFIX).into_iter().filter(|(id, ..)| !kept(id)).map(|(id, pid, fg)| (id, running(pid, fg))).collect();
+            let mut now: Vec<(String, Option<u32>, Option<i32>)> = crate::terminal::term::foreground(PREFIX).into_iter().filter(|(id, ..)| !kept(id)).collect();
             if any_kept {
-                now.extend(kept_foreground().into_iter().map(|(id, pid, fg)| (id, running(pid, fg))));
+                now.extend(kept_foreground());
             }
-            for (id, g) in &now {
-                if seen.get(id) != Some(g) {
+            let mut next = HashMap::new();
+            for (id, shell, fg) in now {
+                let g = running(shell, fg);
+                if seen.get(&id) != Some(&g) {
+                    // Named once it runs its program (a group still starting is looked at again next time round).
+                    let name = match g.map(|g| (g, started_as(g, shell))) {
+                        Some((_, None)) if *tries.entry(id.clone()).and_modify(|t| *t += 1).or_insert(1) < STARTING_TRIES => {
+                            seen.get(&id).map(|was| next.insert(id.clone(), *was));
+                            continue;
+                        }
+                        Some((g, named)) => Some(named.unwrap_or_else(|| what(g))),
+                        None => None,
+                    };
+                    tries.remove(&id);
                     // Named on its tab whatever it is; "busy" (the live dot, ✓ once it ends) only for a job.
-                    let name = g.map(what);
                     let busy = name.as_deref().is_some_and(|n| !interactive(n));
                     let _ = app.emit("shell", serde_json::json!({ "id": id, "busy": busy, "what": name.unwrap_or_default() }));
                 }
+                next.insert(id, g);
             }
-            seen = now;
+            seen = next;
         }
     });
 }
@@ -502,12 +527,13 @@ mod tests {
         let idle = crate::terminal::term::foreground(PREFIX).into_iter().find(|(i, ..)| *i == id).map(|(_, p, g)| running(p, g));
         // A command running: another group in its foreground, named as ps names it.
         crate::terminal::term::type_in(&id, "sleep 3\r").unwrap();
-        let mut busy = None;
+        // Named as the app names it: once the group runs sleep, not while it's the shell's copy about to (#1707).
+        let mut name = None;
         let caught = until(|| {
-            busy = crate::terminal::term::foreground(PREFIX).into_iter().find(|(i, ..)| *i == id).and_then(|(_, p, g)| running(p, g));
-            busy.is_some()
+            name = crate::terminal::term::foreground(PREFIX).into_iter().find(|(i, ..)| *i == id).and_then(|(_, p, g)| running(p, g).and_then(|g| started_as(g, p)));
+            name.is_some()
         });
-        let name = busy.map(what).unwrap_or_default();
+        let name = name.unwrap_or_default();
         crate::terminal::term::close(&id);
         let closed = until(|| *ended.lock().unwrap());
         let _ = std::fs::remove_dir_all(&dir);
