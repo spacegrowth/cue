@@ -47,8 +47,11 @@ unit() {
   fi
   # A Rust failure doesn't skip the socket tests (#1616): they ran only when every Rust test passed, so #1582's run
   # stopped at its Rust failures and never showed the socket test it broke. The run still fails at the end.
+  # What comes through as it happens (#1708): a test running past a minute names itself (libtest's "has been running
+  # for over 60 seconds"), and the runner's wait for another full run says so; filtered away, a hung test or a long
+  # wait left the run silent. --line-buffered: into a file or a pipe, grep otherwise held even the results to the end.
   local rust=0
-  (cd "$ROOT/src-tauri" && cargo test -q --workspace 2>&1 | grep -E "test result|FAILED|panicked") || rust=1
+  (cd "$ROOT/src-tauri" && cargo test -q --workspace 2>&1 | grep --line-buffered -E "test result|FAILED|panicked|has been running for over|^test-runner:") || rust=1
   protocol
   "$ROOT/tests/release/gates.test.sh"
   "$ROOT/tests/release/full_run.test.sh"
