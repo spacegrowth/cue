@@ -207,7 +207,26 @@ function landsAtOnce(l) {
     <button class="btn" data-ld="less" aria-label="Fewer"${n <= min ? " disabled" : ""}>−</button><b class="ld-n">${n}</b><button class="btn" data-ld="more" aria-label="More"${n >= max ? " disabled" : ""}>+</button></div>`, "", ` data-ld-sec="at-once"${landsLitHtml("at_once")}`);
 }
 /** The model a Desk's new sessions start on (#620). */
-const landsModelRow = () => landsRow("New sessions start on", "The model, from Claude Code's list on this Mac.", landsModelPick(), "", ` data-ld-sec="model"${landsLitHtml("model")}`);
+const landsModelRow = () => landsRow("New sessions start on", landsPi() ? landsPiHelp() : "The model, from Claude Code's list on this Mac.", landsPi() ? landsPiModelPick() : landsModelPick(), "", ` data-ld-sec="model"${landsLitHtml("model")}`);
+/** Whether the Desk's lead is Pi (#1705): its new sessions are Pi, so the row lists Pi's models. */
+const landsPi = () => deskOf(lands.desk)?.lead?.harness === "pi";
+/** The machine whose Pi lists the models: the Desk's own ("" this Mac). */
+const landsPiOn = () => deskOf(lands.desk)?.machine || "";
+/** Pi's row help: where the list is from, then what the model picked is (or why the list isn't there). */
+function landsPiHelp() {
+  const c = piModelChoices(landsPiOn(), landsPiPicked());
+  const where = landsPiOn() ? machName(landsPiOn()) : "this Mac";
+  return `The model, from Pi's list on ${esc(where)}: <span class="${c.warn || c.error ? "ld-pi-warn" : ""}">${esc(c.hint)}</span>`;
+}
+/** The Pi model picked: "" for ChatGPT, which a Claude model set before is for a Pi (desk/model_pick.rs for_pi). */
+const landsPiPicked = () => (lands.model === "default" || isClaudeModel(lands.model) ? "" : lands.model);
+/** Pi's models (#1705), + New's list: ChatGPT ("default") first, then Reload. */
+function landsPiModelPick() {
+  const pick = landsPiPicked(), c = piModelChoices(landsPiOn(), pick);
+  const opts = [["default", c.opts[0][1]], ...c.opts.slice(1), ...(pick && !c.list.some((m) => m.value === pick) ? [[pick, pick]] : [])];
+  const reload = `<button class="nf-reload" data-ld="pi-reload" aria-label="Reload Pi's models"${c.reading ? " disabled" : ""}>${RELOAD_ICON}</button>`;
+  return `${cueSelect(`class="nf-in nf-sel ld-model" data-ld-model aria-label="Model new sessions start on"`, opts, pick || "default", { cls: "nf-csel" })}${reload}`;
+}
 /** A size given in KB, as people say it. */
 const landsKb = (kb) => (kb >= 1048576 ? `${(kb / 1048576).toFixed(1)} GB` : kb >= 1024 ? `${Math.round(kb / 1024)} MB` : `${kb || 0} KB`);
 /** Remove old working folders: the folders of this project whose work is already on main and that nothing uses. */
@@ -882,6 +901,7 @@ document.addEventListener("click", (e) => {
   else if (act === "old") return landsOldLook();
   else if (act === "old-yes") return landsOldRemove();
   else if (act === "old-no") lands.old = null;
+  else if (act === "pi-reload") readPiModels(true, landsPiOn());
   else if (act.startsWith("build-")) return landsBuildAct(act);
   else if (act === "close" || act === "scrim") return landsLeave();
   else if (act === "tell") return landsTell();

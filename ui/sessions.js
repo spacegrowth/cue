@@ -141,29 +141,40 @@ const piReadingOn = new Set();
 function readPiModels(fresh, machine = newMachine) {
   if (piReadingOn.has(machine)) return;
   piReadingOn.add(machine);
-  const done = (r) => { piModelsKept.set(machine, r); piReadingOn.delete(machine); renderMain(); };
+  const done = (r) => {
+    piModelsKept.set(machine, r); piReadingOn.delete(machine); renderMain();
+    if (typeof ndModelDraw === "function") ndModelDraw();   // New Desk's Model, open over the window (#1705)
+  };
   invoke("models_list", { fresh, machine, agent: "pi" }).then((r) => done(r || { models: [], chatgpt: null, error: "Pi said nothing" }), (e) => done({ models: [], chatgpt: null, error: String(e) }));
 }
 const piIsOther = () => !!newPiModel && !(piModelsKept.get(newMachine)?.models || []).some((m) => m.value === newPiModel);
 const isClaudeModel = (m) => /anthropic\/|claude|(^|\/)(opus|sonnet|haiku|fable)([-[:]|$)/i.test(m || "");
 /** Pi's flag for the start line: none for ChatGPT (Cue picks it then). */
 const piModelFlag = () => (newPiModel ? `--model ${newPiModel}` : "");
-function piModelRowHtml() {
-  const reading = piReadingOn.has(newMachine), r = piModelsKept.get(newMachine);
-  if (!r && !reading) readPiModels(false);
-  const list = r?.models || [], other = piIsOther(), pick = other ? OTHER : newPiModel;
+/** Pi's models on `machine` ("" this Mac) for a Model row: + New's, New Desk's and Desk settings' (#1705), one list.
+ *  { opts: [[value, label]] with ChatGPT ("") first, list, reading, error, warn, hint for `model` ("" ChatGPT) }. Pi is
+ *  asked the first time a row is drawn for the machine. */
+function piModelChoices(machine, model) {
+  const reading = piReadingOn.has(machine), r = piModelsKept.get(machine);
+  if (!r && !reading) readPiModels(false, machine);
+  const list = r?.models || [];
   const chat = r?.chatgpt ? `ChatGPT (${r.chatgpt.split("/").pop()})` : "ChatGPT";
-  const opts = [["", chat], ...list.map((m) => [m.value, m.value]), [OTHER, "Other…"]];
-  const cur = list.find((m) => m.value === newPiModel);
-  const warn = !reading && r && !newPiModel && !r.chatgpt;
-  const hint = reading ? "asking Pi…" : r?.error ? r.error
-    : warn ? "Pi isn't signed in to ChatGPT here: run pi in a terminal, type /login and pick ChatGPT, or pick another model"
-    : other ? (newPiModel ? "passed to Pi as --model, as typed" : "provider/model, as pi --list-models names it")
-    : isClaudeModel(newPiModel) ? "a Claude model" : cur?.desc || (newPiModel ? "" : "Pi's ChatGPT model");
+  const cur = list.find((m) => m.value === model);
+  const error = reading ? "" : r?.error || "";
+  const warn = !reading && !!r && !error && !model && !r.chatgpt;
+  const hint = reading ? "asking Pi…" : error
+    || (warn ? "Pi isn't signed in to ChatGPT here: run pi in a terminal, type /login and pick ChatGPT, or pick another model"
+    : isClaudeModel(model) ? "a Claude model" : cur?.desc || (model ? "" : "Pi's ChatGPT model"));
+  return { opts: [["", chat], ...list.map((m) => [m.value, m.value])], list, reading, error, warn, hint };
+}
+function piModelRowHtml() {
+  const c = piModelChoices(newMachine, newPiModel);
+  const other = piIsOther(), pick = other ? OTHER : newPiModel;
+  const hint = other && !c.reading && !c.error ? (newPiModel ? "passed to Pi as --model, as typed" : "provider/model, as pi --list-models names it") : c.hint;
   const typedHtml = other ? `<input class="nf-in mono nf-model-id" data-text="new-pi-model" placeholder="openai-codex/gpt-5.5" spellcheck="false" autocomplete="off" value="${esc(newPiModel)}"/>` : "";
-  const reloadHtml = `<button class="nf-reload" data-lv="pi-models-reload" aria-label="Reload Pi's models" ${reading ? "disabled" : ""}>${RELOAD_ICON}</button>`;
-  const selectHtml = cueSelect(`class="nf-in nf-sel" id="new-pi-model" data-pi-model aria-label="Model"`, opts, pick, { cls: "nf-csel" });
-  return `<div class="nf-row"><span class="nf-k">Model</span><div class="nf-where">${selectHtml}${typedHtml}${reloadHtml}<span class="nf-hint ${warn ? "warn" : ""}">${esc(hint)}</span></div></div>`;
+  const reloadHtml = `<button class="nf-reload" data-lv="pi-models-reload" aria-label="Reload Pi's models" ${c.reading ? "disabled" : ""}>${RELOAD_ICON}</button>`;
+  const selectHtml = cueSelect(`class="nf-in nf-sel" id="new-pi-model" data-pi-model aria-label="Model"`, [...c.opts, [OTHER, "Other…"]], pick, { cls: "nf-csel" });
+  return `<div class="nf-row"><span class="nf-k">Model</span><div class="nf-where">${selectHtml}${typedHtml}${reloadHtml}<span class="nf-hint ${c.warn ? "warn" : ""}">${esc(hint)}</span></div></div>`;
 }
 const OTHER = "other…";   // the drop-down's "Other…" entry's value: no model id has an ellipsis
 const RELOAD_ICON = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2.5v3h-3"/></svg>`;

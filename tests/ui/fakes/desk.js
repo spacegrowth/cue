@@ -119,7 +119,7 @@ CueBridge.area("desk", (w) => {
     desk_rename: ({ id, name }) => {
       const d = deskOf(id); d.name = name.trim(); w.changed(); return null;
     },
-    desk_start: ({ folder, name, model }) => {
+    desk_start: ({ folder, name, model, agent }) => {
       const cwd = String(folder || "").replace(/\/+$/, "");
       if (!cwd) throw "no such folder";
       const workspace = w.state.sessions.find((s) => s.cwd === cwd)?.project || cwd.split("/").pop();
@@ -128,8 +128,10 @@ CueBridge.area("desk", (w) => {
       d.id = project; d.independent = true; d.name = name || workspace; d.workspace_project = workspace; d.folder = cwd;
       d.model = model || "";   // the Desk's default model, its lead started on it (#1192)
       const leadName = `${d.name}-lead`;
-      w.state.sessions.push({ session_id: sid, name: leadName, project: workspace, cwd, harness: "claude", hosted: true, agent_pid: 9000002, state: "idle", since_ms: w.now(), thread: [], team: [], segments: [], queued: null, prompt: "" });
-      d.lead = { sid, name: leadName, state: "live" }; join(project, sid);
+      // Its lead is the agent picked (#1705: a Pi Desk's settings list Pi's models), as the hub's lead view says.
+      const harness = agent || "claude";
+      w.state.sessions.push({ session_id: sid, name: leadName, project: workspace, cwd, harness, hosted: true, agent_pid: 9000002, state: "idle", since_ms: w.now(), thread: [], team: [], segments: [], queued: null, prompt: "" });
+      d.lead = { sid, name: leadName, state: "live", harness }; join(project, sid);
       w.changed();
       return { id: project, project, sid };
     },

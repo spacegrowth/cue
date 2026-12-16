@@ -151,6 +151,8 @@ kbd { font: 600 var(--type-label)/var(--type-label-lh) var(--mono); padding: 2px
 .ld-not { font-weight: 500; font-size: var(--type-small); line-height: var(--type-small-lh); }
 .ld-hint, .ld-why { font-size: var(--type-small); line-height: 1.45; color: var(--muted); }
 .ld-why { margin: 10px 0 0; color: var(--ink); }
+/* Pi's model row (#1705): Pi not signed in to ChatGPT, or its list couldn't be read. */
+.ld-pi-warn { color: var(--deny); font-weight: 600; }
 /* A saved choice that can't run here (#1336): what was saved, what runs instead, and why. */
 .ld-kept { margin: 10px 0 0; padding: 8px 10px; border-left: 2px solid var(--muted); font-size: var(--type-small); line-height: 1.45; color: var(--ink); }
 .ld-kept > div + div { margin-top: 4px; }

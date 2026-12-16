@@ -7,6 +7,10 @@
 let cselOpen = null;
 /** Whether the open list opens upward: set as it opens, when there's no room for it below (#1494). */
 let cselUp = false;
+/** Draws for lists outside the window's own drawing (New Desk's sheet, #1705): each is called after the window is
+ *  drawn again as a list opens, shuts or is picked from, so its list opens and shuts there too. */
+const cselAlso = new Set();
+function cselRender() { renderMain(); for (const f of cselAlso) f(); }
 
 /** Turns the open list upward when it would run past the bottom of what clips it (a scrolling form, the window) and
  *  there's more room above; kept in cselUp so a redraw while it's open draws it the same way. */
@@ -54,7 +58,7 @@ if (typeof window !== "undefined") {
       if (b.getAttribute("aria-disabled") === "true") return;
       cselOpen = cselOpen === b.dataset.csel ? null : b.dataset.csel;
       cselUp = false;
-      renderMain();
+      cselRender();
       cselPlace();
       document.querySelector(".csel.open .csel-o.on")?.focus();
       return;
@@ -69,16 +73,16 @@ if (typeof window !== "undefined") {
         input.dispatchEvent(new Event("input", { bubbles: true }));
         input.dispatchEvent(new Event("change", { bubbles: true }));
       }
-      renderMain();
+      cselRender();
       return;
     }
-    if (cselOpen !== null && !e.target.closest?.(".csel")) { cselOpen = null; queueMicrotask(renderMain); }
+    if (cselOpen !== null && !e.target.closest?.(".csel")) { cselOpen = null; queueMicrotask(cselRender); }
   }, true);
   // Esc shuts the list and nothing else (a popup around it stays open); ↑ ↓ move between its choices;
   // Enter or Space picks (a button's own click).
   document.addEventListener("keydown", (e) => {
     if (cselOpen === null) return;
-    if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); cselOpen = null; renderMain(); return; }
+    if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); cselOpen = null; cselRender(); return; }
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     const os = [...document.querySelectorAll(".csel.open .csel-o")];
     if (!os.length) return;

@@ -236,11 +236,12 @@ function ndNewest(list) {
   return [{ value: "default", label: "Default" }, ...[...best.values()].map((m) => ({ value: m.value, label: label(m) }))];
 }
 /** Model, under Agent (#1192). Claude Code: its list on the folder's machine, the one Desk settings' "New sessions
- *  start on" picks from, Default first. Codex and Pi: Cue can't read their lists before a session of them runs, so
- *  their model is typed, empty for their own pick. */
+ *  start on" picks from, Default first. Pi (#1705): Pi's list there, + New's, ChatGPT first. Codex: Cue can't read
+ *  its list before a session of it runs, so its model is typed, empty for its own pick. */
 function ndModelDraw() {
-  const box = ndEl?.querySelector(".nd-model");
+  const box = ndEl?.isConnected && ndEl.querySelector(".nd-model");
   if (!box) return;
+  if (ndAgent === "pi") return ndPiModelDraw(box);
   if (ndAgent !== "claude") {
     if (box.dataset.for === ndAgent) return;   // drawn already: redrawing would drop the cursor
     box.dataset.for = ndAgent;
@@ -253,6 +254,17 @@ function ndModelDraw() {
   const opts = ndNewest(list || []);
   if (!opts.some((m) => m.value === ndModel)) ndModel = "default";
   box.innerHTML = `<span class="nd-l" id="nd-model-label">Model</span><div class="seg nd-models" role="group" aria-labelledby="nd-model-label">${opts.map((m) => `<button type="button" class="${ndModel === m.value ? "on" : ""}" data-nd-model="${esc(m.value)}" aria-pressed="${ndModel === m.value ? "true" : "false"}">${esc(m.label)}</button>`).join("")}</div>`;
+}
+/** Pi's Model (#1705): Pi's models on the folder's machine in Cue's dropdown, as + New lists them; "default" (ChatGPT)
+ *  first, then Reload and what the one picked is. Drawn again as its list opens or shuts (select.js cselAlso). */
+function ndPiModelDraw(box) {
+  box.dataset.for = "pi";
+  const pick = ndModel === "default" ? "" : ndModel, c = piModelChoices(ndMachine, pick);
+  const opts = pick && !c.list.some((m) => m.value === pick) ? [...c.opts, [pick, pick]] : c.opts;
+  const selHtml = cueSelect(`class="nf-in nf-sel" id="nd-pi-model" data-nd-pi-model aria-label="Model"`, opts, pick, { cls: "nf-csel" });
+  const reloadHtml = `<button type="button" class="nf-reload" data-nd-pi-reload aria-label="Reload Pi's models"${c.reading ? " disabled" : ""}>${RELOAD_ICON}</button>`;
+  box.innerHTML = `<span class="nd-l">Model</span><div class="nd-pi-model">${selHtml}${reloadHtml}</div><span class="nf-hint wrap${c.warn ? " warn" : ""}">${esc(c.hint)}</span>`;
+  if (cselOpen) { cselPlace(); box.querySelector(".csel.open .csel-o.on")?.focus(); }
 }
 /** A suggestion's line: the folder's path, nothing else (#1183): never a Desk or its name. */
 const ndOpt = (c) => `<span class="nd-pp">${esc(homeless(c.folder))}</span>`;
@@ -366,6 +378,7 @@ function ndComplete() {
 function deskNewClose() {
   if (!ndEl?.isConnected) return;
   ndLookGen++; clearTimeout(ndLookTimer); ndLook = null;
+  if (ndEl.querySelector(".csel.open")) cselOpen = null;
   ndEl.remove();
   if (ndBack?.isConnected) ndBack.focus({ preventScroll: true });
 }
@@ -534,6 +547,7 @@ if (typeof window !== "undefined") {
       if (agent) { if (ndAgent !== agent.dataset.ndAgent) ndModel = "default"; ndAgent = agent.dataset.ndAgent; ndAgentDraw(); return; }
       const model = e.target.closest("[data-nd-model]");
       if (model) { ndModel = model.dataset.ndModel; ndModelDraw(); return; }
+      if (e.target.closest("[data-nd-pi-reload]")) { readPiModels(true, ndMachine); ndModelDraw(); return; }
       const ro = e.target.closest("[data-nd-reopen]");
       if (ro) return ndReopen(ro.dataset.ndReopen);
       const at = e.target.closest("[data-nd-at]");
@@ -546,7 +560,10 @@ if (typeof window !== "undefined") {
     // Anything else (New session too) closes the menu, then does what it does.
     if (newMenuOpen) { newMenuOpen = false; queueMicrotask(renderMain); }
   }, true);
+  // Pi's Model (#1705): its dropdown is drawn in the sheet, outside the window's drawing; a pick sets the model.
+  cselAlso.add(() => { if (ndAgent === "pi") ndModelDraw(); });
   document.addEventListener("change", (e) => {
+    if (ndEl?.isConnected && e.target.matches?.("[data-nd-pi-model]")) { ndModel = e.target.value || "default"; return; }
     const input = e.target.closest?.("[data-desk-close-session]");
     if (!input) return;
     if (input.checked) deskCloseSelected.add(input.dataset.deskCloseSession); else deskCloseSelected.delete(input.dataset.deskCloseSession);

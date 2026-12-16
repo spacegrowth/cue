@@ -201,6 +201,9 @@
 .nd-model { display: flex; flex-direction: column; gap: 6px; }
 .nd-model:empty { display: none; }
 .nd-models { align-self: flex-start; flex-wrap: wrap; }
+/* Pi's Model (#1705): + New's dropdown of Pi's models, then Reload. */
+.nd-pi-model { display: flex; align-items: center; gap: 8px; position: relative; }
+.nd-pi-model .csel-b { max-width: 320px; }
 /* Cancel and Start Desk stay in sight while the sheet scrolls in a small window. */
 .nd > .nd-acts { position: sticky; bottom: -20px; z-index: 1; margin: 12px -22px -20px; padding: 10px 22px 20px; background: var(--panel); border-top: 1px solid var(--line); }
 /* All Desks' closed Desks (#1144): folded under "Closed · N" after the open ones and + New Desk. */
