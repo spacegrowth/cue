@@ -177,7 +177,7 @@ impl Hub {
         let sid = origin.session_id.as_str();
         // Pi and Codex pick their conversation up by its id (Pi starts it under that id if it was never written),
         // each on the model it last used. A Pi is told that model (one that never wrote a reply would otherwise get
-        // Pi's own default, which can be a Claude model: #1680), else ChatGPT's when it's signed in.
+        // whatever Pi picks, which can be a Claude model: #1680), else the one a new Pi starts on (`start_model`).
         if origin.harness != "claude" {
             let model = (origin.harness == "pi").then(|| crate::hosted::pi_models::from_log(&origin.transcript_path).or_else(|| crate::hosted::pi_models::start_model(&origin.machine).ok())).flatten();
             return self.run_hosted(origin, Start::Resume(sid.to_string()), &HostedStart { model, ..HostedStart::default() });

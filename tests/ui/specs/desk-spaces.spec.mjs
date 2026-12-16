@@ -396,25 +396,25 @@ test("New Desk's Model: the Desk starts on the model picked, and its settings' N
   await expect(page.locator(".nd [title], .ld-dialog [title]")).toHaveCount(0);
 });
 
-// #1705: with Pi picked, New Desk's Model lists Pi's models (+ New's list, #1680): ChatGPT first and picked, which starts
-// the Desk with no model (Cue starts Pi on its ChatGPT model). The Desk starts on the one picked, and its settings'
+// #1705: with Pi picked, New Desk's Model lists Pi's models (+ New's list, #1680): Pi's model first and picked, which
+// starts the Desk with no model (Cue starts Pi on Pi's own default, #1709). The Desk starts on the one picked, and its settings'
 // New sessions start on lists Pi's models too, naming it.
 test("New Desk with Pi lists Pi's models, and the Pi Desk's settings list them too", async ({ cue, page }) => {
   await cue.open("desk");
   await cue.override("models_list", (a) => a.agent !== "pi" ? { models: [{ value: "default", label: "Default" }], reading: false }
-    : { reading: false, chatgpt: "openai-codex/gpt-5.5", error: null, models: [
-      { value: "openai-codex/gpt-5.5", label: "gpt-5.5", desc: "ChatGPT · 272K context" }, { value: "deepseek/deepseek-flash", label: "deepseek-flash", desc: "deepseek · 1M context" }] });
+    : { reading: false, start: "openai-codex/gpt-5.5", error: null, models: [
+      { value: "openai-codex/gpt-5.5", label: "gpt-5.5", desc: "ChatGPT · 272K context", default: true }, { value: "deepseek/deepseek-flash", label: "deepseek-flash", desc: "deepseek · 1M context", default: false }] });
   await page.evaluate(() => { agentsAvail = ["claude", "pi"]; });
   await page.locator('.switch-view [data-view="desk"]').click();
   await page.locator('.top [data-hv-menu="desks"]').click(); await page.locator(".top .hv-menu [data-hv-desk-home]").click();
   await page.locator(".dh-add").click();
   const sheet = page.locator(".nd"), model = sheet.locator(".nd-model");
   await sheet.locator('[data-nd-agent="pi"]').click();
-  await expect(model.locator(".csel-v")).toHaveText("ChatGPT (gpt-5.5)");
-  await expect(model.locator(".nf-hint")).toHaveText("Pi's ChatGPT model");
+  await expect(model.locator(".csel-v")).toHaveText("Pi's model (gpt-5.5)");
+  await expect(model.locator(".nf-hint")).toHaveText("Pi's default · ChatGPT · 272K context");
   await expect(sheet.locator("#nd-model-typed")).toHaveCount(0);
   await model.locator(".csel-b").click();
-  await expect(model.locator(".csel-o")).toHaveText(["ChatGPT (gpt-5.5)", "openai-codex/gpt-5.5", "deepseek/deepseek-flash"]);
+  await expect(model.locator(".csel-o")).toHaveText(["Pi's model (gpt-5.5)", "openai-codex/gpt-5.5", "deepseek/deepseek-flash"]);
   // Esc shuts the list only; the sheet stays.
   await page.keyboard.press("Escape");
   await expect(model.locator(".csel-o")).toHaveCount(0);
@@ -435,7 +435,7 @@ test("New Desk with Pi lists Pi's models, and the Pi Desk's settings list them t
   await expect(row.locator(".ld-hint")).toHaveText("The model, from Pi's list on this Mac: deepseek · 1M context");
   await expect(row.locator("[data-ld-model]")).toHaveValue("deepseek/deepseek-flash");
   await row.locator(".csel-b").click();
-  await expect(row.locator(".csel-o")).toHaveText(["ChatGPT (gpt-5.5)", "openai-codex/gpt-5.5", "deepseek/deepseek-flash"]);
+  await expect(row.locator(".csel-o")).toHaveText(["Pi's model (gpt-5.5)", "openai-codex/gpt-5.5", "deepseek/deepseek-flash"]);
   await row.locator('.csel-o[data-csel-val="default"]').click();
   await expect.poll(async () => (await cue.calls("desk_model_set")).at(-1)?.args).toMatchObject({ model: "default" });
   await expect(page.locator(".nd [title], .ld-dialog [title]")).toHaveCount(0);

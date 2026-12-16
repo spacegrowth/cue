@@ -236,7 +236,7 @@ function ndNewest(list) {
   return [{ value: "default", label: "Default" }, ...[...best.values()].map((m) => ({ value: m.value, label: label(m) }))];
 }
 /** Model, under Agent (#1192). Claude Code: its list on the folder's machine, the one Desk settings' "New sessions
- *  start on" picks from, Default first. Pi (#1705): Pi's list there, + New's, ChatGPT first. Codex: Cue can't read
+ *  start on" picks from, Default first. Pi (#1705): Pi's list there, + New's, Pi's model first. Codex: Cue can't read
  *  its list before a session of it runs, so its model is typed, empty for its own pick. */
 function ndModelDraw() {
   const box = ndEl?.isConnected && ndEl.querySelector(".nd-model");
@@ -255,7 +255,7 @@ function ndModelDraw() {
   if (!opts.some((m) => m.value === ndModel)) ndModel = "default";
   box.innerHTML = `<span class="nd-l" id="nd-model-label">Model</span><div class="seg nd-models" role="group" aria-labelledby="nd-model-label">${opts.map((m) => `<button type="button" class="${ndModel === m.value ? "on" : ""}" data-nd-model="${esc(m.value)}" aria-pressed="${ndModel === m.value ? "true" : "false"}">${esc(m.label)}</button>`).join("")}</div>`;
 }
-/** Pi's Model (#1705): Pi's models on the folder's machine in Cue's dropdown, as + New lists them; "default" (ChatGPT)
+/** Pi's Model (#1705): Pi's models on the folder's machine in Cue's dropdown, as + New lists them; "default" (Pi's model)
  *  first, then Reload and what the one picked is. Drawn again as its list opens or shuts (select.js cselAlso). */
 function ndPiModelDraw(box) {
   box.dataset.for = "pi";

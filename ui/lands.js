@@ -218,9 +218,9 @@ function landsPiHelp() {
   const where = landsPiOn() ? machName(landsPiOn()) : "this Mac";
   return `The model, from Pi's list on ${esc(where)}: <span class="${c.warn || c.error ? "ld-pi-warn" : ""}">${esc(c.hint)}</span>`;
 }
-/** The Pi model picked: "" for ChatGPT, which a Claude model set before is for a Pi (desk/model_pick.rs for_pi). */
+/** The Pi model picked: "" for Pi's model (#1709), which a Claude model set before is for a Pi (desk/model_pick.rs for_pi). */
 const landsPiPicked = () => (lands.model === "default" || isClaudeModel(lands.model) ? "" : lands.model);
-/** Pi's models (#1705), + New's list: ChatGPT ("default") first, then Reload. */
+/** Pi's models (#1705), + New's list: Pi's model ("default") first, then Reload. */
 function landsPiModelPick() {
   const pick = landsPiPicked(), c = piModelChoices(landsPiOn(), pick);
   const opts = [["default", c.opts[0][1]], ...c.opts.slice(1), ...(pick && !c.list.some((m) => m.value === pick) ? [[pick, pick]] : [])];

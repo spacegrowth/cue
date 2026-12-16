@@ -158,8 +158,8 @@ fn name_and_fork(agent: Agent, origin: &Origin, opts: &StartOpts, name: &str, ar
     fork_from
 }
 
-/// A Pi with no model picked (+ New's Model row, its flags, the Desk's) starts on ChatGPT, never on Pi's own default,
-/// which can be a Claude model (#1680). Err: no ChatGPT sign-in where it runs, saying how to sign in.
+/// A Pi with no model picked (+ New's Model row, its flags, the Desk's) starts on the one `start_model` gives: Pi's own
+/// default unless that's a Claude model (#1680, #1709). Err: no model to start on where it runs, saying how to set Pi up.
 fn pi_model(agent: Agent, opts: &StartOpts, args: &mut Vec<String>) -> Result<(), String> {
     if agent != Agent::Pi || crate::hosted::pi_models::picked(args) {
         return Ok(());

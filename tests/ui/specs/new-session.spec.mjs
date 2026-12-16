@@ -3,20 +3,21 @@
 import { test, expect, choose } from "./cue.mjs";
 import { compareShot } from "./shots.mjs";
 
-// #1680: Pi's Model row lists Pi's own models; ChatGPT (no flag: Cue picks Pi's ChatGPT model) unless you pick another.
-test("+ New's Model row for Pi lists Pi's models, starts on ChatGPT, and passes the model you pick", async ({ cue, page }) => {
+// #1680, #1709: Pi's Model row lists Pi's own models; Pi's model (no flag: Cue starts Pi on Pi's own default) unless you
+// pick another.
+test("+ New's Model row for Pi lists Pi's models, starts on Pi's own default, and passes the model you pick", async ({ cue, page }) => {
   await cue.open("many-sessions", { frozen: true });
   await cue.override("models_list", (a) => a.agent !== "pi" ? { models: [{ value: "default", label: "Default" }], reading: false }
-    : { reading: false, chatgpt: "openai-codex/gpt-5.5", error: null, models: [
-      { value: "openai-codex/gpt-5.5", label: "gpt-5.5", desc: "ChatGPT · 272K context" }, { value: "deepseek/deepseek-flash", label: "deepseek-flash", desc: "deepseek · 1M context" }] });
+    : { reading: false, start: "openai-codex/gpt-5.5", error: null, models: [
+      { value: "openai-codex/gpt-5.5", label: "gpt-5.5", desc: "ChatGPT · 272K context", default: true }, { value: "deepseek/deepseek-flash", label: "deepseek-flash", desc: "deepseek · 1M context", default: false }] });
   await page.keyboard.press("Meta+n");
   await page.locator('[data-lv="nf-more"]').click();
   await page.locator('[data-lv="agent"][data-agent="pi"]').click();
   const row = page.locator('.nf-row:has(#new-pi-model)');
-  await expect(row.locator(".csel-v")).toHaveText("ChatGPT (gpt-5.5)");
-  await expect(row.locator(".nf-hint")).toHaveText("Pi's ChatGPT model");
+  await expect(row.locator(".csel-v")).toHaveText("Pi's model (gpt-5.5)");
+  await expect(row.locator(".nf-hint")).toHaveText("Pi's default · ChatGPT · 272K context");
   await row.locator(".csel-b").click();
-  await expect(row.locator(".csel-o")).toHaveText(["ChatGPT (gpt-5.5)", "openai-codex/gpt-5.5", "deepseek/deepseek-flash", "Other…"]);
+  await expect(row.locator(".csel-o")).toHaveText(["Pi's model (gpt-5.5)", "openai-codex/gpt-5.5", "deepseek/deepseek-flash", "Other…"]);
   await page.keyboard.press("Escape");
   await page.locator('[data-text="new-name"]').fill("fix-login");
   await page.locator('[data-lv="start"]').click();
@@ -30,14 +31,28 @@ test("+ New's Model row for Pi lists Pi's models, starts on ChatGPT, and passes 
   await cue.called("new_session", { agent: "pi", extra: "--model deepseek/deepseek-flash" });
 });
 
-test("+ New's Model row for Pi says how to sign in to ChatGPT when Pi isn't", async ({ cue, page }) => {
+// #1709: a Pi set up only for your own proxy (no ChatGPT sign-in) lists it and starts on it; one with nothing but
+// Claude models says how to set Pi up.
+test("+ New's Model row for Pi with only your own proxy starts on it, and says how to set Pi up when it has nothing", async ({ cue, page }) => {
   await cue.open("many-sessions", { frozen: true });
-  await cue.override("models_list", () => ({ reading: false, chatgpt: null, error: null, models: [{ value: "deepseek/deepseek-flash", label: "deepseek-flash", desc: "deepseek" }] }));
+  await cue.override("models_list", () => ({ reading: false, start: "my-proxy/kimi-k3", error: null, models: [
+    { value: "my-proxy/qwen3-coder", label: "qwen3-coder", desc: "my-proxy · 256K context", default: false }, { value: "my-proxy/kimi-k3", label: "kimi-k3", desc: "my-proxy · 1M context", default: true }] }));
   await page.keyboard.press("Meta+n");
   await page.locator('[data-lv="nf-more"]').click();
   await page.locator('[data-lv="agent"][data-agent="pi"]').click();
-  const hint = page.locator('.nf-row:has(#new-pi-model) .nf-hint');
-  await expect(hint).toHaveText(/^Pi isn't signed in to ChatGPT here: run pi in a terminal, type \/login and pick ChatGPT/);
+  const row = page.locator('.nf-row:has(#new-pi-model)'), hint = row.locator(".nf-hint");
+  await expect(row.locator(".csel-v")).toHaveText("Pi's model (kimi-k3)");
+  await expect(hint).toHaveText("Pi's default · my-proxy · 1M context");
+  await expect(hint).not.toHaveClass(/\bwarn\b/);
+  await expect(row).not.toContainText("ChatGPT");
+  await page.locator('[data-lv="start"]').click();
+  await cue.called("new_session", { agent: "pi", extra: "" });
+
+  await cue.override("models_list", () => ({ reading: false, start: null, error: null, models: [{ value: "anthropic/claude-opus-5-5", label: "claude-opus-5-5", desc: "anthropic", default: true }] }));
+  await page.keyboard.press("Meta+n");
+  await page.locator('[data-lv="nf-more"]').click();
+  await page.locator('[data-lv="pi-models-reload"]').click();
+  await expect(hint).toHaveText(/^Pi has no model here but Claude ones: run pi in a terminal and type \/login, or add your own in Pi's models.json/);
   await expect(hint).toHaveClass(/\bwarn\b/);
 });
 
@@ -48,7 +63,7 @@ test("+ New's Model menu for Pi shows a long list of models whole, the highlight
   await cue.open("many-sessions", { frozen: true });
   // The fake runs in the page, so it builds the list itself.
   await cue.override("models_list", (a) => a.agent !== "pi" ? { models: [{ value: "default", label: "Default" }], reading: false }
-    : { reading: false, chatgpt: "openai-codex/gpt-6.3-astra", error: null, models: ["deepseek/deepseek-flash", "deepseek/deepseek-v4-pro",
+    : { reading: false, start: "openai-codex/gpt-6.3-astra", error: null, models: ["deepseek/deepseek-flash", "deepseek/deepseek-v4-pro",
       ...["5.6-luna", "5.6-sol", "5.6-terra", "6-astra", "6-luna", "6-sol", "6.1-sol", "6.1-terra", "6.2-astra", "6.2-sol", "6.3-astra"].map((v) => `openai-codex/gpt-${v}`)]
       .map((value) => ({ value, label: value.split("/")[1], desc: "" })) });
   await page.keyboard.press("Meta+n");
@@ -57,7 +72,7 @@ test("+ New's Model menu for Pi shows a long list of models whole, the highlight
   const row = page.locator('.nf-row:has(#new-pi-model)');
   await row.locator(".csel-b").click();
   const pop = row.locator(".csel-pop"), opts = row.locator(".csel-o");
-  await expect(opts).toHaveCount(15);   // ChatGPT, 13 models, Other…
+  await expect(opts).toHaveCount(15);   // Pi's model, 13 models, Other…
   // Each row as tall as its text needs; the list scrolls to reach the rest.
   const fit = await opts.evaluateAll((os) => os.map((o) => ({ t: o.textContent, cut: o.scrollHeight - o.clientHeight, h: o.offsetHeight })));
   for (const f of fit) expect(f.cut, `"${f.t}" is cut off at the bottom`).toBe(0);

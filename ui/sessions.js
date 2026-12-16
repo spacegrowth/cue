@@ -131,10 +131,10 @@ function modelRow() {
   const reload = `<button class="nf-reload" data-lv="models-reload" aria-label="Reload the model list" ${modelsReading ? "disabled" : ""}>${RELOAD_ICON}</button>`;
   return `<div class="nf-row"><span class="nf-k">Model</span><div class="nf-where">${cueSelect(`class="nf-in nf-sel" id="new-model" data-model aria-label="Model"`, opts.map((m) => [m.value, m.label || m.value]), pick, { cls: "nf-csel" })}${typed}${big}${reload}<span class="nf-hint">${esc(hint)}</span></div></div>`;
 }
-/** Pi's model at + New (#1680): "" for ChatGPT (Cue starts Pi on its ChatGPT model, never on Pi's own default, which
- *  can be a Claude model), else one of Pi's list (`provider/id`) or one typed under Other…. Remembered. */
+/** Pi's model at + New (#1680): "" for Pi's model (Cue starts Pi on Pi's own default, never on a Claude one: #1709),
+ *  else one of Pi's list (`provider/id`) or one typed under Other…. Remembered. */
 let newPiModel = remembered("newPiModel") || "";
-/** Pi's models on each machine ("" this Mac), as Pi lists them there: { models, chatgpt, error }. Read the first time
+/** Pi's models on each machine ("" this Mac), as Pi lists them there: { models, start, error }. Read the first time
  *  the row is drawn for a machine, and again on Reload. */
 const piModelsKept = new Map();
 const piReadingOn = new Set();
@@ -145,27 +145,29 @@ function readPiModels(fresh, machine = newMachine) {
     piModelsKept.set(machine, r); piReadingOn.delete(machine); renderMain();
     if (typeof ndModelDraw === "function") ndModelDraw();   // New Desk's Model, open over the window (#1705)
   };
-  invoke("models_list", { fresh, machine, agent: "pi" }).then((r) => done(r || { models: [], chatgpt: null, error: "Pi said nothing" }), (e) => done({ models: [], chatgpt: null, error: String(e) }));
+  invoke("models_list", { fresh, machine, agent: "pi" }).then((r) => done(r || { models: [], start: null, error: "Pi said nothing" }), (e) => done({ models: [], start: null, error: String(e) }));
 }
 const piIsOther = () => !!newPiModel && !(piModelsKept.get(newMachine)?.models || []).some((m) => m.value === newPiModel);
 const isClaudeModel = (m) => /anthropic\/|claude|(^|\/)(opus|sonnet|haiku|fable)([-[:]|$)/i.test(m || "");
-/** Pi's flag for the start line: none for ChatGPT (Cue picks it then). */
+/** Pi's flag for the start line: none for Pi's model (Cue picks it then). */
 const piModelFlag = () => (newPiModel ? `--model ${newPiModel}` : "");
 /** Pi's models on `machine` ("" this Mac) for a Model row: + New's, New Desk's and Desk settings' (#1705), one list.
- *  { opts: [[value, label]] with ChatGPT ("") first, list, reading, error, warn, hint for `model` ("" ChatGPT) }. Pi is
+ *  { opts: [[value, label]] with Pi's model ("") first, list, reading, error, warn, hint for `model` ("" Pi's model) }.
+ *  Pi's model is the one Cue starts a Pi on when you pick none (#1709): Pi's own default, from any provider. Pi is
  *  asked the first time a row is drawn for the machine. */
 function piModelChoices(machine, model) {
   const reading = piReadingOn.has(machine), r = piModelsKept.get(machine);
   if (!r && !reading) readPiModels(false, machine);
   const list = r?.models || [];
-  const chat = r?.chatgpt ? `ChatGPT (${r.chatgpt.split("/").pop()})` : "ChatGPT";
+  const start = list.find((m) => m.value === r?.start);
+  const own = r?.start ? `Pi's model (${r.start.split("/").pop()})` : "Pi's model";
   const cur = list.find((m) => m.value === model);
   const error = reading ? "" : r?.error || "";
-  const warn = !reading && !!r && !error && !model && !r.chatgpt;
+  const warn = !reading && !!r && !error && !model && !r.start;
   const hint = reading ? "asking Pi…" : error
-    || (warn ? "Pi isn't signed in to ChatGPT here: run pi in a terminal, type /login and pick ChatGPT, or pick another model"
-    : isClaudeModel(model) ? "a Claude model" : cur?.desc || (model ? "" : "Pi's ChatGPT model"));
-  return { opts: [["", chat], ...list.map((m) => [m.value, m.value])], list, reading, error, warn, hint };
+    || (warn ? "Pi has no model here but Claude ones: run pi in a terminal and type /login, or add your own in Pi's models.json, or pick a model"
+    : isClaudeModel(model) ? "a Claude model" : cur?.desc || (model ? "" : start ? `${start.default ? "Pi's default" : "Pi has no default set: Cue's pick"} · ${start.desc}` : "Pi's own default"));
+  return { opts: [["", own], ...list.map((m) => [m.value, m.value])], list, reading, error, warn, hint };
 }
 function piModelRowHtml() {
   const c = piModelChoices(newMachine, newPiModel);
@@ -314,7 +316,7 @@ function nfRecentLine(folders) {
 }
 function nfSummary(withFolder = true) {
   const where = newMachine ? `Runs in Cue on ${machName(newMachine)}` : "Runs in Cue";
-  const model = newAgent === "pi" ? newPiModel || "ChatGPT" : newAgent !== "claude" ? "" : newModel === "default" || !newModel ? "" : `${(modelsOf(newMachine) || []).find((m) => m.value === newModel)?.label || newModel}${newModel1m && !/\[.*\]$/.test(newModel) ? " 1M" : ""}`;
+  const model = newAgent === "pi" ? newPiModel || "Pi's model" : newAgent !== "claude" ? "" : newModel === "default" || !newModel ? "" : `${(modelsOf(newMachine) || []).find((m) => m.value === newModel)?.label || newModel}${newModel1m && !/\[.*\]$/.test(newModel) ? " 1M" : ""}`;
   const perm = PERMS[newAgent]?.find(([v]) => v === newPerm)?.[1] || "";
   return [agentName(newAgent), withFolder && (draft("new-cwd").text.trim() || "no folder yet"), model, where, perm && `${perm}${newPerm === "skip" ? " (runs anything without asking)" : ""}`].filter(Boolean).join(" · ");
 }

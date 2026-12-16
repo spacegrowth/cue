@@ -107,11 +107,11 @@ pub(crate) fn named(word: &str, list: Option<&[(String, String)]>) -> Result<Str
 }
 
 /// The lead's `model:` word for a new Pi session (#1680), matched against `list` (Pi's models: `provider/id`, id): its
-/// value or its id alone, any case, kept as Pi names it. "default" or "chatgpt" is Cue's pick for Pi: ChatGPT. Err:
-/// one Pi doesn't list, with the list.
+/// value or its id alone, any case, kept as Pi names it. "default" is Cue's pick for Pi (#1709: Pi's own default).
+/// Err: one Pi doesn't list, with the list.
 pub(crate) fn named_pi(word: &str, list: Option<&[(String, String)]>) -> Result<String, String> {
     let w = word.trim().trim_matches(['"', '`', '*', '.']).trim();
-    if w.eq_ignore_ascii_case(DEFAULT) || w.eq_ignore_ascii_case("chatgpt") {
+    if w.eq_ignore_ascii_case(DEFAULT) {
         return Ok(DEFAULT.into());
     }
     if !plain(w) {
@@ -131,7 +131,7 @@ pub(crate) fn listed_pi(machine: &str) -> Option<Vec<(String, String)>> {
 }
 
 /// The Desk's default `set` as a Pi takes it (#1680): none when it's a Claude model (the Desk's setting for its Claude
-/// sessions): a Pi then starts on ChatGPT.
+/// sessions): a Pi then starts on Pi's own default (`pi_models::start_pick`).
 pub(crate) fn for_pi(set: &str) -> String {
     if crate::hosted::pi_models::is_claude(set) { String::new() } else { set.to_string() }
 }
@@ -198,13 +198,13 @@ pub(crate) fn flag(model: &str) -> String {
 }
 
 /// What the lead reads of the Desk's default in its <desk> block, with how to pick another. A Pi lead's new sessions
-/// are Pi (#1680): a Claude default isn't theirs, and with none they start on ChatGPT.
+/// are Pi (#1680): a Claude default isn't theirs, and with none they start on Pi's own default (#1709).
 pub(crate) fn lead_line(desk: &str, pi: bool) -> String {
     let d = default_of(desk);
     if pi {
         let d = for_pi(&d);
-        let now = if d.is_empty() { "ChatGPT (Pi's ChatGPT model; never a Claude model unless the user picks one)".to_string() } else { d };
-        return format!("New sessions are Pi and start on: {now}. Name another on a route to new with | model: <provider/model>, as pi --list-models names it (e.g. openai-codex/gpt-5.5).");
+        let now = if d.is_empty() { "Pi's model (Pi's own default from its settings, any provider Pi is set up for; never a Claude model unless the user picks one)".to_string() } else { d };
+        return format!("New sessions are Pi and start on: {now}. Name another on a route to new with | model: <provider/model>, as pi --list-models names it.");
     }
     let now = if d.is_empty() { "Claude Code's own pick".to_string() } else { d };
     format!("New sessions start on: {now} (the Desk's default; name another on a route to new with | model: <name>).")

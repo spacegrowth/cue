@@ -1,6 +1,7 @@
-//! The model a Pi runs on (#1680): with none picked, ChatGPT, never Pi's own default (it can be a Claude model); a
-//! clear refusal when Pi has no ChatGPT sign-in; the model and name you give at + New reach Pi; a Pi woken again keeps
-//! the model it ran on; a Pi Desk's model picks are Pi's names, and a Claude default isn't used for its sessions.
+//! The model a Pi runs on (#1680, #1709): with none picked, Pi's own default from its settings, from any provider (your
+//! own proxy too), never a Claude model; the newest ChatGPT model or the first other one when Pi has no default; a
+//! clear refusal when Pi has nothing but Claude models; the model and name you give at + New reach Pi; a Pi woken again
+//! keeps the model it ran on; a Pi Desk's model picks are Pi's names, and a Claude default isn't used for its sessions.
 
 use super::desk::{desk, ends, item, sent_to};
 use crate::hosted::pi_models::StandIn;
@@ -19,7 +20,7 @@ fn last_args(w: &World) -> String {
 }
 
 #[test]
-fn a_pi_with_no_model_picked_starts_on_chatgpt_under_the_name_you_gave() {
+fn a_pi_with_no_model_picked_and_no_default_in_pis_settings_starts_on_chatgpt_under_the_name_you_gave() {
     let w = World::new();
     pi(&w, "", "fix-login").unwrap();
     let l = w.hosted.launched().pop().unwrap();
@@ -43,16 +44,34 @@ fn the_model_you_pick_reaches_pi_as_given_a_claude_one_included() {
 }
 
 #[test]
-fn a_pi_with_no_chatgpt_sign_in_isnt_started_and_says_how_to_sign_in() {
+fn a_pi_set_up_only_for_your_own_proxy_starts_on_its_default_from_pis_settings() {
     let w = World::new();
-    let _only = StandIn::lists("provider  model           context\ndeepseek  deepseek-flash  1M\n");
+    // No ChatGPT sign-in: only a provider of your own from Pi's models.json, with its own base URL; Pi's settings name
+    // one of its models.
+    let table = "provider  model        context  max-out  thinking  images\nmy-proxy  qwen3-coder  256K     32K      yes       no\nmy-proxy  kimi-k3      1M       64K      yes       no\n";
+    let proxy = StandIn::lists(&format!("{table}<<cue: pi settings>>\n{{\"defaultProvider\":\"my-proxy\",\"defaultModel\":\"kimi-k3\"}}\n"));
+    pi(&w, "", "on-proxy").unwrap();
+    assert!(last_args(&w).contains("--model my-proxy/kimi-k3"), "Pi's own default: {}", last_args(&w));
+    let l = crate::hosted::pi_models::listed("", true).unwrap();
+    assert_eq!(l.iter().map(|m| m.value.as_str()).collect::<Vec<_>>(), ["my-proxy/qwen3-coder", "my-proxy/kimi-k3"], "the menus' list");
+    drop(proxy);
+    // Pi's settings name none: the first it lists.
+    let _plain = StandIn::lists(table);
+    pi(&w, "", "").unwrap();
+    assert!(last_args(&w).contains("--model my-proxy/qwen3-coder"), "{}", last_args(&w));
+}
+
+#[test]
+fn a_pi_with_nothing_but_claude_models_isnt_started_and_says_how_to_set_it_up() {
+    let w = World::new();
+    let _only = StandIn::lists("provider   model            context\nanthropic  claude-opus-5-5  1M\n<<cue: pi settings>>\n{\"defaultProvider\":\"anthropic\",\"defaultModel\":\"claude-opus-5-5\"}\n");
     let before = w.hosted.launched().len();
     let why = pi(&w, "", "").unwrap_err();
-    assert!(why.starts_with("Pi isn't signed in to ChatGPT on this Mac"), "{why}");
-    assert!(why.contains("type /login and pick ChatGPT") && why.contains("+ New's Model row"), "{why}");
-    assert_eq!(w.hosted.launched().len(), before, "nothing started on Pi's own default");
+    assert!(why.starts_with("Pi on this Mac has no model Cue starts it on"), "{why}");
+    assert!(why.contains("type /login and pick a provider") && why.contains("models.json") && why.contains("+ New's Model row"), "{why}");
+    assert_eq!(w.hosted.launched().len(), before, "never started on Pi's Claude default");
     // A model you picked still starts.
-    pi(&w, "--model deepseek/deepseek-flash", "").unwrap();
+    pi(&w, "--model anthropic/claude-opus-5-5", "").unwrap();
 }
 
 #[test]
@@ -66,7 +85,7 @@ fn a_pi_woken_again_runs_on_the_model_its_conversation_used() {
     w.send_to(&sid, "carry on");
     assert_eq!(w.hosted.launched().pop().unwrap().model.as_deref(), Some("openai-codex/gpt-5.4"));
 
-    // One that never wrote its conversation: ChatGPT's, not Pi's own default.
+    // One that never wrote its conversation: the one a new Pi starts on, not whatever Pi picks.
     let fresh = pi(&w, "", "").unwrap();
     w.relaunch();
     w.send_to(&fresh, "go");
@@ -90,9 +109,9 @@ fn a_pi_desk_names_pis_models_and_never_hands_its_sessions_a_claude_default() {
     assert!(last_args(&w).contains("--model openai-codex/gpt-5.5"), "the lead itself: {}", last_args(&w));
     crate::desk::model_pick::set_default(&project, "opus").unwrap();
     let told = w.hub().desk_summary(&project, &lead, false).0;
-    assert!(told.contains("New sessions are Pi and start on: ChatGPT"), "{told}");
+    assert!(told.contains("New sessions are Pi and start on: Pi's model (Pi's own default"), "{told}");
 
-    // Not named, with the Desk's default a Claude model: ChatGPT.
+    // Not named, with the Desk's default a Claude model: Pi's model (no default in Pi's settings here: ChatGPT's).
     ends(&w, &lead, "ITEM: Typo in the footer\nROUTE: #new -> new | why: small");
     w.settle();
     let args = last_args(&w);
@@ -118,7 +137,7 @@ fn a_pi_model_word_is_matched_to_pis_names() {
     let n = |w: &str| named_pi(w, Some(&list));
     assert_eq!(n("gpt-5.5"), Ok("openai-codex/gpt-5.5".into()));
     assert_eq!(n("DeepSeek/DeepSeek-Flash"), Ok("deepseek/deepseek-flash".into()));
-    assert_eq!(n("ChatGPT"), Ok(DEFAULT.into()));
+    assert_eq!(n("Default"), Ok(DEFAULT.into()));
     assert!(n("opus").unwrap_err().contains("Its models: openai-codex/gpt-5.5, deepseek/deepseek-flash."));
     assert!(named_pi("gpt-5.5", Some(&[])).unwrap_err().contains("lists no models"));
     assert_eq!(named_pi("openai-codex/gpt-5.5", None), Ok("openai-codex/gpt-5.5".into()), "not read: as typed");
