@@ -1,6 +1,6 @@
 [package]
 name = "cue"
-version = "0.2.0"
+version = "0.2.1"
 description = "One window for every coding agent that needs a decision from you"
 edition = "2021"
 
