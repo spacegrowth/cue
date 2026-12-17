@@ -5,6 +5,10 @@
 // ended on (mcp_signed_in). A server's state is asked again every few seconds while a sign-in is under way.
 // The list is one line a server (state dot, name, claude.ai tag, tools, a switch); tapping a line opens its tools and
 // what can be done to it. claude.ai connectors never signed in to fold into one "N more from claude.ai" line.
+// A Pi session's list is the same (#1712): Cue's Pi extension runs the servers Claude Code would and says their state
+// (src-tauri/src/ipc/mcp_pi.rs). It turns them on or off and reconnects them; it can't sign in, so there's no Sign in.
+/** Who answers for a session's servers, in the panel's words. */
+const mcplWho = (sid) => (isPiMcp(sid) ? "Pi" : "Claude Code");
 const mcplCache = new Map();   // sid → { data, err, loading, at }
 const mcplBusy = new Map();    // "<sid>|<server>": { act, since }: something asked of it, not yet answered
 // #1530: a change on another machine can take a while, or not happen. While it's under way its line says what and
@@ -99,7 +103,7 @@ function mcplRowHtml(sid, m) {
   const btn = (act, label) => `<button class="btn small mcpl-btn" data-mcpl="${act}" ${attrHtml} ${busy ? "disabled" : ""}>${label}</button>`;
   const meta = busy ? mcplBusyWord(busy) : signing ? "finish signing in…" : watch && m.status === "pending" ? `connecting… ${mcplSecs(watch.since)}s` : m.status === "connected" ? `${tools.length} tool${tools.length === 1 ? "" : "s"}` : word;
   // Not signed in: Sign in on the line itself, so a connector unfolded from the claude.ai line is one tap from it.
-  const signInHtml = on && m.status === "needs-auth" && !busy ? btn("sign-in", signing ? "Sign in again" : "Sign in") : "";
+  const signInHtml = on && m.status === "needs-auth" && !busy && !isPiMcp(sid) ? btn("sign-in", signing ? "Sign in again" : "Sign in") : "";
   const metaHtml = signInHtml && !signing ? `<span class="grow"></span>` : `<span class="mcpl-meta ${signing ? "warn" : ""}">${esc(meta)}</span>`;
   const swHtml =`<button class="toggle mcpl-sw${on ? " on" : ""}" role="switch" aria-checked="${on ? "true" : "false"}" aria-label="${esc(mcplName(m))}" data-mcpl="${on ? "off" : "on"}" ${attrHtml} ${busy ? "disabled" : ""}><span></span></button>`;
   const lineHtml =`<div class="mcpl-row${open ? " open" : ""}" role="button" tabindex="0" aria-expanded="${open ? "true" : "false"}" data-mcpl="open" ${attrHtml}><span class="mcpl-dot ${tone}"></span><span class="mcpl-nm${on ? "" : " off"}">${esc(mcplName(m))}</span>${mcplClaudeAi(m) ? `<span class="mcpl-src">claude.ai</span>` : ""}${metaHtml}${signInHtml}${swHtml}</div>`;
@@ -108,7 +112,7 @@ function mcplRowHtml(sid, m) {
   const acts = busy || !on ? ""
     : m.status === "failed" ? btn("reconnect", "Reconnect")
     : m.status === "connected" ? `${btn("reconnect", "Reconnect")}${m.can_sign_out ? btn("sign-out", "Sign out") : ""}` : "";
-  const why = m.status === "failed" && m.error ? `<div class="mcpl-why">${esc(m.error)}</div>` : "";
+  const why = (m.status === "failed" || m.status === "needs-auth") && m.error ?`<div class="mcpl-why">${esc(m.error)}</div>` : "";
   const list = tools.length ? `<div class="mcpl-tools">${tools.map((t) => `<span>${esc(t)}</span>`).join("")}</div>` : "";
   const paste = signing?.paste ? `<div class="mcpl-paste"><input id="mcpl-paste-${signing.n}" data-mcpl-paste="${esc(k)}" placeholder="The address your browser ended on" value="${esc(signing.typed || "")}"/><button class="btn small primary mcpl-btn" data-mcpl="pasted" ${attrHtml} ${busy || !signing.typed ? "disabled" : ""}>Done</button></div>` : "";
   const noneHtml =!why && !list && !acts && !paste ? `<div class="mcpl-none">${on ? `It's ${esc(word)}; no tools yet.` : "Off. The switch turns it on."}</div>` : "";
@@ -129,7 +133,7 @@ function mcplItem(sid) {
   mcplLoad(sid, true);
   const servers = mcplCache.get(sid)?.data?.servers;
   const label = servers ? ["MCP servers", String(servers.length), ...mcplSummary(servers)].join(" · ") : "MCP servers…";
-  return `<button data-mcp-ask="${esc(sid)}">${esc(label)}<span>Sign in, reconnect, turn on or off: nothing restarts</span></button>`;
+  return `<button data-mcp-ask="${esc(sid)}">${esc(label)}<span>${isPiMcp(sid) ? "Reconnect" : "Sign in, reconnect"}, turn on or off: nothing restarts</span></button>`;
 }
 
 /** The panel: the total and each state's count, every server Claude Code has (claude.ai ones never signed in to
@@ -143,8 +147,8 @@ function mcpLivePanel(sid) {
   const [first, ...rest] = mcplSummary(servers);
   const sumHtml =servers.length ? `<div class="mcpl-sum"><b>${esc(first)}</b>${rest.map((s) => ` · ${esc(s)}`).join("")}</div>` : "";
   const body = c?.err ? `<div class="mcp-none">${esc(c.err)}</div>`
-    : !c?.data ? `<div class="mcp-none">Asking Claude Code…</div>`
-    : !servers.length ? `<div class="mcp-none">No MCP servers are set up in Claude Code</div>`
+    : !c?.data ? `<div class="mcp-none">Asking ${esc(mcplWho(sid))}…</div>`
+    : !servers.length ? `<div class="mcp-none">${isPiMcp(sid) ? "No MCP servers are set up for this folder in Claude Code, so Pi has none either" : "No MCP servers are set up in Claude Code"}</div>`
     : `${sumHtml}<div class="mcp-list live" data-mcp-key="live:${esc(sid)}">${shown.map((m) => mcplRowHtml(sid, m)).join("")}${mcplFoldHtml(sid, folded)}</div>`;
   // How many it has, so a list taller than the window (it scrolls) never reads as all of them.
   const count = servers.length ? String(servers.length) : "";
@@ -186,7 +190,7 @@ function mcplSettleAct(k, action, status) {
   if (!status) return;
   if ((action === "on" || action === "reconnect") && status === "pending") mcplWatch.set(k, { since: now(), until: now() + MCPL_CONNECT_WAIT });
   const wrong = (action === "off" && status !== "disabled") || (action === "on" && status === "disabled");
-  if (wrong) mcplFail.set(k, `Claude Code answered, but it's ${mcplState({ status })[0]} now. Refresh, or try again`);
+  if (wrong) mcplFail.set(k, `${mcplWho(k.split("|")[0])} answered, but it's ${mcplState({ status })[0]} now. Refresh, or try again`);
 }
 
 /** Opening a server's line, or the claude.ai line. */

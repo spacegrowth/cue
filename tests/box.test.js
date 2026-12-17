@@ -336,7 +336,7 @@ assert.strictEqual(c._pinTop, 1000);
   // ---- the chat box on it (chat/send.js deliver, chat/compose.js sendTo, chatTakeBack) ----
   const did = [];
   Object.assign(ctx, {
-    isParked: () => false, setParked() {}, isHostedClaude: () => true, cmdOf: (k) => (ctx.drafts[k]?.text.trim() === "/nope" ? null : "x"),
+    isParked: () => false, setParked() {}, isHostedClaude: () => true, isLiveMcp: () => true, cmdOf: (k) => (ctx.drafts[k]?.text.trim() === "/nope" ? null : "x"),
     openBtw: (sid, q) => did.push(["btw", q]), openMcp: (sid) => did.push(["mcp"]), runLine: (sid, l) => did.push(["run", l]),
     drawAtChatEnd: () => did.push(["end", ctx.outbox.length]), sent: (sid, t, n, via) => did.push(["sent", t, n, via]),
     deskSaid: (t) => t, focusComposer: (k) => did.push(["focus", k]), lastSent: null,

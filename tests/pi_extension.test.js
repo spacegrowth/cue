@@ -25,7 +25,7 @@ fs.writeFileSync(
   path.join(dir, "run.mjs"),
   `import ext from "./cue.ts";
 const on = {}, tools = {}, dialogs = [];
-ext({ on: (e, f) => (on[e] = f), registerTool: (t) => (tools[t.name] = t), setSessionName() {}, sendUserMessage() {} });
+ext({ on: (e, f) => (on[e] = f), registerTool: (t) => (tools[t.name] = t), registerCommand() {}, setSessionName() {}, sendUserMessage() {} });
 const ctx = {
   cwd: ${JSON.stringify(dir)}, hasUI: false, isIdle: () => true, abort() {}, getCommands: () => [],
   sessionManager: { getSessionId: () => "S1", getSessionFile: () => "" },

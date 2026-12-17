@@ -43,7 +43,17 @@ pub(super) struct Pi {
     /// first reply, so it may not be there yet).
     stated: bool,
     session_file: Option<String>,
+    /// Its MCP servers as Cue's extension last said them (#1712: its status line `cue:mcp`), and Cue's asks of them
+    /// waiting for Pi's "done", by request id (each answered with the servers as said by then).
+    mcp: Option<Value>,
+    mcp_asks: std::collections::HashSet<String>,
 }
+
+/// The status line Cue's Pi extension says its MCP servers' state on (pi/cue.ts `MCP_STATUS`).
+const MCP_STATUS: &str = "cue:mcp";
+/// The extension's command Cue asks about MCP servers with (pi/cue.ts): Pi runs it at once, even mid-turn, and
+/// answers once it's done, after the status line it said.
+const MCP_COMMAND: &str = "/cue-mcp";
 
 impl Pi {
     fn request_id(&mut self) -> String {
@@ -100,6 +110,10 @@ impl Pi {
     /// An extension's dialog: a card, kept until it's answered.
     fn dialog(&mut self, v: &Value) -> Vec<HostedEvent> {
         let method = str_of(v, "method").unwrap_or_default();
+        if method == "setStatus" && str_of(v, "statusKey").as_deref() == Some(MCP_STATUS) {
+            self.mcp = str_of(v, "statusText").and_then(|t| serde_json::from_str(&t).ok());
+            return vec![];
+        }
         if !DIALOGS.contains(&method.as_str()) {
             return vec![];
         }
@@ -178,10 +192,25 @@ impl Protocol for Pi {
 
     /// One of Pi's own requests (`{"type": "compact"}`, `set_model`, `get_available_models`): its answer is the
     /// `response` with this id (driver.rs).
+    /// `{"type": "cue_mcp", "ask": {…}}`: an ask of its MCP servers, as the extension's command (`MCP_COMMAND`).
     fn control(&mut self, mut body: Value) -> Option<(String, Vec<String>)> {
         let id = self.request_id();
+        if body["type"] == "cue_mcp" {
+            self.mcp_asks.insert(id.clone());
+            let message = format!("{MCP_COMMAND} {}", body.get("ask").cloned().unwrap_or(json!({})));
+            return Some((id.clone(), vec![json!({ "id": id, "type": "prompt", "message": message }).to_string()]));
+        }
         body["id"] = json!(id);
         Some((id, vec![body.to_string()]))
+    }
+
+    /// An MCP ask is answered with its servers as the extension said them; one it never said (an extension without
+    /// MCP: an older one) is an empty list.
+    fn control_answer(&mut self, id: &str, said: Result<Value, String>) -> Result<Value, String> {
+        if !self.mcp_asks.remove(id) {
+            return said;
+        }
+        said.map(|_| self.mcp.clone().unwrap_or_else(|| json!({ "servers": [] })))
     }
 
     fn answer(&mut self, request_id: &str, a: &Answer) -> Result<Vec<String>, String> {
@@ -212,7 +241,8 @@ impl Protocol for Pi {
         let id = str_of(&v, "id").unwrap_or_default();
         self.next_request = self.next_request.max(super::protocol::numbered(Some(&id)));
         match v.get("type").and_then(Value::as_str).unwrap_or_default() {
-            "prompt" => {
+            // An MCP ask of Cue's is no message of yours.
+            "prompt" if !str_of(&v, "message").unwrap_or_default().starts_with(MCP_COMMAND) => {
                 self.sent.insert(id, str_of(&v, "message").unwrap_or_default());
             }
             "abort" => self.stopped = self.in_turn,

@@ -17,6 +17,11 @@ impl Hub {
         self.read(|st| st.sessions.origin(session_id))
     }
 
+    /// `msg` down the connection of a session that listens on one (a terminal Pi: Cue's extension). False when none.
+    pub(crate) fn tell_listening(&self, session_id: &str, msg: serde_json::Value) -> bool {
+        self.read(|st| st.subscribers.get(session_id).map(|(_, tx)| tx.send(msg).is_ok()).unwrap_or(false))
+    }
+
     /// Every live session as it was when Cue last ran (each with its name): what a reboot may
     /// have left without a tmux pane.
     pub fn saved_sessions(&self) -> Vec<crate::sessions::Session> {

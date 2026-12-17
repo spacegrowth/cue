@@ -85,7 +85,8 @@ function gateMode(): Gate {
 
 function needsGate(toolName: string, input: any, mode: Gate): boolean {
 	if (mode === "off") return false;
-	if (mode === "all") return ["bash", "write", "edit"].includes(toolName);
+	// An MCP server's tool asks too (Claude Code asks about those).
+	if (mode === "all") return ["bash", "write", "edit"].includes(toolName) || toolName.startsWith("mcp__");
 	return toolName === "bash" && DANGEROUS.some((p) => p.test(String(input?.command ?? "")));
 }
 
@@ -284,6 +285,524 @@ function askCue(ask: object) {
 
 const never = new Promise<never>(() => {});
 
+// ---------- MCP servers (#1712) ----------
+// Pi has no MCP of its own, so this extension is its MCP client: it reads the servers Claude Code would run in this
+// folder (the same config files), starts each, and gives Pi their tools as `mcp__<server>__<tool>`, as Claude Code
+// names them. Each server's state goes to Cue for its MCP servers list: hosted, as Pi's status line `cue:mcp` (Cue
+// reads it from Pi's output, here or on a machine); a terminal Pi on this Mac, as `pi-mcp/<session>.json` in Cue's
+// folder. Cue turns one off or on, or reconnects it, with `/cue-mcp {"action":…,"server":…}` (hosted) or a `mcp`
+// message on its connection (terminal). Off is kept in the conversation, so a restart keeps it off.
+
+type McpDef = { type?: string; command?: string; args?: string[]; env?: Record<string, string>; url?: string; headers?: Record<string, string>; cwd?: string };
+type McpStatus = "pending" | "connected" | "failed" | "needs-auth" | "disabled";
+type McpTool = { name: string; description?: string; inputSchema?: any };
+export type McpFound = { name: string; scope: string; def: McpDef; off: boolean };
+/** A server as it runs: `off` now (Claude Code's off, or Cue's here), `offInClaude` Claude Code's alone. */
+type McpServer = McpFound & { offInClaude: boolean; status: McpStatus; error?: string; tools: McpTool[]; conn?: McpConn; tries: number };
+/** Servers turned off, or on over Claude Code's off, from Cue in this conversation. */
+type McpHere = { off: string[]; on: string[] };
+
+function readJson(p: string): any {
+	try {
+		return JSON.parse(fs.readFileSync(p, "utf8"));
+	} catch {
+		return null;
+	}
+}
+const defsIn = (v: any): [string, McpDef][] => (v && typeof v === "object" ? (Object.entries(v).filter(([, d]) => d && typeof d === "object") as [string, McpDef][]) : []);
+const strings = (v: any): string[] => (Array.isArray(v) ? v.filter((s) => typeof s === "string") : []);
+
+/** The folder Claude Code keys `projects[…]` by: the nearest one holding `.git`, else `cwd` (logs/mcp.rs project_key). */
+function projectKey(cwd: string): string {
+	for (let d = cwd; ; d = path.dirname(d)) {
+		if (fs.existsSync(path.join(d, ".git"))) return d;
+		if (path.dirname(d) === d) return cwd;
+	}
+}
+
+/** `*` matches any run of characters, the rest literally. */
+function glob(pattern: string, text: string): boolean {
+	const re = new RegExp(`^${pattern.split("*").map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`);
+	return re.test(text);
+}
+
+/**
+ * The servers Claude Code runs for a session in `cwd` (logs/mcp.rs reads the same): yours (`mcpServers` in
+ * ~/.claude.json), this folder's (`projects[<repo>].mcpServers`), then every `.mcp.json` from `cwd` up that its settings
+ * approve; the first of a name wins. Ones turned off in Claude Code here (`disabledMcpServers`) are listed off; ones a
+ * settings file's `deniedMcpServers` names are left out, as Claude Code never loads them.
+ */
+export function mcpFound(cwd: string, home = os.homedir()): McpFound[] {
+	const cfg = readJson(path.join(home, ".claude.json")) ?? {};
+	const key = projectKey(cwd);
+	const proj = cfg.projects?.[key] ?? {};
+	const settings = [path.join(home, ".claude", "settings.json"), ...[key, cwd].flatMap((d) => ["settings.json", "settings.local.json"].map((f) => path.join(d, ".claude", f)))]
+		.filter((f, i, all) => all.indexOf(f) === i)
+		.concat(home === os.homedir() ? ["/Library/Application Support/ClaudeCode/managed-settings.json"] : [])
+		.map(readJson)
+		.filter(Boolean);
+	const sources = [proj, ...settings];
+	const all = sources.some((s) => s.enableAllProjectMcpServers === true);
+	const approved = new Set(sources.flatMap((s) => strings(s.enabledMcpjsonServers)));
+	const refused = new Set(sources.flatMap((s) => strings(s.disabledMcpjsonServers)));
+	const off = new Set(strings(proj.disabledMcpServers));
+	const denied = settings.flatMap((s) => (Array.isArray(s.deniedMcpServers) ? s.deniedMcpServers : []));
+	const blocked = (name: string, d: McpDef) => {
+		const command = [d.command, ...strings(d.args)].filter(Boolean);
+		return denied.some(
+			(e: any) =>
+				e?.serverName === name ||
+				(typeof e?.serverUrl === "string" && !!d.url && glob(e.serverUrl, d.url)) ||
+				(Array.isArray(e?.serverCommand) && command.length > 0 && e.serverCommand.join("\0") === command.join("\0")),
+		);
+	};
+	const jsons: string[] = [];
+	for (let d = cwd; ; d = path.dirname(d)) {
+		const f = path.join(d, ".mcp.json");
+		if (fs.existsSync(f)) jsons.push(f);
+		if (path.dirname(d) === d) break;
+	}
+	const found: McpFound[] = [];
+	const add = (name: string, scope: string, def: McpDef) => {
+		if (found.some((f) => f.name === name) || blocked(name, def)) return;
+		found.push({ name, scope, def, off: off.has(name) });
+	};
+	for (const [n, d] of defsIn(cfg.mcpServers)) add(n, "user", d);
+	for (const [n, d] of defsIn(proj.mcpServers)) add(n, "local", d);
+	for (const f of jsons) for (const [n, d] of defsIn(readJson(f)?.mcpServers)) if (!refused.has(n) && (all || approved.has(n))) add(n, "project", d);
+	return found;
+}
+
+/** `${VAR}` and `${VAR:-default}` filled in from the environment, as Claude Code does in `.mcp.json`. */
+export function expandEnv<T>(v: T, env: Record<string, string | undefined> = process.env): T {
+	if (typeof v === "string") return v.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g, (_m, k, dflt) => env[k] ?? dflt ?? "") as T;
+	if (Array.isArray(v)) return v.map((x) => expandEnv(x, env)) as T;
+	if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, expandEnv(x, env)])) as T;
+	return v;
+}
+
+/** A server wants a sign-in Pi can't do (its OAuth is Claude Code's). */
+class McpNeedsAuth extends Error {}
+
+const MCP_PROTOCOL = "2025-06-18";
+/** How long a server gets to start and list its tools (Claude Code's MCP_TIMEOUT, else 30 s). */
+const MCP_CONNECT_MS = Number(process.env.MCP_TIMEOUT) || 30_000;
+/** How long one tool call may take (Claude Code's MCP_TOOL_TIMEOUT, else 10 minutes). */
+const MCP_CALL_MS = Number(process.env.MCP_TOOL_TIMEOUT) || 600_000;
+
+/** One connection to a server: JSON-RPC requests and their answers, over its stdio or the web. */
+abstract class McpConn {
+	private next = 1;
+	private waiting = new Map<number, { ok: (v: any) => void; no: (e: Error) => void }>();
+	closed = false;
+	onClose: (why: string) => void = () => {};
+	protected abstract send(msg: object): Promise<void>;
+	abstract close(): void;
+	/** A message from the server: an answer to one of ours, or a request of its own (only ping is answered). */
+	protected received(m: any) {
+		if (m?.id !== undefined && m.method) {
+			void this.send(m.method === "ping" ? { jsonrpc: "2.0", id: m.id, result: {} } : { jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "Not supported by Cue's Pi client" } }).catch(() => {});
+			return;
+		}
+		const w = typeof m?.id === "number" ? this.waiting.get(m.id) : undefined;
+		if (!w) return;
+		this.waiting.delete(m.id);
+		if (m.error) w.no(new Error(String(m.error.message ?? "the server refused")));
+		else w.ok(m.result);
+	}
+	protected failAll(why: string) {
+		for (const w of this.waiting.values()) w.no(new Error(why));
+		this.waiting.clear();
+	}
+	request(method: string, params: object, ms: number, signal?: AbortSignal): Promise<any> {
+		if (this.closed) return Promise.reject(new Error("the server isn't connected"));
+		const id = this.next++;
+		return new Promise((ok, no) => {
+			const timer = setTimeout(() => done(new Error(`no answer in ${Math.round(ms / 1000)} s`)), ms);
+			const abort = () => {
+				void this.send({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: id, reason: "stopped" } }).catch(() => {});
+				done(new Error("stopped"));
+			};
+			const done = (e?: Error, v?: any) => {
+				clearTimeout(timer);
+				signal?.removeEventListener("abort", abort);
+				this.waiting.delete(id);
+				e ? no(e) : ok(v);
+			};
+			signal?.addEventListener("abort", abort, { once: true });
+			this.waiting.set(id, { ok: (v) => done(undefined, v), no: (e) => done(e) });
+			this.send({ jsonrpc: "2.0", id, method, params }).catch((e) => done(e instanceof Error ? e : new Error(String(e))));
+		});
+	}
+	notify(method: string, params: object = {}) {
+		return this.send({ jsonrpc: "2.0", method, params }).catch(() => {});
+	}
+}
+
+/** A server Pi starts itself, speaking JSON lines on its stdin and stdout. */
+class StdioConn extends McpConn {
+	private child: ReturnType<typeof spawn>;
+	private stderr = "";
+	constructor(def: McpDef, cwd: string) {
+		super();
+		this.child = spawn(def.command!, def.args ?? [], { cwd: def.cwd || cwd, env: { ...process.env, ...(def.env ?? {}) }, stdio: ["pipe", "pipe", "pipe"] });
+		const lines = readline.createInterface({ input: this.child.stdout! });
+		lines.on("error", () => {});
+		lines.on("line", (l) => {
+			try {
+				this.received(JSON.parse(l));
+			} catch {}
+		});
+		this.child.stderr?.on("data", (d) => (this.stderr = (this.stderr + d).slice(-600)));
+		this.child.stdin?.on("error", () => {});
+		const gone = (why: string) => {
+			if (this.closed) return;
+			this.closed = true;
+			const last = this.stderr.trim().split("\n").pop() ?? "";
+			this.failAll(last ? `${why}: ${last}` : why);
+			this.onClose(last ? `${why}: ${last}` : why);
+		};
+		this.child.on("error", (e) => gone(`couldn't start ${def.command}: ${e.message}`));
+		this.child.on("exit", (code) => gone(`it exited (${code ?? "signal"})`));
+	}
+	protected send(msg: object) {
+		return new Promise<void>((ok, no) => {
+			if (this.closed || !this.child.stdin?.writable) return no(new Error("the server isn't running"));
+			this.child.stdin.write(JSON.stringify(msg) + "\n", (e) => (e ? no(e) : ok()));
+		});
+	}
+	close() {
+		if (this.closed) return;
+		this.closed = true;
+		this.failAll("closed");
+		try {
+			this.child.kill();
+		} catch {}
+	}
+}
+
+/** Server-sent events in a fetch body: each event's name and data, as they come. */
+async function* sseEvents(body: ReadableStream<Uint8Array>, signal?: AbortSignal): AsyncGenerator<{ event: string; data: string }> {
+	const reader = body.getReader();
+	const dec = new TextDecoder();
+	let buf = "";
+	try {
+		while (!signal?.aborted) {
+			const { value, done } = await reader.read();
+			if (done) break;
+			buf += dec.decode(value, { stream: true }).replace(/\r\n?/g, "\n");
+			let i;
+			while ((i = buf.indexOf("\n\n")) >= 0) {
+				const block = buf.slice(0, i);
+				buf = buf.slice(i + 2);
+				let event = "message";
+				const data: string[] = [];
+				for (const l of block.split("\n")) {
+					if (l.startsWith("event:")) event = l.slice(6).trim();
+					else if (l.startsWith("data:")) data.push(l.slice(5).replace(/^ /, ""));
+				}
+				if (data.length) yield { event, data: data.join("\n") };
+			}
+		}
+	} finally {
+		reader.cancel().catch(() => {});
+	}
+}
+
+/** A server on the web, Streamable HTTP: each message POSTed, its answer in the reply (JSON or a short event stream). */
+class HttpConn extends McpConn {
+	private session = "";
+	private stop = new AbortController();
+	private url: string;
+	private headers: Record<string, string>;
+	constructor(url: string, headers: Record<string, string>) {
+		super();
+		this.url = url;
+		this.headers = headers;
+	}
+	protected async send(msg: object) {
+		const res = await fetch(this.url, {
+			method: "POST",
+			signal: this.stop.signal,
+			headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": MCP_PROTOCOL, ...(this.session ? { "mcp-session-id": this.session } : {}), ...this.headers },
+			body: JSON.stringify(msg),
+		});
+		if (res.status === 401 || res.status === 403) throw new McpNeedsAuth("it needs a sign-in");
+		this.session = res.headers.get("mcp-session-id") ?? this.session;
+		if (!res.ok) throw new Error(`it answered ${res.status} ${res.statusText}`.trim());
+		if (!res.body || res.status === 202) return;
+		if ((res.headers.get("content-type") ?? "").includes("text/event-stream")) {
+			// Read it in the background: the answer is one of its events.
+			void (async () => {
+				try {
+					for await (const e of sseEvents(res.body!, this.stop.signal)) {
+						try {
+							this.received(JSON.parse(e.data));
+						} catch {}
+					}
+				} catch {}
+			})();
+			return;
+		}
+		const text = await res.text();
+		try {
+			const m = JSON.parse(text);
+			for (const one of Array.isArray(m) ? m : [m]) this.received(one);
+		} catch {}
+	}
+	close() {
+		if (this.closed) return;
+		this.closed = true;
+		this.failAll("closed");
+		if (this.session) void fetch(this.url, { method: "DELETE", headers: { "mcp-session-id": this.session, ...this.headers } }).catch(() => {});
+		this.stop.abort();
+	}
+}
+
+/** A server on the web, the older SSE way: one event stream for its answers, which names where to POST. */
+class SseConn extends McpConn {
+	private post = "";
+	private stop = new AbortController();
+	private url: string;
+	private headers: Record<string, string>;
+	constructor(url: string, headers: Record<string, string>) {
+		super();
+		this.url = url;
+		this.headers = headers;
+	}
+	/** Open the stream and wait for the address to POST to. */
+	async open(ms: number) {
+		const res = await fetch(this.url, { headers: { accept: "text/event-stream", ...this.headers }, signal: this.stop.signal });
+		if (res.status === 401 || res.status === 403) throw new McpNeedsAuth("it needs a sign-in");
+		if (!res.ok || !res.body) throw new Error(`it answered ${res.status} ${res.statusText}`.trim());
+		let ready: (v?: unknown) => void = () => {};
+		const endpoint = new Promise((r) => (ready = r));
+		void (async () => {
+			try {
+				for await (const e of sseEvents(res.body!, this.stop.signal)) {
+					if (e.event === "endpoint") {
+						this.post = new URL(e.data.trim(), this.url).toString();
+						ready();
+					} else
+						try {
+							this.received(JSON.parse(e.data));
+						} catch {}
+				}
+			} catch {}
+			if (!this.closed) {
+				this.closed = true;
+				this.failAll("its stream ended");
+				this.onClose("its stream ended");
+			}
+		})();
+		await Promise.race([endpoint, new Promise((_, no) => setTimeout(() => no(new Error("it never said where to send")), ms))]);
+	}
+	protected async send(msg: object) {
+		const res = await fetch(this.post, { method: "POST", headers: { "content-type": "application/json", ...this.headers }, body: JSON.stringify(msg), signal: this.stop.signal });
+		if (res.status === 401 || res.status === 403) throw new McpNeedsAuth("it needs a sign-in");
+		if (!res.ok) throw new Error(`it answered ${res.status} ${res.statusText}`.trim());
+	}
+	close() {
+		if (this.closed) return;
+		this.closed = true;
+		this.failAll("closed");
+		this.stop.abort();
+	}
+}
+
+/** A Pi tool name for a server's tool: `mcp__<server>__<tool>`, as Claude Code names them, in what models take (64 at most). */
+export function mcpToolName(server: string, tool: string): string {
+	const clean = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, "_");
+	const name = `mcp__${clean(server)}__${clean(tool)}`;
+	if (name.length <= 64) return name;
+	let h = 0;
+	for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+	return `${name.slice(0, 55)}_${h.toString(36).slice(0, 8)}`;
+}
+
+/** Most of a tool's answer the model is given, in characters (about Claude Code's 25,000 tokens). */
+const MCP_RESULT_CAP = 100_000;
+
+/** A tool's answer as Pi's content: text, pictures, and what a resource holds. */
+export function mcpContent(result: any): any[] {
+	const out: any[] = [];
+	for (const c of Array.isArray(result?.content) ? result.content : []) {
+		if (c?.type === "text") out.push({ type: "text", text: String(c.text ?? "") });
+		else if (c?.type === "image" && c.data) out.push({ type: "image", data: c.data, mimeType: c.mimeType ?? "image/png" });
+		else if (c?.type === "resource") out.push({ type: "text", text: c.resource?.text ?? `[resource ${c.resource?.uri ?? ""}${c.resource?.blob ? `, ${c.resource.mimeType ?? "binary"}` : ""}]` });
+		else if (c?.type === "resource_link") out.push({ type: "text", text: `[resource ${c.uri ?? ""}${c.name ? ` (${c.name})` : ""}]` });
+		else if (c?.type === "audio") out.push({ type: "text", text: `[audio, ${c.mimeType ?? "unknown type"}]` });
+	}
+	if (!out.length && result?.structuredContent !== undefined) out.push({ type: "text", text: JSON.stringify(result.structuredContent) });
+	if (!out.length) out.push({ type: "text", text: "(no output)" });
+	let left = MCP_RESULT_CAP;
+	return out.map((c) => {
+		if (c.type !== "text") return c;
+		const text = c.text.length > left ? `${c.text.slice(0, Math.max(0, left))}\n\n[cut: the tool's answer was ${c.text.length} characters]` : c.text;
+		left -= c.text.length;
+		return { type: "text", text };
+	});
+}
+
+/**
+ * Every server of this session, and what Cue is told about them. `register` gives Pi a tool; `active` sets which of
+ * Pi's tools are on (each server's go off with it).
+ */
+class McpHub {
+	servers: McpServer[] = [];
+	private registered = new Set<string>();
+	private pi: ExtensionAPI;
+	private report: () => void;
+	constructor(pi: ExtensionAPI, report: () => void) {
+		this.pi = pi;
+		this.report = report;
+	}
+
+	/** Servers turned off or on from Cue in this conversation, over what Claude Code has for the folder. */
+	here: McpHere = { off: [], on: [] };
+
+	/** Start every server found for `cwd` that isn't off (Claude Code's off, or turned off in this conversation). */
+	start(cwd: string, here: McpHere) {
+		this.closeAll();
+		this.here = { off: [...here.off], on: [...here.on] };
+		this.servers = mcpFound(cwd).map((f) => ({ ...f, def: expandEnv(f.def), offInClaude: f.off, off: here.off.includes(f.name) || (f.off && !here.on.includes(f.name)), status: "pending" as McpStatus, tools: [], tries: 0 }));
+		for (const s of this.servers) {
+			if (s.off) s.status = "disabled";
+			else void this.connect(s, cwd);
+		}
+		this.report();
+	}
+
+	/** Connect `s` and give Pi its tools; its state as it goes. */
+	async connect(s: McpServer, cwd: string) {
+		s.conn?.close();
+		const n = ++s.tries;
+		Object.assign(s, { status: "pending", error: undefined, tools: [], conn: undefined });
+		this.setActive();
+		this.report();
+		const kind = s.def.type ?? (s.def.command ? "stdio" : "http");
+		let conn: McpConn | undefined;
+		try {
+			const headers = s.def.headers ?? {};
+			if (kind === "stdio") {
+				if (!s.def.command) throw new Error("it has no command");
+				conn = new StdioConn(s.def, cwd);
+			} else if (kind === "http" || kind === "sse") {
+				if (!s.def.url) throw new Error("it has no url");
+				conn = kind === "sse" ? new SseConn(s.def.url, headers) : new HttpConn(s.def.url, headers);
+				if (conn instanceof SseConn) await conn.open(MCP_CONNECT_MS);
+			} else throw new Error(`Pi can't reach a “${kind}” server`);
+			s.conn = conn;
+			conn.onClose = (why) => {
+				if (s.conn !== conn || s.tries !== n) return;
+				Object.assign(s, { status: "failed", error: why, conn: undefined });
+				this.setActive();
+				this.report();
+			};
+			await conn.request("initialize", { protocolVersion: MCP_PROTOCOL, capabilities: {}, clientInfo: { name: "cue-pi", version: "1" } }, MCP_CONNECT_MS);
+			await conn.notify("notifications/initialized");
+			const tools: McpTool[] = [];
+			let cursor: string | undefined;
+			do {
+				const page = await conn.request("tools/list", cursor ? { cursor } : {}, MCP_CONNECT_MS);
+				tools.push(...(Array.isArray(page?.tools) ? page.tools.filter((t: any) => typeof t?.name === "string") : []));
+				cursor = typeof page?.nextCursor === "string" && page.nextCursor ? page.nextCursor : undefined;
+			} while (cursor);
+			if (s.tries !== n || s.off) return conn.close();
+			Object.assign(s, { status: "connected", tools });
+			for (const t of tools) this.register(s.name, t);
+		} catch (e: any) {
+			conn?.close();
+			if (s.tries !== n) return;
+			Object.assign(s, { status: e instanceof McpNeedsAuth ? "needs-auth" : "failed", error: e instanceof McpNeedsAuth ? "It needs a sign-in, which Pi can't do: Claude Code's sign-ins are its own" : String(e?.message ?? e), conn: undefined });
+		}
+		this.setActive();
+		this.report();
+	}
+
+	private register(server: string, t: McpTool) {
+		const name = mcpToolName(server, t.name);
+		if (this.registered.has(name)) return;
+		this.registered.add(name);
+		const schema = t.inputSchema && typeof t.inputSchema === "object" && !Array.isArray(t.inputSchema) ? t.inputSchema : {};
+		const hub = this;
+		this.pi.registerTool({
+			name,
+			label: `${server}: ${t.name}`,
+			description: (t.description || `${t.name}, from the MCP server ${server}`).slice(0, 2000),
+			parameters: { type: "object", properties: {}, ...schema } as any,
+			async execute(_id: string, params: any, signal?: AbortSignal) {
+				return hub.call(server, t.name, params, signal);
+			},
+		} as any);
+	}
+
+	/** Call `tool` on `server`: its answer as Pi's content; an error result, or a server that's gone, fails it. */
+	async call(server: string, tool: string, params: any, signal?: AbortSignal) {
+		const s = this.servers.find((x) => x.name === server);
+		if (!s?.conn || s.status !== "connected") throw new Error(`The MCP server ${server} isn't connected${s?.status === "disabled" ? " (it's turned off)" : ""}`);
+		const result = await s.conn.request("tools/call", { name: tool, arguments: params ?? {} }, MCP_CALL_MS, signal);
+		const content = mcpContent(result);
+		if (result?.isError) throw new Error(content.map((c: any) => (c.type === "text" ? c.text : "")).join("\n") || "the tool failed");
+		return { content, details: { server, tool } };
+	}
+
+	/** Pi's tools on: its own and other extensions' as they are, each server's only while it's connected. */
+	private setActive() {
+		const ours = new Map<string, boolean>();
+		for (const s of this.servers) for (const t of s.tools) ours.set(mcpToolName(s.name, t.name), s.status === "connected");
+		for (const n of this.registered) if (!ours.has(n)) ours.set(n, false);
+		try {
+			const now = this.pi.getActiveTools();
+			const next = [...now.filter((n) => !ours.has(n)), ...[...ours].filter(([, on]) => on).map(([n]) => n)];
+			if (next.length !== now.length || next.some((n) => !now.includes(n))) this.pi.setActiveTools(next);
+		} catch {}
+	}
+
+	/** Cue's ask: "on", "off", "reconnect" a server (`ms`: how long to wait for it to connect before answering). */
+	async act(action: string, server: string, cwd: string, ms = 12_000) {
+		const s = this.servers.find((x) => x.name === server);
+		if (!s) return;
+		const choose = (on: boolean) => {
+			this.here.off = this.here.off.filter((n) => n !== server).concat(on ? [] : [server]);
+			// On over Claude Code's off is kept; on where Claude Code has it on needs no word.
+			this.here.on = this.here.on.filter((n) => n !== server).concat(on && s.offInClaude ? [server] : []);
+		};
+		if (action === "off") {
+			choose(false);
+			s.off = true;
+			s.tries++;
+			s.conn?.close();
+			Object.assign(s, { status: "disabled", error: undefined, tools: [], conn: undefined });
+			this.setActive();
+			this.report();
+		} else if (action === "on" || action === "reconnect") {
+			choose(true);
+			s.off = false;
+			await Promise.race([this.connect(s, cwd), new Promise((r) => setTimeout(r, ms))]);
+		}
+	}
+
+	/** What Cue's list shows (ipc/mcp_live.rs `rows` for Claude Code): name, state, where from, tools, why it failed. */
+	rows() {
+		return this.servers.map((s) => ({ name: s.name, title: null, status: s.status, scope: s.scope, error: s.error ?? null, tools: s.tools.map((t) => t.name), can_sign_out: false }));
+	}
+
+	closeAll() {
+		for (const s of this.servers) {
+			s.tries++;
+			s.conn?.close();
+		}
+	}
+}
+
+/** Where a terminal Pi on this Mac leaves its servers' state for Cue (hosted ones say it in Pi's output). */
+const MCP_STATE_DIR = path.join(CUE_HOME, "pi-mcp");
+/** The status line a hosted Pi says its servers' state in; Cue reads it (hosted/pi.rs). */
+const MCP_STATUS = "cue:mcp";
+/** The conversation entry that keeps which servers were turned off here. */
+const MCP_OFF_ENTRY = "cue-mcp-off";
+
 /**
  * Ask me before (Cue's hub/guard.rs): a command that may be one of the steps its project's Desk asks first about (a
  * push, a release, deleting files) goes to Cue before it runs, with the branch checked out here. Cue answers
@@ -431,9 +950,74 @@ export default function (pi: ExtensionAPI) {
 		turn = [];
 		hooked = false;
 	});
+	// MCP servers (#1712): started with the session, their state told to Cue as it changes.
+	let mcpCtx: ExtensionContext | undefined;
+	const mcpReport = () => {
+		const ctx = mcpCtx;
+		if (!ctx) return;
+		const servers = mcp.rows();
+		if (HOSTED) {
+			try {
+				ctx.ui.setStatus(MCP_STATUS, JSON.stringify({ servers }));
+			} catch {}
+			return;
+		}
+		if (ON_MACHINE) return;
+		try {
+			fs.mkdirSync(MCP_STATE_DIR, { recursive: true });
+			const file = path.join(MCP_STATE_DIR, `${ctx.sessionManager.getSessionId()}.json`);
+			const tmp = `${file}.${process.pid}.tmp`;
+			fs.writeFileSync(tmp, JSON.stringify({ at_ms: Date.now(), pid: process.pid, servers }));
+			fs.renameSync(tmp, file);
+		} catch {}
+	};
+	const mcp = new McpHub(pi, mcpReport);
+	// Pi leaving without its shutdown event (a signal): the servers it started go with it.
+	process.once("exit", () => mcp.closeAll());
+	/** Cue's ask of the servers (`{"action": "status" | "on" | "off" | "reconnect", "server": …}`), then their state told. */
+	const mcpAsked = async (said: any, ctx: ExtensionContext) => {
+		mcpCtx = ctx;
+		const action = String(said?.action ?? "status");
+		if (action !== "status") {
+			const before = JSON.stringify(mcp.here);
+			await mcp.act(action, String(said?.server ?? ""), ctx.cwd);
+			if (JSON.stringify(mcp.here) !== before)
+				try {
+					pi.appendEntry(MCP_OFF_ENTRY, { off: [...mcp.here.off], on: [...mcp.here.on] });
+				} catch {}
+		}
+		mcpReport();
+	};
+	pi.registerCommand("cue-mcp", {
+		description: "Cue's MCP servers list uses this",
+		handler: async (args: string, ctx: any) => {
+			let said: any = {};
+			try {
+				said = JSON.parse(args || "{}");
+			} catch {}
+			await mcpAsked(said, ctx);
+		},
+	});
+	pi.on("session_start", async (_e, ctx) => {
+		mcpCtx = ctx;
+		if (process.env.CUE_PI_MCP === "0") return undefined;
+		let here: McpHere = { off: [], on: [] };
+		try {
+			for (const e of ctx.sessionManager.getBranch() as any[])
+				if (e?.type === "custom" && e.customType === MCP_OFF_ENTRY) here = { off: strings(e.data?.off), on: strings(e.data?.on) };
+		} catch {}
+		mcp.start(ctx.cwd, here);
+		return undefined;
+	});
+
 	pi.on("session_shutdown", async (_e, ctx) => {
 		shuttingDown = true;
 		replySock?.destroy();
+		mcp.closeAll();
+		if (!HOSTED && !ON_MACHINE)
+			try {
+				fs.rmSync(path.join(MCP_STATE_DIR, `${ctx.sessionManager.getSessionId()}.json`), { force: true });
+			} catch {}
 		// On a machine, handed to the hook before Pi exits.
 		await sendEvent(ctx, "ended");
 	});
@@ -452,7 +1036,7 @@ export default function (pi: ExtensionAPI) {
 			// box; Pi's built-ins Cue knows itself. Sent on connecting, and again when Cue asks (Refresh).
 			const commands = () => {
 				try {
-					return ctx.getCommands().map((c) => ({ name: c.name, description: c.description ?? "", source: c.source }));
+					return ctx.getCommands().filter((c) => c.name !== "cue-mcp").map((c) => ({ name: c.name, description: c.description ?? "", source: c.source }));
 				} catch {
 					return [];
 				}
@@ -471,6 +1055,11 @@ export default function (pi: ExtensionAPI) {
 					// Stop button / Esc twice in Cue: abort the turn, like Esc in Pi's own terminal.
 					if (m.type === "interrupt") {
 						if (!ctx.isIdle()) ctx.abort();
+						return;
+					}
+					// Cue's MCP servers list: a server turned on or off, reconnected, or its state asked again.
+					if (m.type === "mcp") {
+						void mcpAsked(m, ctx);
 						return;
 					}
 					// Renamed in Cue: the same as /name in Pi.

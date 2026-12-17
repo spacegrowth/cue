@@ -41,6 +41,11 @@ pub(super) trait Protocol: Send {
     fn control(&mut self, _body: serde_json::Value) -> Option<(String, Vec<String>)> {
         None
     }
+    /// The answer a `control` request `id` is given, from what the agent `said` to it: as said, unless the protocol
+    /// keeps the real answer itself (Pi's MCP state, said on its status line before its plain "done").
+    fn control_answer(&mut self, _id: &str, said: Result<serde_json::Value, String>) -> Result<serde_json::Value, String> {
+        said
+    }
     /// The conversation's id, once the agent has said it, for one that picks its own (Codex); None: the one Cue
     /// started it with.
     fn session_id(&self) -> Option<String> {

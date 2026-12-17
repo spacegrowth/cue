@@ -73,10 +73,10 @@ function forkItem(sid, s) {
   return `<button data-fork="${esc(sid)}" ${btwForking != null ? "disabled" : ""}>Fork<span>Its conversation goes on as a new session too, with -fork on its name; this one carries on as it is</span></button>`;
 }
 /** ⋯ → MCP servers…, for a Claude Code session on this Mac: how many it runs with. A hosted one's (here or on a
- *  machine) is Claude Code's own list (chat/mcp_live.js). */
+ *  machine) is Claude Code's own list, and a Pi's its extension's (chat/mcp_live.js). */
 function mcpItem(sid) {
   const s = sessionOf(sid);
-  if (isHostedClaude(sid)) return mcplItem(sid);
+  if (isLiveMcp(sid)) return mcplItem(sid);
   if (s?.harness !== "claude" || s?.machine) return "";
   mcpLoad(sid);
   const n = mcpOnCount(sid);

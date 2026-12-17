@@ -315,10 +315,13 @@ pub fn for_pi(reported: &[crate::model::AgentCmd]) -> Vec<Cmd> {
         fixed("hotkeys", "Show all keyboard shortcuts", ""),
         fixed("bug", "Report a bug to the Pi developers", "<description>"),
         fixed("quit", "Quit Pi", ""),
+        // Not Pi's: Cue opens its MCP servers list for it (ui/chat/send.js; Cue's Pi extension runs them).
+        fixed("mcp", "MCP servers: turn on or off, reconnect", ""),
     ];
     for c in reported {
         let name = c.name.trim().trim_start_matches('/');
-        if name.is_empty() || list.iter().any(|k| k.name == name) {
+        // Cue's own (its MCP servers list asks with it, ipc/mcp_pi.rs): not one to type.
+        if name.is_empty() || name == "cue-mcp" || list.iter().any(|k| k.name == name) {
             continue;
         }
         // A prompt template or a skill becomes a prompt (a turn starts); an extension's command runs itself.

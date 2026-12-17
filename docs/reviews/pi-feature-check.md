@@ -91,7 +91,7 @@ Fixing this first (item A below) fixes or unblocks about a third of the list.
 | Context, model and cost in the chat header | ✅ | Read from Pi's file (`logs/steps/observe.rs:146`). |
 | Board usage and limits | ✖ | No Pi meter (`config.rs:121`). ChatGPT plan limits aren't read. |
 | Insights tab | ✅ | |
-| MCP servers | — | Pi has no MCP. The menu item is hidden. |
+| MCP servers | ✅ | #1712: Cue's Pi extension runs the servers Claude Code would in that folder (yours, the folder's, approved `.mcp.json` ones) and gives Pi their tools. ⋯ → MCP servers and `/mcp` list them with their state; on, off and reconnect work. No sign-in (see H). |
 | Crew (teammates) | ✅ | Since #1711: a `CREW: <name> \| <what>` line starts a member as a Pi session of its own, shown in the crew drawer and on the Loops page; its reply comes back as a message; `CREW TO:` and `CREW STOP:` (`hub/team/members.rs`). Codex the same. |
 
 ### Desk and loops
@@ -207,5 +207,39 @@ rename and stop for a terminal Pi on a machine (they go over the socket). Tested
 Files: `ipc/sessions.rs`, `btw.rs`, `ui/chat/compose.js`, `ui/chat/more_menu.js`, `logs/archive.rs`,
 `ipc/restore.rs`, `ui/sheets.js`, `machines/hooks/setup.rs`, `machines/mod.rs`.
 
+**H. MCP servers in Pi** — done in #1712. Pi has no MCP of its own, so Cue's Pi extension (`pi/cue.ts`, the MCP
+section) is its MCP client:
+- **Which servers**: the ones Claude Code runs for the folder, from the same files (`logs/mcp.rs` reads them too):
+  `mcpServers` in `~/.claude.json` (yours), `projects[<repo>].mcpServers` (the folder's), and every `.mcp.json` from
+  the folder up that Claude Code's settings approve. A settings file's `deniedMcpServers` leaves one out. One Claude
+  Code has off there (`disabledMcpServers`) is listed off. `${VAR}` and `${VAR:-default}` are filled in from the
+  environment.
+- **How it reaches them**: a server it starts (stdio), Streamable HTTP (a reply as JSON or as an event stream), and
+  the older SSE servers. It honours `MCP_TIMEOUT` and `MCP_TOOL_TIMEOUT`.
+- **Tools**: each server's tools are Pi's as `mcp__<server>__<tool>`, as Claude Code names them, every page of them.
+  A server's tools are on only while it's connected. Pictures in an answer are passed on, and a long answer is cut
+  at 100,000 characters. With Settings → Pi gate "all", an MCP tool asks first, as Claude Code does.
+- **Cue's list**: the same live list a hosted Claude Code session has (`ui/chat/mcp_live.js`). A hosted Pi (here or
+  on a machine) says its servers' state on Pi's status line `cue:mcp`. Cue asks it with the extension's own command
+  `/cue-mcp …`, which Pi runs at once, even mid-turn, and which starts no turn (`hosted/pi.rs`, `ipc/mcp_pi.rs`). A
+  terminal Pi on this Mac leaves the state in `pi-mcp/<session>.json` in Cue's folder, and Cue asks down its
+  connection.
+- **On, off and reconnect**: nothing restarts. A switch is kept in the conversation, so Restart session keeps it.
+  This includes turning one on that Claude Code has off.
+- **Not done**:
+  - Signing in. A server's OAuth sign-in is Claude Code's own, kept where Pi can't use it. A server that wants one
+    says so in the list, and Pi gets no Sign in button.
+  - claude.ai connectors, which come through Claude's account.
+  - A terminal Pi on another machine runs its servers, but Cue's list can't show them, since there's no Cue folder
+    there.
+  - Cue's "pick which it runs with" (the selection that restarts a terminal Claude Code session) isn't offered for
+    Pi. Its switches do the same without a restart.
+- **Tested**:
+  - `tests/pi_mcp.test.js`: the extension against a test server over stdio and the web, which servers, switches, a
+    hosted and a terminal Pi.
+  - `tests/pi_mcp_real.test.js`: a real Pi in RPC mode with a stand-in model calls a tool on the test server. It's
+    skipped without Pi; set `PI_BIN`.
+  - `testing/tests/pi_mcp.rs`, `hosted/pi_tests.rs` and `tests/ui/specs/mcp-pi.spec.mjs`.
+
 Crew for a Pi or Codex lead came after, in #1711 (`hub/team/members.rs`): members are sessions of their own, started
-from the lead's `CREW:` lines. Left out: MCP (Pi has none).
+from the lead's `CREW:` lines.

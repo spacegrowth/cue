@@ -16,6 +16,7 @@ mod loops;
 mod machines;
 mod mcp_live;
 pub(crate) mod mcp_log;
+mod mcp_pi;
 mod move_out;
 mod restore;
 mod sessions;
@@ -36,6 +37,8 @@ pub(crate) use loop_folder::*;
 pub(crate) use loops::*;
 pub(crate) use machines::*;
 pub(crate) use mcp_live::*;
+#[cfg(test)]
+pub(crate) use mcp_pi::state_path as mcp_pi_state_path;
 pub(crate) use move_out::*;
 pub(crate) use restore::*;
 pub(crate) use sessions::*;

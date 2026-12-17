@@ -24,6 +24,9 @@ pub(crate) async fn mcp_live(hub: State<'_, Arc<Hub>>, session_id: String) -> Re
 /// `--strict-mcp-config`), so the folder's others, and Claude Code's own (claude.ai connectors), aren't in it at all;
 /// `mcp_apply_clear` gives it the folder's again.
 pub(crate) fn mcp_live_of(h: &Arc<Hub>, session_id: &str) -> Result<Value, String> {
+    if let Some(hosted) = pi_session(h, session_id) {
+        return super::mcp_pi::live(h, session_id, hosted);
+    }
     let mut v = ask(h, session_id, json!({ "subtype": "mcp_status" })).map(|v| rows(&v)).map_err(|e| {
         super::mcp_log::step(session_id, "*", "list", &format!("not answered: {e}"));
         plain(&e)
@@ -48,6 +51,14 @@ pub(crate) fn mcp_act_on(h: &Arc<Hub>, session_id: &str, server: &str, action: &
     let log = |what: &str| super::mcp_log::step(session_id, server, action, what);
     log(&format!("asked, {}", machine.as_deref().map_or("on this Mac".to_string(), |m| format!("on {m}"))));
     let t = std::time::Instant::now();
+    if let Some(hosted) = pi_session(h, session_id) {
+        let done = super::mcp_pi::act(h, session_id, server, action, hosted);
+        log(&match &done {
+            Ok(v) => format!("Pi answered in {} ms: it's {} now", t.elapsed().as_millis(), v["status"].as_str().unwrap_or("not listed")),
+            Err(e) => format!("not done after {} ms: {e}", t.elapsed().as_millis()),
+        });
+        return done;
+    }
     let said = ask(h, session_id, request(server, action)?).map_err(|e| {
         log(&format!("not done after {} ms: {e}", t.elapsed().as_millis()));
         plain(&e)
@@ -63,6 +74,16 @@ pub(crate) fn mcp_act_on(h: &Arc<Hub>, session_id: &str, server: &str, action: &
         Err(e) => format!("its state couldn't be asked after it: {e}"),
     });
     Ok(json!({ "status": status.ok().flatten() }))
+}
+
+/// A Pi session's: whether Cue hosts it (None: not Pi). Its servers are its extension's (ipc/mcp_pi.rs).
+fn pi_session(h: &Arc<Hub>, session_id: &str) -> Option<bool> {
+    h.session_origin(session_id).filter(|o| o.harness == "pi").map(|o| o.hosted)
+}
+
+/// Server `server`'s state in the list as the window has it (`rows`, or a Pi's).
+pub(super) fn status_in(list: &Value, server: &str) -> Option<String> {
+    list["servers"].as_array()?.iter().find(|s| s["name"] == server)?["status"].as_str().map(str::to_string)
 }
 
 /// Server `server`'s state in an `mcp_status` answer.

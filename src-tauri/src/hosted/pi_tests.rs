@@ -202,3 +202,34 @@ fn its_own_requests_are_answered_by_its_response_with_that_id() {
     d.read(r#"{"id":"cue-2","type":"response","command":"compact","success":false,"error":"Nothing to compact"}"#);
     assert_eq!(refused.answer(std::time::Duration::from_secs(1)), Err("Nothing to compact".to_string()));
 }
+
+/// #1712: Cue's extension says its MCP servers' state on Pi's status line `cue:mcp`; Cue asks with its command, and
+/// the ask is answered with the state said before Pi's "done" (as a real Pi orders them: tests/pi_mcp_real.test.js).
+#[test]
+fn an_mcp_ask_goes_as_the_extensions_command_and_is_answered_with_the_state_it_said() {
+    let mut p = Pi::default();
+    let (id, lines) = p.control(json!({ "type": "cue_mcp", "ask": { "action": "off", "server": "linear" } })).unwrap();
+    let line: Value = serde_json::from_str(&lines[0]).unwrap();
+    assert_eq!(line, json!({ "id": id, "type": "prompt", "message": r#"/cue-mcp {"action":"off","server":"linear"}"# }));
+    let state = json!({ "servers": [{ "name": "linear", "status": "disabled", "tools": [] }] });
+    let status = json!({ "type": "extension_ui_request", "id": "u1", "method": "setStatus", "statusKey": "cue:mcp", "statusText": state.to_string() });
+    assert!(p.read(&status.to_string()).0.is_empty(), "no card for it");
+    p.read(&json!({ "id": id, "type": "response", "command": "prompt", "success": true }).to_string());
+    assert_eq!(p.control_answer(&id, Ok(Value::Null)), Ok(state.clone()));
+    // Another of Cue's requests is answered as Pi said it; a refusal stays one.
+    assert_eq!(p.control_answer("cue-99", Ok(json!({ "x": 1 }))), Ok(json!({ "x": 1 })));
+    let (again, _) = p.control(json!({ "type": "cue_mcp", "ask": { "action": "status" } })).unwrap();
+    assert_eq!(p.control_answer(&again, Err("no answer in 20 s".into())), Err("no answer in 20 s".into()));
+    // An extension that never said any (an older one): an empty list.
+    let mut old = Pi::default();
+    let (id, _) = old.control(json!({ "type": "cue_mcp", "ask": {} })).unwrap();
+    assert_eq!(old.control_answer(&id, Ok(Value::Null)), Ok(json!({ "servers": [] })));
+}
+
+#[test]
+fn an_mcp_ask_read_back_from_the_log_is_no_message_of_yours() {
+    let mut p = Pi::default();
+    p.wrote(r#"{"id":"cue-4","type":"prompt","message":"/cue-mcp {\"action\":\"status\"}"}"#);
+    let es = p.read(r#"{"id":"cue-4","type":"response","command":"prompt","success":false,"error":"busy"}"#).0;
+    assert!(es.is_empty(), "nothing said about a message you never sent");
+}

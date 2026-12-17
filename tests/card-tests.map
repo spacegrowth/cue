@@ -96,7 +96,13 @@ src-tauri/src/hosted/**             rust hosted::
 src-tauri/src/hosted/launch.rs      rust pi_gate pi_commands pi_conversation pi_model
 # Cue's Pi extension: run by node against a stand-in Cue (tests/pi_extension.test.js), and Cue's side of its asks
 pi/cue.ts                            node
-pi/cue.ts                            rust pi_gate ask_before hosted::pi
+pi/cue.ts                            rust pi_gate ask_before hosted::pi pi_mcp
+# MCP servers in Pi (#1712): the extension against a test MCP server (tests/pi_mcp*.test.js), and Cue's list for Pi
+tests/fixtures/mcp_test_server.js    node
+src-tauri/src/ipc/mcp_pi.rs          rust pi_mcp hosted_agents
+src-tauri/src/ipc/mcp_live.rs        rust pi_mcp hosted_agents
+src-tauri/src/ipc/mod.rs             rust pi_mcp hosted_agents
+src-tauri/src/commands.rs            rust pi_commands hosted_agents
 src-tauri/src/server/mod.rs          rust server::
 src-tauri/tests/hook_asks.rs         run cd src-tauri && cargo test -q --test hook_asks
 src-tauri/tests/hook_events.rs       run cd src-tauri && cargo test -q --test hook_events

@@ -63,7 +63,7 @@ function deliver(sid, key, call, guard = false) {
       const bt = /^\/btw(?:\s+([\s\S]*))?$/.exec(text);
       if (bt && btwWorks(sessionOf(sid)?.harness)) { delete drafts[key]; openBtw(sid, bt[1] || ""); return false; }
       // "/mcp" in a hosted Claude Code session: Cue's MCP servers list (chat/mcp.js), which headless Claude Code doesn't have.
-      if (/^\/mcp(\s|$)/.test(text) && isHostedClaude(sid)) { delete drafts[key]; openMcp(sid); return false; }
+      if (/^\/mcp(\s|$)/.test(text) && isLiveMcp(sid)) { delete drafts[key]; openMcp(sid); return false; }
       // "! …": a shell line, run by Cue in the session's folder (the card offers to send it on).
       if (isBang(text) && !d.images.length) { delete drafts[key]; runLine(sid, text); return false; }
       // " /…" (a leading space) is a message that starts with a slash; "/…" is a command. Keep the space.

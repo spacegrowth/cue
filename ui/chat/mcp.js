@@ -76,7 +76,7 @@ function mcpLiveWord(m, key) {
 /** ⋯ → MCP servers…: the checklist, Restart session with these, Cancel, and (pinned) back to the folder's. A hosted
  *  Claude Code session's is Claude Code's own list instead (chat/mcp_live.js). */
 function mcpPicker(sid) {
-  if (isHostedClaude(sid)) return mcpLivePanel(sid);
+  if (isLiveMcp(sid)) return mcpLivePanel(sid);
   const busy = sessionOf(sid)?.state === "working";
   const d = mcpCache.get(sid)?.data;
   const back = d?.pinned ? `<button class="mcp-back" data-mcp="clear" data-sid="${esc(sid)}" ${busy ? "disabled" : ""}>Back to the folder's servers</button>` : "";
@@ -89,11 +89,16 @@ function mcpPicker(sid) {
 /** Open the ⋯ menu's MCP servers list for `sid` (⋯ → MCP servers…, or /mcp typed in a hosted session). */
 function openMcp(sid) {
   moreFor = sid; mcpPicking = true; mcpPick.delete(sid);
-  // A hosted Claude Code session: what it has right now, from Claude Code itself (chat/mcp_live.js).
-  isHostedClaude(sid) ? mcplLoad(sid) : mcpLoad(sid, true);
+  // A hosted Claude Code session, or a Pi: what it has right now, from the session itself (chat/mcp_live.js).
+  isLiveMcp(sid) ? mcplLoad(sid) : mcpLoad(sid, true);
   renderMain();
 }
 const isHostedClaude = (sid) => { const s = sessionOf(sid); return !!s?.hosted && s.harness === "claude"; };
+/** A Pi session whose servers Cue's Pi extension runs and tells Cue about (ipc/mcp_pi.rs): hosted anywhere, or in a
+ *  terminal on this Mac. */
+const isPiMcp = (sid) => { const s = sessionOf(sid); return s?.harness === "pi" && (!!s.hosted || !s.machine); };
+/** Its list is asked of the session itself (chat/mcp_live.js), not read from the folder's config. */
+const isLiveMcp = (sid) => isHostedClaude(sid) || isPiMcp(sid);
 function mcpClose(sid) { moreFor = null; mcpPicking = false; if (sid) mcpPick.delete(sid); }
 document.addEventListener("change", (e) => {
   const cb = e.target.closest?.("[data-mcp-pick]");

@@ -117,8 +117,9 @@ impl Driver {
         // Apply protocol state before waking the caller that may send the next turn.
         let (events, replies) = self.speak(|p| p.read(line));
         if let Some((id, said)) = super::wire::parse_reply(line).or_else(rpc) {
-            if let Some(tx) = crate::locking::lock(&self.asked, "hosted session: asked").remove(&id) {
-                let _ = tx.send(said);
+            let waiting = crate::locking::lock(&self.asked, "hosted session: asked").remove(&id);
+            if let Some(tx) = waiting {
+                let _ = tx.send(self.speak(|p| p.control_answer(&id, said)));
             }
         }
         let id = self.session_id();
