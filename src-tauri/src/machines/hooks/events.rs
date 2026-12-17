@@ -323,27 +323,35 @@ mod hosted_tests {
 
     /// The hook run for `event` with `input`, in a hosted session Cue named `named`; for a guard, Cue watching (it
     /// waits on an answer: left running, and ended once its question is in).
+    /// #1718: what it sent is told by the hook itself, never by a clock: its own file (named `<time>-<its pid>`,
+    /// put in place whole) or its end without one. A fixed 5 seconds read a run slowed by the full test run (up to 7
+    /// seconds while other tests start processes) as "nothing sent". Its input is a file, not a pipe: on macOS a
+    /// process another test starts just as the pipe is made can keep its write end, and `cat` would wait on it.
     fn run_hook(home: &Path, bin: &Path, event: &str, named: &str, input: &Value) -> Option<Value> {
         if event == "guard" {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
             std::fs::write(home.join(".cue/watching"), format!("{now}\n")).unwrap();
         }
+        let input_file = home.join("input.json");
+        std::fs::write(&input_file, input.to_string()).unwrap();
         let path = format!("{}:/usr/bin:/bin", bin.display());
-        let mut c = Command::new("/bin/sh").arg("-c").arg(super::super::scripts::SCRIPT).arg("cue-hook").args([event, "codex"]).env("HOME", home).env("PATH", path).env("CUE_HOSTED", "1").env("CUE_HOSTED_SESSION", named).stdin(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
-        c.stdin.take().unwrap().write_all(input.to_string().as_bytes()).unwrap();
-        let end = Instant::now() + Duration::from_secs(5);
+        let mut c = Command::new("/bin/sh").arg("-c").arg(super::super::scripts::SCRIPT).arg("cue-hook").args([event, "codex"]).env("HOME", home).env("PATH", path).env("CUE_HOSTED", "1").env("CUE_HOSTED_SESSION", named).stdin(std::fs::File::open(&input_file).unwrap()).stdout(Stdio::null()).spawn().unwrap();
+        let ours = format!("-{}.json", c.id());
+        // Only so a broken hook can't hang the test: never what decides whether it sent.
+        let stuck = Instant::now() + Duration::from_secs(120);
         let found = loop {
             // Whether it had ended, asked before looking: one that wrote and then ended is still seen.
             let ended = c.try_wait().unwrap().is_some();
-            let written = std::fs::read_dir(home.join(".cue/in")).unwrap().flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|x| x == "json"));
+            let written = std::fs::read_dir(home.join(".cue/in")).unwrap().flatten().map(|e| e.path()).find(|p| p.to_string_lossy().ends_with(&ours));
             if let Some(p) = written {
                 let ev: Value = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).expect("the hook writes JSON");
                 std::fs::remove_file(&p).unwrap();
                 break Some(ev);
             }
-            if ended || Instant::now() > end {
+            if ended {
                 break None;
             }
+            assert!(Instant::now() < stuck, "the hook for {event} neither wrote nor ended in 2 minutes");
             std::thread::sleep(Duration::from_millis(20));
         };
         let _ = c.kill();
