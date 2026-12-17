@@ -781,8 +781,9 @@ fn folders_view(live: Vec<crate::live::Quiet>, transcripts: Vec<(String, String)
 fn apart_view() -> serde_json::Map<String, Value> {
     let (skill_handoffs, ahead_watch) = (crate::db::handoffs(), crate::db::ahead_watched());
     let (settings, connections, usage_file) = (crate::config::effective(), crate::config::connections(), crate::usage_file::read());
+    let disk_full = crate::machines::hooks::disk_full();
     let view = json!({
-        "skill_handoffs": skill_handoffs, "ahead_watch": ahead_watch,
+        "skill_handoffs": skill_handoffs, "ahead_watch": ahead_watch, "machines_disk_full": disk_full,
         "window_ms": crate::sessions::WINDOW_MS, "now_ms": now_ms(),
         "settings": settings, "connections": connections, "usage_file": usage_file,
     });

@@ -35,6 +35,8 @@ function machineStateOf(name) {
   if (!name) return { dot: "ok", word: "Ready", running };
   const st = machineState.get(name), login = machLogins.get(name);
   if (!st || st === "checking") return { dot: "wait", word: login === "waiting" ? "Connecting: answer it in Terminal" : "Checking…", running };
+  // Its disk full (its watcher can't write there): reached, but Cue can't hear its sessions (#1716).
+  if ((state.machines_disk_full || []).includes(name)) return { dot: "wait", word: "Disk full: Cue can't hear its sessions", running };
   if (st.ok) return { dot: "ok", word: "Reachable", running };
   if (login === "waiting") return { dot: "wait", word: "Connecting: answer it in Terminal", running };
   if (st.needs_login) return { dot: "wait", word: "Needs its first connection", running };

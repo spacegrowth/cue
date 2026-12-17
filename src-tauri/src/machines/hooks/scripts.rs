@@ -34,6 +34,7 @@ if [ "$1" = guard ]; then
   cwd=$(printf '%s' "$one" | sed -n 's/.*"cwd" *: *"\([^"]*\)".*/\1/p')
   [ -z "$cwd" ] || branch=$(git -C "$cwd" symbolic-ref --short -q HEAD 2>/dev/null | tr -d '"\\')
 fi
+full="{\"systemMessage\":\"This machine's disk is full: Cue can't hear this session or check its steps until there's space.\",\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"This machine's disk is full (Cue's hook couldn't save a file in ~/.cue), so Cue can't hear this session or check its steps (Ask me before). Tell the user the disk is full.\"}}"
 put() {
   ( umask 077; {
     printf '{"event":"%s","harness":"%s","pane":"%s","tmux":"%s","hosted":"%s","branch":"%s","nonce":"%s","input":' "$1" "$2" "${TMUX_PANE:-}" "${TMUX:+1}" "${CUE_HOSTED:+1}" "$branch" "$nonce"
@@ -41,7 +42,14 @@ put() {
     printf '}\n'
   } >"$d/in/$id.tmp" ) 2>/dev/null && mv "$d/in/$id.tmp" "$d/in/$id.json"
 }
-put "$1" "$2"
+# Not written (the disk is full): Cue never gets it, so nothing waits on Cue. The agent goes on its own flow, as when
+# Cue isn't watching, and a Claude session is told why (#1716): before, a checked step read the question as taken by
+# Cue and, the watcher's stamp stale on that full disk too, refused every command with "Cue went away".
+if ! put "$1" "$2"; then
+  rm -f "$d/in/$id.tmp" 2>/dev/null
+  [ "$1" = guard ] && [ "$2" = claude ] && printf '%s' "$full"
+  exit 0
+fi
 case "$1" in permission|guard) ;; *) exit 0 ;; esac
 # A permission question, or a step Ask me before checks: wait for the answer while Cue is watching (it
 # stamps the time every second). Not watching now: leave at once. Once it has the question, a dropped line
@@ -137,10 +145,12 @@ pub(super) fn wrap_status_line(cfg: &Value) -> Option<(Value, String)> {
 /// Its tenth-of-a-second round starts no program but `sleep`, and an event only `mv`, `tr` and `rm` (no `cat`, no
 /// `basename`), and the once-a-second chores come after the events: when the machine starts programs slowly (a
 /// busy one; a Mac running every test at once), an event still comes through in a few tenths of a second (#1688).
+/// A beat whose stamp couldn't be written, or a watcher that couldn't record itself, says "@@full" first: the
+/// machine's disk is full, and Cue shows it on the machine until a beat writes again (#1716).
 pub(super) const WATCH: &str = r#"# cue-watch
 d="$HOME/.cue"; mkdir -p "$d/in" "$d/out"
 v2=cue-watch-v2; w="$d/watcher-@MAC@"
-echo $$ >"$w"
+{ echo $$ >"$w"; } 2>/dev/null || { echo "@@full"; exit 0; }
 echo @RUN@ >"$d/run-@MAC@.new" && mv -f "$d/run-@MAC@.new" "$d/run-@MAC@"
 for g in "$d"/in/*.json.*; do
   [ -e "$g" ] || continue
@@ -156,8 +166,9 @@ while :; do
   done
   # The beat comes after the events waiting there: the first one means all of them were handed over.
   if [ "$n" -eq 0 ]; then
-    # Written whole (a rename), never truncated first: a hook reads it between writes.
-    date +%s >"$d/watching.new" 2>/dev/null && mv -f "$d/watching.new" "$d/watching"
+    # Written whole (a rename), never truncated first: a hook reads it between writes. Not written: the disk is
+    # full, said before the beat (Cue shows it on the machine, #1716).
+    { date +%s >"$d/watching.new" && mv -f "$d/watching.new" "$d/watching"; } 2>/dev/null || echo "@@full"
     for x in $(pgrep -f '# cue-watch' 2>/dev/null); do
       case "$(cat "/proc/$x/comm" 2>/dev/null)" in sh|bash|dash|ash|zsh|ksh|busybox) ;; *) continue ;; esac
       grep -q "$v2" "/proc/$x/cmdline" 2>/dev/null && continue

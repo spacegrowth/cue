@@ -26,6 +26,9 @@ pub(super) fn bring_back(hub: &Arc<Hub>) {
 pub(super) fn machines(hub: &Arc<Hub>) {
     let h = hub.clone();
     machines::hooks::on_reached(move |m| move_machine_sessions(&h, m));
+    // A machine's disk full, or with space again: its state in the window says so (#1716).
+    let h = hub.clone();
+    machines::hooks::on_disk(move || h.redraw());
     machines::hooks::watch_all();
     let known: Vec<(String, String)> = hub.snapshot()["sessions"].as_array().into_iter().flatten()
         .filter_map(|s| Some((s["machine"].as_str().filter(|m| !m.is_empty())?.to_string(), s["transcript_path"].as_str()?.to_string())))

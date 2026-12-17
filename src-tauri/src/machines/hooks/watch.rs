@@ -82,6 +82,7 @@ pub fn unwatch(name: &str) {
     if let Some(stop) = crate::locking::lock(watchers(), "watchers").remove(name) {
         stop.store(true, std::sync::atomic::Ordering::Relaxed);
     }
+    set_disk_full(name, false);
 }
 
 /// What runs each time a machine is reached again (Cue started, or it came back from a reboot or a
@@ -92,12 +93,48 @@ pub fn on_reached(f: impl Fn(&str) + Send + Sync + 'static) {
     let _ = ON_REACHED.set(Box::new(f));
 }
 
+/// Machines whose watcher said their disk is full (#1716), by name: kept through a dropped stream, until a beat
+/// writes its stamp again.
+fn full_disks() -> &'static Mutex<std::collections::BTreeSet<String>> {
+    static F: OnceLock<Mutex<std::collections::BTreeSet<String>>> = OnceLock::new();
+    F.get_or_init(Default::default)
+}
+
+/// What runs when a machine's disk becomes full or has space again (the window redrawn).
+static ON_DISK: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
+
+pub fn on_disk(f: impl Fn() + Send + Sync + 'static) {
+    let _ = ON_DISK.set(Box::new(f));
+}
+
+/// The machines whose disk is full now, for the window (it says so on each).
+pub fn disk_full() -> Vec<String> {
+    crate::locking::lock(full_disks(), "full disks").iter().cloned().collect()
+}
+
+pub(crate) fn set_disk_full(name: &str, full: bool) {
+    let changed = {
+        let mut f = crate::locking::lock(full_disks(), "full disks");
+        if full { f.insert(name.to_string()) } else { f.remove(name) }
+    };
+    if changed {
+        if full {
+            log_raw(name, "its disk is full: Cue's files there can't be written");
+        }
+        if let Some(f) = ON_DISK.get() {
+            f();
+        }
+    }
+}
+
 /// One SSH stream: runs until the connection drops or the machine is removed.
 pub(crate) fn stream(m: &Machine, stop: &std::sync::atomic::AtomicBool) -> Result<(), String> {
     refresh_hook(m);
     let mut child = Ended(machines::stream_command(&m.host, &watch_script()).stdout(Stdio::piped()).spawn().map_err(|e| e.to_string())?);
     let out = child.0.stdout.take().ok_or("no output")?;
     let mut reached = false;
+    // The watcher said "@@full" since the last beat: its stamp couldn't be written.
+    let mut full = false;
     let mut reader = BufReader::new(out);
     loop {
         if stop.load(std::sync::atomic::Ordering::Relaxed) {
@@ -113,7 +150,13 @@ pub(crate) fn stream(m: &Machine, stop: &std::sync::atomic::AtomicBool) -> Resul
             // The stream ended, or the line dropped.
             Ok(None) | Err(_) => break,
         };
+        if line == "@@full" {
+            full = true;
+            set_disk_full(&m.name, true);
+            continue;
+        }
         if line == "@@hb" {
+            set_disk_full(&m.name, std::mem::take(&mut full));
             // It's alive. The first beat of a stream: the machine is reached (again), and the events
             // queued there while Cue wasn't watching (an agent that ended meanwhile) are handled already:
             // what's rebuilt on reaching it goes by what they left.

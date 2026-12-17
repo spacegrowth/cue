@@ -19,6 +19,8 @@ mod watch;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_full;
+#[cfg(test)]
 mod tests_pi;
 #[cfg(test)]
 mod tests_restart;
@@ -26,7 +28,7 @@ mod tests_restart;
 pub(crate) use events::log_raw;
 pub(crate) use scripts::hostname;
 pub use setup::setup;
-pub use watch::{on_reached, unwatch, watch, watch_all};
+pub use watch::{disk_full, on_disk, on_reached, unwatch, watch, watch_all};
 /// The tests' World runs a machine's stream itself.
 #[cfg(test)]
 pub(crate) use watch::stream;

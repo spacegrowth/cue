@@ -50,6 +50,11 @@ reason = "a redraw (draw → desk_keep_awake, #1547) can run under a send's typi
 
 [[lock_order]]
 from = "typing gate"
+to = "full disks"
+reason = "a redraw (snapshot → apart_view) can run under a send's typing gate and lists the machines whose disk is full (machines/hooks/watch.rs, #1716); full disks is a leaf, held only to copy the names or add or drop one, and the redraw it asks for runs after it's let go"
+
+[[lock_order]]
+from = "typing gate"
 to = "send timing"
 reason = "send_timing.rs notes each step of a send (handed to a hosted session) while the send holds its typing gate; send timing is a leaf, held only to note a time or take an entry out, never across a write to its log"
 

@@ -12,20 +12,20 @@ use std::time::Duration;
 
 /// A watcher ends every other watcher of this user (as on a machine, where there is one ~/.cue):
 /// the tests that run one take turns.
-static WATCHERS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+pub(super) static WATCHERS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// A watcher a test started, ended with the test however it ends: one whose test failed before ending it ran on
 /// for good, holding its output open, and the test's reader thread with it (#1688: named as still running when a
 /// full run was stopped, long after that test had failed).
-struct Watcher(std::process::Child);
+pub(super) struct Watcher(pub(super) std::process::Child);
 
 impl Watcher {
-    fn start(script: &str, home: &std::path::Path, out: Stdio) -> Watcher {
+    pub(super) fn start(script: &str, home: &std::path::Path, out: Stdio) -> Watcher {
         Watcher(Command::new("/bin/sh").arg("-c").arg(script).env("HOME", home).stdout(out).spawn().unwrap())
     }
 
     /// Lines of its output, each with when it came.
-    fn lines(&mut self) -> std::sync::mpsc::Receiver<(String, std::time::Instant)> {
+    pub(super) fn lines(&mut self) -> std::sync::mpsc::Receiver<(String, std::time::Instant)> {
         let (tx, rx) = std::sync::mpsc::channel();
         let out = self.0.stdout.take().unwrap();
         std::thread::spawn(move || {

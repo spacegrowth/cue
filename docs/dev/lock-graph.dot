@@ -57,6 +57,7 @@ digraph locks {
   "typing gate" -> "desk: lands undos";
   "typing gate" -> "desk: new Desk hellos";
   "typing gate" -> "folder facts";
+  "typing gate" -> "full disks";
   "typing gate" -> "hosted pickup";
   "typing gate" -> "landing full run";
   "typing gate" -> "landing now";
