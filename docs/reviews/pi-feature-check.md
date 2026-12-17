@@ -92,7 +92,7 @@ Fixing this first (item A below) fixes or unblocks about a third of the list.
 | Board usage and limits | ✖ | No Pi meter (`config.rs:121`). ChatGPT plan limits aren't read. |
 | Insights tab | ✅ | |
 | MCP servers | — | Pi has no MCP. The menu item is hidden. |
-| Crew (teammates) | — / ✖ | Pi has no Agent tool. Crew is for hosted Claude leads only (`hub/team/out.rs:68`). |
+| Crew (teammates) | ✅ | Since #1711: a `CREW: <name> \| <what>` line starts a member as a Pi session of its own, shown in the crew drawer and on the Loops page; its reply comes back as a message; `CREW TO:` and `CREW STOP:` (`hub/team/members.rs`). Codex the same. |
 
 ### Desk and loops
 | Feature | Pi | What breaks |
@@ -207,4 +207,5 @@ rename and stop for a terminal Pi on a machine (they go over the socket). Tested
 Files: `ipc/sessions.rs`, `btw.rs`, `ui/chat/compose.js`, `ui/chat/more_menu.js`, `logs/archive.rs`,
 `ipc/restore.rs`, `ui/sheets.js`, `machines/hooks/setup.rs`, `machines/mod.rs`.
 
-Left out: crew for a Pi lead (Pi has no teammates tool), and MCP (Pi has none).
+Crew for a Pi or Codex lead came after, in #1711 (`hub/team/members.rs`): members are sessions of their own, started
+from the lead's `CREW:` lines. Left out: MCP (Pi has none).

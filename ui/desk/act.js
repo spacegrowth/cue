@@ -162,6 +162,8 @@ document.addEventListener("click", (e) => {
   e.stopPropagation();
   invoke("desk_item_act", { id: b.dataset.id, act: "start_on", text: b.dataset.deskStartOn }).then(() => renderMain(), (err) => toast(`Couldn't change where it starts: ${err}`, 5000));
 }, true);
+/** The session id of lead `lead`'s crew member `agent` when it's a session of its own (a Pi or Codex lead's, #1711). */
+const deskOwnMember = (lead, agent) => (sessionOf(lead)?.team || []).find((t) => t.session && (t.agent_id === agent || t.call === agent))?.session || "";
 const deskWrote = (id, act, text) => invoke("desk_item_act", { id, act, text }).catch((e) => console.error(e));
 /** Whether item `id` is done (its Send back is a Reopen, #577). */
 const deskDone = (id) => (state.desk?.projects || []).some((p) => (p.items || []).some((x) => x.id === id && x.state === "done"));
@@ -427,7 +429,8 @@ deskClicks({
   deskHeld: (el) => deskHeldAnswer(el.dataset.deskHeld, el.dataset.allow === "1"),
   deskAddon: (el) => deskShow({ kind: "addon", key: el.dataset.deskAddon }),
   // Opened from All sessions (B2), its ‹ goes back there, its row lit, as a session's chat does.
-  deskCrew: (el) => deskShow({ kind: "crew", lead: el.dataset.lead, agent: el.dataset.deskCrew, ...(deskOpen?.kind === "sessions" ? { from: { kind: "sessions", crew: [el.dataset.lead, el.dataset.deskCrew] } } : {}) }),
+  // A Pi or Codex lead's member is a session of its own (#1711): its own chat, not a steps view.
+  deskCrew: (el) => deskOwnMember(el.dataset.lead, el.dataset.deskCrew) ? deskOpenChat(deskOwnMember(el.dataset.lead, el.dataset.deskCrew)) : deskShow({ kind: "crew", lead: el.dataset.lead, agent: el.dataset.deskCrew, ...(deskOpen?.kind === "sessions" ? { from: { kind: "sessions", crew: [el.dataset.lead, el.dataset.deskCrew] } } : {}) }),
   deskBack: (el) => deskShow(el.dataset.deskBack ? { kind: "holder", sid: el.dataset.deskBack } : null),
   deskLandsUndo: (el) => deskLandsUndo(el.dataset.deskLandsUndo),
   // Yes or No on a new Desk's settings card row (#1314): the lead's card for that change, answered.

@@ -238,7 +238,7 @@ function cmdList(sid, fresh) {
   // A hosted lead's /team (team_send.js).
   const harness = sessionOf(sid)?.harness;
   if (harness === "claude") return [BTW_CMD, ...teamCmds(sid, list), ...list.filter((c) => c.name !== "btw")];
-  return btwWorks(harness) ? [BTW_CMD, ...list.filter((c) => c.name !== "btw")] : list;
+  return btwWorks(harness) ? [BTW_CMD, ...teamCmds(sid, list), ...list.filter((c) => c.name !== "btw")] : [...teamCmds(sid, list), ...list];
 }
 /** Whether "By the way" (a side question, btw.rs) works for a session of this agent: Claude Code and Pi. */
 function btwWorks(harness) { return harness === "claude" || harness === "pi"; }

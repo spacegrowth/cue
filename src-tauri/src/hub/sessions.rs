@@ -439,6 +439,8 @@ impl Hub {
     /// A session is gone: its row goes, and its record (name, folder, thread) stays as it was, under
     /// Closed, from this moment on. The window never has to fall back to the folder's name for it.
     pub fn drop_session(&self, session_id: &str) {
+        // A crew member at work that ends won't report (#1711): its row says it stopped.
+        self.crew_member_gone(session_id);
         let removed = self.write(|st| {
             let gone = st.sessions.take(session_id);
             // Its "missing since" goes with it: resumed later (same id), an old one would count it gone at once.

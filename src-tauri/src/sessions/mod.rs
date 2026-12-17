@@ -8,6 +8,7 @@
 pub mod answers;
 mod bar;
 pub mod crew_log;
+pub mod crew_members;
 mod cue_said;
 pub use cue_said::{new_request, Kind, Said};
 mod delivery;

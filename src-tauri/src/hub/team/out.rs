@@ -65,10 +65,14 @@ pub(crate) fn skill_for(kinds: &[&str]) -> String {
     if ask.is_empty() { TEAM_SKILL.to_string() } else { format!("{TEAM_SKILL}\n{ask}") }
 }
 
-/// What a hosted Pi starts with appended to its prompt (#1683), in place of the team skill (Pi has no Agent tool): the
-/// lines Cue reads from any agent's reply, so a Pi holder or session sends them as a Claude one does.
+/// What a hosted Pi or Codex starts with appended to its prompt (#1683; Codex as its developer instructions, #1711), in
+/// place of the team skill (neither has an Agent tool): the lines Cue reads from any agent's reply, so a Pi or Codex
+/// holder or session sends them as a Claude one does, and its crew lines (hub/team/members.rs).
 pub(crate) const PI_SKILL: &str = "# Working in Cue
 You run inside Cue, which shows the user your replies and asks.
+- When a task has two or more independent parts (different files, no part needing another's result) and each is real work, not a one-line change, hand each part to a crew member: write a line of its own `CREW: <short-name> | <what it does, which files are its own, and not to commit>` (the name: letters, digits, - or _). Cue starts it as a session of its own in your folder and sends you its reply as a message when it finishes. One member per part, never two on the same files. After starting them, end your turn: don't do their parts yourself. When all have reported, say in plain words what each did; don't commit their work.
+- `CREW TO: <name> | <message>` tells a member more (fixes, a next step); `CREW STOP: <name>` stops it. One short part, small quick changes, or parts that share files: do it yourself.
+- A message that ends with \"(Crew: on …)\" means: split it among crew members with CREW: lines (a \"teammate\" there is a crew member). \"(Crew: off …)\" means: start none.
 - When you make a judgment call the user didn't settle (one approach over another, skipping a should-fix, cutting scope, not testing something), write it in your reply on a line of its own: `DECIDED: what you chose — why`. Cue shows the user each one, and they can ask you to undo it. If your task asks you to write judgment calls another way (as `DECISION:` lines), write them only that way.
 - When the user asks you to send them a message (to tell them when something happens or is found), write a line of its own: `INBOX: a few words | the message`, and under it an `ATTACH: <path>` line for each file it should come with (a picture, a chart, any file). It lands in their Inbox in Cue. Never write one unasked.
 - The project's skills (its .claude/skills folder) are yours too: when a task fits one, read its SKILL.md and follow it.";
@@ -88,6 +92,15 @@ pub(in crate::hub) fn with_skill(agent: crate::hosted::Agent, args: &[String], s
             out.extend(["--append-system-prompt".to_string(), skill.to_string()]);
         }
         out.extend(["--skill".to_string(), PI_SKILLS_DIR.to_string()]);
+        return out;
+    }
+    // Codex (#1711): as its developer instructions, a config value Codex reads as TOML (a JSON string is one). One of
+    // yours stays: a later `-c` would replace it.
+    if agent == crate::hosted::Agent::Codex {
+        let yours = out.iter().any(|a| a.contains("developer_instructions"));
+        if !skill.is_empty() && !yours {
+            out.extend(["-c".to_string(), format!("developer_instructions={}", serde_json::Value::String(skill.to_string()))]);
+        }
         return out;
     }
     if agent != crate::hosted::Agent::Claude {
@@ -135,6 +148,17 @@ pub(crate) fn with_team(typed: &str, mode: &str, at_once: Option<u32>) -> String
             None => typed.to_string(),
         },
     }
+}
+
+/// Whether a hosted session of `harness` leads a crew: Claude Code with its Agent tool, Pi and Codex with crew lines
+/// (#1711, members.rs).
+pub(crate) fn leads_crew(harness: &str) -> bool {
+    harness == "claude" || super::members::takes_crew_lines(harness)
+}
+
+/// The message that hands a dragged task to a Pi or Codex lead as a new member (#1711): a `CREW:` line of its own.
+fn hand_out_line(task: &str) -> String {
+    format!("Hand this to a new crew member: write a CREW: line for it, as your instructions say. Don't do it yourself, and don't hold it for your current work.\n\n{}", task.trim())
 }
 
 /// The message that hands a dragged task to the lead as a new teammate.
@@ -239,7 +263,7 @@ impl Hub {
     /// What you typed to `sid`, from its box or its reply box: with its Team switch's words when it's a hosted Claude
     /// lead (`with_team`), else as typed. A Desk lead has no crew, so its messages go as typed.
     pub(crate) fn team_words(&self, sid: &str, text: &str) -> String {
-        let lead = self.read(|st| st.sessions.origin(sid).filter(|o| o.hosted && o.harness == "claude" && st.desk.lead_of(sid).is_none()));
+        let lead = self.read(|st| st.sessions.origin(sid).filter(|o| o.hosted && leads_crew(&o.harness) && st.desk.lead_of(sid).is_none()));
         match lead {
             Some(_) => {
                 // Its own Crew switch, else its Desk's (hub/team/crew_set.rs).
@@ -255,7 +279,7 @@ impl Hub {
     /// taken.
     pub fn hand_out_preview(&self, sid: &str, task: &str) -> Result<Value, String> {
         let (origin, team) = self.read(|st| (st.sessions.origin(sid), st.sessions.team(sid)));
-        let origin = origin.filter(|o| o.hosted && o.harness == "claude").ok_or("only a hosted Claude Code lead takes a teammate")?;
+        let origin = origin.filter(|o| o.hosted && leads_crew(&o.harness)).ok_or("only a session in Cue takes a crew member")?;
         let mut touched: Vec<(String, String)> = team.iter().filter(|t| t.in_team()).flat_map(|t| t.files.iter().map(move |f| (f.clone(), format!("{} is changing it", t.name)))).collect();
         touched.extend(self.loops_touching(&origin.cwd));
         let files: Vec<Value> = paths_named(task)
@@ -274,8 +298,9 @@ impl Hub {
         if task.trim().is_empty() {
             return Err("nothing to hand out".into());
         }
-        self.read(|st| st.sessions.origin(sid)).filter(|o| o.hosted && o.harness == "claude").ok_or("only a hosted Claude Code lead takes a teammate")?;
-        self.tell(sid, &hand_out_text(task), crate::sessions::Kind::Crew)?;
+        let origin = self.read(|st| st.sessions.origin(sid)).filter(|o| o.hosted && leads_crew(&o.harness)).ok_or("only a session in Cue takes a crew member")?;
+        let text = if origin.harness == "claude" { hand_out_text(task) } else { hand_out_line(task) };
+        self.tell(sid, &text, crate::sessions::Kind::Crew)?;
         Ok(format!("Handed to {}'s crew", self.session_name(sid)))
     }
 
@@ -343,7 +368,10 @@ mod tests {
         assert_eq!(with_skill(Agent::Claude, &v(&["--append-system-prompt=Be terse."]), TEAM_SKILL), v(&[&format!("--append-system-prompt=Be terse.\n\n{TEAM_SKILL}")]));
         assert_eq!(with_skill(Agent::Claude, &v(&[flag]), TEAM_SKILL), v(&[flag, TEAM_SKILL]), "the option with no text yet");
         assert_eq!(with_skill(Agent::Claude, &v(&["--append-system-prompt-file", "p.md"]), TEAM_SKILL), v(&["--append-system-prompt-file", "p.md"]), "a file: left as yours");
-        assert_eq!(with_skill(Agent::Codex, &v(&["-x"]), TEAM_SKILL), v(&["-x"]), "Claude only");
+        // Codex (#1711): its developer instructions, as a TOML string; one of yours is kept.
+        assert_eq!(with_skill(Agent::Codex, &v(&["-x"]), "Use \"CREW:\".\nOk"), v(&["-x", "-c", "developer_instructions=\"Use \\\"CREW:\\\".\\nOk\""]));
+        assert_eq!(with_skill(Agent::Codex, &v(&["-c", "developer_instructions=\"mine\""]), PI_SKILL), v(&["-c", "developer_instructions=\"mine\""]), "yours kept");
+        assert_eq!(with_skill(Agent::Codex, &v(&["-x"]), ""), v(&["-x"]), "nothing to add");
     }
 
     #[test]

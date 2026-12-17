@@ -7,8 +7,11 @@
 
 /** Cue's own command: the message after it goes with the Team switch On, this once (hub/team/out.rs with_team). */
 const TEAM_CMD = { name: "crew", kind: "cue", hint: "[what to do]", desc: "Split this message among the crew: each independent part to its own" };
-/** A hosted Claude Code session: the only kind that leads a team. */
-const isTeamLead = (sid) => { const s = sid && sessionOf(sid); return !!s?.hosted && s.harness === "claude"; };
+/** The agents whose hosted session leads a crew: Claude Code's teammates are its own Agent calls; a Pi or Codex lead's
+ *  are sessions of their own that Cue starts on its `CREW: <name> | <what to do>` line (each row's `session`). */
+const TEAM_LEAD_HARNESSES = ["claude", "pi", "codex"];
+/** A hosted Claude Code, Pi or Codex session: the kinds that lead a crew. */
+const isTeamLead = (sid) => { const s = sid && sessionOf(sid); return !!s?.hosted && TEAM_LEAD_HARNESSES.includes(s.harness); };
 /** /team in a lead's command list (compose.js cmdList), unless its own list has one. */
 const teamCmds = (sid, list) => isTeamLead(sid) && !list.some((c) => c.name === "crew") ? [TEAM_CMD] : [];
 
@@ -66,7 +69,7 @@ function crewHead(sid) {
   const open = crewMenuFor === `head:${sid}`;
   return `<span class="crew-pick crew-in-head"><button class="tm-chip crew-mode ${open ? "on" : ""}" data-crew-menu="head:${esc(sid)}" aria-expanded="${open}"><i class="stx-ic k-team crew-gear">${PERSON_ICON}</i><span class="tm-n">Crew settings</span> <span class="tm-sub">▾</span></button>${open ? crewMenuHtml(sid) : ""}</span>`;
 }
-/** ⋯ → "Cue Crew: Handle it" for a hosted Claude lead, opening the same settings there, so a lead with no crew yet
+/** ⋯ → "Cue Crew: Handle it" for a hosted lead (isTeamLead), opening the same settings there, so a lead with no crew yet
  *  (no tray) can set them too. "" for any other session. */
 function crewMoreItem(sid) {
   if (!isTeamLead(sid)) return "";

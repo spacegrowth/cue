@@ -109,7 +109,10 @@ none of relay's ceremony: no packet or report files, no status formats, no revie
 tags (lead and teammate are told apart by Cue's layout, never by text in a name). Cue appends it to every hosted
 Claude Code lead's system prompt at launch (`--append-system-prompt`; when your own launch options already append a
 prompt, the skill goes after your text in the same option; with `--append-system-prompt-file` it is left out). Pi
-and Codex leads get nothing: they have no Agent tool. The text, as shipped (`hub/team/out.rs` `TEAM_SKILL`):
+and Codex leads have no Agent tool: since #1711 they ask for members with lines of their reply (`CREW: <name> | <what>`,
+`CREW TO:`, `CREW STOP:`), and Cue starts each as a session of its own in the lead's folder, a row in its crew with
+`session` set, whose reply goes back to the lead as a message (`hub/team/members.rs`; the lines are in `PI_SKILL`, which
+Codex gets as its `developer_instructions`). A Pi or Codex lead reviews a member itself, with no fresh agent. The text, as shipped (`hub/team/out.rs` `TEAM_SKILL`):
 
 ```
 # Working as a team lead (Cue)

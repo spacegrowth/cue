@@ -319,7 +319,9 @@ impl Hub {
         }
         let files = changes(&origin.machine, &origin.cwd, t).map(|c| c.files()).unwrap_or_else(|_| t.files.clone());
         let what = if t.what.is_empty() { first(&t.asked) } else { t.what.clone() };
-        self.review(lead, &format!("{KEY}{lead}:{}", t.agent_id), &review_words(&t.name, &t.worktree, &what, &files))
+        // A Pi or Codex lead has no Agent tool (#1711): it reviews its member itself.
+        let words = if super::members::takes_crew_lines(&origin.harness) { own_review_words(&t.name, &what, &files) } else { review_words(&t.name, &t.worktree, &what, &files) };
+        self.review(lead, &format!("{KEY}{lead}:{}", t.agent_id), &words)
     }
 
     /// A teammate's review typed into its lead (now, or from the queue): it's under review from here.
@@ -342,6 +344,15 @@ fn review_words(name: &str, worktree: &str, what: &str, files: &[String]) -> Str
     let files = if files.is_empty() { "none Cue can see in a git repository".to_string() } else { files.join(", ") };
     format!(
         "Review your teammate {name}'s work with a fresh agent in the background: one Agent call with `subagent_type: \"general-purpose\"`, `model: \"sonnet\"`, `run_in_background: true` and no `name` (it isn't a teammate), never a fork (a fork carries your whole context; this needs none of it), its prompt starting `Review your teammate {name}'s work` and holding all it needs: what was asked, its files and where they are. Then reply only `Reviewing {name} in the background.` and end your turn; don't wait for it. The reviewer {look} against what it was asked and runs its tests if it has any; it changes, commits and messages nothing. When it reports, reply with a first line `Review of {name}:`, then only findings that need a change, numbered (`1. file:line — should-fix — what`; no notes that something is fine), and a last line `Recommendation: commit` or `Recommendation: send fixes`.\nWhat it was asked: {what}\nIts files: {files}"
+    )
+}
+
+/// The ask for member `name`'s review to a Pi or Codex lead (#1711), which has no fresh agent to hand it to: it reads
+/// the diff itself, and its reply names the member as a Claude lead's does.
+fn own_review_words(name: &str, what: &str, files: &[String]) -> String {
+    let files = if files.is_empty() { "none Cue can see in a git repository: read the files its report names".to_string() } else { files.join(", ") };
+    format!(
+        "Review your crew member {name}'s work: read the diff of its files against what it was asked, and run its tests if it has any; change, commit and message nothing. Reply with a first line `Review of {name}:`, then only findings that need a change, numbered (`1. file:line — should-fix — what`; no notes that something is fine), and a last line `Recommendation: commit` or `Recommendation: send fixes`.\nWhat it was asked: {what}\nIts files: {files}"
     )
 }
 

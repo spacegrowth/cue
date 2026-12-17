@@ -11,6 +11,7 @@ use crate::sessions::team::{add_files, Teammate};
 use self::tidy::{settled, Settled};
 
 pub(crate) mod crew_set;
+pub(crate) mod members;
 pub(crate) mod out;
 pub(super) mod review;
 mod tidy;
@@ -227,6 +228,10 @@ impl Hub {
         let (origin, t) = self.read(|st| (st.sessions.origin(lead), st.sessions.team(lead).into_iter().find(|t| t.agent_id == agent || t.call == agent)));
         let origin = origin.ok_or("that session is gone")?;
         let t = t.ok_or("Cue doesn't know that teammate")?;
+        // A Pi or Codex lead's member, a session of its own (#1711): Stop, Resume and Send fixes go straight to it.
+        if let Some(r) = self.crew_member_action(lead, &t, action) {
+            return r;
+        }
         match action {
             "review" => self.review_teammate(lead, &origin, &t),
             "diff" => changes(&origin.machine, &origin.cwd, &t).map(|c| c.diff),

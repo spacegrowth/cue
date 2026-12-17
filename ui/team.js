@@ -28,6 +28,9 @@ const mateKey = (sid, t) => `${sid}|${t.agent_id || t.call}`;
 /** What opens its chat (its steps, as any agent's: data-helper): its lead and id, and for one carried over a handoff the
  *  old lead whose transcript has its steps (#1302). */
 const mateOpen = (sid, t) => `${sid}|${t.agent_id}${t.from ? `|${t.from}` : ""}`;
+/** A Pi or Codex lead's member is a hosted session of its own (`session`, its id): it opens as that session's chat
+ *  (openSessionHere), not as an agent's steps. "" for a Claude Code teammate. */
+const mateSessionOf = (t) => t?.session || "";
 
 /** Needs you: it asks you something, or the hub says what it needs (`needs`: its lead didn't say it committed it). */
 const mateNeeds = (sid, t) => !!mateAsk(sid, t) || !!t.needs;
@@ -172,7 +175,7 @@ function mateUnderHtml(sid, t) {
   return (note ? `<div class="mt-under mt-note ${offer ? "offer" : ""}" data-mt-for="${esc(k)}"><div>${esc(note)}</div>${branch}</div>` : "") + opened;
 }
 
-/** A member's name: it opens its menu. */
+/** A member's name: it opens its menu (a Pi or Codex lead's member: its chat is the menu's first item). */
 const mateName = (sid, t) => { const k = mateKey(sid, t); return `<button class="mt-name ${mateMenu === k ? "on" : ""}" data-mt-more="${esc(k)}" aria-expanded="${mateMenu === k}">${esc(t.name)}</button>`; };
 
 /** Needs you: what it asks, with ↪, Deny and Allow on its row (a command, an edit), or the ask's own answers under it (a
@@ -254,7 +257,7 @@ function mateDoneHtml(sid, done) {
  *  its full review, what it was asked. */
 function mateMenuHtml(sid, t) {
   const a = esc(t.agent_id || t.call), s = esc(sid), k = esc(mateKey(sid, t));
-  const steps = t.agent_id ? `<button data-helper="${esc(mateOpen(sid, t))}">Its steps</button>` : "";
+  const steps = mateSessionOf(t) ? `<button data-mt-session="${esc(mateSessionOf(t))}">Its chat</button>` : t.agent_id ? `<button data-helper="${esc(mateOpen(sid, t))}">Its steps</button>` : "";
   const review = t.state === "done" || t.state === "stopped" ? `<button data-mt-act="review" data-mt-sid="${s}" data-mt-agent="${a}">Review</button>` : "";
   // Reviewed: the button its row doesn't show.
   const act = t.state === "reviewed" && !mateNeeds(sid, t) ? mateReadyAct(t) : "";
@@ -362,18 +365,21 @@ function crewRow(sid, a) {
     else if (mateGroup(sid, t) !== "working") { const waits = mateLine(t).split(" · ").slice(1).join(" · "); if (waits) meta = `${esc(mateSpan(t))} · ${waits}`; }
     // Its one plain action on its row: Resume and Stop when it looks stuck (a working one's Stop is in its menu), Skip
     // while its review waits for the lead, Diff once it's done (none when it changed nothing Cue can see).
-    acts = t.state === "working" && t.quiet !== "stuck" ? "" : mateOneAct(sid, t);
+    // One that is a session of its own has no steps view with a Stop at its foot: its Stop stays on its row.
+    acts = t.state === "working" && t.quiet !== "stuck" && !mateSessionOf(t) ? "" : mateOneAct(sid, t);
   }
   // The live dot only for one at work itself: one waiting on its lead (its review queued, its fixes kept) runs nothing.
   const dot = agentLive(a) && mateGroup(sid, t) === "working" ? `<span class="dot-live ${a.state === "stuck" ? "stuck" : ""}"></span>` : "";
   // Asking: a click opens its ask, as any agent's asking row does (its Deny / Allow are their own).
   // Its › goes where every agent's does, into its own view (its steps, what it was asked, Diff and Stop at its foot);
   // only one not started yet keeps the menu.
-  const go = a.state === "ready" ? `data-mt-fx="${esc(k)}"` : ask ? `data-big="${esc(ask.id)}"` : t.agent_id ? `data-helper="${esc(mateOpen(sid, t))}"` : `data-mt-more="${esc(k)}"`;
+  // One that is a session of its own (a Pi or Codex lead's) opens that session's chat instead.
+  const own = mateSessionOf(t), openAttrHtml = own ? `data-mt-session="${esc(own)}"` : `data-helper="${esc(mateOpen(sid, t))}"`;
+  const go = a.state === "ready" ? `data-mt-fx="${esc(k)}"` : ask ? `data-big="${esc(ask.id)}"` : t.agent_id || own ? openAttrHtml : `data-mt-more="${esc(k)}"`;
   // One line, as every agent's row (#1497): its name, "crew · …", its action at the right; only an asking row has a
   // second line, what it asks.
   const row = `<div class="stx-line bg-row ag-row ag-crew ${line ? "ag-two" : ""} ${a.state === "needs" ? "need" : ""}" role="button" ${go}>${agentMark(a)}<span class="bg-name">${esc(a.name)}</span><span class="bg-meta"><span class="ag-lead">· </span>crew · ${meta}</span>${dot}`
-    + `${line ? `<span class="bg-tail ag-sl">${line}</span>` : ""}${acts ? `<span class="ag-acts">${acts}</span>` : ""}${t.agent_id ? `<button class="ag-chev" data-helper="${esc(mateOpen(sid, t))}" aria-label="Open ${esc(a.name)}">›</button>` : `<button class="ag-chev ${menu ? "on" : ""}" data-mt-more="${esc(k)}" aria-expanded="${menu}" aria-label="More for ${esc(a.name)}">›</button>`}</div>`;
+    + `${line ? `<span class="bg-tail ag-sl">${line}</span>` : ""}${acts ? `<span class="ag-acts">${acts}</span>` : ""}${t.agent_id && !own ? `<button class="ag-chev" ${openAttrHtml} aria-label="Open ${esc(a.name)}">›</button>` : `<button class="ag-chev ${menu ? "on" : ""}" data-mt-more="${esc(k)}" aria-expanded="${menu}" aria-label="More for ${esc(a.name)}">›</button>`}</div>`;
   const stop = ["working", "queued", "reviewing"].includes(t.state) ? `<button data-mt-act="stop" data-mt-sid="${esc(sid)}" data-mt-agent="${esc(t.agent_id || t.call)}">Stop</button>` : "";
   const more = menu ? mateMenuHtml(sid, t).replace(/<\/div>$/, `${stop}</div>`) : "";
   const open = fx ? `<div class="ag-fx" data-mt-for="${esc(k)}"><ol class="mt-fx">${t.findings.map(mateFinding).join("")}</ol><div class="ag-fx-acts">${mateBtn(sid, t, "fixes", "Send fixes", "primary small")}${mateCommit(sid, t, "small")}${mateBtn(sid, t, "aside", "Set aside", "small")}</div></div>` : "";
@@ -693,11 +699,13 @@ if (typeof document !== "undefined") {
       mateMenu = null;
       return renderMain();
     }
-    const el = t.closest?.("[data-mt-open], [data-mt-act], [data-mt-more], [data-mt-done], [data-mt-asked], [data-mt-full], [data-mt-see]");
+    const el = t.closest?.("[data-mt-session], [data-mt-open], [data-mt-act], [data-mt-more], [data-mt-done], [data-mt-asked], [data-mt-full], [data-mt-see]");
     if (closeMenu) mateMenu = null;
     if (!el) { if (closeMenu) renderMain(); return; }
     e.stopPropagation();
     const d = el.dataset;
+    // A Pi or Codex lead's member: its own session's chat, in the area showing (the Desk's middle, Loops' middle, the Board).
+    if (d.mtSession) { mateMenu = null; return openSessionHere(d.mtSession); }
     if (d.mtOpen) { mateOpenLeads.has(d.mtOpen) ? mateOpenLeads.delete(d.mtOpen) : mateOpenLeads.add(d.mtOpen); return renderMain(); }
     if (d.mtMore) { mateMenu = closeMenu || mateMenu === d.mtMore ? null : d.mtMore; return renderMain(); }
     // Unfolded, the finished ones are scrolled into the tray's body.

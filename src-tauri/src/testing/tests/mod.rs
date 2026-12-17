@@ -180,6 +180,7 @@ mod sessions_edges;
 mod sessions_rows;
 mod settings;
 mod store;
+mod crew_lines;
 mod crew_log;
 mod team;
 // Loops (hub/loops/): a folder of their own.

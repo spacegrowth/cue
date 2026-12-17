@@ -118,6 +118,9 @@ impl Sessions {
             Some(s) if s.state == "working" && s.doing != doing && (at_ms == 0 || at_ms + 1500 >= s.since_ms) => {
                 s.doing = doing.to_string();
                 s.doing_ms = if at_ms == 0 { now_ms() } else { at_ms };
+                let at = s.doing_ms;
+                // A crew member that's a session of its own (#1711): its row in its lead's crew says so too.
+                self.crew_member_doing(session_id, doing, at);
                 true
             }
             _ => false,

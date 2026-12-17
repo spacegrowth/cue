@@ -104,9 +104,10 @@ impl Hub {
         // A project's Desk lead (desk/hub/lead/run.rs) gets the Desk's instructions instead: it only hands work out, so no crew.
         let kinds = crate::desk::one_way::kinds(&super::crew_log::project_shown_for(origin));
         let skill = match self.desk_skill(&origin.session_id) {
-            // A Pi lead's rules go with its messages (desk_summary); another Pi gets the lines Cue reads (#1683).
-            Some(_) if origin.harness == "pi" => return String::new(),
-            None if origin.harness == "pi" => [super::team::out::PI_SKILL.to_string(), crate::desk::one_way::ask_first(&kinds)].join("\n").trim_end().to_string(),
+            // A Pi or Codex lead's rules go with its messages (desk_summary); another Pi or Codex gets the lines Cue
+            // reads and its crew lines (#1683, #1711).
+            Some(_) if matches!(origin.harness.as_str(), "pi" | "codex") => return String::new(),
+            None if matches!(origin.harness.as_str(), "pi" | "codex") => [super::team::out::PI_SKILL.to_string(), crate::desk::one_way::ask_first(&kinds)].join("\n").trim_end().to_string(),
             Some(desk) => {
                 let rules = if with_plugin { desk.to_string() } else { crate::desk::lead_skills::whole() };
                 [rules, crate::desk::one_way::ask_first(&kinds)].join("\n").trim_end().to_string()

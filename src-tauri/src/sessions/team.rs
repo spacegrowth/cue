@@ -125,6 +125,11 @@ pub struct Teammate {
     /// runs now; its files, state and review stay. "" for one this lead started.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub from: String,
+    /// A Pi or Codex lead's member (#1711): its own session, started by Cue from the lead's `CREW:` line
+    /// (hub/team/members.rs). Its id, which is its `agent_id` too (its `call` is `session:<id>`). "" for a Claude
+    /// teammate, which runs inside its lead's process.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub session: String,
 }
 
 fn is_zero(n: &u64) -> bool {
@@ -156,7 +161,8 @@ impl Teammate {
     /// with fixes that hasn't said a thing since (any line of its own replaces that step) is judged by its answer
     /// before them, not by the stale line under it: quiet past the threshold, it's done, not stuck (#1478).
     pub fn quiet_now(&self, now: u64) -> super::quiet::Quiet {
-        if !self.working() {
+        // A member that's its own session is watched as a session (its own stuck checks), never through its lead.
+        if !self.working() || !self.session.is_empty() {
             return super::quiet::Quiet::Active;
         }
         let last = if self.awaits_fixes() { super::quiet::Last::Said } else { super::quiet::Last::from_word(&self.last) };
@@ -638,7 +644,8 @@ impl Sessions {
     pub fn team_process_ended(&mut self, sid: &str, now: u64) -> bool {
         let Some(s) = self.0.get_mut(sid) else { return false };
         let mut any = false;
-        for t in s.team.iter_mut().filter(|t| t.working()) {
+        // A member that's its own session (#1711) runs on: it isn't in its lead's process.
+        for t in s.team.iter_mut().filter(|t| t.working() && t.session.is_empty()) {
             t.state = "stopped".into();
             t.step.clear();
             t.ended_ms = now;

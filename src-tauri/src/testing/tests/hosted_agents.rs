@@ -215,7 +215,11 @@ fn codex_starts_hosted_under_the_id_it_picks_and_resumes_by_it() {
     assert!(sid.starts_with("codex-"), "Codex's own id: {sid}");
     let l = w.hosted.launched().pop().unwrap();
     assert_eq!((l.agent, l.permissions.as_str()), (crate::hosted::Agent::Codex, "edits"));
-    assert_eq!(l.args, ["-c", "model_reasoning_effort=high"], "the model isn't an argument");
+    // Yours, then Cue's lines as its developer instructions (#1711); the model isn't an argument.
+    assert_eq!(l.args.len(), 4, "{:?}", l.args);
+    assert_eq!(l.args[..3], ["-c", "model_reasoning_effort=high", "-c"]);
+    assert!(l.args[3].starts_with("developer_instructions=\"# Working in Cue") && l.args[3].contains("CREW: <short-name>"), "{}", l.args[3]);
+    assert!(!l.args.iter().any(|a| a.contains("gpt-6")), "the model isn't an argument");
     assert_eq!(w.hosted.sent().last(), Some(&(sid.clone(), "add a test".to_string())));
     let o = w.hub().session_origin(&sid).unwrap();
     assert_eq!((o.harness.as_str(), o.transcript_path.as_str()), ("codex", format!("/codex/rollout-{sid}.jsonl").as_str()));

@@ -83,6 +83,17 @@ impl Hub {
         // prompt hook, so only its log has them. They go in above the reply that answers them.
         let heard = self.teammates_heard(&origin);
         let end = TurnEnd { message, followup, unread, heard, ended_before: turn.iter().any(|p| p.hooked) };
+        // A Pi or Codex session's crew lines (#1711), anywhere in what it wrote itself this turn, read once.
+        if !end.ended_before {
+            let mut wrote: Vec<&str> = turn.iter().map(|p| p.text.as_str()).collect();
+            if wrote.is_empty() {
+                wrote.push(&end.message);
+            }
+            self.crew_lines_said(&origin, &wrote);
+        }
+        // A crew member that's a session of its own: its reply went to its lead, and its turn is that lead's, not yours.
+        let member = self.crew_member_turn_ended(&origin, &end.message);
+        let driven_by = member.as_deref().unwrap_or(driven_by);
         // Messages it was asked to send you (`INBOX:` lines, inbox.rs), anywhere in what it wrote itself this turn (not
         // only its last message: it may write one, work on, and end on "Done."), never in a Stop hook's follow-up.
         // Only a session you talk to yourself, or a loop's lead: one another agent drives has no say in your Inbox.
