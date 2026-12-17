@@ -4,6 +4,9 @@
 //! when a compaction starts and ends (`compaction_start` / `compaction_end`), so the chat's "Compacting" line follows
 //! Pi, not a guess. `/name` is Cue's own rename (#1702), which reaches Pi through its add-on; a /name typed in Pi
 //! itself comes back to Cue from the add-on as a `named` event (server/inbound.rs).
+//!
+//! Not only Pi's: the permission mode a hosted Pi or Codex was started with, kept for its wakes and Cue's restarts
+//! (`kept_permissions`, #1713), and a message handed to a hosted Pi or Codex (`hand_hosted`) are here too.
 
 use super::*;
 
@@ -20,30 +23,60 @@ struct PiModel {
     id: String,
 }
 
-/// The gate mode a hosted Pi session `sid` starts with (Skip all, or ask): `given` at + New, kept with the session so a
-/// wake starts it the same way (Pi doesn't keep it; its gate reads it as it starts). Other agents: `given`.
-pub(crate) fn pi_permissions(agent: crate::hosted::Agent, sid: &str, given: &str) -> String {
-    if agent != crate::hosted::Agent::Pi {
-        return given.to_string();
-    }
+/// The permission mode a hosted Pi or Codex session `sid` starts with: `given` at + New, kept with the session so a
+/// wake or reattach starts it the same way. Pi doesn't keep it (its gate reads it as it starts); Codex's
+/// `thread/resume` takes its approval policy and sandbox again or falls back to its config's. Claude: `given`.
+pub(crate) fn kept_permissions(agent: crate::hosted::Agent, sid: &str, given: &str) -> String {
+    let Some(key) = permissions_key(agent) else { return given.to_string() };
     if given.is_empty() {
-        return crate::config::load()["pi_permissions"][sid].as_str().unwrap_or_default().to_string();
+        return kept_permissions_in(&crate::config::load(), agent, sid);
     }
-    if let Err(e) = crate::config::remember(&format!("pi_permissions.{sid}"), json!(given)) {
-        eprintln!("cue: a Pi session's permission mode wasn't kept for its next wake: {e}");
+    if let Err(e) = crate::config::remember(&format!("{key}.{sid}"), json!(given)) {
+        eprintln!("cue: a session's permission mode wasn't kept for its next wake: {e}");
     }
     given.to_string()
 }
 
+/// Where `agent`'s kept modes are in the settings; None for Claude (it keeps its own).
+fn permissions_key(agent: crate::hosted::Agent) -> Option<&'static str> {
+    match agent {
+        crate::hosted::Agent::Pi => Some("pi_permissions"),
+        crate::hosted::Agent::Codex => Some("codex_permissions"),
+        crate::hosted::Agent::Claude => None,
+    }
+}
+
+/// Session `sid`'s kept mode, read from settings `config` already loaded (empty: none kept).
+pub(crate) fn kept_permissions_in(config: &serde_json::Value, agent: crate::hosted::Agent, sid: &str) -> String {
+    permissions_key(agent).and_then(|key| config[key][sid].as_str()).unwrap_or_default().to_string()
+}
+
+/// Session `sid`'s kept mode taken out, the session deleted: nothing left to wake. A closed one keeps it, as it can
+/// be reopened.
+pub(crate) fn forget_permissions(sid: &str) {
+    let config = crate::config::load();
+    for key in ["pi_permissions", "codex_permissions"] {
+        if !config[key][sid].is_null() {
+            if let Err(e) = crate::config::forget(&format!("{key}.{sid}")) {
+                eprintln!("cue: a closed session's permission mode wasn't taken out of the settings: {e}");
+            }
+        }
+    }
+}
+
 impl Hub {
-    /// `message` handed to hosted session `o`: Codex on the model picked for it, Pi with its pictures in the message
-    /// (read here from the uploads, so on a machine too: it sees them without opening a file), the rest as words.
+    /// `message` handed to hosted session `o`: Pi and Codex with its pictures in the message (read here from the
+    /// uploads, so on a machine too: they see them without opening a file), Codex on the model picked for it (pictures
+    /// or not), the rest as words.
     pub(crate) fn hand_hosted(&self, o: &Origin, message: &str, saved: &[crate::uploads::Saved]) -> Result<(), String> {
         let sid = o.session_id.as_str();
-        let images = if o.harness == "pi" { crate::hosted::Image::of(saved) } else { vec![] };
-        match crate::config::load()["codex_models"][sid].as_str().filter(|_| o.harness == "codex") {
-            Some(model) => self.hosted_for(sid).send_with_model(sid, message, model),
-            None if !images.is_empty() => self.hosted_for(sid).send_with_images(sid, message, &images),
+        let model = crate::config::load()["codex_models"][sid].as_str().filter(|_| o.harness == "codex").map(str::to_string);
+        let images = if o.harness == "pi" || o.harness == "codex" { crate::hosted::Image::of(saved) } else { vec![] };
+        if !images.is_empty() {
+            return self.hosted_for(sid).send_with_images(sid, message, &images, model.as_deref());
+        }
+        match model {
+            Some(m) => self.hosted_for(sid).send_with_model(sid, message, &m),
             None => self.hosted_for(sid).send(sid, message),
         }
     }

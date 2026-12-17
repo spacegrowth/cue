@@ -36,6 +36,11 @@ extern "C" fn sandbox_home() {
     // No login banner in the shells tests start (Ubuntu's "To run a command as administrator…" lands in their output).
     let _ = std::fs::write(home.join(".hushlogin"), "");
     std::env::set_var("HOME", &home);
+    // Codex's and Pi's folders move with these (hub/log_paths.rs): exported in your shell, tests would read and delete
+    // in your real ones. Without them both are under the test home (~/.codex, ~/.pi/agent).
+    for moved in ["CODEX_HOME", "PI_CODING_AGENT_DIR"] {
+        std::env::remove_var(moved);
+    }
 }
 
 #[used]
@@ -51,5 +56,8 @@ mod tests {
         assert_ne!(&home, super::real_home(), "$HOME is still yours");
         assert!(home.ends_with(format!("cue-test-home-{}", std::process::id())));
         assert!(!crate::server::cue_dir().starts_with(super::real_home()), "Cue's folder resolves under your home");
+        assert!(std::env::var_os("CODEX_HOME").is_none() && std::env::var_os("PI_CODING_AGENT_DIR").is_none(), "your Codex or Pi folder is still set");
+        assert!(crate::hub::codex_sessions_dir().starts_with(&home), "Codex's sessions resolve outside the test home");
+        assert!(crate::hub::pi_sessions_dir().starts_with(&home), "Pi's sessions resolve outside the test home");
     }
 }

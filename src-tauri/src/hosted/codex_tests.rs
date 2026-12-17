@@ -19,7 +19,13 @@ fn run(fixture: &str, start: Start) -> (Codex, Vec<HostedEvent>) {
     c.opening();
     let mut es = vec![];
     for l in fixture.lines() {
-        es.extend(c.read(l).0);
+        let (e, sent) = c.read(l);
+        es.extend(e);
+        // Codex's config, read before the conversation opens: none of its own instructions files.
+        if sent.iter().any(|s| s.contains("\"config/read\"")) {
+            es.extend(c.read(CONFIG).0);
+            es.extend(c.read(HOOKS).0);
+        }
     }
     (c, es)
 }
@@ -29,6 +35,12 @@ fn decision(behavior: &str) -> Answer {
 }
 
 const NEW: &str = include_str!("fixtures/codex_new.jsonl");
+
+/// Codex's answer to `config/read` (id 0) with nothing of its own set.
+const CONFIG: &str = r#"{"id":0,"result":{"config":{}}}"#;
+
+/// Codex's answer to `hooks/list` (id 0 again, after the config's) with no hooks: Codex not connected.
+pub(super) const HOOKS: &str = r#"{"id":0,"result":{"data":[]}}"#;
 
 #[test]
 fn a_queued_user_message_is_reported_as_external_input() {
@@ -87,7 +99,12 @@ fn codex_control_answers_reach_the_driver_caller() {
     use std::time::Duration;
     let driver = Driver::new(&spec(Start::New("x".into()), ""), Arc::new(|_, _| {}));
     driver.opening();
-    for line in NEW.lines() { driver.read(line); }
+    for line in NEW.lines() {
+        if driver.read(line).iter().any(|s| s.contains("\"config/read\"")) {
+            driver.read(CONFIG);
+            driver.read(HOOKS);
+        }
+    }
     for failed in [false, true] {
         let asked = driver.control(json!({ "method": "model/list", "params": {} })).unwrap();
         let sent: Value = serde_json::from_str(&asked.lines[0]).unwrap();
@@ -107,9 +124,17 @@ fn it_sets_up_then_opens_the_conversation_with_the_permissions_chosen() {
     let (_, lines) = c.read(&json!({ "id": first["id"], "result": {} }).to_string());
     let open: Vec<Value> = lines.iter().map(|l| serde_json::from_str(l).unwrap()).collect();
     assert_eq!(open[0]["method"], "initialized");
-    assert_eq!((open[1]["method"].as_str(), open[1]["params"]["approvalPolicy"].as_str(), open[1]["params"]["sandbox"].as_str()), (Some("thread/start"), Some("never"), Some("danger-full-access")));
+    assert_eq!((open[1]["method"].as_str(), open[1]["id"].as_u64()), (Some("config/read"), Some(0)));
+    let (_, lines) = c.read(CONFIG);
+    let hooks: Value = serde_json::from_str(&lines[0]).unwrap();
+    assert_eq!((hooks["method"].as_str(), hooks["id"].as_u64(), &hooks["params"]["cwds"]), (Some("hooks/list"), Some(0), &json!(["/work/demo"])), "its hooks, before it opens");
+    let (_, lines) = c.read(HOOKS);
+    let start: Value = serde_json::from_str(&lines[0]).unwrap();
+    assert_eq!((start["method"].as_str(), start["params"]["approvalPolicy"].as_str(), start["params"]["sandbox"].as_str()), (Some("thread/start"), Some("never"), Some("danger-full-access")));
     let ask = Codex::new(&spec(Start::New("x".into()), "ask")).open;
     assert_eq!(ask["params"]["approvalPolicy"], "untrusted", "Ask asks, whatever Codex's config says");
+    // A command you allow can write in its folder: read-only (Codex's default) refused even an allowed `touch`.
+    assert_eq!(ask["params"]["sandbox"], "workspace-write", "an allowed command can write in its folder");
     let there = Codex::new(&Spec { machine: "box".into(), ..spec(Start::New("x".into()), "ask") }).open;
     assert!(there["params"].get("approvalPolicy").is_none(), "Ask on another machine is its own config's (#1239)");
     let resume = Codex::new(&spec(Start::Resume("T1".into()), "")).open;
@@ -238,6 +263,8 @@ fn a_message_starts_a_turn_steers_one_running_and_waits_while_the_conversation_o
     c.opening();
     assert!(c.message("early").is_empty(), "held until the conversation is open");
     c.read(&json!({ "id": 1, "result": {} }).to_string());
+    c.read(CONFIG);
+    c.read(HOOKS);
     let (_, sent) = c.read(&json!({ "id": 2, "result": { "thread": { "id": "T1" } } }).to_string());
     let held: Value = serde_json::from_str(&sent[0]).unwrap();
     assert_eq!((held["method"].as_str(), held["params"]["input"][0]["text"].as_str()), (Some("turn/start"), Some("early")));
@@ -264,6 +291,8 @@ fn a_message_that_lands_as_its_turn_ends_goes_again_as_a_new_turn() {
     let mut c = Codex::new(&spec(Start::New("x".into()), ""));
     c.opening();
     c.read(&json!({ "id": 1, "result": {} }).to_string());
+    c.read(CONFIG);
+    c.read(HOOKS);
     c.read(&json!({ "id": 2, "result": { "thread": { "id": "T1" } } }).to_string());
     c.message_with_model("count to 30", "m2");
     c.read(&json!({ "method": "turn/started", "params": { "turn": { "id": "U1" } } }).to_string());
@@ -287,6 +316,8 @@ fn a_steer_read_back_from_the_log_still_goes_again_when_refused() {
     let mut c = Codex::new(&spec(Start::New("x".into()), ""));
     c.opening();
     c.read(&json!({ "id": 1, "result": {} }).to_string());
+    c.read(CONFIG);
+    c.read(HOOKS);
     c.read(&json!({ "id": 2, "result": { "thread": { "id": "T1" } } }).to_string());
     c.wrote(&json!({ "jsonrpc": "2.0", "id": 7, "method": "turn/steer", "params": { "threadId": "T1", "expectedTurnId": "U1", "input": [{ "type": "text", "text": "more" }] } }).to_string());
     let (_, lines) = c.read(&json!({ "id": 7, "error": { "message": "no active turn to steer" } }).to_string());
@@ -324,4 +355,100 @@ fn an_mcp_servers_form_is_a_card_with_its_question() {
     let sent = c.answer(&a.request_id, &Answer::Input { action: super::InputAction::Accept, content: json!({}) }).unwrap();
     let r: Value = serde_json::from_str(&sent[0]).unwrap();
     assert_eq!((r["id"].as_u64(), r["result"].clone()), (Some(0), json!({ "action": "accept", "content": {} })));
+}
+
+#[test]
+fn a_commands_card_shows_all_it_runs_not_only_its_first_part() {
+    let mut c = Codex::new(&spec(Start::New("x".into()), ""));
+    let card = |c: &mut Codex, id: u64, params: Value| match c.read(&json!({ "id": id, "method": "item/commandExecution/requestApproval", "params": params }).to_string()).0.pop() { Some(HostedEvent::Ask(a)) => a.input["command"].as_str().unwrap().to_string(), e => panic!("{e:?}") };
+    let both = json!({ "itemId": "i", "command": "/bin/zsh -lc 'cargo test && rm -rf x'", "commandActions": [{ "type": "unknown", "command": "cargo test" }, { "type": "unknown", "command": "rm -rf x" }] });
+    assert_eq!(card(&mut c, 1, both), "cargo test && rm -rf x", "not its first part alone");
+    let quoted = json!({ "itemId": "i", "command": r#"/bin/zsh -lc 'echo '"'"'hi there'"'"' > out.txt'"# });
+    assert_eq!(card(&mut c, 2, quoted), "echo 'hi there' > out.txt");
+    assert_eq!(card(&mut c, 3, json!({ "itemId": "i", "command": "bash -c \"say \\\"hi\\\" \\$HOME\"" })), "say \"hi\" $HOME");
+    assert_eq!(card(&mut c, 4, json!({ "itemId": "i", "command": "ls -la" })), "ls -la", "no shell around it: as it is");
+    assert_eq!(card(&mut c, 5, json!({ "itemId": "i", "command": "/bin/zsh -lc 'open" })), "/bin/zsh -lc 'open", "one that doesn't read: whole");
+    assert_eq!(card(&mut c, 6, json!({ "itemId": "i", "command": ["/bin/bash", "-lc", "make && make install"] })), "make && make install");
+}
+
+#[test]
+fn a_command_with_more_than_words_outside_its_quotes_shows_whole() {
+    let mut c = Codex::new(&spec(Start::New("x".into()), ""));
+    let card = |c: &mut Codex, id: u64, command: &str| match c.read(&json!({ "id": id, "method": "item/commandExecution/requestApproval", "params": { "itemId": "i", "command": command } }).to_string()).0.pop() { Some(HostedEvent::Ask(a)) => a.input["command"].as_str().unwrap().to_string(), e => panic!("{e:?}") };
+    let mut id = 0;
+    for tail in [";rm -rf x", "&rm -rf x", "&&rm x", "|tee y", "||rm x", ">y", "<y", "$(rm x)", "`rm x`", "$HOME", "(rm x)", "\nrm x", " #rm", " *", " ~/x"] {
+        id += 1;
+        let line = format!("/bin/zsh -lc 'a'{tail}");
+        assert_eq!(card(&mut c, id, &line), line, "never `a` alone: {tail:?}");
+    }
+    // Inside double quotes, `$` and a backquote are still the outer shell's: whole too. Inside single quotes, words.
+    assert_eq!(card(&mut c, 90, "bash -c \"echo $HOME\""), "bash -c \"echo $HOME\"");
+    assert_eq!(card(&mut c, 91, "bash -c \"echo `id`\""), "bash -c \"echo `id`\"");
+    assert_eq!(card(&mut c, 92, "/bin/zsh -lc 'a; rm x | y > z'"), "a; rm x | y > z");
+}
+
+#[test]
+fn only_a_shell_by_its_own_name_has_its_script_taken_out() {
+    let mut c = Codex::new(&spec(Start::New("x".into()), ""));
+    let ask = |c: &mut Codex, id: u64, params: Value| match c.read(&json!({ "id": id, "method": "item/commandExecution/requestApproval", "params": params }).to_string()).0.pop() { Some(HostedEvent::Ask(a)) => a, e => panic!("{e:?}") };
+    let command = |c: &mut Codex, id: u64, line: Value| ask(c, id, json!({ "itemId": "i", "command": line })).input["command"].as_str().unwrap().to_string();
+    assert_eq!(command(&mut c, 1, json!("ssh -c aes128 host")), "ssh -c aes128 host");
+    assert_eq!(command(&mut c, 2, json!("ssh -c 'rm x'")), "ssh -c 'rm x'", "ssh isn't a shell");
+    assert_eq!(command(&mut c, 3, json!("git push -c x")), "git push -c x");
+    assert_eq!(command(&mut c, 4, json!("push -c 'rm x'")), "push -c 'rm x'");
+    for shell in ["sh", "/bin/bash", "zsh", "/usr/bin/dash", "ksh", "/opt/homebrew/bin/fish"] {
+        assert_eq!(command(&mut c, 5, json!(format!("{shell} -c 'ls'"))), "ls", "{shell}");
+    }
+    // A rule's title: an ssh command keeps its own words.
+    let a = ask(&mut c, 6, json!({ "itemId": "i", "command": "ssh -c aes128 host", "proposedExecpolicyAmendment": ["ssh", "-c", "aes128"] }));
+    assert_eq!(a.suggestions.as_array().unwrap().last().unwrap()["title"], "Always allow “ssh -c aes128 …”");
+}
+
+#[test]
+fn a_command_given_as_its_words_keeps_their_quoting() {
+    let mut c = Codex::new(&spec(Start::New("x".into()), ""));
+    let command = |c: &mut Codex, id: u64, words: Value| match c.read(&json!({ "id": id, "method": "item/commandExecution/requestApproval", "params": { "itemId": "i", "command": words } }).to_string()).0.pop() { Some(HostedEvent::Ask(a)) => a.input["command"].as_str().unwrap().to_string(), e => panic!("{e:?}") };
+    assert_eq!(command(&mut c, 1, json!(["rm", "a b"])), "rm 'a b'");
+    assert_eq!(command(&mut c, 2, json!(["echo", "it's"])), r#"echo 'it'\''s'"#);
+    assert_eq!(command(&mut c, 3, json!(["echo", ""])), "echo ''");
+    assert_eq!(command(&mut c, 4, json!(["echo", "a;b", "$HOME"])), "echo 'a;b' '$HOME'");
+    assert_eq!(command(&mut c, 5, json!(["git", "commit", "-m", "x", "--author=a@b.c"])), "git commit -m x --author=a@b.c", "plain words as they are");
+}
+
+/// As Codex 0.178 asks: a site the command would reach, and what kind of approval it is, reach Cue's gate with the card.
+#[test]
+fn a_commands_site_and_kind_reach_its_card() {
+    let mut c = Codex::new(&spec(Start::New("x".into()), ""));
+    let input = |c: &mut Codex, id: u64, params: Value| match c.read(&json!({ "id": id, "method": "item/commandExecution/requestApproval", "params": params }).to_string()).0.pop() { Some(HostedEvent::Ask(a)) => a.input, e => panic!("{e:?}") };
+    let net = json!({ "host": "example.com", "protocol": "https" });
+    let a = input(&mut c, 1, json!({ "itemId": "i", "command": "curl example.com", "reason": "fetch it", "networkApprovalContext": net, "kind": "command" }));
+    assert_eq!((a["command"].clone(), a["description"].clone(), a["networkApprovalContext"].clone(), a["kind"].clone()), (json!("curl example.com"), json!("fetch it"), net, json!("command")));
+    let a = input(&mut c, 2, json!({ "itemId": "i", "command": "cat", "kind": "writeStdin", "networkApprovalContext": null }));
+    assert_eq!(a["kind"], "writeStdin");
+    assert!(a.get("networkApprovalContext").is_none(), "null: left out");
+    let a = input(&mut c, 3, json!({ "itemId": "i", "command": "ls" }));
+    assert!(a.get("kind").is_none() && a.get("networkApprovalContext").is_none(), "an older Codex: neither");
+    assert!(a.get("cwd").is_none(), "no folder said: none on the card");
+    let a = input(&mut c, 4, json!({ "itemId": "i", "command": "make", "cwd": "/work/demo/sub" }));
+    assert_eq!(a["cwd"], "/work/demo/sub", "where it would run");
+}
+
+/// A file moved (`update` with a `move_path`): the card names where it lands too, so the copy guard checks both.
+#[test]
+fn a_moved_files_card_names_where_it_lands() {
+    let mut c = Codex::new(&spec(Start::New("x".into()), ""));
+    let changes = json!([
+        { "path": "/work/demo/a.txt", "kind": { "type": "update", "move_path": "/tmp/elsewhere/a.txt" }, "diff": "" },
+        { "path": "/work/demo/b.txt", "kind": { "type": "update", "move_path": null }, "diff": "@@ -1 +1 @@\n-x\n+y" },
+        { "path": "/work/demo/c.txt", "kind": { "type": "add" }, "diff": "+new" }
+    ]);
+    c.read(&json!({ "method": "item/started", "params": { "item": { "type": "fileChange", "id": "f1", "changes": changes } } }).to_string());
+    let a = match c.read(&json!({ "id": 9, "method": "item/fileChange/requestApproval", "params": { "itemId": "f1" } }).to_string()).0.pop() { Some(HostedEvent::Ask(a)) => a, e => panic!("{e:?}") };
+    assert_eq!(a.input["files"], json!(["/work/demo/a.txt", "/tmp/elsewhere/a.txt", "/work/demo/b.txt", "/work/demo/c.txt"]), "out of the folder: named");
+    assert_eq!(a.input["file_path"], "/work/demo/a.txt");
+    assert_eq!(a.input["changes"], json!([
+        { "path": "/work/demo/a.txt", "kind": "update", "move_path": "/tmp/elsewhere/a.txt" },
+        { "path": "/work/demo/b.txt", "kind": "update" },
+        { "path": "/work/demo/c.txt", "kind": "add" }
+    ]), "each file's kind of change, by its path");
 }

@@ -43,15 +43,16 @@ mod windows;
 #[cfg(test)]
 mod tests;
 
+pub use codex::recent_context as codex_recent_context;
 pub use detail::detail;
 pub use edits::{agent_logs, edited_between, edited_between_how, edited_between_named, How, edited_files_by, worked_between, writes_between, Wrote};
 pub(crate) use edits::script_writes_in;
 #[cfg(test)]
 pub use helper::helper_path_for_test;
 pub use history::{history, history_helper, steps_before};
-pub use kind::{harness_of, shaped_lines};
+pub use kind::{harness_of, read_lossy, shaped_lines};
 pub use model::Usage;
-pub use queries::{agent_count, background_heard_ms, agent_name, context_pct, handoff_note, ask_answered, insight_state, last_prompt, last_say, model_of, running_background, running_helpers, running_scripts, set_window, steps, take_task_failures};
+pub use queries::{agent_count, background_heard_ms, agent_name, context_pct, handoff_note, ask_answered, insight_state, last_prompt, last_say, model_as_logged, model_of, running_background, running_helpers, running_scripts, set_window, steps, take_task_failures};
 #[cfg(test)]
 pub use queries::{is_handoff_note, HANDOFF_ASK_START};
 #[cfg(test)]

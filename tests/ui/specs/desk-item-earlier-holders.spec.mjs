@@ -283,3 +283,24 @@ for (const scheme of ["light", "dark"]) {
     expect(cut).toBe(false);
   });
 }
+
+test("an earlier holder that's closed is drawn as the agent it was, from its stint's harness (#1713)", async ({ page, cue }) => {
+  const chat = await handedOn(cue, page);
+  await expect(chat.locator(".dk-earlier")).toContainText("Host found the canvas opener skips hosted ones.");
+  // Each draw of an earlier holder's messages, with the agent it's drawn as.
+  await page.evaluate(() => {
+    const orig = chatHtml;
+    globalThis.__drawnAs = [];
+    chatHtml = function (it, s, h, ...rest) {
+      if (String(s?.session_id || "").startsWith("held:host:")) globalThis.__drawnAs.push(h);
+      return orig(it, s, h, ...rest);
+    };
+  });
+  // host-lead is closed now: Cue no longer has its session, only its stint, which says it was a Codex.
+  await cue.change((st) => {
+    st.sessions = st.sessions.filter((x) => x.session_id !== "host");
+    const it = st.desk.projects.find((x) => x.project === "cue").items.find((i) => i.id === "d5");
+    it.stints[0].harness = "codex";
+  });
+  await expect.poll(() => page.evaluate(() => globalThis.__drawnAs.at(-1))).toBe("codex");
+});

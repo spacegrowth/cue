@@ -337,7 +337,12 @@ pub(crate) fn check_more(m: &mut db::More) -> Result<(), String> {
     if !(1..=24 * 60).contains(&m.time_min) {
         return Err("Time: 1 minute to 24 hours.".into());
     }
-    if !(m.spend_usd > 0.0 && m.spend_usd <= 1000.0) {
+    // A loop on Codex has no spend limit (#1713): Codex reports no cost, so none could be kept to.
+    if m.agent == "codex" {
+        if m.spend_usd != 0.0 {
+            return Err(CODEX_NO_SPEND.into());
+        }
+    } else if !(m.spend_usd > 0.0 && m.spend_usd <= 1000.0) {
         return Err("Spend: more than $0, up to $1000.".into());
     }
     if let Some(s) = &m.schedule {
@@ -355,6 +360,9 @@ pub(crate) fn check_more(m: &mut db::More) -> Result<(), String> {
         m.schedule = None;
     }
     m.mates.retain(|t| !t.name.trim().is_empty());
+    if let Some(no) = mates_refused(&m.agent, &m.mates) {
+        return Err(no);
+    }
     for t in &mut m.mates {
         t.name = t.name.trim().to_string();
         tidy(&mut t.files);
@@ -374,6 +382,21 @@ pub(crate) fn check_more(m: &mut db::More) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Why a loop on Codex takes no Spend limit (#1713), as its form says under Runs on.
+pub(crate) const CODEX_NO_SPEND: &str = "Codex doesn't report cost, so a Codex loop stops on rounds and time, not spend: leave Spend empty for it.";
+
+/// Why a loop led by `agent` ("pi", "codex", or "claude"/"" for Claude Code) can't have teammates `mates` (#1713):
+/// a loop's teammates are Claude Code's own, which the round waits on and owns files by; Pi's and Codex's crew members
+/// (#1711) aren't. None: it may.
+pub(crate) fn mates_refused(agent: &str, mates: &[db::Mate]) -> Option<String> {
+    let name = match agent {
+        "pi" => "Pi",
+        "codex" => "Codex",
+        _ => return None,
+    };
+    (!mates.is_empty()).then(|| format!("Teammates: a loop on {name} can't have any yet: a loop's teammates are Claude Code's own. Take them out, or run it on Claude Code."))
 }
 
 /// The four templates New loop starts from (the Loops tab's empty state).
@@ -500,9 +523,17 @@ fn start_with(h: &Arc<Hub>, id: &str, cwd: &str, fresh: bool) -> Result<Run, Str
         return Err("It's closed: open it again first.".into());
     }
     if let Some(sid) = l.session_id.as_deref().filter(|_| !fresh) {
-        let o = h.hosted_origin(sid).filter(|o| LEADS.contains(&o.harness.as_str())).ok_or("its session isn't a Claude Code or Pi session that runs in Cue: pick New session in Cue for it")?;
+        let o = h.hosted_origin(sid).filter(|o| LEADS.contains(&o.harness.as_str())).ok_or("its session isn't a Claude Code, Pi or Codex session that runs in Cue: pick New session in Cue for it")?;
         if !o.machine.is_empty() {
             return Err("loops run on this Mac for now: its session is on a machine".into());
+        }
+        // A loop in a Pi or Codex session: no loop teammates there, whatever the loop says it runs on (#1713).
+        if let Some(no) = mates_refused(&o.harness, &l.more.mates) {
+            return Err(no);
+        }
+        // Nor a spend limit in a Codex session: it reports no cost (#1713).
+        if o.harness == "codex" && l.more.spend_usd > 0.0 {
+            return Err(CODEX_NO_SPEND.into());
         }
         return h.loop_begin(&l, sid, &o.cwd);
     }
@@ -522,14 +553,19 @@ fn start_with(h: &Arc<Hub>, id: &str, cwd: &str, fresh: bool) -> Result<Run, Str
     h.loop_begin(&l, &sid, dir)
 }
 
-/// The agents a loop's lead can be (#1683): Cue sends it each round and reads its turn's end the same way.
-pub(crate) const LEADS: [&str; 2] = ["claude", "pi"];
+/// The agents a loop's lead can be (#1683, Codex #1713): Cue sends it each round and reads its turn's end the same way.
+pub(crate) const LEADS: [&str; 3] = ["claude", "pi", "codex"];
 
 /// A new hosted session in `dir` to lead a run of loop `l`: Claude Code in auto mode (it works with nobody there to
-/// answer), or Pi when the loop says so (#1683), with its gate as Settings has it (it asks only before risky commands
-/// unless you set it to every one); named after the loop: its id.
+/// answer), or Pi or Codex when the loop says so (#1683, #1713), which have no auto mode: Pi with its gate as Settings
+/// has it (it asks only before risky commands unless you set it to every one), Codex with the approvals its own config
+/// sets; named after the loop: its id.
 pub(crate) fn start_lead(h: &Arc<Hub>, l: &db::Loop, dir: &str) -> Result<String, String> {
-    let agent = if l.more.agent == "pi" { crate::hosted::Agent::Pi } else { crate::hosted::Agent::Claude };
+    let agent = match l.more.agent.as_str() {
+        "pi" => crate::hosted::Agent::Pi,
+        "codex" => crate::hosted::Agent::Codex,
+        _ => crate::hosted::Agent::Claude,
+    };
     let perm = if agent == crate::hosted::Agent::Claude { "auto" } else { "" };
     let opts = StartOpts { hosted: true, perm: perm.into(), ..Default::default() };
     // Its lead is named as the loop is (the window marks it with the loop icon: ui/loops/clicks.js addOn.nameMark).

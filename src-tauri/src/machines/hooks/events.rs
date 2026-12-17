@@ -143,6 +143,22 @@ fn local_transcript(m: &Machine, ev: &Value, msg: &mut Value, hosted: bool) {
     }
 }
 
+/// Whether a machine's event marked hosted (CUE_HOSTED there) is the very session Cue started, as the Mac's hook
+/// decides it (hook.rs `hosted_here`, #1713). Its hook sends only another id than the one Cue named
+/// (`hosted_session`), with the agent's processes above it (`chain`, `|` between them, nearest first). A brand-new
+/// Codex is named by the id Cue picked, whose marker is on this Mac (`marker`, as Cue writes it for a machine's too).
+/// None named (an older hook): hosted, as before.
+fn hosted_there(ev: &Value, marker: impl Fn(&str) -> Option<String>) -> bool {
+    let named = ev["hosted_session"].as_str().filter(|n| !n.is_empty()).map(str::to_string);
+    if named.is_none() {
+        return true;
+    }
+    let named = crate::hosted::named_session(named, marker);
+    let harness = ev["harness"].as_str().filter(|h| !h.is_empty()).unwrap_or("claude");
+    let chain = ev["chain"].as_str().unwrap_or_default();
+    crate::hook::hosted_here(true, &named, ev["input"]["session_id"].as_str().unwrap_or_default(), || crate::hook::chain_started_by_cue(chain, harness))
+}
+
 /// Hand an event to Cue. A permission question waits for your answer (on its own thread) and sends it
 /// back to the machine; answered elsewhere, an empty answer lets the agent's own prompt stand. A tool call
 /// Ask me before checks waits the same way, for the answer the Mac's hook would give (hook::guard_answer):
@@ -152,7 +168,7 @@ pub(super) fn handle(m: &Machine, id: &str, ev: Value) {
     let Some(mut msg) = to_cue(&m.name, &ev) else { return };
     // Nothing of a session cue-host runs: Cue hears it from the session directly. Ask me before's check excepted
     // (only the hook makes it): Cue places it on the hosted session (hub/guard.rs `guarded`), whose log it has.
-    let hosted = ev["hosted"] == "1";
+    let hosted = ev["hosted"] == "1" && hosted_there(&ev, |picked| std::fs::read_to_string(crate::hosted::codex_new_marker(picked)).ok());
     if hosted && ev["event"] != "guard" {
         return;
     }
@@ -250,4 +266,112 @@ fn ask(msg: &Value) -> Option<Value> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod hosted_tests {
+    use super::*;
+
+    /// #1713: a machine's hosted event goes to Cue only for another id than the one Cue named, and Cue decides from
+    /// the agent's processes there; a brand-new Codex's id is read from its marker on this Mac.
+    #[test]
+    fn a_machines_hosted_event_is_silenced_only_for_the_session_cue_started() {
+        let cue_host = "/bin/sh /home/me/.cue/cue-hook.sh stop codex|codex app-server|/home/me/.cue/bin/cue-host serve|";
+        let inner = "/bin/sh /home/me/.cue/cue-hook.sh stop codex|codex exec fix|/bin/zsh -lc codex exec fix|codex app-server|cue-host|";
+        let ev = |named: &str, sid: &str, chain: &str| json!({ "event": "stop", "harness": "codex", "hosted": "1", "hosted_session": named, "chain": chain, "input": { "session_id": sid } });
+        let no_marker = |_: &str| None;
+        assert!(hosted_there(&ev("", "th-1", ""), no_marker), "an older hook names none: hosted, as before");
+        assert!(hosted_there(&ev("th-1", "th-1", ""), no_marker), "the session Cue started");
+        assert!(!hosted_there(&ev("th-1", "inner-2", inner), no_marker), "an agent started inside it shows as its own session");
+        assert!(hosted_there(&ev("th-1", "after-clear", cue_host), no_marker), "the same process under a new id");
+        assert!(hosted_there(&ev("th-1", "after-clear", ""), no_marker), "its processes unknown: kept hosted");
+        // A brand-new Codex on the machine: its marker is on this Mac.
+        let new = format!("{}p-1", crate::hosted::CODEX_NEW);
+        let marker = |picked: &str| (picked == "p-1").then(|| "th-9".to_string());
+        assert!(hosted_there(&ev(&new, "th-9", inner), marker), "its own id, from its marker");
+        assert!(!hosted_there(&ev(&new, "inner-2", inner), marker), "an agent started inside it isn't silenced");
+        assert!(hosted_there(&ev(&new, "th-9", ""), |_: &str| Some(String::new())), "its id not known yet: any session is it");
+        assert!(!hosted_there(&ev(&new, "inner-2", inner), no_marker), "no marker: its processes tell");
+        assert!(hosted_there(&ev(&new, "th-9", cue_host), no_marker));
+    }
+
+    /// Ask me before on a machine: an agent started inside a hosted session is checked as its own, not as the hosted one.
+    #[test]
+    fn a_guard_from_an_agent_inside_a_hosted_session_is_its_own() {
+        let inner = "/bin/sh /home/me/.cue/cue-hook.sh guard codex|codex exec fix|/bin/zsh -lc codex exec fix|codex app-server|cue-host|";
+        let guard = json!({ "event": "guard", "harness": "codex", "hosted": "1", "hosted_session": "th-1", "chain": inner, "input": { "session_id": "inner-2" } });
+        assert!(!hosted_there(&guard, |_: &str| None));
+    }
+
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::{Path, PathBuf};
+    use std::process::{Command, Stdio};
+
+    /// A home for the hook on a made-up machine, with a stub `ps` on PATH: above the hook, a Codex cue-host started.
+    fn machine_home(name: &str) -> (PathBuf, PathBuf) {
+        let home = std::env::temp_dir().join(format!("cue-mh-chain-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join(".cue/in")).unwrap();
+        std::fs::create_dir_all(home.join(".cue/out")).unwrap();
+        let bin = home.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let ps = "#!/bin/sh\nfor a; do last=$a; done\ncase \"$*\" in\n  *args=*) case $last in 2001) echo 'codex app-server' ;; 2002) echo '/home/me/.cue/bin/cue-host serve' ;; *) echo '/bin/sh /home/me/.cue/cue-hook.sh stop codex' ;; esac ;;\n  *ppid=*) case $last in 2001) echo 2002 ;; 2002) echo 1 ;; *) echo 2001 ;; esac ;;\nesac\n";
+        std::fs::write(bin.join("ps"), ps).unwrap();
+        std::fs::set_permissions(bin.join("ps"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        (home, bin)
+    }
+
+    /// The hook run for `event` with `input`, in a hosted session Cue named `named`; for a guard, Cue watching (it
+    /// waits on an answer: left running, and ended once its question is in).
+    fn run_hook(home: &Path, bin: &Path, event: &str, named: &str, input: &Value) -> Option<Value> {
+        if event == "guard" {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+            std::fs::write(home.join(".cue/watching"), format!("{now}\n")).unwrap();
+        }
+        let path = format!("{}:/usr/bin:/bin", bin.display());
+        let mut c = Command::new("/bin/sh").arg("-c").arg(super::super::scripts::SCRIPT).arg("cue-hook").args([event, "codex"]).env("HOME", home).env("PATH", path).env("CUE_HOSTED", "1").env("CUE_HOSTED_SESSION", named).stdin(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
+        c.stdin.take().unwrap().write_all(input.to_string().as_bytes()).unwrap();
+        let end = Instant::now() + Duration::from_secs(5);
+        let found = loop {
+            // Whether it had ended, asked before looking: one that wrote and then ended is still seen.
+            let ended = c.try_wait().unwrap().is_some();
+            let written = std::fs::read_dir(home.join(".cue/in")).unwrap().flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|x| x == "json"));
+            if let Some(p) = written {
+                let ev: Value = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).expect("the hook writes JSON");
+                std::fs::remove_file(&p).unwrap();
+                break Some(ev);
+            }
+            if ended || Instant::now() > end {
+                break None;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        let _ = c.kill();
+        let _ = c.wait();
+        found
+    }
+
+    /// #1713, the hook itself run under sh: the very session Cue named leaves at once; another id goes to Cue with
+    /// who Cue named and the processes above it (from `ps`); a guard goes either way, with them when the id differs.
+    /// Its id is the top-level one: a "session_id" in its tool's input doesn't fool it.
+    #[test]
+    fn the_machines_hook_sends_the_named_session_and_its_processes() {
+        let (home, bin) = machine_home("run");
+        let stop = |sid: &str| json!({ "session_id": sid, "cwd": "", "last_assistant_message": "done" });
+        assert_eq!(run_hook(&home, &bin, "stop", "th-1", &stop("th-1")), None, "the session Cue named: nothing sent");
+        let ev = run_hook(&home, &bin, "stop", "th-1", &stop("inner-2")).expect("another id: sent to Cue");
+        assert_eq!(ev["hosted"], "1");
+        assert_eq!(ev["hosted_session"], "th-1");
+        assert_eq!(ev["chain"], "/bin/sh /home/me/.cue/cue-hook.sh stop codex|codex app-server|/home/me/.cue/bin/cue-host serve|");
+        assert_eq!(crate::hook::chain_started_by_cue(ev["chain"].as_str().unwrap(), "codex"), Some(true));
+        // A session_id inside its tool's input, before and after the top-level one.
+        let tricky = json!({ "tool_input": { "command": "echo", "session_id": "th-1" }, "session_id": "inner-2", "cwd": "", "tool_name": "Bash", "x": [{ "session_id": "th-1" }] });
+        let guard = run_hook(&home, &bin, "guard", "th-1", &tricky).expect("a guard always goes");
+        assert_eq!(guard["hosted_session"], "th-1");
+        assert!(!guard["chain"].as_str().unwrap_or_default().is_empty(), "its id isn't the one Cue named (the tool's input doesn't count): sent with its processes");
+        let own = json!({ "session_id": "th-1", "cwd": "", "tool_name": "Bash", "tool_input": { "command": "echo", "session_id": "other" } });
+        let guard = run_hook(&home, &bin, "guard", "th-1", &own).expect("a guard always goes");
+        assert_eq!(guard["chain"], "", "the session Cue named: no processes needed");
+        let _ = std::fs::remove_dir_all(&home);
+    }
 }

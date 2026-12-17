@@ -1,9 +1,10 @@
-//! "By the way": a side question about a Claude Code or Pi session, answered without touching it (as Claude
+//! "By the way": a side question about a Claude Code, Pi or Codex session, answered without touching it (as Claude
 //! Code's own /btw is, but shown in Cue). Cue asks a copy of the conversation: resumed and forked,
 //! never saved, with no tools and no hooks. The session keeps working, its transcript and chat never
 //! show the question, and no new session turns up anywhere. Costs about one turn.
 //! Pi can't fork without saving (`--fork` refuses `--no-session`), so its conversation file is copied into a
 //! folder of its own, asked there, and the folder removed: the session's own file is only ever read.
+//! Codex forks it through its app server without saving anything (btw_codex.rs).
 
 use serde_json::Value;
 use std::process::Command;
@@ -11,6 +12,9 @@ use std::process::Command;
 // A loop's reviewer (btw_loops.rs).
 #[path = "btw_loops.rs"]
 pub(crate) mod loops;
+// Codex's way (#1713): an ephemeral fork through its app server.
+#[path = "btw_codex.rs"]
+mod codex;
 
 /// The longest a side question may take before Cue gives up on it.
 const TIMEOUT_SECS: u64 = 180;
@@ -29,7 +33,7 @@ pub struct Answer {
     pub spent: Spent,
 }
 
-/// Ask `question` about a session Cue knows (its origin): Claude Code or Pi, with the model it last used.
+/// Ask `question` about a session Cue knows (its origin): Claude Code, Pi or Codex, with the model it last used.
 pub fn ask_about(origin: &crate::model::Origin, question: &str) -> Result<String, String> {
     ask_copy(origin, &side(question)).map(|a| a.text)
 }
@@ -130,14 +134,17 @@ fn pi_answer(stdout: &str) -> Option<Result<Answer, String>> {
     Some(Ok(Answer { text: text.trim().to_string(), spent: Spent { tokens, usd } }))
 }
 
-/// `prompt`, as it is, to a throwaway copy of a Claude Code or Pi session (its origin), with the model it last
+/// `prompt`, as it is, to a throwaway copy of a Claude Code, Pi or Codex session (its origin), with the model it last
 /// used: the answer and what it cost. The session never sees it and nothing is saved.
 pub fn ask_copy(origin: &crate::model::Origin, prompt: &str) -> Result<Answer, String> {
     if origin.harness == "pi" {
         return ask_pi(origin, prompt);
     }
+    if origin.harness == "codex" {
+        return codex::ask_codex(origin, prompt, TIMEOUT_SECS);
+    }
     if origin.harness != "claude" {
-        return Err("By the way works with Claude Code and Pi sessions".into());
+        return Err("By the way works with Claude Code, Pi and Codex sessions".into());
     }
     let model = (!origin.transcript_path.is_empty()).then(|| crate::logs::steps::model_of(&origin.transcript_path)).flatten();
     if origin.machine.is_empty() {

@@ -758,6 +758,8 @@ impl Hub {
         }
         // A hosted Pi compacts by its own request, and says itself when it's compacting (pi_commands.rs).
         if let Some(done) = self.pi_session_command(session_id, line) { return done; }
+        // A hosted Codex too: its own `thread/compact/start` (codex_commands.rs).
+        if let Some(done) = self.codex_session_command(session_id, line) { return done; }
         self.type_command(&origin, line)?;
         // Still in its box after a moment (it was busy drawing, or held the text): one more Enter, and if
         // it's still there, say so rather than show "Compacting" for the 15 minutes until Cue gives up,

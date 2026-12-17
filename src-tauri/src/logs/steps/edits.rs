@@ -20,7 +20,7 @@ pub fn edited_files(path: &str) -> Vec<String> {
 /// A file both edited keeps whoever edited it first.
 pub fn edited_files_by(path: &str) -> Vec<(String, String)> {
     let kind = kind_of(path);
-    let Ok(text) = std::fs::read_to_string(path) else { return vec![] };
+    let Some(text) = super::kind::read_lossy(path) else { return vec![] };
     let mut patches = HashMap::new();
     let mut out: Vec<(String, String)> = vec![];
     fn add(out: &mut Vec<(String, String)>, p: &str, by: &str) {
@@ -46,7 +46,7 @@ pub fn edited_files_by(path: &str) -> Vec<(String, String)> {
     scan(&text, "", &mut out);
     if kind == Kind::Claude {
         for p in agent_logs(path) {
-            if let Ok(t) = std::fs::read_to_string(&p) {
+            if let Some(t) = super::kind::read_lossy(&p) {
                 scan(&t, &helper_name(&p), &mut out);
             }
         }
@@ -81,7 +81,7 @@ pub fn agent_logs(path: &str) -> Vec<std::path::PathBuf> {
 /// The files the session itself changed from `from` until `until` (ms, by each log line's time): what its Edit,
 /// MultiEdit, Write and NotebookEdit calls name, and what its shell commands write (logs/shell_writes.rs:
 /// relative to its folder, or absolute). Its background agents' logs aren't read: those are its crew's files,
-/// counted as theirs (desk/hub/core/desk.rs). A Claude Code or Pi log (Codex's: none).
+/// counted as theirs (desk/hub/core/desk.rs). A Claude Code, Pi or Codex log (a Codex patch: each file it changes).
 pub fn edited_between(path: &str, from: u64, until: u64) -> Vec<String> {
     edited_between_named(path, from, until).into_iter().map(|(f, _)| f).collect()
 }
@@ -167,7 +167,8 @@ impl Wrote {
 
 /// What the session's own Edit, MultiEdit and Write calls wrote from `from` until `until` (ms), in order (#770). Only
 /// calls the session itself made, not shell guesses, and none that failed or Cue stopped (its result an error): a file
-/// is credited to it only for what it surely wrote. A Claude Code or Pi log (Codex's: none).
+/// is credited to it only for what it surely wrote. A Claude Code, Pi or Codex log (a Codex patch: each hunk's text, a
+/// file it adds whole).
 pub fn writes_between(path: &str, from: u64, until: u64) -> Vec<Wrote> {
     let Some(entries) = claude_shaped(path) else { return vec![] };
     let blocks = |e: &Value| e.pointer("/message/content").and_then(Value::as_array).cloned().unwrap_or_default();
@@ -191,6 +192,12 @@ pub fn writes_between(path: &str, from: u64, until: u64) -> Vec<Wrote> {
             if file.trim().is_empty() {
                 continue;
             }
+            // A relative path (a Pi's, a Codex patch's) in the folder its line ran in, as `edited_between_how` takes
+            // it: the Desk compares these with full paths (desk/hub/landing/commit.rs, own_work.rs).
+            let file = match e.get("cwd").and_then(Value::as_str).filter(|c| c.starts_with('/')) {
+                Some(dir) if !file.starts_with('/') => format!("{}/{}", dir.trim_end_matches('/'), file.trim_start_matches("./")),
+                _ => file,
+            };
             match b.get("name").and_then(Value::as_str).unwrap_or("") {
                 "Edit" if input.get("edits").is_none() => out.push(Wrote { file, old: s(input, "old_string"), new: s(input, "new_string"), whole: false }),
                 // A Pi edit (pi.rs) carries its replacements as MultiEdit's parts.
@@ -299,7 +306,7 @@ mod tests {
 /// Where a session worked from `from` until `until` (ms, by each log line's time), as its log says: each folder
 /// Claude Code noted it in (each line's `cwd`), and each commit its shell commands made, read from git's own line
 /// for it ("[fix-grip b4d4e28] The grip…": the branch, "detached HEAD" for none, and the short hash), with the
-/// folder it was made from. Not its background agents': their work is its crew's. A Claude Code or Pi log.
+/// folder it was made from. Not its background agents': their work is its crew's. A Claude Code, Pi or Codex log.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Worked {
     pub folders: Vec<String>,
@@ -316,7 +323,12 @@ pub fn worked_between(path: &str, from: u64, until: u64) -> Worked {
         if at < from || at >= until {
             continue;
         }
-        let cwd = e.get("cwd").and_then(Value::as_str).unwrap_or("").trim_end_matches('/').to_string();
+        // Its trailing slash off, the top folder ("/") kept as it is.
+        let raw = e.get("cwd").and_then(Value::as_str).unwrap_or("");
+        let cwd = match raw.trim_end_matches('/') {
+            "" if raw.starts_with('/') => "/".to_string(),
+            c => c.to_string(),
+        };
         if !cwd.is_empty() && !out.folders.contains(&cwd) {
             out.folders.push(cwd.clone());
         }

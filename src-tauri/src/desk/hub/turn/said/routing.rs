@@ -8,7 +8,7 @@ use crate::desk::hub::landing::other_repo::OldCopy;
 /// The lead's ROUTE line (`#new`: the reply's last ITEM). On another machine (#500) only a new session starts there,
 /// and only a route made (not refused, so not answered) says on its item where it starts.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn route_line(st: &mut Store, project: &str, by: &By, line: Line, (last_new, model_names, routed): (Option<&str>, Option<&[(String, String)]>, &crate::desk::hub::landing::other_repo::Found), now: u64, fx: &mut Effects, answers: &mut Vec<String>) {
+pub(super) fn route_line(st: &mut Store, project: &str, by: &By, line: Line, (last_new, model_names, routed): (Option<&str>, &ModelNames, &crate::desk::hub::landing::other_repo::Found), now: u64, fx: &mut Effects, answers: &mut Vec<String>) {
     let Line::Route { id, to, after, why, kind, on, in_dir, model, repo, agent, .. } = line else { return };
     // As the line names it: what was looked up before the store was taken goes by it.
     let said_id = id.clone();
@@ -37,7 +37,7 @@ pub(super) fn route_line(st: &mut Store, project: &str, by: &By, line: Line, (la
         Err(no) => return answers.push(no),
         Ok(a) => a,
     };
-    let model = match route_model(st, by, &canon, model.as_deref(), fresh, model_names, agent.as_deref()) {
+    let (model, unchecked) = match route_model(st, by, &canon, model.as_deref(), fresh, model_names, agent.as_deref(), on.as_deref()) {
         Err(no) => return answers.push(no),
         Ok(m) => m,
     };
@@ -60,6 +60,10 @@ pub(super) fn route_line(st: &mut Store, project: &str, by: &By, line: Line, (la
         answers.push(w);
     }
     if let Some(w) = let_go {
+        answers.push(w);
+    }
+    // Routed on a Codex model no list could be checked against (#1713): said, so the lead knows it wasn't.
+    if let Some(w) = unchecked.filter(|_| made) {
         answers.push(w);
     }
 }
@@ -90,8 +94,8 @@ fn route_repo(st: &Store, canon: &str, said_id: &str, to: &str, repo: Option<&st
     Ok((Some(r), old))
 }
 
-/// The agent a new session is (#1683): only with -> new (`fresh`); "pi" or "claude", None when it's the lead's own
-/// (so a Pi lead's new sessions stay Pi). Err: the route refused.
+/// The agent a new session is (#1683, Codex #1713): only with -> new (`fresh`); "pi", "codex" or "claude", None when
+/// it's the lead's own (so a Pi or Codex lead's new sessions stay so). Err: the route refused.
 fn route_agent(st: &Store, by: &By, canon: &str, agent: Option<&str>, fresh: bool) -> Result<Option<String>, String> {
     let Some(a) = agent else { return Ok(None) };
     if !fresh {
@@ -99,33 +103,60 @@ fn route_agent(st: &Store, by: &By, canon: &str, agent: Option<&str>, fresh: boo
     }
     let a = match a {
         "pi" => "pi",
+        "codex" => "codex",
         "claude" | "claude code" | "claude-code" => "claude",
-        _ => return Err(format!("Refused: agent: is pi or claude, not {a}. #{canon} wasn't routed.")),
+        _ => return Err(format!("Refused: agent: is claude, pi or codex, not {a}. #{canon} wasn't routed.")),
     };
     let lead = st.sessions.get(by.sid).map(|s| s.origin.harness.as_str()).unwrap_or("");
     Ok((a != lead && !(a == "claude" && lead.is_empty())).then(|| a.to_string()))
 }
 
+/// The models a turn's `model:` words are matched against, read before the store was taken (said.rs turn_heard):
+/// the lead's own agent's, and Codex's (#1713) for each machine a route to a new Codex names (its on:, "" for none),
+/// from Codex itself (said.rs codex_names). None: that list couldn't be read.
+#[derive(Default)]
+pub(super) struct ModelNames {
+    pub lead: Option<Vec<(String, String)>>,
+    pub codex: std::collections::HashMap<String, Option<Vec<(String, String)>>>,
+}
+
+impl ModelNames {
+    /// Codex's models on machine `on` (as the route said it; "" none), None when they couldn't be read there.
+    fn codex_on(&self, on: &str) -> Option<&[(String, String)]> {
+        self.codex.get(on).and_then(|l| l.as_deref())
+    }
+}
+
 /// The model a new session starts on (#620): only with -> new (`fresh`); named as Claude Code here names it, or for a
-/// Pi session (a Pi lead's, or `agent` pi) as Pi names it (#1680). `model_names` are the lead's agent's: a route to
-/// another agent's session takes the name as said. Err: the route refused.
-fn route_model(st: &Store, by: &By, canon: &str, model: Option<&str>, fresh: bool, model_names: Option<&[(String, String)]>, agent: Option<&str>) -> Result<Option<String>, String> {
+/// Pi session (a Pi lead's, or `agent` pi) as Pi names it (#1680), for a Codex session (a Codex lead's, or `agent`
+/// codex) as Codex's own model list on the machine it's routed to (`on`) names it (#1713), never Claude's. Another
+/// agent's session than the lead's takes a Claude or Pi name as said. Ok: the model, and for a Codex whose list
+/// couldn't be read, words saying it wasn't checked. Err: the route refused, with why.
+#[allow(clippy::too_many_arguments)]
+fn route_model(st: &Store, by: &By, canon: &str, model: Option<&str>, fresh: bool, names: &ModelNames, agent: Option<&str>, on: Option<&str>) -> Result<(Option<String>, Option<String>), String> {
     match model {
-        None => Ok(None),
+        None => Ok((None, None)),
         Some(_) if !fresh => Err(format!("Refused: model: picks the model a new session starts on, so it goes with -> new. #{canon} wasn't routed.")),
         Some(m) => {
             let lead = st.sessions.get(by.sid).map(|s| s.origin.harness.as_str()).unwrap_or("");
             let (harness, model_names) = match agent {
                 Some(a) => (a, None),
-                None => (lead, model_names),
+                None => (lead, names.lead.as_deref()),
             };
+            let codex_list = names.codex_on(on.unwrap_or(""));
             let named = match harness {
                 "" | "claude" => crate::desk::model_pick::named(m, model_names),
                 "pi" => crate::desk::model_pick::named_pi(m, model_names),
+                // Codex's own list whoever leads: a Claude lead's list is never a Codex's.
+                "codex" => crate::desk::model_pick::named_codex(m, codex_list),
                 _ => crate::desk::model_pick::named(m, None),
             };
-            named.map(Some)
-                .map_err(|no| format!("Refused: {no} #{canon} wasn't routed. Route it again with one of them, or without model: for the Desk's default."))
+            let named = named.map_err(|no| format!("Refused: {no} #{canon} wasn't routed. Route it again with one of them, or without model: for the Desk's default."))?;
+            let unchecked = (harness == "codex" && codex_list.is_none() && named != crate::desk::model_pick::DEFAULT).then(|| {
+                let place = on.filter(|o| !o.is_empty()).unwrap_or("this Mac");
+                format!("#{canon} goes to a new Codex on {named}, but Cue couldn't read Codex's models on {place}, so {named} wasn't checked: if Codex there doesn't have it, the session won't start.")
+            });
+            Ok((Some(named), unchecked))
         }
     }
 }

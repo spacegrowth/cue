@@ -36,6 +36,11 @@ impl Hub {
     /// A tool call stopped at once, with why (said to the session): it leaves its item's copy, or runs tests its
     /// Desk's Tests setting rules out. Claude's, Codex's and Pi's alike, terminal or hosted (#1679).
     fn stopped_call(&self, origin: &Origin, tool_name: &str, tool_input: &Value) -> Option<(String, oneshot::Receiver<Reply>)> {
+        // Codex's patch: each file it writes checked as an edit of its own.
+        if tool_name == "apply_patch" {
+            let why = patch_paths(tool_input).into_iter().find_map(|p| self.copy_guard(origin, "Write", &json!({ "file_path": whole_path(&origin.cwd, &p) })))?;
+            return Some((format!("copy-{}", now_ms()), crate::desk::hub::away::away_holds::given("deny", Some(&why))));
+        }
         let (tool, input) = claude_names(tool_name, tool_input);
         if let Some(why) = self.copy_guard(origin, &tool, &input) {
             return Some((format!("copy-{}", now_ms()), crate::desk::hub::away::away_holds::given("deny", Some(&why))));
@@ -172,6 +177,28 @@ fn claude_names(tool: &str, input: &Value) -> (String, Value) {
         "write" => ("Write".into(), json!({ "file_path": input["path"] })),
         _ => (tool.to_string(), input.clone()),
     }
+}
+
+/// Every file a Codex edit (`apply_patch`) writes, each once: its patch's file lines (`command`, or `input`), and the
+/// ones it names outright, `file_path` and `files` (paths, or `{ "path": … }` each), as a hosted Codex's file change
+/// may say them.
+fn patch_paths(input: &Value) -> Vec<String> {
+    let patch = input.get("command").or_else(|| input.get("input")).and_then(Value::as_str).unwrap_or_default();
+    let mut out = crate::hook::patch::paths(patch);
+    let files = input["files"].as_array().into_iter().flatten().filter_map(|f| f.as_str().or_else(|| f["path"].as_str()));
+    for p in input["file_path"].as_str().into_iter().chain(files).map(str::trim).filter(|p| !p.is_empty()) {
+        if !out.iter().any(|o| o == p) {
+            out.push(p.to_string());
+        }
+    }
+    out
+}
+
+/// A path a patch names, whole: one written relative to the session's folder `cwd` (as Codex's model often does) joined
+/// to it. No folder known: left relative, which the copy guard takes as outside the copy (copy_guard.rs `leaves`),
+/// never read against Cue's own folder.
+fn whole_path(cwd: &str, path: &str) -> String {
+    if path.starts_with('/') || cwd.is_empty() { path.to_string() } else { format!("{}/{path}", cwd.trim_end_matches('/')) }
 }
 
 /// Whether `project` has a Desk run by a lead (any of its Desks: two on one project share the setting).

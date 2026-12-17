@@ -27,7 +27,7 @@ function lpForm() {
   const seg = (field, opts) => `<div class="lp-seg">${opts.map(([v, label]) => `<button class="${f[field] === v ? "on" : ""}" data-lp-set="${field}:${v}" aria-pressed="${f[field] === v}">${label}</button>`).join("")}</div>`;
   const found = f.found.filter((c) => c.cmd !== f.check.trim());
   const usual = lpUsual(f.project), spend = Number(f.spend.replace(/^\$/, ""));
-  const over = usual > 0 && spend > 4 * usual ? `<div class="lp-warn">That's over 4× what a loop usually spends here (about ${lpUsd(usual)}).</div>` : "";
+  const over = !lpOnCodex(f) && usual > 0 && spend > 4 * usual ? `<div class="lp-warn">That's over 4× what a loop usually spends here (about ${lpUsd(usual)}).</div>` : "";
   const what = f.id ? "its runs so far keep what they started with; the next Start uses this" : f.template ? `from the template ${esc(f.template)}` : Object.keys(f.sources || {}).length ? "drafted from the chat · each line says where it came from" : "from scratch";
   const mates = f.mates.map((m, i) => `<div class="lp-mate"><input class="lp-f" data-lp-mate="${i}:name" value="${esc(m.name)}" placeholder="name" aria-label="Crew ${i + 1} name" autocomplete="off" spellcheck="false"/><input class="lp-f" data-lp-mate="${i}:what" value="${esc(m.what)}" placeholder="what it does" aria-label="Teammate ${i + 1} work" autocomplete="off"/><input class="lp-f lp-mono" data-lp-mate="${i}:files" value="${esc(m.files)}" placeholder="the files it owns" aria-label="Teammate ${i + 1} files" autocomplete="off" spellcheck="false"/><button class="btn small" data-lp-mate-x="${i}" aria-label="Remove teammate ${i + 1}">×</button></div>`).join("");
   const popRun = lpPopRunOf(f);
@@ -53,7 +53,8 @@ function lpForm() {
       <div class="lp-fence"><span class="lp-hint">Its folder: it stops if it changes a file outside <span class="lp-mono">${esc(cwd || "its folder")}</span>. Always on.</span></div>`)}
     ${lpSec("When it gives up", "lp-rounds", `<div class="lp-line"><div class="lp-num"><label for="lp-rounds">Rounds</label><input id="lp-rounds" class="lp-f ${lpBad(f, "rounds")}" data-lp="rounds" value="${esc(f.rounds)}" autocomplete="off" inputmode="numeric"/></div>
       <div class="lp-num"><label for="lp-time">Minutes</label><input id="lp-time" class="lp-f ${lpBad(f, "time")}" data-lp="time" value="${esc(f.time)}" autocomplete="off" inputmode="numeric"/></div>
-      <div class="lp-num"><label for="lp-spend">Spend ($)</label><input id="lp-spend" class="lp-f ${lpBad(f, "spend")}" data-lp="spend" value="${esc(f.spend)}" autocomplete="off" inputmode="decimal"/></div></div>
+      <div class="lp-num"><label for="lp-spend">Spend ($)</label><input id="lp-spend" class="lp-f ${lpBad(f, "spend")}" data-lp="spend" value="${lpOnCodex(f) ? "" : esc(f.spend)}" autocomplete="off" inputmode="decimal"${lpOnCodex(f) ? ` disabled placeholder="none"` : ""}/></div></div>
+      ${lpOnCodex(f) ? `<div class="lp-hint lp-codex-spend">${esc(LP_CODEX_NO_SPEND)}</div>` : ""}
       ${lpErr(f, "rounds")}${lpErr(f, "time")}${lpErr(f, "spend")}${over}
       <div class="lp-hint">It also stops on no progress (the same tests failing twice), a test edited to pass, a file outside its scope or its folder, and files another loop or a team you drive is changing. A question to you pauses its clock.</div>`)}
     ${lpSec("Runs", "", `${seg("every", [["", "When I press Start"], ["once", "Once"], ["daily", "Daily"], ["weekly", "Weekly"], ["head", "On each new commit"]])}
@@ -336,12 +337,15 @@ function lpRecGrid(v) {
   const row = (k, html) => (html ? `<span class="lp-kv-k">${esc(k)}</span><span class="lp-kv-v">${html}</span>` : "");
   const scope = (Array.isArray(v.scope) ? v.scope : String(v.scope || "").split(",")).map((x) => String(x).trim()).filter(Boolean);
   const n = v.rounds;
+  // On Codex (#1713): no spend limit, as it reports no cost; what it used is counted in tokens (the live line).
+  const spend = v.agent === "codex" ? "no spend limit (Codex doesn't report cost)" : lpUsd(v.spend);
+  const limits = `${n === 1 ? "1 round" : `${n} rounds`} · ${v.time} min · ${spend} · ${LP_ASKS[v.decide] || LP_ASKS.oneway}`;
   return `<div class="lp-kv">${[
     row("Instructions", `<span class="lp-rec-goal">${esc(v.goal || "Not said yet: Edit to say it.")}</span>`),
     row("Done when", v.check ? `<span class="lp-mono">${esc(v.check)}</span> passes${v.done && !lpSaysCheck(v.done, v.check) ? ` · ${esc(v.done)}` : ""}` : esc(v.done || "Not said yet: Edit to say it.")),
     row("Where", v.where),
     row("May touch", scope.length ? scope.map((x) => `<span class="lp-mono">${esc(x)}</span>`).join(", ") : "anywhere in its folder"),
-    row("Gives up at", esc(`${n === 1 ? "1 round" : `${n} rounds`} · ${v.time} min · ${lpUsd(v.spend)} · ${LP_ASKS[v.decide] || LP_ASKS.oneway}`)),
+    row("Gives up at", esc(limits)),
     row("Once it passes", v.green === "commit" ? "commits on its branch" : "waits for you"),
     row("Runs", v.when ? esc(v.when) : ""),
     row("First", v.first || ""),
@@ -352,6 +356,8 @@ function lpRunVals(r, sid) {
   const l = lpLoopOf(r);
   return { goal: r.goal || l?.goal, check: r.check_cmd ?? l?.check_cmd, done: r.done_when || l?.done_when, scope: r.scope || l?.scope, rounds: r.max_rounds || l?.max_rounds || LP_ROUNDS,
     time: r.time_min || l?.time_min || LP_TIME, spend: r.spend_usd || l?.spend_usd || LP_SPEND, decide: l?.decide || r.decide, green: r.on_green || l?.on_green, when: l ? lpWhen(l) : "",
+    // What its lead is (#1713): its session's agent, else the loop's.
+    agent: sessionOf(r.session_id)?.harness || lpAgentOf(l?.agent),
     where: `${r.session_id === sid ? "this chat" : "its own session"}${r.cwd ? ` · <span class="lp-mono">${esc(r.cwd)}</span>` : ""}` };
 }
 /** A small bar for the live line. */
@@ -363,6 +369,8 @@ function lpRecLive(r) {
   if (check) parts.push(`last check <b>${esc(check)}</b>`);
   if (r.time_min) parts.push(`<b>${mins}</b>/${r.time_min} min${lpRecBar(mins / r.time_min)}`);
   if (r.spend_usd) parts.push(`<b>${esc(lpUsd(lpSpent(r) || 0))}</b>/${esc(lpUsd(r.spend_usd))}${lpRecBar((lpSpent(r) || 0) / r.spend_usd)}`);
+  // A Codex lead (#1713): no cost to show, its tokens instead ("1.2M tokens").
+  else if (lpRunOnCodex(r)) parts.push(`<b>${esc(lpTokens(r.tokens))}</b> tokens`);
   return `<div class="lp-rec-live">${parts.map((x) => `<span>${x}</span>`).join('<span class="lp-rec-dot">·</span>')}</div>`;
 }
 /** The record card of run `r` in chat `sid` (a draft's card once started: `draftId`): its state, name, when it started,
@@ -388,13 +396,14 @@ function lpRecRun(r, sid, draftId = "", { top = false } = {}) {
     <div class="lp-rec-b">${lpRecLive(r)}${why ? `<div class="lp-rec-why">${esc(why)}</div>` : ""}${restHtml}</div></div>`;
 }
 
-/** Where: what a new session for the loop is (#1683), Claude Code or Pi. */
+/** Where: what a new session for the loop is (#1683, #1713): Claude Code, Pi or Codex. */
 function lpAgentHtml(f) {
   const btnHtml = ([v, label]) => `<button class="${f.agent === v ? "on" : ""}" data-lp-set="agent:${esc(v)}" aria-pressed="${f.agent === v ? "true" : "false"}">${esc(label)}</button>`;
-  return `<div class="lp-line"><span class="lp-hint">Runs on</span><div class="lp-seg">${LP_AGENTS.map(btnHtml).join("")}</div></div>`;
+  const codexHtml = f.agent === "codex" ? `<div class="lp-hint lp-codex-spend">${esc(LP_CODEX_NO_SPEND)}</div>` : "";
+  return `<div class="lp-line"><span class="lp-hint">Runs on</span><div class="lp-seg">${LP_AGENTS.map(btnHtml).join("")}</div></div>${codexHtml}`;
 }
 
-/** ⋯ → Make this a loop… (a hosted Claude Code or Pi chat on this Mac), or Make this team a loop… on a lead with a team. */
+/** ⋯ → Make this a loop… (a hosted Claude Code, Pi or Codex chat on this Mac), or Make this team a loop… on a lead with a team. */
 function lpMenuItem(sid, s) {
   if (!s || !LP_LEADS.includes(s.harness) || !s.hosted || s.machine || lpRunOf(sid)) return "";
   const team = (s.team || []).length > 0;
@@ -542,7 +551,7 @@ function lpDraftSchedule(x) {
  *  for a draft that repeats ("Runs every day 02:00."). */
 function lpLimits(x) {
   const n = lpNum(x.rounds, LP_ROUNDS), sch = lpDraftSchedule(x);
-  return `${sch ? `Runs ${lpWhen({ schedule: sch })}. ` : ""}At most ${n === 1 ? "1 round" : `${n} rounds`}, ${lpNum(x.time_min, LP_TIME)} min of work, ${lpUsd(lpNum(x.spend_usd, LP_SPEND))}.${lpDraftDecide(x.decisions) === "none" ? "" : " Asks before anything goes live."}`;
+  return `${sch ? `Runs ${lpWhen({ schedule: sch })}. ` : ""}At most ${n === 1 ? "1 round" : `${n} rounds`}, ${lpNum(x.time_min, LP_TIME)} min of work${lpAgentOf(x.agent) === "codex" ? "" : `, ${lpUsd(lpNum(x.spend_usd, LP_SPEND))}`}.${lpDraftDecide(x.decisions) === "none" ? "" : " Asks before anything goes live."}`;
 }
 
 /** Where a draft works, in plain words: a copy (a new worktree its setup makes), live code untouched; or its folder. */
@@ -578,7 +587,7 @@ function lpDraftCard(d) {
   const step = (s, i) => `<div class="lp-dstep"><div class="lp-dstep-why">${s.one_way?.length ? `<span class="lp-kind ow">one-way</span> ` : ""}${esc(s.why || "A setup step")}${s.one_way?.length ? ` <span class="lp-hint">${esc(s.one_way.join("; "))}</span>` : ""} <span class="lp-hint">· ${lpShowLink(`${d.id}:step${i}`)}</span></div>${lpShowBody(`${d.id}:step${i}`, `<div class="lp-code">${esc(s.run)}</div>`)}</div>`;
   const sch = lpDraftSchedule(x);
   const v = { goal: x.goal, check: x.check, done: x.done_when, scope: x.scope, rounds: lpNum(x.rounds, LP_ROUNDS), time: lpNum(x.time_min, LP_TIME), spend: lpNum(x.spend_usd, LP_SPEND),
-    decide: lpDraftDecide(x.decisions), green: x.on_green, when: sch ? lpWhen({ schedule: sch }) : "", where: lpDraftWhere(x), first: steps.map(step).join("") };
+    decide: lpDraftDecide(x.decisions), green: x.on_green, when: sch ? lpWhen({ schedule: sch }) : "", where: lpDraftWhere(x), first: steps.map(step).join(""), agent: lpDraftAgent(d) };
   return `<div class="lp-rec draft" data-key="lp-rec-${d.id}" data-lp-draft-card="${d.id}">
     <div class="lp-rec-h"><span class="lp-rec-tag">draft</span><b class="lp-rec-name">${lpMarkIc()}${esc(lpName(x))}</b><span class="lp-hint">not started</span></div>
     <div class="lp-rec-b">${x.summary ? `<div class="lp-dsum">${esc(x.summary)}</div>` : ""}${lpRecGrid(v)}
@@ -660,14 +669,23 @@ async function lpDraftStart(d) {
 }
 
 /** A draft as the form takes a loop. */
-const lpDraftLoop = (x) => ({ name: x.name || "", summary: x.summary || "", plan: Array.isArray(x.plan) ? x.plan : [], project: x.project || "", goal: x.goal || "", done_when: x.done_when || "", check_cmd: x.check || "", max_rounds: lpNum(x.rounds, LP_ROUNDS), time_min: lpNum(x.time_min, LP_TIME), spend_usd: lpNum(x.spend_usd, LP_SPEND), cwd: x.folder || "", agent: x.agent === "pi" ? "pi" : "", decide: lpDraftDecide(x.decisions), report: x.report === true, checks: x.checks || "", watch_log: x.watch_log || "", watch_rules: x.watch_rules || "", sources: { goal: "drafted in the chat" }, schedule: lpDraftSchedule(x),
+const lpDraftLoop = (x) => ({ name: x.name || "", summary: x.summary || "", plan: Array.isArray(x.plan) ? x.plan : [], project: x.project || "", goal: x.goal || "", done_when: x.done_when || "", check_cmd: x.check || "", max_rounds: lpNum(x.rounds, LP_ROUNDS), time_min: lpNum(x.time_min, LP_TIME), spend_usd: lpNum(x.spend_usd, LP_SPEND), cwd: x.folder || "", agent: lpAgentOf(x.agent), decide: lpDraftDecide(x.decisions), report: x.report === true, checks: x.checks || "", watch_log: x.watch_log || "", watch_rules: x.watch_rules || "", sources: { goal: "drafted in the chat" }, schedule: lpDraftSchedule(x),
   scope: Array.isArray(x.scope) ? x.scope : String(x.scope || "").split(",").map((v) => v.trim()).filter(Boolean), on_green: x.on_green === "commit" ? "commit" : "wait",
   setup: (Array.isArray(x.setup) ? x.setup : []).map((st) => st?.run).filter(Boolean) });
+
+/** The agent a draft runs on: the one it names, else its chat's own (a block with no agent in a Codex chat is a Codex
+ *  loop, no spend limit; in a Pi chat a Pi one), as Start loop saves it (loop_from_chat.rs `chat_agent`, #1713). A draft
+ *  saved from the form names its agent, "claude" too, so a Codex chat's draft moved to Claude Code stays there. */
+function lpDraftAgent(d) {
+  if (d.draft.agent) return lpAgentOf(d.draft.agent);
+  const s = sessionOf(d.sid);
+  return s?.hosted ? lpAgentOf(s.harness) : "";
+}
 
 /** Edit on a draft: the form as a popup over the chat, filled from the draft; Save changes keeps them in the draft
  *  (nothing is saved or started until Start loop). Its setup steps aren't run from the form: it says so under Where. */
 function lpDraftEdit(d) {
-  lpPopShow(lpFields(lpDraftLoop(d.draft), state.sessions.find((s) => s.session_id === d.sid)?.project || ""), { sid: d.sid, kind: "draft", draftId: d.id });
+  lpPopShow(lpFields(lpDraftLoop({ ...d.draft, agent: lpDraftAgent(d) }), state.sessions.find((s) => s.session_id === d.sid)?.project || ""), { sid: d.sid, kind: "draft", draftId: d.id });
 }
 /** Edit on a running loop's card: its loop in the popup; Save changes (loop_save_live) applies from the next round. */
 function lpPopRun(id, sid) {
@@ -716,7 +734,7 @@ function lpDraftSaveForm(f) {
   if (!d) return;
   const x = d.draft;
   d.draft = { ...x, name: f.name.trim(), summary: f.summary.trim(), goal: f.goal.trim(), done_when: f.done.trim(), check: f.check.trim(), rounds: Number(f.rounds), time_min: Number(f.time),
-    spend_usd: Number(f.spend.replace(/^\$/, "")), decisions: { oneway: "one-way", every: "every", none: "none" }[f.decide] || "one-way", folder: f.cwd || x.folder || "", project: f.project, agent: f.agent || "", report: f.report === "tell", checks: f.report === "tell" ? (f.checks || "").trim() : "",
+    spend_usd: lpOnCodex(f) ? 0 : Number(f.spend.replace(/^\$/, "")), decisions: { oneway: "one-way", every: "every", none: "none" }[f.decide] || "one-way", folder: f.cwd || x.folder || "", project: f.project, agent: f.agent || "claude", report: f.report === "tell", checks: f.report === "tell" ? (f.checks || "").trim() : "",
     watch_log: f.report === "tell" ? (f.watchLog || "").trim() : "", watch_rules: f.report === "tell" ? (f.watchRules || "").trim() : "",
     scope: lpList(f.scope), on_green: f.green, schedule: ["once", "daily", "weekly", "head"].includes(f.every) ? { every: f.every, at: f.at, day: Number(f.day) } : null };
   // Changed, it's a new draft to Start: Start runs its setup and check again, so what stopped it before is cleared.

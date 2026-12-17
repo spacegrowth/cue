@@ -90,8 +90,14 @@ impl Session {
         Ok(())
     }
 
-    pub fn send_with_images(&self, text: &str, images: &[super::Image]) -> Result<(), String> {
-        self.shared.write_lines(&self.shared.driver.message_with_images(text, images))?;
+    /// A Compact asked of it is overdue: what its protocol held for it goes now. One that can't be written is said
+    /// not taken (it was said delivered when it was held).
+    pub fn compact_overdue(&self) -> Result<(), String> {
+        self.shared.driver.send_overdue(|line, _| self.shared.write_lines(&[line.to_string()]))
+    }
+
+    pub fn send_with_images(&self, text: &str, images: &[super::Image], model: Option<&str>) -> Result<(), String> {
+        self.shared.write_lines(&self.shared.driver.message_with_images(text, images, model))?;
         self.shared.driver.delivered(text);
         Ok(())
     }

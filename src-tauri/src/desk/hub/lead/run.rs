@@ -180,11 +180,13 @@ impl Hub {
             let key = self.read(|st| st.desk.item(&s.id).and_then(|i| i.in_repo.as_ref().map(|r| r.project.clone()))).unwrap_or_else(|| s.project.clone());
             crate::desk::machine_pref::remember(&key, &o.machine, &o.folder);
         }
-        // Your allowed commands went with it (hub/machine_rules.rs, #1246); those kept back are named to its lead once
-        // per machine and set of them, so it can tell you.
+        // Your allowed commands went with it (hub/machine_rules.rs, #1246; a Pi's asks are answered by them,
+        // hub/hosted_allow.rs, #1683); those kept back are named to its lead once per machine and set of them, so it can
+        // tell you. A Codex there gets none of them (#1713): it asks as its own approval settings say, which its lead is
+        // told by the machines skill, so no note of what was kept back.
         if let (Some(o), Ok(v)) = (&on, &started) {
             let sid = v["session_id"].as_str().unwrap_or_default();
-            if self.session_origin(sid).is_some_and(|o| o.harness == "claude") {
+            if self.session_origin(sid).is_some_and(|o| matches!(o.harness.as_str(), "claude" | "pi")) {
                 let folder = self.item_rules_folder(s);
                 let shared = crate::hub::machine_rules::for_machine((!folder.is_empty()).then(|| std::path::Path::new(&folder)));
                 self.desk_rules_note(&s.project, &s.id, &o.machine, &shared);
@@ -263,10 +265,10 @@ impl Hub {
         // Its model (#620): the lead's on the route, else the Desk's default, else (Default) the lead's own (#1226),
         // never the machine's. Kept on the item, so its card says what it started on.
         let (asked, routed_as) = self.read(|st| st.desk.item(&s.id).map(|i| (i.model.clone(), i.agent.clone())).unwrap_or_default());
-        // What it is (#1683): the route's `agent:`, else the lead's own.
+        // What it is (#1683): the route's `agent:`, else the lead's own (Claude Code, Pi or Codex).
         let lead = || self.session_origin(&s.by_sid).and_then(|o| crate::hosted::Agent::named(&o.harness));
         let agent = crate::hosted::Agent::named(&routed_as).or_else(lead).unwrap_or(crate::hosted::Agent::Claude);
-        let model = if agent == crate::hosted::Agent::Claude { self.desk_start_model(&s.project, &asked) } else if asked.is_empty() || asked == crate::desk::model_pick::DEFAULT { crate::desk::model_pick::for_pi(&crate::desk::model_pick::default_of(&s.project)) } else { asked };
+        let model = crate::desk::model_pick::start_model_for(agent, &s.project, &asked, || self.desk_start_model(&s.project, &asked));
         let rules_from = if on.is_some() { self.item_rules_folder(s) } else { String::new() };
         let opts = crate::hub::StartOpts { trust: true, machine: on.as_ref().map(|o| o.machine.clone()).unwrap_or_default(), extra: crate::desk::model_pick::flag(&model), rules_from, ..Default::default() };
         let started = dir.and_then(|dir| crate::hub::start_hosted(self, agent, &dir, "", name, &opts, &[]));
@@ -437,7 +439,10 @@ impl Hub {
         if open.is_empty() {
             return (String::new(), failed);
         }
-        (wrapped(&open, &body, rules.then_some(first), lead), failed)
+        // A Pi or Codex lead has no system prompt of the Desk's rules (hub/hosted.rs): a whole block after its
+        // compaction or a restart carries them again, as its first one did, or it would run on without them (#1713).
+        let no_prompt = self.session_origin(lead).is_some_and(|o| o.harness != "claude");
+        (wrapped(&open, &body, rules.then_some(first || no_prompt), lead), failed)
     }
 
     /// The lead asked for its whole Desk block (SHOW: desk): its next message carries it.
@@ -452,7 +457,7 @@ impl Hub {
         if lead.is_empty() {
             return String::new();
         }
-        let mut out = format!("{}\n{}", self.desk_lands_line(project).trim_end(), crate::desk::model_pick::lead_line(project, self.session_origin(lead).is_some_and(|o| o.harness == "pi")));
+        let mut out = format!("{}\n{}", self.desk_lands_line(project).trim_end(), crate::desk::model_pick::lead_line(project, self.session_origin(lead).and_then(|o| crate::hosted::Agent::named(&o.harness)).unwrap_or(crate::hosted::Agent::Claude)));
         if self.desk_folder(project).is_some_and(|f| crate::desk::hub::lead::checks::builds_this_cue(&f)) {
             out.push('\n');
             out.push_str(OWN_CONTROLS);
@@ -545,8 +550,8 @@ fn context_note(st: &Store, project: &str, sid: &str, route: bool, idle: bool, n
     format!(", {}, Cue will hand off when its cache runs out", context_k(tokens))
 }
 
-/// Session `sid`'s cache ran out and it's too big to wake for new work (COLD_NEW_WORK_MAX). Codex logs say no cache
-/// time (0): never called cold.
+/// Session `sid`'s cache ran out and it's too big to wake for new work (COLD_NEW_WORK_MAX). A log that says no cache
+/// time (0: no reply read a cache) is never called cold; a Pi's or Codex's that read one is taken as 5 minutes'.
 fn cold_no_new_work(st: &Store, project: &str, sid: &str, now: u64) -> bool {
     let Some(v) = st.insight.get(sid) else { return false };
     let (tokens, until) = (v["tokens"].as_u64().unwrap_or(0), v["until_ms"].as_u64().unwrap_or(0));

@@ -322,8 +322,26 @@ pub(crate) fn stints(st: &Store, it: &DeskItem) -> Vec<crate::desk::Stint> {
         let ends = [until, next.map(|(at, _)| at), checked.filter(|&c| c > from)];
         let end = ends.iter().flatten().min().copied();
         let next = next.filter(|(at, _)| Some(*at) == end).map_or(String::new(), |(_, id)| id.to_string());
-        crate::desk::Stint { sid: sid.clone(), from, until: end, next }
+        crate::desk::Stint { sid: sid.clone(), from, until: end, next, harness: stint_harness(st, it, sid) }
     }).collect()
+}
+
+/// What session `sid`, a holder of `it`, was (#1713), as the earlier leads' path tells a closed lead's (lead/run.rs):
+/// open or parked, its own; gone, what was recorded as its stint started (`held_harness`). A stint from before that
+/// was recorded: the agent the item was routed to (`agent:`), else its Desk lead's, as a new session for it would
+/// have been (no_pi.rs `agent_of`); "" only with no lead to tell.
+fn stint_harness(st: &Store, it: &DeskItem, sid: &str) -> String {
+    let parked = st.parked.iter().find(|p| p.session.origin.session_id == sid).map(|p| &p.session);
+    if let Some(s) = st.sessions.get(sid).or(parked) {
+        return s.origin.harness.clone();
+    }
+    if let Some(h) = it.held_harness.get(sid) {
+        return h.clone();
+    }
+    if !it.agent.is_empty() {
+        return it.agent.clone();
+    }
+    st.desk.lead.get(&it.project).map(|l| st.sessions.origin(&l.sid).map(|o| o.harness).unwrap_or_else(|| l.harness.clone())).unwrap_or_default()
 }
 
 /// Where `it`'s files (as `shown` gives them) were changed: the machine, and each folder with its files in it (paths
@@ -644,7 +662,50 @@ mod stint_tests {
         DeskItem { id: id.into(), state: state.into(), held_from: from.map(|(s, a)| (s.into(), a)), held_before: before.into_iter().map(|(s, a, b)| (s.into(), a, b)).collect(), ..Default::default() }
     }
     fn stint(sid: &str, from: u64, until: Option<u64>, next: &str) -> Stint {
-        Stint { sid: sid.into(), from, until, next: next.into() }
+        Stint { sid: sid.into(), from, until, next: next.into(), harness: String::new() }
+    }
+
+    #[test]
+    fn a_stint_says_what_its_session_was_open_or_gone() {
+        let mut st = Store::default();
+        let mut it = item("a", "working", Some(("s2", 5_000)), vec![("s1", 1_000, 5_000)]);
+        it.agent = "codex".into();
+        st.desk.items.push(it);
+        // Neither session open any more, nothing recorded (stints from before it was): the item's agent.
+        let got = stints(&st, &st.desk.items[0]);
+        assert_eq!(got.iter().map(|s| s.harness.as_str()).collect::<Vec<_>>(), ["codex", "codex"]);
+        // Routed with no agent: what its Desk's lead is, as a new session for it was (no_pi.rs `agent_of`).
+        st.desk.items[0].agent = String::new();
+        st.desk.items[0].project = "p".into();
+        st.desk.lead.insert("p".into(), crate::desk::Lead { sid: "lead".into(), harness: "codex".into(), ..Default::default() });
+        assert_eq!(stints(&st, &st.desk.items[0])[0].harness, "codex");
+        // What was recorded as each stint started wins over both: s1 was a Pi, whatever the lead is now.
+        st.desk.items[0].held_harness.insert("s1".into(), "pi".into());
+        let got = stints(&st, &st.desk.items[0]);
+        assert_eq!(got.iter().map(|s| s.harness.as_str()).collect::<Vec<_>>(), ["pi", "codex"]);
+        // No lead to tell and nothing recorded: not known, left out (drawn as Claude Code's).
+        st.desk.lead.clear();
+        assert!(serde_json::to_value(&stints(&st, &st.desk.items[0])[1]).unwrap().get("harness").is_none(), "left out when not known");
+    }
+
+    #[test]
+    fn a_stints_holder_is_recorded_as_it_starts_and_let_go_with_its_stint() {
+        let mut it = item("a", "working", None, vec![]);
+        for (i, (sid, harness)) in [("s0", "claude"), ("s1", "pi")].into_iter().enumerate() {
+            it.held_by(sid, i as u64);
+            it.held_harness_is(sid, harness.into());
+        }
+        assert_eq!(it.held_harness.get("s0").map(String::as_str), Some("claude"));
+        it.held_harness_is("s1", String::new());
+        assert_eq!(it.held_harness.get("s1").map(String::as_str), Some("pi"), "a session that can't say leaves what was recorded");
+        // Past HELD_KEPT stints, s0's is gone, and what it was with it.
+        for n in 0..crate::desk::model::HELD_KEPT {
+            let sid = format!("t{n}");
+            it.held_by(&sid, 10 + n as u64);
+            it.held_harness_is(&sid, "codex".into());
+        }
+        assert!(!it.held_harness.contains_key("s0"));
+        assert_eq!(it.held_harness.len(), crate::desk::model::HELD_KEPT + 1);
     }
 
     #[test]

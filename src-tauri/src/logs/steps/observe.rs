@@ -106,10 +106,18 @@ impl Feed {
                 self.meta.model = model.to_string();
             }
         }
-        if p.get("type").and_then(Value::as_str) == Some("token_count") {
-            if let Some(info) = p.get("info").filter(|i| i.is_object()) {
-                self.codex_tokens(e, info);
+        match p.get("type").and_then(Value::as_str) {
+            Some("token_count") => {
+                if let Some(info) = p.get("info").filter(|i| i.is_object()) {
+                    self.codex_tokens(e, info);
+                }
             }
+            // The turn's end (#1713): its cache's 5 minutes count from here, not from its last call, so a turn that
+            // ran long after its last call (a long command, a long write) isn't taken as cold the moment it ends.
+            Some("task_complete") if self.meta.last_call_ms > 0 => {
+                self.meta.last_call_ms = stamp(e).max(self.meta.last_call_ms);
+            }
+            _ => {}
         }
     }
 
@@ -132,12 +140,20 @@ impl Feed {
         // A new call (the session's running total grew; it repeats when nothing did). Its own
         // usage is `last`: the first total read may be everything before, when the read
         // started mid-file, so it isn't this turn's.
-        if total > self.codex_total {
+        // A total lower than the last one: Codex counted afresh (a compaction or a resume, #1713), so it's a new call too.
+        let reset = total > 0 && total < self.codex_total;
+        if total > self.codex_total || reset {
             if let Some(t) = self.turns.last_mut() {
-                t.tokens += if self.codex_total > 0 { total - self.codex_total } else { n(last.and_then(|l| l.get("total_tokens"))) };
+                t.tokens += if self.codex_total > 0 && !reset { total - self.codex_total } else { n(last.and_then(|l| l.get("total_tokens"))) };
                 let cached = n(last.and_then(|l| l.get("cached_input_tokens")));
                 t.usage.add(input.saturating_sub(cached), cached, 0, 0, n(last.and_then(|l| l.get("output_tokens"))), stamp(e));
             }
+            // Codex's log doesn't say how long OpenAI keeps its cache (#1713). A call that read one is taken as
+            // cached for 5 minutes, as a Pi on ChatGPT is (PI_CACHE_TTL_S): OpenAI keeps a prompt's cached prefix
+            // 5 to 10 minutes idle. They count from the turn's end (observe_codex's task_complete); after them the
+            // Desk sees a big idle Codex as cold, as it does Claude and Pi. Every call says: one that read none (a
+            // cold call, as after a compaction) leaves no cache.
+            m.cache_ttl_s = if n(last.and_then(|l| l.get("cached_input_tokens"))) > 0 { PI_CACHE_TTL_S } else { 0 };
             self.codex_total = total;
             m.last_call_ms = stamp(e).max(m.last_call_ms);
         }
@@ -194,7 +210,7 @@ impl Feed {
     }
 }
 
-/// How long a Pi session's cache is taken to last after a reply that used one (pi_usage).
+/// How long a Pi or Codex session's cache is taken to last after a reply that used one (pi_usage, codex_tokens).
 const PI_CACHE_TTL_S: u64 = 300;
 
 /// A number in a log entry; 0 when it's missing.

@@ -33,7 +33,8 @@ fn a_pis_edits_and_writes_are_named_in_its_folder() {
 fn what_a_pi_wrote_is_each_replacement_and_never_a_failed_call() {
     let p = pi_log();
     let w = |file: &str, old: &str, new: &str, whole: bool| Wrote { file: file.into(), old: old.into(), new: new.into(), whole };
-    assert_eq!(writes_between(&p, FROM, UNTIL), [w("src/a.rs", "one", "uno", false), w("src/a.rs", "two", "dos", false), w("/repo/b.txt", "", "new file\n", true)]);
+    // A relative path in the folder Pi ran in, as the Desk compares them (#1713).
+    assert_eq!(writes_between(&p, FROM, UNTIL), [w("/repo/src/a.rs", "one", "uno", false), w("/repo/src/a.rs", "two", "dos", false), w("/repo/b.txt", "", "new file\n", true)]);
 }
 
 #[test]

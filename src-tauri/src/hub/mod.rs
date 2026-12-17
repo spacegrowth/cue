@@ -56,6 +56,7 @@ pub(crate) mod inbox;
 mod inbox_files;
 pub(crate) mod hosted;
 mod hosted_fork;
+mod hosted_start;
 mod hosted_again;
 mod cue_restart;
 mod message_step;
@@ -63,7 +64,7 @@ mod not_reading;
 mod kept_history;
 mod live_writes;
 mod log_paths;
-pub(crate) use log_paths::{codex_sessions_dir, pi_log, pi_sessions_dir, steps_path};
+pub(crate) use log_paths::{codex_log, codex_sessions_dir, pi_log, pi_sessions_dir, steps_path};
 pub(crate) mod page_look;
 mod peer_sends;
 mod picking_up;
@@ -97,9 +98,11 @@ pub(crate) use team::out as team_out;
 mod store_access;
 mod terminal_only;
 mod pi_commands;
-mod pi_allow;
+mod codex_commands;
+mod hosted_allow;
 pub(crate) use terminal_only::{claude_screens, Own};
 pub(crate) use pi_commands::PI_RUNS;
+pub(crate) use codex_commands::CODEX_RUNS;
 pub(crate) mod today;
 mod turn_end;
 mod usage;
@@ -173,6 +176,9 @@ pub(crate) struct Store {
     /// A hosted Claude sent `/rename` (renames.rs `rename_hosted`), until the turn it reports for it ends (or this
     /// time passes): that turn is the command's, not work, so it isn't shown.
     hosted_renaming: HashMap<String, u64>,
+    /// A hosted Codex's Compact Cue asked for, until its compaction ends or goes overdue (codex_commands.rs): one at a
+    /// time.
+    codex_compacts: HashMap<String, codex_commands::CodexCompact>,
     /// Every live session and its recent activity (the Working column and the 30-minute bars).
     pub(crate) sessions: crate::sessions::Sessions,
     /// Sessions you deleted while Cue ran, and when: an answer of theirs from before then, still on its way to
@@ -341,6 +347,8 @@ pub struct Hub {
     picking_up: picking_up::PickingUp,
     /// How many latest-request reads (`crate::about::reads`) the tick had seen when it last looked.
     about_seen: std::sync::atomic::AtomicU64,
+    /// When this Cue started: what an earlier Cue left is older (a new Codex's marker, hosted/mod.rs).
+    pub(crate) started: std::time::SystemTime,
 }
 
 impl Hub {
@@ -368,7 +376,7 @@ impl Hub {
         st.review_queue = crate::db::review_queue().into_iter().map(|(exec, lead, text, at_ms)| QueuedReview { exec, lead, text, at_ms }).collect();
         // Ids keep counting from the clock so they never collide with ids in saved history.
         st.next = now_ms();
-        Self { store: store_access::StoreCell::new(st), app, typing: Mutex::new(HashMap::new()), shown: shown::Shown::default(), ports, saves: saves::SaveLocks::default(), redraws: Arc::default(), picking_up: Default::default(), about_seen: Default::default() }
+        Self { store: store_access::StoreCell::new(st), app, typing: Mutex::new(HashMap::new()), shown: shown::Shown::default(), ports, saves: saves::SaveLocks::default(), redraws: Arc::default(), picking_up: Default::default(), about_seen: Default::default(), started: std::time::SystemTime::now() }
     }
 
     /// The session terminals, to type into and look at.

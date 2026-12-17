@@ -257,8 +257,11 @@ function deskItemEarlierTop(i, sid) {
     const toName = to.sid === sid ? i.holder?.name || nameOf(sid, "") : deskItemHeldName(i, to.sid);
     // Drawn as the item's chat draws its holder's (Cue's messages to it go to Activity), under a key of its own so no
     // earlier pages of that session's (chat/thread.js older) mix in; read-only, its time on the item over.
-    const s = { session_id: `held:${x.sid}:${x.from}`, harness: "claude", thread: msgs, team: [] };
-    const rows = msgs.length ? chatHtml(null, s, "claude", false, { refs: deskRefs, dkOut: true, you: deskCueNote, youHead: deskAboutHead, chat: "item", noActs: true }) : "";
+    // As the agent it was (#1713): an earlier Pi or Codex holder's messages say so, closed or gone too (Cue sends each
+    // stint's harness: desk/hub/core/view.rs stint_harness).
+    const h = sessionOf(x.sid)?.harness || x.harness || i.agent || "claude";
+    const s = { session_id: `held:${x.sid}:${x.from}`, harness: h, thread: msgs, team: [] };
+    const rows = msgs.length ? chatHtml(null, s, h, false, { refs: deskRefs, dkOut: true, you: deskCueNote, youHead: deskAboutHead, chat: "item", noActs: true }) : "";
     const wait = all ? "" : `<div class="cv-older">Loading ${esc(deskItemHeldName(i, x.sid))}'s messages…</div>`;
     const m = { sid: `${x.sid}:${x.from}`, name: deskItemHeldName(i, x.sid), handoff: true, at_ms: to.from || x.until || 0 };
     // The band into its holder now (#1339): what you write on the page goes to that session.

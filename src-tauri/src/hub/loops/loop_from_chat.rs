@@ -233,15 +233,20 @@ fn loop_of(draft: &Value, project: String, folder: &str) -> Loop {
     more.watch_rules = text(draft, "watch_rules");
     // Drafted by a Desk's lead (its LOOP line): what it finds goes back to that Desk (#994).
     more.desk = text(draft, "desk");
-    // `"agent": "pi"`: its new sessions are Pi (#1683).
-    if text(draft, "agent").eq_ignore_ascii_case("pi") {
-        more.agent = "pi".into();
+    // `"agent": "pi"` or `"codex"`: its new sessions are Pi or Codex (#1683, #1713); anything else Claude Code.
+    let agent = text(draft, "agent").to_ascii_lowercase();
+    if matches!(agent.as_str(), "pi" | "codex") {
+        more.agent = agent;
     }
     if let Some(t) = num("time_min") {
         more.time_min = t.round().max(0.0) as u32;
     }
     if let Some(s) = num("spend_usd") {
         more.spend_usd = s;
+    }
+    // On Codex: no spend limit, whatever the block says (#1713): Codex reports no cost (ipc::CODEX_NO_SPEND).
+    if more.agent == "codex" {
+        more.spend_usd = 0.0;
     }
     // Its scope: a list, or the form's comma-separated words.
     more.scope = match draft.get("scope") {
@@ -286,7 +291,10 @@ impl Hub {
             None => ready_pass(session_id, &d, draft, approve)?,
         };
         // Its lead: this chat when it can be, as Make this a loop's is; else None, a new hosted session in its folder.
-        d.l.session_id = self.lead_here(session_id, &d.folder);
+        // Its agent is known by now (`draft_of` gave one naming none the chat's): "" is Claude Code, which a Codex chat
+        // doesn't lead.
+        let agent = if d.l.more.agent.is_empty() { "claude" } else { d.l.more.agent.as_str() };
+        d.l.session_id = self.lead_here(session_id, &d.folder, agent);
         let saved = crate::ipc::save_checked(d.l)?;
         let run = crate::ipc::start_loop(self, &saved.id, &d.folder).inspect_err(|_| {
             // Not started: the card's Start can be pressed again without leaving a second loop behind.
@@ -326,6 +334,11 @@ impl Hub {
             self.read(|st| st.sessions.all().into_iter().find(|s| s.origin.session_id == session_id).map(|s| s.project)).unwrap_or_default()
         });
         let mut l = loop_of(draft, project, &folder);
+        // A block that names no agent runs on the chat's own, as Make this a loop's does (`loop_draft`, #1713): one
+        // written in a Codex chat is a Codex loop (no spend limit, ipc::CODEX_NO_SPEND), in a Pi chat a Pi one.
+        if text(draft, "agent").is_empty() {
+            self.chat_agent(&mut l, session_id);
+        }
         if l.goal.is_empty() {
             return Err("Say what the loop is for.".into());
         }
@@ -424,14 +437,27 @@ fn ready_pass(sid: &str, d: &Drafted, draft: &Value, approve: bool) -> Result<Re
 impl Hub {
     /// Chat `sid` as the lead of a loop in `folder`, when it can be one: what "Make this a loop" needs (a Claude chat
     /// Cue runs on this Mac), working in that same folder (a draft that makes a new worktree works elsewhere), and not
-    /// leading a loop already (one running, or stopped on a question for you: its next round goes to this chat too). None: it can't, and the loop gets a new hosted session in its folder.
-    pub(crate) fn lead_here(&self, sid: &str, folder: &str) -> Option<String> {
+    /// leading a loop already (one running, or stopped on a question for you: its next round goes to this chat too), and
+    /// of the agent the draft names (`agent`: "pi" or "codex"; "" names none, and the chat leads as it is, #1713): a
+    /// `"agent": "codex"` block written in a Claude chat gets a Codex. None: it can't, and the loop gets a new hosted
+    /// session in its folder.
+    pub(crate) fn lead_here(&self, sid: &str, folder: &str, agent: &str) -> Option<String> {
         // A session on a machine is never looked up on this Mac: its path is the machine's.
-        let o = self.hosted_origin(sid).filter(|o| crate::ipc::LEADS.contains(&o.harness.as_str()) && o.machine.is_empty())?;
+        let o = self.hosted_origin(sid).filter(|o| crate::ipc::LEADS.contains(&o.harness.as_str()) && o.machine.is_empty() && (agent.is_empty() || o.harness == agent))?;
         let same = matches!((std::fs::canonicalize(&o.cwd), std::fs::canonicalize(folder)), (Ok(a), Ok(b)) if a == b);
         // Its own: a question you let the next run go past still comes back to this chat.
         let leads = db::runs().iter().any(|r| r.session_id == sid && (r.live() || r.waits_on_you()));
         (same && !leads).then(|| sid.to_string())
+    }
+
+    /// Loop `l` on chat `sid`'s agent: a Pi or Codex chat Cue runs gives it its harness, and on Codex no spend limit
+    /// (Codex reports no cost, ipc::CODEX_NO_SPEND); a Claude chat, or one Cue doesn't run, leaves it on Claude Code.
+    pub(crate) fn chat_agent(&self, l: &mut Loop, sid: &str) {
+        let Some(o) = self.hosted_origin(sid).filter(|o| matches!(o.harness.as_str(), "pi" | "codex")) else { return };
+        l.more.agent = o.harness;
+        if l.more.agent == "codex" {
+            l.more.spend_usd = 0.0;
+        }
     }
 }
 
@@ -456,5 +482,16 @@ mod tests {
         assert!(schedule_of(&json!({})).is_none());
         // A time it can't read is past the day's end: the form's check refuses it.
         assert_eq!(schedule_of(&json!({ "schedule": { "every": "daily", "at": "two" } })).unwrap().at_min, 24 * 60);
+    }
+
+    #[test]
+    fn a_drafted_loop_runs_on_pi_or_codex_when_it_says_so_and_claude_code_otherwise() {
+        let agent = |a: &str| super::loop_of(&json!({ "goal": "g", "done_when": "d", "agent": a }), "p".into(), "/x").more.agent;
+        assert_eq!(agent("pi"), "pi");
+        assert_eq!(agent("Codex"), "codex");
+        assert_eq!(agent("gemini"), "", "anything else: Claude Code");
+        // A block on Codex gets no spend limit, whatever it says: Codex reports no cost.
+        let spend = |a: &str| super::loop_of(&json!({ "goal": "g", "done_when": "d", "agent": a, "spend_usd": 20 }), "p".into(), "/x").more.spend_usd;
+        assert_eq!((spend("codex"), spend("pi")), (0.0, 20.0));
     }
 }

@@ -18,9 +18,12 @@ pub(super) trait Protocol: Send {
         self.message(text)
     }
     /// A message with pictures, for an agent that takes them in its messages; the rest get the text alone (its paths
-    /// in it).
-    fn message_with_images(&mut self, text: &str, _images: &[super::Image]) -> Vec<String> {
-        self.message(text)
+    /// in it). On `model` when one was picked.
+    fn message_with_images(&mut self, text: &str, _images: &[super::Image], model: Option<&str>) -> Vec<String> {
+        match model {
+            Some(m) => self.message_with_model(text, m),
+            None => self.message(text),
+        }
     }
     /// Your answer to its request `request_id` (an `Ask`'s). Err when nothing waits for one under that id.
     fn answer(&mut self, request_id: &str, a: &Answer) -> Result<Vec<String>, String>;
@@ -28,8 +31,9 @@ pub(super) trait Protocol: Send {
     fn interrupt(&mut self) -> Vec<String>;
     /// Whether a turn is under way.
     fn in_turn(&self) -> bool;
-    /// Its process is gone: nothing waits for an answer any more.
-    fn gone(&mut self);
+    /// Its process is gone: nothing waits for an answer any more. The messages of yours it still held, never sent
+    /// (said not taken: driver.rs `exited`).
+    fn gone(&mut self) -> Vec<String>;
     /// A line Cue wrote to it, read back from the host's log (Cue started again and reads what it missed): what
     /// writing it changed here, as `message`, `answer`, `interrupt` and `opening` change it when they make it.
     /// Replaying the log (its lines through `read`, Cue's through this) leaves the protocol as it was.
@@ -40,6 +44,17 @@ pub(super) trait Protocol: Send {
     /// its id, for matching the answer (driver.rs), and the lines carrying it. None: this agent takes none.
     fn control(&mut self, _body: serde_json::Value) -> Option<(String, Vec<String>)> {
         None
+    }
+    /// Why a request of Cue's (`body`, as `control` takes it) can't go just now, said plainly; None: it can.
+    fn refuses(&self, _body: &serde_json::Value) -> Option<String> {
+        None
+    }
+    /// A Compact Cue asked for has had its time to start and hasn't (Cue's clock, hub/codex_commands.rs; or Cue
+    /// started again, and no clock of this Cue's waits on it): stop waiting for it. Each line that sends (the messages
+    /// it held), with the message's words, so one the host refuses is said not taken. None for an agent that holds
+    /// nothing for one.
+    fn compact_overdue(&mut self) -> Vec<(String, String)> {
+        vec![]
     }
     /// The answer a `control` request `id` is given, from what the agent `said` to it: as said, unless the protocol
     /// keeps the real answer itself (Pi's MCP state, said on its status line before its plain "done").
@@ -116,8 +131,9 @@ impl Protocol for Claude {
         self.translator.in_turn()
     }
 
-    fn gone(&mut self) {
+    fn gone(&mut self) -> Vec<String> {
         self.pending.clear();
+        vec![]
     }
 
     fn wrote(&mut self, line: &str) {

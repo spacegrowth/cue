@@ -19,13 +19,13 @@ function placeTab(sid) {
   if (isDeskLead(sid)) return "";
   // Hosted: no terminal, so nothing here (⋯ has Move to terminal, for moving away from Cue).
   if (s.hosted) return "";
-  // A terminal app's: its tab, and for Claude Code, Move to Cue (resumed hosted).
+  // A terminal app's: its tab, and Move to Cue (resumed hosted).
   return `<span class="tplace">${moveBtn(sid, s.harness, s.state, "tplace-btn move")}<button class="tplace-btn" data-act="go-session" data-sid="${esc(sid)}">Open ${esc(termAppName(s))} <span aria-hidden="true">↗</span></button></span>`;
 }
-/** Move to Cue, for a Claude Code or Pi session in a terminal app's tab: ended there, resumed hosted.
+/** Move to Cue, for a Claude Code, Pi or Codex session in a terminal app's tab: ended there, resumed hosted.
  *  Shown even when it can't run yet, greyed, and a click says why, so it never just isn't there. */
 function moveBtn(sid, harness, st, cls) {
-  if (harness !== "claude" && harness !== "pi") return "";
+  if (harness !== "claude" && harness !== "pi" && harness !== "codex") return "";
   const why = st === "working" ? "Available once it finishes what it's doing (or Esc it in its tab)"
     : st === "deciding" ? "Answer what it's asking first"
     : "";

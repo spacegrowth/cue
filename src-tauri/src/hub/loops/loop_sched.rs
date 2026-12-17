@@ -97,7 +97,7 @@ impl Hub {
     /// and from its team when it leads one (each teammate still open a step, owning its files). Each line says where
     /// it came from. Not saved: New loop opens with it, and nothing starts until you press Start.
     pub(crate) fn loop_draft(&self, sid: &str) -> Result<Loop, String> {
-        let o = self.hosted_origin(sid).filter(|o| crate::ipc::LEADS.contains(&o.harness.as_str())).ok_or("Make this a loop works in a Claude Code or Pi session that runs in Cue")?;
+        let o = self.hosted_origin(sid).filter(|o| crate::ipc::LEADS.contains(&o.harness.as_str())).ok_or("Make this a loop works in a Claude Code, Pi or Codex session that runs in Cue")?;
         if !o.machine.is_empty() {
             return Err("loops run on this Mac for now: this session is on a machine".into());
         }
@@ -105,9 +105,13 @@ impl Hub {
         let seen = read_chat(&o.transcript_path, &o.cwd);
         let mut l = Loop { project, session_id: Some(sid.to_string()), max_rounds: db::DEFAULT_ROUNDS, on_green: "wait".into(), ..Default::default() };
         l.more.cwd = o.cwd.clone();
-        // A Pi chat's loop runs on Pi, its later runs' new sessions too (#1683).
-        if o.harness == "pi" {
-            l.more.agent = "pi".into();
+        // A Pi chat's loop runs on Pi, a Codex chat's on Codex, its later runs' new sessions too (#1683, #1713).
+        if o.harness != "claude" {
+            l.more.agent = o.harness.clone();
+        }
+        // A Codex reports no cost: its loop stops on rounds and time, not spend (#1713, ipc::CODEX_NO_SPEND).
+        if o.harness == "codex" {
+            l.more.spend_usd = 0.0;
         }
         if let Some((goal, at)) = seen.goal {
             l.goal = goal;
@@ -123,7 +127,8 @@ impl Hub {
         let mut scope = seen.files;
         let team = self.read(|st| st.sessions.team(sid));
         let open: Vec<_> = team.iter().filter(|t| !matches!(t.state.as_str(), "committed" | "aside" | "reviewed")).collect();
-        if !open.is_empty() {
+        // Teammates only for a loop on Claude Code: a Pi or Codex runs none (ipc `mates_refused`, #1713).
+        if !open.is_empty() && crate::ipc::mates_refused(&l.more.agent, &[Mate::default()]).is_none() {
             l.more.mates = open.iter().map(|t| Mate { name: t.name.clone(), what: t.what.clone(), files: t.files.clone() }).collect();
             l.more.sources.insert("mates".into(), "the team now".into());
             let kept: Vec<String> = team.iter().filter(|t| matches!(t.state.as_str(), "committed" | "reviewed")).map(|t| t.name.clone()).collect();
@@ -184,11 +189,12 @@ fn testish(cmd: &str) -> bool {
     ["cargo test", "npm test", "npm run test", "pnpm test", "yarn test", "pytest", "go test", "npx jest", "npx vitest", "make test", "make check", "tests/run.sh", "bun test"].iter().any(|t| c.starts_with(t) || c.contains(&format!("&& {t}")))
 }
 
+/// The chat's log read in Claude Code's shape, whoever wrote it: a Pi log or a Codex rollout (#1713) is put in that
+/// shape by steps' `shaped_lines`, so a Codex chat's messages, commands and patches are seen as a Claude chat's are.
 fn read_chat(path: &str, cwd: &str) -> Seen {
     let mut seen = Seen::default();
     let Ok(text) = std::fs::read_to_string(path) else { return seen };
-    for line in text.lines() {
-        let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
+    for v in crate::logs::steps::shaped_lines(path, &text) {
         let at = v["timestamp"].as_str().and_then(crate::logs::transcript::iso_ms).unwrap_or(0);
         match v["type"].as_str() {
             Some("user") => {
@@ -249,6 +255,27 @@ mod tests {
         let once = Schedule { every: "once".into(), at_ms: after + 5, ..Default::default() };
         assert_eq!(next_due(&once, after), Some(after + 5));
         assert_eq!(next_due(&once, after + 5), None);
+    }
+
+    #[test]
+    fn a_codex_chat_is_read_for_its_goal_check_and_files_as_a_claude_chat_is() {
+        use serde_json::json;
+        let dir = std::env::temp_dir().join(format!("cue-loop-codex-chat-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("rollout.jsonl");
+        let ts = "2026-12-16T10:00:00.000Z";
+        let lines = [
+            json!({ "timestamp": ts, "type": "session_meta", "payload": { "id": "c1", "cwd": "/proj" } }),
+            json!({ "timestamp": ts, "type": "event_msg", "payload": { "type": "user_message", "message": "Make the chart lines line up" } }),
+            json!({ "timestamp": ts, "type": "response_item", "payload": { "type": "function_call", "name": "exec_command", "call_id": "a", "arguments": json!({ "cmd": "cargo test --lib chart" }).to_string() } }),
+            json!({ "timestamp": ts, "type": "response_item", "payload": { "type": "custom_tool_call", "name": "apply_patch", "call_id": "b", "input": "*** Begin Patch\n*** Update File: /proj/src/chart.rs\n@@\n-a\n+b\n*** End Patch" } }),
+        ];
+        std::fs::write(&path, lines.iter().map(|l| l.to_string() + "\n").collect::<String>()).unwrap();
+        let seen = read_chat(path.to_str().unwrap(), "/proj");
+        assert_eq!(seen.goal.map(|g| g.0).as_deref(), Some("Make the chart lines line up"));
+        assert_eq!(seen.check.map(|c| c.0).as_deref(), Some("cargo test --lib chart"));
+        assert_eq!(seen.files, ["src/chart.rs"]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

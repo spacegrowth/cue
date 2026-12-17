@@ -2,6 +2,7 @@
 
 mod agents;
 mod codex;
+mod codex_edits;
 mod concurrent;
 mod earlier;
 mod hooks;

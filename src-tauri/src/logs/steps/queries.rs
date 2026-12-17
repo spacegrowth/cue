@@ -205,6 +205,12 @@ pub fn model_of(path: &str) -> Option<String> {
     })
 }
 
+/// The model the log at `path` last names, as it names it: no "[1m]" added for a 1M window (`model_of` adds it for
+/// Claude Code), for an agent that takes its model's name alone, as Codex does (#1713).
+pub fn model_as_logged(path: &str) -> Option<String> {
+    caught_up(path, |feed, _| Some(feed.meta.model.clone()).filter(|m| !m.is_empty()))
+}
+
 /// A model to start Claude Code on with the same window: the transcript names a 1M session's model without
 /// "[1m]", and `--model` without it starts one on the standard window.
 pub(super) fn model_for_window(model: &str, window: u64) -> String {

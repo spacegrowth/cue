@@ -48,14 +48,7 @@ pub(crate) fn commands_of(hub: &Hub, session_id: &str, fresh: bool) -> serde_jso
         let claude = o.harness == "claude";
         for c in v["list"].as_array_mut().into_iter().flatten() {
             let name = c["name"].as_str().unwrap_or_default().to_string();
-            if name == "model" && o.harness == "codex" {
-                c["kind"] = "cue".into();
-                c["desc"] = "Choose the model for subsequent turns".into();
-                c["hint"] = "<model>".into();
-                match hub.codex_models(session_id) {
-                    Ok(models) => c["args"] = serde_json::json!(models),
-                    Err(e) => c["desc"] = format!("Couldn't load Codex models: {e}").into(),
-                }
+            if o.harness == "codex" && mark_codex(hub, session_id, &name, c) {
                 continue;
             }
             if o.harness == "pi" && crate::hub::PI_RUNS.contains(&name.as_str()) {
@@ -83,14 +76,38 @@ pub(crate) fn commands_of(hub: &Hub, session_id: &str, fresh: bool) -> serde_jso
                 None => {}
             }
         }
-        // A hosted Pi's menu offers only what works: Pi's own commands it refuses are left out (#1681).
-        if o.harness == "pi" {
+        // A hosted Pi's or Codex's menu offers only what works: its own commands Cue refuses are left out (#1681, #1713).
+        if o.harness == "pi" || o.harness == "codex" {
             if let Some(list) = v["list"].as_array_mut() {
                 list.retain(|c| c["kind"] != "unavailable");
             }
         }
     }
     v
+}
+
+/// A hosted Codex's command `name` (`c`, as listed) when Cue runs it for Codex (#1713): /model with Codex's own list,
+/// and the requests Cue makes of it (hub/codex_commands.rs). False: not one of those, left as it is.
+fn mark_codex(hub: &Hub, session_id: &str, name: &str, c: &mut serde_json::Value) -> bool {
+    if name == "model" {
+        c["kind"] = "cue".into();
+        c["desc"] = "Choose the model for subsequent turns".into();
+        c["hint"] = "<model>".into();
+        match hub.codex_models(session_id) {
+            Ok(models) => c["args"] = serde_json::json!(models),
+            Err(e) => c["desc"] = format!("Couldn't load Codex models: {e}").into(),
+        }
+        return true;
+    }
+    if !crate::hub::CODEX_RUNS.contains(&name) {
+        return false;
+    }
+    c["kind"] = "cue".into();
+    if name == "rename" {
+        c["desc"] = "Rename this session, in Cue and in Codex".into();
+        c["hint"] = "<name>".into();
+    }
+    true
 }
 
 /// Claude Code's own screens (`/login`, `/config`…) put in a Claude session's list, which comes from its headless
@@ -149,6 +166,13 @@ pub(crate) async fn models_list(fresh: bool, machine: Option<String>, agent: Opt
             use crate::hosted::pi_models;
             return match pi_models::listed(&machine, fresh) {
                 Ok(l) => serde_json::json!({ "models": l, "reading": false, "start": pi_models::start_pick(&l), "error": null }),
+                Err(e) => serde_json::json!({ "models": [], "reading": false, "start": null, "error": e }),
+            };
+        }
+        // Codex's own list there (#1713), from its app server, read at once; `start` is Codex's default.
+        if agent.as_deref() == Some("codex") {
+            return match crate::hosted::codex_models::listed(&machine, fresh) {
+                Ok(l) => serde_json::json!({ "start": l.iter().find(|m| m.default).map(|m| m.value.clone()), "models": l, "reading": false, "error": null }),
                 Err(e) => serde_json::json!({ "models": [], "reading": false, "start": null, "error": e }),
             };
         }
@@ -530,12 +554,24 @@ pub(crate) async fn session_log(session_id: String) -> Result<Vec<serde_json::Va
 }
 
 /// Earlier than Cue's log goes (a session from before Cue, or resumed): the conversation from the
-/// session's Claude Code transcript or Pi log, the `limit` messages before `before_ms`. Only when you ask for it.
+/// session's Claude Code transcript, Pi log or Codex rollout (where its steps come from), the `limit` messages before
+/// `before_ms`. Only when you ask for it. A session with no such file has nothing earlier (an empty page); a read that
+/// failed is an error, so the chat doesn't take it for the start of the conversation.
 #[tauri::command]
-pub(crate) async fn transcript_page(session_id: String, before_ms: u64, limit: Option<usize>) -> Vec<serde_json::Value> {
-    blocking(move || transcript::find_claude(&session_id).or_else(|| crate::hub::pi_log(&session_id)).map(|p| transcript::conversation_before(&p, before_ms, limit.unwrap_or(30).min(200))).unwrap_or_default())
-        .await
-        .unwrap_or_default()
+pub(crate) async fn transcript_page(hub: State<'_, Arc<Hub>>, session_id: String, before_ms: u64, limit: Option<usize>) -> Result<Vec<serde_json::Value>, String> {
+    with_hub(&hub, move |h| transcript_page_of(transcript::find_claude(&session_id).or_else(|| steps_path(h, &session_id)), before_ms, limit)).await?
+}
+
+/// `transcript_page` from the file at `path` (None, or not written yet: the session has none, so nothing earlier).
+pub(crate) fn transcript_page_of(path: Option<String>, before_ms: u64, limit: Option<usize>) -> Result<Vec<serde_json::Value>, String> {
+    let Some(p) = path else { return Ok(vec![]) };
+    // Read once, here, so a file that opens but can't be read (a folder, say) is an error too. A stray byte that isn't
+    // UTF-8 is no error: it spoils only its own line, as everywhere a transcript is read (logs/transcript read_from).
+    match std::fs::read(&p) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
+        Err(e) => Err(format!("Couldn't read its conversation file: {e}")),
+        Ok(bytes) => Ok(transcript::conversation_in(&p, &String::from_utf8_lossy(&bytes), before_ms, limit.unwrap_or(30).min(200))),
+    }
 }
 
 /// Earlier messages for the chat, a page at a time as you scroll up: the `limit` before `before_ms`.

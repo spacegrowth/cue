@@ -17,7 +17,7 @@ use std::sync::Arc;
 use tauri::State;
 use crate::show_main;
 
-/// Resume an older Claude Code session, hosted by Cue in its folder. Cue knows it at once (name and last few
+/// Resume an older Claude Code, Pi or Codex session, hosted by Cue in its folder. Cue knows it at once (name and last few
 /// messages from its transcript), so it opens in Active.
 #[tauri::command]
 pub(crate) async fn resume_session(app: tauri::AppHandle, hub: State<'_, Arc<Hub>>, session_id: String) -> Result<serde_json::Value, String> {
@@ -31,17 +31,102 @@ pub(crate) async fn resume_session(app: tauri::AppHandle, hub: State<'_, Arc<Hub
 /// The work behind Resume (the window's search). Blocking: it waits for its agent to start.
 pub(crate) fn resume_older(h: &Arc<Hub>, session_id: &str) -> Result<serde_json::Value, String> {
     let older = archive::lookup(session_id).ok_or("can't tell which folder that session ran in")?;
-    if h.session_origin(session_id).is_some() || live::claude().iter().any(|q| q.session_id == session_id) {
+    let running = match older.harness {
+        "codex" => codex_running(&older.path, &lsof_program())?,
+        _ => live::claude().iter().any(|q| q.session_id == session_id),
+    };
+    if h.session_origin(session_id).is_some() || running {
         return Err("it's running already".into());
     }
     let origin = model::Origin { session_id: session_id.to_string(), harness: older.harness.into(), cwd: older.cwd, transcript_path: older.path.clone(), hosted: true, ..Default::default() };
     // A closed Desk's lead brought back opens its Desk again (#1218).
     h.desk_reopen_led_by(session_id);
     let woken = h.resume_hosted_as(&origin)?;
-    // (A Pi's chat reads its conversation as it is.)
-    let recent = if older.harness == "pi" { vec![] } else { transcript::recent_context(&older.path, 6) };
+    let recent = recent_of(older.harness, &older.path);
     h.resumed(woken, &older.title, &recent, false);
     Ok(serde_json::json!({ "session_id": session_id, "detail": "Resumed, hosted in Cue" }))
+}
+
+/// The last few messages of a conversation brought into Cue (Resume, Move to Cue), from its log at `path`: a Claude
+/// Code transcript's, a Codex rollout's (translated: its lines aren't Claude Code's). A Pi's chat reads its
+/// conversation as it is.
+pub(crate) fn recent_of(harness: &str, path: &str) -> Vec<model::Ctx> {
+    match harness {
+        _ if path.is_empty() => vec![],
+        "claude" => transcript::recent_context(path, 6),
+        "codex" => crate::logs::steps::codex_recent_context(path, 6),
+        _ => vec![],
+    }
+}
+
+/// Whether a Codex is running on the conversation whose rollout is `path` now, one Cue hasn't heard from (started in
+/// a terminal before Cue, say). Asked of lsof (`-t`), for 3 s at most. Err when lsof couldn't answer (not there,
+/// didn't start, too slow, failed): Resume then waits for you to try again rather than risk a second Codex on a live
+/// conversation.
+///
+/// As a real Codex 0.178 app server was seen to do: while it runs it keeps its rollout open, idle between turns
+/// too (lsof named its pid right after a turn and 3 s later), and once it has exited lsof names nobody (exit 1).
+/// Before its first turn the rollout isn't there yet (`thread/start` gives its path; the file appears with the first
+/// turn), so such a thread is never in search and Resume can't reach it. Asked of a file that isn't there, lsof exits
+/// 1 with "No such file" and its usage on stderr: nobody holds it, never "running" (`holders_said`). `lsof`: the
+/// program asked (`lsof_program`).
+pub(crate) fn codex_running(path: &str, lsof: &str) -> Result<bool, String> {
+    let mut c = std::process::Command::new(lsof);
+    c.args(["-t", "--", path]);
+    let said = crate::terminal::focus::capped(&mut c, std::time::Duration::from_secs(3)).map_err(|e| format!("lsof ({lsof}) didn't answer: {e}"));
+    holders_said(said).map_err(|why| format!("Cue couldn't tell whether that Codex is still running: {why}. Try again."))
+}
+
+/// What lsof `-t` said, read: someone holds the file (it names them, exit 0), or nobody does (exit 1, naming no
+/// one, whatever it says on stderr: a warning about another disk, or "No such file" and its usage for a rollout
+/// that isn't there). Anything else is no answer: why.
+fn holders_said(said: Result<std::process::Output, String>) -> Result<bool, String> {
+    let o = said?;
+    let named = !String::from_utf8_lossy(&o.stdout).trim().is_empty();
+    match o.status.code() {
+        Some(0) if named => Ok(true),
+        Some(1) if !named => Ok(false),
+        code => {
+            let err = String::from_utf8_lossy(&o.stderr).trim().chars().take(200).collect::<String>();
+            Err(format!("lsof ended with {}{}", code.map_or("a signal".to_string(), |c| format!("code {c}")), if err.is_empty() { String::new() } else { format!(" ({err})") }))
+        }
+    }
+}
+
+/// lsof as found on PATH (Linux keeps it in /usr/bin), else where macOS keeps it.
+pub(crate) fn lsof_program() -> String {
+    let path = std::env::var("PATH").unwrap_or_default();
+    path.split(':').filter(|d| !d.is_empty()).map(|d| std::path::Path::new(d).join("lsof")).chain(["/usr/sbin/lsof".into(), "/usr/bin/lsof".into()])
+        .find(|p| p.is_file()).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| "lsof".into())
+}
+
+#[cfg(test)]
+mod codex_running_tests {
+    use super::*;
+    use std::os::unix::process::ExitStatusExt;
+
+    fn said(code: i32, out: &str, err: &str) -> Result<std::process::Output, String> {
+        Ok(std::process::Output { status: std::process::ExitStatus::from_raw(code << 8), stdout: out.as_bytes().to_vec(), stderr: err.as_bytes().to_vec() })
+    }
+
+    #[test]
+    fn lsof_naming_a_holder_or_nobody_is_an_answer_and_anything_else_isnt() {
+        assert_eq!(holders_said(said(0, "4242\n", "")), Ok(true));
+        assert_eq!(holders_said(said(1, "", "")), Ok(false));
+        assert_eq!(holders_said(said(1, "", "lsof: WARNING: can't stat() smbfs file system /Volumes/share")), Ok(false), "a warning about another disk is still nobody");
+        // A rollout that isn't there (a thread before its first turn): lsof's reply as Codex 0.178's check saw it.
+        let missing = "lsof: status error on /Users/x/.codex/sessions/2026/12/17/rollout-2026-12-17T09-00-00-abc.jsonl: No such file or directory\nlsof 4.91\n latest revision: https://github.com/lsof-org/lsof\n usage: [-?abhKlnNoOPRtUvVX] [+|-c c] [+|-d s] [+D D] [+|-E] [+|-e s] [+|-f[gG]]\n Use the ``-h'' option to get more help information.";
+        assert_eq!(holders_said(said(1, "", missing)), Ok(false), "nobody holds a file that isn't there: never running");
+        assert_eq!(holders_said(said(2, "", "lsof: illegal option")), Err("lsof ended with code 2 (lsof: illegal option)".into()));
+        assert_eq!(holders_said(said(0, "", "")), Err("lsof ended with code 0".into()), "no holder named, yet no 'nobody' either");
+        assert_eq!(holders_said(Err("lsof (/x/lsof) didn't answer: timed out".into())), Err("lsof (/x/lsof) didn't answer: timed out".into()));
+    }
+
+    #[test]
+    fn an_lsof_that_isnt_there_is_no_answer_never_not_running() {
+        let why = codex_running("/tmp/any-rollout.jsonl", "/nonexistent/lsof").unwrap_err();
+        assert!(why.starts_with("Cue couldn't tell whether that Codex is still running: lsof (/nonexistent/lsof) didn't answer") && why.ends_with(". Try again."), "{why}");
+    }
 }
 
 /// Park: stop a session (its agent ended as Close ends it, its tab closed) and keep it under Parked,
@@ -215,6 +300,13 @@ fn delete_transcript(o: &crate::model::Origin) -> Result<(), String> {
             None => return Ok(()),
         }
     }
+    // A Codex that never said where: its rollout found by its id (#1713); none if it never wrote one.
+    if path.is_empty() && o.machine.is_empty() && o.harness == "codex" {
+        match crate::hub::codex_log(sid) {
+            Some(p) => path = p,
+            None => return Ok(()),
+        }
+    }
     if path.is_empty() && o.machine.is_empty() && o.harness == "claude" {
         let projects = std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".claude/projects");
         path = std::fs::read_dir(&projects).ok().into_iter().flatten().flatten().map(|d| d.path().join(format!("{sid}.jsonl"))).find(|p| p.exists()).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
@@ -282,7 +374,9 @@ pub(crate) fn fork(h: &Arc<Hub>, session_id: &str, message: &str) -> Result<serd
     let agent = match from.harness.as_str() {
         "claude" => crate::hosted::Agent::Claude,
         "pi" => crate::hosted::Agent::Pi,
-        _ => return Err("Fork works with Claude Code and Pi sessions".into()),
+        // Codex forks its conversation itself as the fork opens (`thread/fork`, hosted/codex.rs).
+        "codex" if from.hosted => crate::hosted::Agent::Codex,
+        _ => return Err("Fork works with Claude Code and Pi sessions, and Codex sessions in Cue".into()),
     };
     let own = h.session_name(session_id);
     let base = if own.trim().is_empty() { model::folder_of(&from.cwd) } else { own };
@@ -294,6 +388,11 @@ pub(crate) fn fork(h: &Arc<Hub>, session_id: &str, message: &str) -> Result<serd
     if agent == crate::hosted::Agent::Pi && !pi_log_of(&from).is_some_and(|p| std::path::Path::new(&p).is_file()) {
         return Err("it has nothing to fork yet: fork it once it has replied".into());
     }
+    // Codex copies only a conversation it has written (its rollout file), which on this Mac Cue can see.
+    let codex = agent == crate::hosted::Agent::Codex;
+    if codex && from.machine.is_empty() && !std::path::Path::new(&from.transcript_path).is_file() {
+        return Err("it has nothing to fork yet: fork it once it has replied".into());
+    }
     // A Pi on the model its conversation says (Cue's copy of it, for one on a machine).
     let model = if agent == crate::hosted::Agent::Pi { pi_log_of(&from).and_then(|p| crate::hosted::pi_models::from_log(&p)) } else { h.session_model(session_id) };
     let opts = StartOpts { extra: model.map(|m| format!("--model {m}")).unwrap_or_default(), machine: from.machine.clone(), trust: true, fork_of: session_id.to_string(), ..Default::default() };
@@ -301,9 +400,11 @@ pub(crate) fn fork(h: &Arc<Hub>, session_id: &str, message: &str) -> Result<serd
     let sid = started.get("session_id").and_then(|v| v.as_str()).ok_or("the fork started without a session id")?.to_string();
     let origin = h.session_origin(&sid).ok_or("the fork ended as it started")?;
     // Active shows where it forked from, then what you asked it (if anything).
-    // (A Pi fork's chat reads its own copied conversation.)
-    let recent = if from.transcript_path.is_empty() || !from.machine.is_empty() || agent == crate::hosted::Agent::Pi { vec![] } else { transcript::recent_context(&from.transcript_path, 6) };
+    // (A Pi or Codex fork's chat reads its own copied conversation.)
+    let recent = if from.transcript_path.is_empty() || !from.machine.is_empty() || agent != crate::hosted::Agent::Claude { vec![] } else { transcript::recent_context(&from.transcript_path, 6) };
     h.resumed(origin, &name, &recent, false);
+    // A Codex fork's name reaches Codex's own list as it starts (start_hosted's first_message), as Pi and Claude Code
+    // get theirs on their command lines.
     if !message.trim().is_empty() {
         h.send_to_hosted(&sid, message, &[], false)?;
     }
@@ -422,12 +523,12 @@ pub(crate) fn move_session_to_cue(h: &Arc<Hub>, session_id: &str) -> Result<Stri
     super::move_into_hosted(h, origin, || end_session(h, session_id).or_else(|e| ask_to_exit(h, &old, session_id, e).map(|_| "Ended it".into())))
 }
 
-/// The session, when it can be moved to Cue: a live Claude Code or Pi session not hosted already, in a folder Cue
-/// knows.
+/// The session, when it can be moved to Cue: a live Claude Code, Pi or Codex session not hosted already, in a folder
+/// Cue knows. (A Codex picks its conversation up hosted by its thread id, which its hooks gave Cue as the session's.)
 fn movable_origin(h: &Arc<Hub>, session_id: &str) -> Result<model::Origin, String> {
     let origin = h.live_origin(session_id).ok_or("that session is gone")?;
-    if !matches!(origin.harness.as_str(), "claude" | "pi") {
-        return Err("only a Claude Code or Pi session can be resumed in Cue".into());
+    if !matches!(origin.harness.as_str(), "claude" | "pi" | "codex") {
+        return Err("only a Claude Code, Pi or Codex session can be resumed in Cue".into());
     }
     if origin.hosted {
         return Err("it already runs in Cue".into());
@@ -439,7 +540,8 @@ fn movable_origin(h: &Arc<Hub>, session_id: &str) -> Result<model::Origin, Strin
 }
 
 /// A session that didn't take the signal within 3 s (`ended`, why ending it failed) is asked to leave the way
-/// you would, with /exit (Pi: /quit) typed into it, and given a few seconds more; then its tab is closed.
+/// you would, with /exit (Pi: /quit; Codex has both, "exit Codex": /exit) typed into it, and given a few seconds
+/// more; then its tab is closed.
 fn ask_to_exit(h: &Arc<Hub>, origin: &model::Origin, session_id: &str, ended: String) -> Result<(), String> {
     if !ended.contains("didn't quit") {
         return Err(ended);

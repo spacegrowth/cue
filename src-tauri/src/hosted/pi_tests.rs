@@ -168,7 +168,7 @@ fn a_pi_that_cant_say_where_still_opens() {
 fn pictures_go_in_the_prompt_as_pis_image_blocks() {
     let mut p = Pi::default();
     let images = [super::Image { mime: "image/png".into(), data: "iVBORw==".into() }];
-    let m: Value = serde_json::from_str(&p.message_with_images("what is this? /tmp/a.png", &images)[0]).unwrap();
+    let m: Value = serde_json::from_str(&p.message_with_images("what is this? /tmp/a.png", &images, None)[0]).unwrap();
     assert_eq!(m["message"], "what is this? /tmp/a.png");
     assert_eq!(m["images"], json!([{ "type": "image", "data": "iVBORw==", "mimeType": "image/png" }]));
     let plain: Value = serde_json::from_str(&p.message("hi")[0]).unwrap();

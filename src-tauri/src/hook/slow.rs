@@ -124,6 +124,11 @@ pub(crate) fn finish() {
     }
 }
 
+/// Something the hook couldn't find out and what it did instead, written to hooks.log at once, slow or not.
+pub(crate) fn note(what: &str) {
+    keep(&path(), &format!("{} {what}", now_stamp()));
+}
+
 /// The finished run's line, when it was slow and not written yet.
 fn finished_line(at: &str, load: Option<[f64; 3]>) -> Option<String> {
     with_run(|r| {

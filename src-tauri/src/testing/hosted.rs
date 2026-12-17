@@ -23,11 +23,17 @@ pub struct HostedLaunch {
 #[derive(Default)]
 pub struct FakeHosted {
     launched: Mutex<Vec<HostedLaunch>>,
+    /// Each pickup at Cue's start: (session, the permission mode it was picked up with).
+    reattached_with: Mutex<Vec<(String, String)>>,
+    /// Each brand-new Codex start, refused or not: (the id Cue picked, whether its marker was there as it started).
+    codex_markers: Mutex<Vec<(String, bool)>>,
     running: Mutex<HashSet<String>>,
     sent: Mutex<Vec<(String, String)>>,
     models: Mutex<Vec<(String, String)>>,
     /// Pictures sent with a message: (session, their types).
     images: Mutex<Vec<(String, Vec<String>)>>,
+    /// Sessions told a Compact asked of them is overdue (`compact_overdue`), in order.
+    overdue: Mutex<Vec<String>>,
     answers: Mutex<Vec<(String, String, Answer)>>,
     interrupted: Mutex<Vec<String>>,
     closed: Mutex<Vec<String>>,
@@ -129,6 +135,11 @@ impl FakeHosted {
         crate::locking::lock(&self.models, "fake hosted models").clone()
     }
 
+    /// Sessions told a Compact asked of them is overdue, in order.
+    pub fn overdue(&self) -> Vec<String> {
+        crate::locking::lock(&self.overdue, "fake hosted overdue").clone()
+    }
+
     /// Pictures sent with messages: (session, their types).
     pub fn images(&self) -> Vec<(String, Vec<String>)> {
         crate::locking::lock(&self.images, "fake hosted images").clone()
@@ -141,6 +152,16 @@ impl FakeHosted {
     /// The sessions picked up at launch, in the order their pickups started.
     pub fn reattached(&self) -> Vec<String> {
         crate::locking::lock(&self.reattached, "fake hosted picked up").clone()
+    }
+
+    /// Each brand-new Codex start: (the id Cue picked, whether its marker was written before it started).
+    pub fn codex_markers_at_start(&self) -> Vec<(String, bool)> {
+        crate::locking::lock(&self.codex_markers, "fake hosted codex markers").clone()
+    }
+
+    /// Each pickup: (session, the permission mode Cue picked it up with).
+    pub fn reattached_with(&self) -> Vec<(String, String)> {
+        crate::locking::lock(&self.reattached_with, "fake hosted pickup modes").clone()
     }
 
     /// What was sent to a session while it was being picked up.
@@ -244,6 +265,11 @@ impl Hosted for FakeHosted {
 
     /// Codex picks a new conversation's id: the stand-in's is `codex-<n>`, its rollout file named by it.
     fn start(&self, spec: &Spec, _report: Report) -> Result<Started, String> {
+        // A brand-new Codex's hook reads its marker from its first call: it must be there before the start.
+        if let (Agent::Codex, Start::New(picked)) = (&spec.agent, &spec.start) {
+            let there = crate::hosted::codex_new_marker(picked).exists();
+            crate::locking::lock(&self.codex_markers, "fake hosted codex markers").push((picked.clone(), there));
+        }
         if let Some(why) = crate::locking::lock(&self.refusal, "fake hosted refusal").clone() {
             return Err(why);
         }
@@ -306,9 +332,18 @@ impl Hosted for FakeHosted {
         Ok(())
     }
 
-    fn send_with_images(&self, session_id: &str, text: &str, images: &[crate::hosted::Image]) -> Result<(), String> {
+    fn send_with_images(&self, session_id: &str, text: &str, images: &[crate::hosted::Image], model: Option<&str>) -> Result<(), String> {
         self.send(session_id, text)?;
+        if let Some(m) = model {
+            crate::locking::lock(&self.models, "fake hosted models").push((session_id.into(), m.into()));
+        }
         crate::locking::lock(&self.images, "fake hosted images").push((session_id.into(), images.iter().map(|i| i.mime.clone()).collect()));
+        Ok(())
+    }
+
+    fn compact_overdue(&self, session_id: &str) -> Result<(), String> {
+        self.live(session_id)?;
+        crate::locking::lock(&self.overdue, "fake hosted overdue").push(session_id.into());
         Ok(())
     }
 
@@ -374,6 +409,7 @@ impl Hosted for FakeHosted {
             *g
         };
         crate::locking::lock(&self.reattached, "fake hosted picked up").push(sid.clone());
+        crate::locking::lock(&self.reattached_with, "fake hosted pickup modes").push((sid.clone(), spec.permissions.clone()));
         crate::locking::lock(&self.reattaching, "fake hosted pickups").insert(sid.clone());
         std::thread::sleep(std::time::Duration::from_millis(ms));
         crate::locking::lock(&self.reattaching, "fake hosted pickups").remove(&sid);

@@ -175,6 +175,6 @@ fn a_machine_without_pi_is_skipped_only_for_pi_items_and_still_takes_claude_ones
     let pi = w.hosted.launched().into_iter().rfind(|l| l.agent == Agent::Pi).unwrap();
     assert_eq!(pi.machine, "");
     // Machines finds Pi on box: Pi items go there again.
-    w.hub().write(|st| crate::desk::hub::landing::no_pi::seen(st, "box", true, 0));
-    assert!(w.hub().read(|st| !crate::desk::hub::landing::no_pi::lacks_pi(st, "box", 0)));
+    w.hub().write(|st| crate::desk::hub::landing::no_pi::seen(st, "box", Agent::Pi, true, 0));
+    assert!(w.hub().read(|st| !crate::desk::hub::landing::no_pi::lacks(st, Agent::Pi, "box", 0)));
 }

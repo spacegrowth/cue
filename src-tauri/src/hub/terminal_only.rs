@@ -7,7 +7,8 @@
 //! - Pi's sign-in and settings screens: run Pi in a terminal and type the command there (a command given to Pi as it
 //!   starts goes to the model, even in its terminal).
 //! - Codex signs in with `codex login` / `codex logout`, run in a terminal.
-//! - Codex's `/model` is handled by Cue's picker and saved for subsequent turn/start requests.
+//! - Codex's `/model` is handled by Cue's picker and saved for subsequent turn/start requests; its `/compact` is
+//!   Codex's own request, which Cue makes for it, and `/rename` is Cue's rename (codex_commands.rs).
 //! - Pi's `/compact` and `/model` are Pi's own requests, which Cue makes for it, and `/name` is Cue's rename
 //!   (pi_commands.rs).
 //! - Pi's and Codex's remaining own commands act on the session itself, which a hosted one can't do from here: refused,
@@ -54,7 +55,7 @@ pub(crate) fn own(harness: &str, name: &str, text: &str, terminal_only: &[String
         "pi" if super::pi_commands::PI_RUNS.contains(&name) => None,
         "pi" if crate::commands::pi_builtin(name) => Some(Own::NotHosted),
         "codex" if name == "login" || name == "logout" => Some(Own::Terminal { line: format!("codex {name}"), then: String::new() }),
-        "codex" if name == "model" => None,
+        "codex" if super::codex_commands::CODEX_RUNS.contains(&name) => None,
         "codex" if crate::commands::codex_builtin(name) => Some(Own::NotHosted),
         _ => None,
     }
@@ -94,6 +95,11 @@ impl Hub {
         let agent = crate::hosted::Agent::named(&o.harness).map_or("the agent", |a| a.name());
         if o.harness == "codex" && name == "model" {
             return Some(self.codex_model(session_id, text));
+        }
+        if o.harness == "codex" {
+            if let Some(done) = self.codex_own(session_id, &name, text) {
+                return Some(done);
+            }
         }
         if o.harness == "pi" {
             if let Some(done) = self.pi_own(session_id, &name, text) {
@@ -209,6 +215,9 @@ mod tests {
         assert_eq!(own("codex", "login", "/login", &[]), terminal("codex login", ""));
         assert_eq!(own("codex", "logout", "/logout", &[]), terminal("codex logout", ""));
         assert_eq!(own("codex", "model", "/model", &[]), None);
+        assert_eq!(own("codex", "compact", "/compact", &[]), None, "Codex's own request (codex_commands.rs)");
+        assert_eq!(own("codex", "rename", "/rename x", &[]), None, "Cue's rename");
+        assert_eq!(own("codex", "fork", "/fork", &[]), Some(Own::NotHosted), "never sent to the model as a message");
         assert_eq!(own("codex", "fix-tests", "/fix-tests", &[]), None);
     }
 }

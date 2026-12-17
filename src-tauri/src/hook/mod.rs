@@ -15,14 +15,18 @@
 //! Never gets in the agent's way: if Cue isn't running or anything goes wrong, it exits 0 with no
 //! output and the agent carries on with its normal terminal prompt.
 
+mod agent_proc;
+pub(crate) mod patch;
 pub(crate) mod scratch;
 pub(crate) mod slow;
 
 use serde_json::{json, Map, Value};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::os::unix::net::UnixStream;
-use std::process::Command;
 use std::time::Duration;
+// Which agent ran the hook and whether Cue started it (agent_proc.rs), where its callers have always found it.
+pub(crate) use agent_proc::{chain_started_by_cue, hosted_here};
+use agent_proc::*;
 
 /// How long to wait for a restarting Cue before giving up on a pending question.
 const RECONNECT_FOR_MS: u64 = 15 * 60_000;
@@ -49,7 +53,7 @@ fn run(args: &[String]) {
     }
     slow::step("reading its input");
     let Ok(p) = serde_json::from_str::<Value>(&input) else { return };
-    let hosted = std::env::var_os(crate::hosted::HOSTED_ENV).is_some();
+    let hosted = hosted_hook(event, harness, &p);
     slow::about(&s(&p, "session_id"), hosted);
     // Something you said by voice: the line asking for a short answer goes with it, read by the agent only (the
     // chat shows just your words). Claude Code takes it as the prompt hook's added context.
@@ -121,65 +125,6 @@ fn sock() -> std::path::PathBuf {
 /// that label: the helper's finished turns are its driver's to handle, not "your turn".
 fn driven_by() -> String {
     std::env::var("CUE_DRIVEN_BY").unwrap_or_default().trim().to_string()
-}
-
-fn ps(args: &[&str]) -> String {
-    Command::new("/bin/ps")
-        .args(args)
-        .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-        .unwrap_or_default()
-}
-
-/// The agent's own process: the nearest ancestor whose command line names the harness (Claude runs
-/// as "node …/claude"). Shell wrappers that are only running this hook are skipped: tracking one
-/// of those would clear the card as soon as the hook finished.
-fn agent_pid(harness: &str) -> i32 {
-    let parent = std::os::unix::process::parent_id() as i32;
-    let mut pid = parent;
-    for _ in 0..6 {
-        let out = ps(&["-o", "ppid=,command=", "-p", &pid.to_string()]);
-        if out.is_empty() {
-            break;
-        }
-        let (ppid, cmd) = out.split_once(char::is_whitespace).map(|(a, b)| (a, b.trim())).unwrap_or((out.as_str(), ""));
-        let ours = cmd.contains("cue-hook") || cmd.contains("Cue.app") || cmd.contains(" hook ");
-        if cmd.to_lowercase().contains(harness) && !ours {
-            return pid;
-        }
-        match ppid.trim().parse::<i32>() {
-            Ok(n) if n > 1 => pid = n,
-            _ => break,
-        }
-    }
-    parent
-}
-
-/// The terminal device of tmux pane `pane` (on the server in TMUX): "" when it's gone, None when tmux
-/// can't be asked.
-fn pane_tty(pane: &str) -> Option<String> {
-    tty_of_pane(&crate::focus::tmux_bin(), pane)
-}
-
-/// How long the hook asks tmux for a pane's tty: a tmux that doesn't answer (a hung server) mustn't hold up
-/// the hook, and with it the agent's turn or permission ask.
-const PANE_TTY_CAP: std::time::Duration = std::time::Duration::from_secs(2);
-
-/// `pane_tty`, asking `tmux` (the binary).
-fn tty_of_pane(tmux: &str, pane: &str) -> Option<String> {
-    let out = crate::terminal::focus::capped(std::process::Command::new(tmux).args(["display-message", "-p", "-t", pane, "#{pane_tty}"]), PANE_TTY_CAP).ok()?;
-    Some(if out.status.success() { String::from_utf8_lossy(&out.stdout).trim().to_string() } else { String::new() })
-}
-
-/// The agent runs in that pane: its terminal is the pane's. TMUX and TMUX_PANE are only inherited
-/// variables, so an agent started from something that came out of tmux (an iTerm tab opened from a
-/// pane, say) has them too, naming a pane it isn't in, often one long closed: Cue would read and type
-/// into that pane instead of its real terminal. Unknown either way (no tty, tmux not answering): trusted.
-fn in_pane(pane_tty: &Option<String>, agent_tty: &str) -> bool {
-    match pane_tty {
-        Some(t) => agent_tty.is_empty() || t == agent_tty,
-        None => true,
-    }
 }
 
 /// Where this agent runs: its session, folder and transcript, and its terminal (for Go to tab and
@@ -472,14 +417,20 @@ fn guard(p: &Value, harness: &str) -> Option<()> {
     let input = p.get("tool_input").cloned().unwrap_or(json!({}));
     let cwd = s(p, "cwd");
     let branch = |dir: Option<&str>| branch_in(&cwd, dir);
-    let hits = crate::desk::one_way::call_hits(&input, &branch);
-    // An edit, or a git command, goes to Cue too: a Desk item's holder stays in its own copy (#483).
     let tool = s(p, "tool_name");
-    let edit = matches!(tool.as_str(), "Edit" | "Write" | "MultiEdit" | "NotebookEdit");
+    // Codex edits files with a patch (patch.rs): its command is the patch, not a shell command.
+    let patch = tool == "apply_patch";
+    // A patch is no shell command; one that deletes a file is a deletion (Ask me before's "data").
+    let hits = match input.get("command").and_then(Value::as_str) {
+        Some(c) if patch => if patch::deletes(c) { vec!["data"] } else { vec![] },
+        _ => crate::desk::one_way::call_hits(&input, &branch),
+    };
+    // An edit, or a git command, goes to Cue too: a Desk item's holder stays in its own copy (#483).
+    let edit = patch || matches!(tool.as_str(), "Edit" | "Write" | "MultiEdit" | "NotebookEdit");
     // A new folder goes to Cue too: in a holder's own copy it runs without a prompt (#1224, hook/own_copy.rs).
-    let git = input.get("command").and_then(Value::as_str).is_some_and(|c| c.contains("git") || c.contains("mkdir"));
+    let git = !patch && input.get("command").and_then(Value::as_str).is_some_and(|c| c.contains("git") || c.contains("mkdir"));
     // A test run goes to Cue too: a Desk item's holder tests only as its Desk's Tests setting says (#942).
-    let tests = crate::desk::test_runs::command_of(&input).is_some_and(|c| crate::desk::test_runs::looks_like_tests(&c));
+    let tests = !patch && crate::desk::test_runs::command_of(&input).is_some_and(|c| crate::desk::test_runs::looks_like_tests(&c));
     // A shell command that only writes in the session's own scratch folder runs without a prompt (#720): nothing
     // you'd want to say yes to, and work left running while you're away mustn't wait on it.
     // One sent to the background is left to its own prompt (scratch.rs): it runs on while later calls are checked.
@@ -499,7 +450,11 @@ fn guard(p: &Value, harness: &str) -> Option<()> {
     msg.insert("type".into(), json!("guard"));
     msg.insert("tool_name".into(), json!(s(p, "tool_name")));
     // An edit's text stays here: only where it writes is needed.
-    let input = if edit { json!({ "file_path": input.get("file_path"), "notebook_path": input.get("notebook_path") }) } else { input };
+    let input = match (patch, edit) {
+        (true, _) => json!({ "command": patch::file_lines(input.get("command").and_then(Value::as_str).unwrap_or_default()), "file_path": input.get("file_path"), "files": input.get("files") }),
+        (_, true) => json!({ "file_path": input.get("file_path"), "notebook_path": input.get("notebook_path") }),
+        _ => input,
+    };
     msg.insert("tool_input".into(), input);
     msg.insert("hits".into(), json!(hits));
     msg.insert("agent_id".into(), json!(s(p, "agent_id")));
@@ -893,5 +848,136 @@ mod tests {
         assert_eq!(answer, "The release is signed.", "the reply after the task finished is the answer");
         assert_eq!(aside, "Checked: all tests pass.", "only the checklist stays tucked away");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    fn id(s: &str) -> crate::hosted::Named {
+        crate::hosted::Named::Id(s.into())
+    }
+
+    #[test]
+    fn only_the_session_cue_started_is_hosted_not_an_agent_started_inside_it() {
+        use crate::hosted::Named;
+        let not_ours = || Some(false);
+        assert!(hosted_here(true, &id("s1"), "s1", || panic!("its own id: no process asked about")), "the session Cue started");
+        assert!(!hosted_here(true, &id("s1"), "inner-2", not_ours), "a terminal agent started from one of its tools");
+        assert!(hosted_here(true, &Named::Any, "th-9", not_ours), "a new Codex not named yet, or one an older Cue started");
+        assert!(!hosted_here(false, &Named::Any, "s1", || Some(true)), "a terminal session");
+    }
+
+    /// After /clear a hosted Claude goes on in the process Cue started under a new id: still hosted, not shown again
+    /// as a terminal session.
+    #[test]
+    fn a_hosted_claude_stays_hosted_after_clear() {
+        assert!(hosted_here(true, &id("s1"), "after-clear-2", || Some(true)));
+        assert!(!hosted_here(true, &id("s1"), "inner-2", || Some(false)), "an agent its tool started stays its own");
+    }
+
+    /// A machine's hook sends the command lines above it, nearest first: the agent's parent says whether Cue (there,
+    /// cue-host) started it.
+    #[test]
+    fn a_machines_chain_says_whether_cue_host_started_the_agent() {
+        let hosted = "/bin/sh /home/me/.cue/cue-hook.sh stop codex|codex app-server|/home/me/.cue/bin/cue-host serve|";
+        assert_eq!(chain_started_by_cue(hosted, "codex"), Some(true));
+        let inner = "/bin/sh /home/me/.cue/cue-hook.sh stop codex|codex exec fix it|/bin/zsh -lc codex exec fix it|codex app-server|cue-host|";
+        assert_eq!(chain_started_by_cue(inner, "codex"), Some(false), "started from its shell tool");
+        assert_eq!(chain_started_by_cue("", "codex"), None, "the chain says nothing");
+        assert_eq!(chain_started_by_cue("/bin/sh x|", "codex"), None, "no agent in it");
+        assert_eq!(chain_started_by_cue("codex app-server|", "codex"), None, "nothing above the agent");
+        // A path or an argument holding the agent's name isn't the agent: only its program's name counts.
+        let in_path = "/bin/sh /home/codex/.cue/cue-hook.sh stop codex|/home/codex/.cue/bin/cue-host serve --for codex|/sbin/launchd|";
+        assert_eq!(chain_started_by_cue(in_path, "codex"), None, "no agent in it: cue-host under /home/codex isn't Codex");
+        let under_codex_home = "/bin/sh /home/codex/.cue/cue-hook.sh stop codex|/home/codex/bin/codex app-server|/home/codex/.cue/bin/cue-host serve|";
+        assert_eq!(chain_started_by_cue(under_codex_home, "codex"), Some(true), "the agent itself, its parent cue-host");
+    }
+
+    #[test]
+    fn the_agent_is_known_by_its_programs_name_only() {
+        for (cmd, harness) in [
+            ("claude", "claude"),
+            ("/Users/me/.local/bin/claude --resume x", "claude"),
+            ("node /usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js -p", "claude"),
+            ("node /opt/homebrew/bin/codex app-server", "codex"),
+            ("/opt/homebrew/lib/node_modules/@openai/codex/vendor/aarch64-apple-darwin/codex/codex app-server", "codex"),
+            ("codex-aarch64-apple-darwin app-server", "codex"),
+            ("node /usr/local/bin/pi --mode rpc", "pi"),
+        ] {
+            assert!(is_agent_program(cmd, harness), "{cmd}");
+        }
+        for (cmd, harness) in [
+            ("/home/codex/.cue/bin/cue-host serve", "codex"),
+            ("/bin/zsh -lc codex exec fix", "codex"),
+            ("vim /Users/me/claude/notes.md", "claude"),
+            ("/Users/me/development/claude-tools/run.sh", "claude"),
+            ("pip install x", "pi"),
+            ("", "claude"),
+        ] {
+            assert!(!is_agent_program(cmd, harness), "{cmd}");
+        }
+    }
+
+    /// No ancestor is the agent: the hook's parent stands in, with no parent known, so the /clear check can't say
+    /// "another parent" and a hosted session stays hosted (shown once).
+    #[test]
+    fn no_agent_found_means_no_parent_known() {
+        let ps = |procs: &'static [(i32, &'static str)]| move |pid: i32| procs.iter().find(|(p, _)| *p == pid).map(|(_, l)| l.to_string()).unwrap_or_default();
+        let none: &[(i32, &str)] = &[(10, "9 /bin/sh -c ~/.cue/cue-hook stop claude"), (9, "8 /bin/zsh"), (8, "1 /sbin/launchd")];
+        let found = walk_to_agent(10, "claude", ps(none));
+        assert_eq!(found, AgentProc { pid: 10, parent: None });
+        assert!(hosted_here(true, &id("s1"), "after-clear-2", || found.parent.and(Some(false))), "kept hosted");
+        let agent: &[(i32, &str)] = &[(10, "9 /bin/sh -c ~/.cue/cue-hook stop claude"), (9, "7 claude -p --resume s1"), (7, "1 /Applications/Cue.app/Contents/MacOS/cue")];
+        assert_eq!(walk_to_agent(10, "claude", ps(agent)), AgentProc { pid: 9, parent: Some(7) });
+        assert_eq!(walk_to_agent(10, "claude", |_| String::new()), AgentProc { pid: 10, parent: None }, "ps says nothing");
+    }
+
+    /// `ps` failing is not another parent: the session stays hosted (shown once), never shown twice after /clear.
+    #[test]
+    fn a_failed_ps_keeps_the_session_hosted() {
+        assert!(hosted_here(true, &id("s1"), "after-clear-2", || None));
+        assert_eq!(parent_is_cue(""), None, "ps said nothing");
+        assert_eq!(parent_is_cue("  \n"), None);
+        assert_eq!(parent_is_cue("/bin/zsh"), Some(false), "another parent");
+        assert_eq!(parent_is_cue("/Applications/Cue.app/Contents/MacOS/cue"), Some(true));
+    }
+
+    /// The agent's process is found once per hook run, whoever asks first (origin, or the /clear check).
+    #[test]
+    fn the_agents_process_is_found_once() {
+        let cell = std::sync::OnceLock::new();
+        let finds = std::cell::Cell::new(0);
+        let find = || { finds.set(finds.get() + 1); AgentProc { pid: 42, parent: Some(7) } };
+        assert_eq!(found_once(&cell, find), AgentProc { pid: 42, parent: Some(7) });
+        assert_eq!(found_once(&cell, find), AgentProc { pid: 42, parent: Some(7) });
+        assert_eq!(finds.get(), 1);
+    }
+
+    #[test]
+    fn only_cue_or_cue_host_itself_is_cues_program() {
+        for ours in ["/Applications/Cue.app/Contents/MacOS/cue", "cue-host", "/Users/me/.cue/bin/cue-host\n", "Cue"] {
+            assert!(is_cue_program(ours), "{ours}");
+        }
+        for not in ["/bin/zsh", "-zsh", "/Users/me/development/cue/node_modules/.bin/node", "node", "cue-hook", ""] {
+            assert!(!is_cue_program(not), "{not}");
+        }
+    }
+
+    /// #1713: a brand-new Codex is named `codex-new:<id Cue picked>`; its first command, before or after Codex said
+    /// its own id, is hosted (not shown as a terminal session), and once its id is known an agent inside it isn't.
+    #[test]
+    fn a_brand_new_codexs_first_command_is_hosted_not_a_terminal_sessions() {
+        use crate::hosted::Named;
+        let new = Some(format!("{}p-1", crate::hosted::CODEX_NEW));
+        let named = |marker: Option<&str>| crate::hosted::named_session(new.clone(), |picked| { assert_eq!(picked, "p-1"); marker.map(str::to_string) });
+        let hosted = |marker: Option<&str>, sid: &str, process: Option<bool>| hosted_here(true, &named(marker), sid, || process);
+        assert_eq!(named(Some("")), Named::Any);
+        assert!(hosted(Some(""), "th-9", Some(false)), "launched, its id not known yet");
+        assert!(hosted(Some("th-9\n"), "th-9", Some(false)), "its id known: its own calls");
+        assert!(!hosted(Some("th-9"), "inner-2", Some(false)), "an agent started inside it");
+        // No marker (gone, or a hook reading for itself): its process alone tells.
+        assert_eq!(named(None), Named::ByProcess);
+        assert!(hosted(None, "th-9", Some(true)), "the Codex Cue started");
+        assert!(!hosted(None, "inner-2", Some(false)), "an agent started inside it is not silenced");
+        assert!(hosted(None, "th-9", None), "ps couldn't say: kept hosted");
+        assert_eq!(crate::hosted::named_session(Some("s1".into()), |_| panic!("no marker read")), id("s1"));
+        assert_eq!(crate::hosted::named_session(None, |_| panic!("no marker read")), Named::Any);
     }
 }

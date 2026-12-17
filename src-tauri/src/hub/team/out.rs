@@ -81,9 +81,9 @@ You run inside Cue, which shows the user your replies and asks.
 /// so it's the folder Pi starts in, on whichever machine; Pi only warns when it isn't there.
 const PI_SKILLS_DIR: &str = ".claude/skills";
 
-/// `args` (yours) with the team skill added (`skill`, skill_for's): Claude Code's (Codex has no Agent tool); a Pi's
-/// `skill` (PI_SKILL, "" for a Desk lead, whose rules come with its messages) as one more appended prompt, with the
-/// project's skills.
+/// `args` (yours) with the team skill added (`skill`, skill_for's): Claude Code's; a Pi's or Codex's `skill` (PI_SKILL,
+/// "" for a Desk lead, whose rules come with its messages), Pi's as one more appended prompt with the project's skills,
+/// Codex's as its developer instructions (its project skills are named when it opens: hosted/codex.rs).
 pub(in crate::hub) fn with_skill(agent: crate::hosted::Agent, args: &[String], skill: &str) -> Vec<String> {
     let mut out = args.to_vec();
     if agent == crate::hosted::Agent::Pi {

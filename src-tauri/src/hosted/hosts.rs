@@ -489,10 +489,17 @@ impl Hosted for Hosts {
         }
     }
 
-    fn send_with_images(&self, session_id: &str, text: &str, images: &[super::Image]) -> Result<(), String> {
+    fn compact_overdue(&self, session_id: &str) -> Result<(), String> {
         match self.remote(session_id) {
-            Some(r) => r.send_with_images(text, images),
-            None => self.direct.send_with_images(session_id, text, images),
+            Some(r) => r.compact_overdue(),
+            None => self.direct.compact_overdue(session_id),
+        }
+    }
+
+    fn send_with_images(&self, session_id: &str, text: &str, images: &[super::Image], model: Option<&str>) -> Result<(), String> {
+        match self.remote(session_id) {
+            Some(r) => r.send_with_images(text, images, model),
+            None => self.direct.send_with_images(session_id, text, images, model),
         }
     }
 

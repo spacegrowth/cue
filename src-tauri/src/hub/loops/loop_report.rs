@@ -232,14 +232,16 @@ pub(super) fn keep_cut_off(hub: &Hub, run: &mut Run, at: u64) {
 }
 
 /// The lead's own words (its text blocks, not a teammate's) in transcript `path` from byte `at` on, whole lines only.
+/// A Pi log or a Codex rollout is read in Claude Code's shape (steps' `shaped_lines`), so a loop led by a Codex keeps
+/// what it said too (#1713).
 pub(super) fn said_since(path: &str, at: u64) -> String {
     let Ok(bytes) = std::fs::read(path) else { return String::new() };
     let from = if at as usize > bytes.len() { 0 } else { at as usize };
     let rest = &bytes[from..];
     let whole = rest.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
+    let lines: String = String::from_utf8_lossy(&rest[..whole]).lines().filter(|l| l.contains("\"assistant\"")).flat_map(|l| [l, "\n"]).collect();
     let mut said = vec![];
-    for line in String::from_utf8_lossy(&rest[..whole]).lines().filter(|l| l.contains("\"assistant\"")) {
-        let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
+    for v in crate::logs::steps::shaped_lines(path, &lines) {
         if v["type"] != "assistant" || v["isSidechain"].as_bool() == Some(true) {
             continue;
         }
@@ -557,6 +559,22 @@ mod tests {
         let path = log.to_string_lossy().to_string();
         assert_eq!(found_lines(&said_since(&path, before.len() as u64)), ["one", "two"]);
         assert_eq!(said_since(&dir.join("none").to_string_lossy(), 0), "");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_codex_leads_words_are_read_from_its_rollout_too() {
+        let dir = std::env::temp_dir().join(format!("cue-said-since-codex-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("rollout.jsonl");
+        let before = "{\"timestamp\":\"2026-12-16T10:00:00Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"c1\"}}\n";
+        let turn = concat!(
+            "{\"timestamp\":\"2026-12-16T10:00:01Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"user_message\",\"message\":\"FOUND: in the prompt\"}}\n",
+            "{\"timestamp\":\"2026-12-16T10:00:02Z\",\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"Looking.\\nFOUND: one\"}]}}\n",
+            "{\"timestamp\":\"2026-12-16T10:00:03Z\",\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"FOUND: two\"}]}}\n",
+        );
+        std::fs::write(&log, format!("{before}{turn}")).unwrap();
+        assert_eq!(found_lines(&said_since(&log.to_string_lossy(), before.len() as u64)), ["one", "two"]);
         std::fs::remove_dir_all(&dir).ok();
     }
 

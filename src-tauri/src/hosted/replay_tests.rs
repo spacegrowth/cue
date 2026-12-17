@@ -22,8 +22,19 @@ fn live(p: &mut dyn Protocol, fixture: &str, answer: impl Fn(usize) -> bool) -> 
     let mut asks = vec![];
     for line in fixture.lines() {
         log.push(Rec::Out(line.to_string()));
-        let (events, replies) = p.read(line);
+        let (mut events, replies) = p.read(line);
+        // Codex reads its config before the conversation opens: its answer (nothing of its own set) comes next.
+        let config = replies.iter().any(|r| r.contains("\"config/read\""));
         log.extend(replies.into_iter().map(Rec::In));
+        // Then its hooks (none).
+        if config {
+            for answer in [r#"{"id":0,"result":{"config":{}}}"#, super::codex_tests::HOOKS] {
+                log.push(Rec::Out(answer.to_string()));
+                let (more, replies) = p.read(answer);
+                events.extend(more);
+                log.extend(replies.into_iter().map(Rec::In));
+            }
+        }
         for e in events {
             if let HostedEvent::Ask(a) = e {
                 if answer(asks.len()) {

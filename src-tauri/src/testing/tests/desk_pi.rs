@@ -40,13 +40,13 @@ fn a_claude_lead_hands_an_item_to_a_new_pi_that_starts_with_cues_lines_and_the_s
 }
 
 #[test]
-fn agent_goes_only_with_a_new_session_and_names_pi_or_claude() {
+fn agent_goes_only_with_a_new_session() {
     let w = World::new();
     let (_, lead) = desk_of(&w, Agent::Claude);
-    ends(&w, &lead, "ITEM: Typo in the footer\nROUTE: #new -> new | agent: codex | why: small");
+    ends(&w, &lead, "ITEM: Typo in the footer\nROUTE: #new -> me | agent: pi | why: small");
     w.settle();
     let said = sent_to(&w, &lead).last().cloned().unwrap_or_default();
-    assert!(said.contains("Refused: agent: is pi or claude, not codex."), "{said}");
+    assert!(said.contains("Refused: agent: picks what a new session is, so it goes with -> new."), "{said}");
 }
 
 #[test]
@@ -61,4 +61,30 @@ fn a_pi_lead_is_shown_as_pi_and_a_new_lead_for_its_desk_stays_pi() {
     assert!(launched.len() > before, "a new lead started");
     assert_eq!(launched.last().unwrap().agent, Agent::Pi, "Start a new lead keeps the Desk on Pi");
     assert_ne!(desk(&w, &project)["lead"]["sid"], lead);
+}
+
+/// A Pi lead has no system prompt of the Desk's rules (hub/hosted.rs hosted_skill): they go with its Desk block. After
+/// it compacts, its next block carries them whole again, as its first did; between, a block of changes carries none.
+#[test]
+fn a_pi_lead_gets_its_full_rules_again_after_it_compacts() {
+    let w = World::new();
+    let (project, lead) = desk_of(&w, Agent::Pi);
+    let whole_rules = "LOOP: <project>";
+    let first = sent_to(&w, &lead).first().cloned().unwrap_or_default();
+    assert!(first.contains(whole_rules), "its first message has the rules whole: {first}");
+    // Your first message to it carries a block it then has (the Desk's hello isn't one: desk_summary notes nothing).
+    let (yours, _) = w.hub().desk_block(&project, &lead, "", false, true);
+    assert!(yours.contains(whole_rules), "the first block it's sent carries them: {yours}");
+    // Something changes on the Desk: the next block says it, and only it.
+    w.hub().desk_add(&project, "bug", "Header jumps", "", None).unwrap();
+    let (between, _)= w.hub().desk_block(&project, &lead, "", false, true);
+    assert!(between.contains("Header jumps"), "a block of changes, not an empty one: {between}");
+    assert!(!between.contains(whole_rules), "a block of changes doesn't repeat them: {between}");
+
+    w.advance(1000);
+    w.hosted_says(&lead, HostedEvent::Compacting { done: false });
+    w.hosted_says(&lead, HostedEvent::Compacting { done: true });
+    w.advance(1000);
+    let (after, _) = w.hub().desk_block(&project, &lead, "", false, true);
+    assert!(after.contains(whole_rules), "after its compaction the rules come whole again: {after}");
 }

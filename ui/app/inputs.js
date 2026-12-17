@@ -72,6 +72,7 @@ function onChange(e) {
     remember("newPiModel", newPiModel); renderMain();
     return e.target.value === OTHER && document.querySelector('[data-text="new-pi-model"]')?.focus();
   }
+  if (e.target.matches("[data-codex-model]")) { newCodexModel = e.target.value; remember("newCodexModel", newCodexModel); return renderMain(); }
   if (e.target.matches("[data-quick-edit]")) { saveQuickPhrases(); qpEdit = null; }
 }
 

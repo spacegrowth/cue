@@ -22,7 +22,7 @@ pub mod login {
 pub mod mac;
 mod save;
 
-pub use save::{update_with, update_yours};
+pub use save::{forget, update_with, update_yours};
 
 pub const HISTORY_DEFAULT: u64 = 300;
 
@@ -678,13 +678,18 @@ pub fn merge_hooks(mut cfg: Value, hook: &str, harness: &str, on_mac: bool) -> R
     Ok(cfg)
 }
 
+/// Cue's hook command for event `what`, as Connect writes it into an agent's settings. Quoted: the path has a space in
+/// it ("Application Support"). A hosted Codex trusts only this exact guard command (hosted/codex_hooks.rs).
+pub(crate) fn hook_command(hook: &str, what: &str, harness: &str) -> String {
+    format!("\"{hook}\" {what} {harness}")
+}
+
 /// Cue's hook entries for one agent (`on_mac`: this Mac's, not a machine's): event name, and the group that
 /// goes under it.
 fn wanted(hook: &str, harness: &str, on_mac: bool) -> Vec<(&'static str, Value)> {
     // Claude Code waits as long as you take; Codex caps hooks (600 s by default).
     let wait = if harness == "claude" { 86400 } else { 3600 };
-    // Quoted: the path has a space in it ("Application Support").
-    let cmd = |what: &str| format!("\"{hook}\" {what} {harness}");
+    let cmd = |what: &str| hook_command(hook, what, harness);
     let mut want = vec![
         ("PermissionRequest", json!({ "matcher": "*", "hooks": [{ "type": "command", "command": cmd("permission"), "timeout": wait }] })),
         ("Stop", json!({ "hooks": [{ "type": "command", "command": cmd("stop"), "timeout": 5 }] })),

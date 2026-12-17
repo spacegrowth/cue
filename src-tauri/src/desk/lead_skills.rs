@@ -109,6 +109,15 @@ mod tests {
         assert!(whole().contains("LOOP: <project>") && !crate::desk::LEAD_SKILL.contains("LOOP: <project>"));
     }
 
+    /// A Pi or Codex lead moving an item to a stronger model (#1713) is told where its models' names come from (its
+    /// own agent's list, which a refused route repeats), not a model line its Desk block doesn't have.
+    #[test]
+    fn a_pi_or_codex_lead_names_a_stronger_model_from_its_own_agents_list() {
+        let core = crate::desk::LEAD_SKILL;
+        assert!(core.contains("name a stronger model of your own agent's, as pi --list-models or Codex's /model names it, never a Claude one"), "the rule is in the lead's core");
+        assert!(!core.contains("as your Desk block's model line names them"), "the block names no strongest model");
+    }
+
     /// The lead's words show in your chat (docs/rules rule 1, line 3), so on a routine notice of Cue's it writes none
     /// (#1389: "Nothing to do." to each "Told:" and finish notice showed as messages of its own).
     #[test]

@@ -178,6 +178,41 @@ function piModelRowHtml() {
   const selectHtml = cueSelect(`class="nf-in nf-sel" id="new-pi-model" data-pi-model aria-label="Model"`, [...c.opts, [OTHER, "Other…"]], pick, { cls: "nf-csel" });
   return `<div class="nf-row"><span class="nf-k">Model</span><div class="nf-where">${selectHtml}${typedHtml}${reloadHtml}<span class="nf-hint ${c.warn ? "warn" : ""}">${esc(hint)}</span></div></div>`;
 }
+/** Codex's model at + New (#1713): "" for Codex's own default (its config.toml, else its catalog's), else one of the
+ *  models Codex's app server lists where it starts (`model/list`). Remembered. Passed as --model, which Cue gives the
+ *  hosted Codex's thread/start. */
+let newCodexModel = remembered("newCodexModel") || "";
+/** Codex's models on each machine ("" this Mac): { models, start (Codex's default), error }. Read the first time the
+ *  row is drawn for a machine and kept, a failed read too (as Cue keeps it: hosted/codex_models.rs), until Reload,
+ *  which clears it here and has Cue read it again (`fresh`). */
+const codexModelsKept = new Map();
+const codexReadingOn = new Set();
+function readCodexModels(fresh, machine = newMachine) {
+  if (codexReadingOn.has(machine)) return;
+  if (fresh) codexModelsKept.delete(machine);
+  codexReadingOn.add(machine);
+  const done = (r) => { codexModelsKept.set(machine, r); codexReadingOn.delete(machine); renderMain(); };
+  invoke("models_list", { fresh, machine, agent: "codex" }).then((r) => done(r || { models: [], start: null, error: "Codex said nothing" }), (e) => done({ models: [], start: null, error: String(e) }));
+}
+/** The model picked for Codex where it starts: one Codex lists there (a remembered one it doesn't list is left to
+ *  Codex's default), or the remembered one while the list is still being read. */
+function codexPicked() {
+  const list = codexModelsKept.get(newMachine)?.models;
+  return !list || list.some((m) => m.value === newCodexModel) ? newCodexModel : "";
+}
+const codexModelFlag = () => (codexPicked() ? `--model ${codexPicked()}` : "");
+function codexModelRowHtml() {
+  const reading = codexReadingOn.has(newMachine), r = codexModelsKept.get(newMachine);
+  if (!r && !reading) readCodexModels(false);
+  const list = r?.models || [], pick = codexPicked();
+  const start = list.find((m) => m.value === r?.start), cur = list.find((m) => m.value === pick);
+  const error = reading ? "" : r?.error || "";
+  const hint = reading ? "asking Codex…" : error || cur?.desc || (start ? `Codex's default · ${start.desc}` : "Codex's own default");
+  const opts = [["", start ? `Codex's default (${start.label})` : "Codex's default"], ...list.map((m) => [m.value, m.label])];
+  const selectHtml = cueSelect(`class="nf-in nf-sel" id="new-codex-model" data-codex-model aria-label="Model"`, opts, pick, { cls: "nf-csel" });
+  const reloadHtml = `<button class="nf-reload" data-lv="codex-models-reload" aria-label="Reload Codex's models" ${reading ? "disabled" : ""}>${RELOAD_ICON}</button>`;
+  return `<div class="nf-row"><span class="nf-k">Model</span><div class="nf-where">${selectHtml}${reloadHtml}<span class="nf-hint ${error ? "warn" : ""}">${esc(hint)}</span></div></div>`;
+}
 const OTHER = "other…";   // the drop-down's "Other…" entry's value: no model id has an ellipsis
 const RELOAD_ICON = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2.5v3h-3"/></svg>`;
 const termName = () => state.settings?.sessions?.terminal || "Terminal";
@@ -295,6 +330,7 @@ function newForm() {
     ${newAgent === "claude" && !newMachine && draft("new-cwd").text.trim() ? `<div class="nf-row"><span class="nf-k">MCP</span><div class="nf-mcp">${mcpList(`f:${draft("new-cwd").text.trim()}`, true)}</div></div>` : ""}
     ${newAgent === "claude" ? modelRow() : ""}
     ${newAgent === "pi" ? piModelRowHtml() : ""}
+    ${newAgent === "codex" ? codexModelRowHtml() : ""}
     ${`<div class="nf-row"><span class="nf-k">Name</span><input class="nf-in" data-text="new-name" placeholder="optional, e.g. fix-login" spellcheck="false" autocomplete="off" value="${esc(draft("new-name").text)}"/></div>`}
     <div class="nf-row top"><span class="nf-k">Message</span><div class="nf-msg" data-drop="new-msg"><div class="nf-fwrap"><textarea class="nf-in" data-text="new-msg" rows="3" placeholder="optional: what it should start on (paste or drop images too)">${esc(draft("new-msg").text)}</textarea><button class="icon-btn nf-attach" data-attach="new-msg" aria-label="Add image">${IMAGE_ICON}</button><button class="icon-btn nf-attach nf-mic ${dictating?.key === "new-msg" ? "on" : ""}" data-mic="new-msg" aria-label="${dictating?.key === "new-msg" ? "Stop dictating" : "Dictate"}">${MIC_ICON}</button></div>${draftChips("new-msg")}</div></div>
     <div class="nf-row"><span class="nf-k">Permissions</span><div class="nf-where"><div class="seg">${PERMS[newAgent].map(([v, l]) => `<button class="${newPerm === v ? "on" : ""} ${v === "skip" ? "danger" : ""}" data-lv="perm" data-perm="${v}">${esc(l)}</button>`).join("")}</div></div></div>${newPerm === "skip" ? `<div class="nf-row nf-note"><span></span><span class="nf-hint warn">Runs anything without asking you</span></div>` : ""}
@@ -316,7 +352,8 @@ function nfRecentLine(folders) {
 }
 function nfSummary(withFolder = true) {
   const where = newMachine ? `Runs in Cue on ${machName(newMachine)}` : "Runs in Cue";
-  const model = newAgent === "pi" ? newPiModel || "Pi's model" : newAgent !== "claude" ? "" : newModel === "default" || !newModel ? "" : `${(modelsOf(newMachine) || []).find((m) => m.value === newModel)?.label || newModel}${newModel1m && !/\[.*\]$/.test(newModel) ? " 1M" : ""}`;
+  const codexModel = (codexModelsKept.get(newMachine)?.models || []).find((m) => m.value === codexPicked())?.label || codexPicked();
+  const model = newAgent === "pi" ? newPiModel || "Pi's model" : newAgent === "codex" ? codexModel : newAgent !== "claude" ? "" : newModel === "default" || !newModel ? "" : `${(modelsOf(newMachine) || []).find((m) => m.value === newModel)?.label || newModel}${newModel1m && !/\[.*\]$/.test(newModel) ? " 1M" : ""}`;
   const perm = PERMS[newAgent]?.find(([v]) => v === newPerm)?.[1] || "";
   return [agentName(newAgent), withFolder && (draft("new-cwd").text.trim() || "no folder yet"), model, where, perm && `${perm}${newPerm === "skip" ? " (runs anything without asking)" : ""}`].filter(Boolean).join(" · ");
 }
@@ -403,7 +440,7 @@ async function lvStart(_d, trust = false) {
   if (isBang(draft("new-msg").text)) { const line = draft("new-msg").text; draft("new-msg").text = ""; return runLine("new", line, cwd); }
   try {
     const typed = draft("new-flags").text.trim();
-    const ownFlag = newAgent === "claude" ? modelFlag() : newAgent === "pi" ? piModelFlag() : "";
+    const ownFlag = newAgent === "claude" ? modelFlag() : newAgent === "pi" ? piModelFlag() : newAgent === "codex" ? codexModelFlag() : "";
     const extra = ownFlag && !/(^|\s)(--model|--provider)(\s|=)/.test(typed) ? `${ownFlag} ${typed}`.trim() : typed;
     const mk = `f:${cwd}`;
     const mcp = newAgent === "claude" && !newMachine && mcpPick.has(mk) ? [...mcpPick.get(mk)] : null;
@@ -444,6 +481,7 @@ const LV_ACTS = {
   "model-1m": () => { newModel1m = !newModel1m; remember("newModel1m", String(newModel1m)); renderMain(); },
   "models-reload": () => { readModels(true); renderMain(); },
   "pi-models-reload": () => { readPiModels(true); renderMain(); },
+  "codex-models-reload": () => { readCodexModels(true); renderMain(); },
   folders: () => { const was = nfFolderOpen && !nfFolderQ; closeFolders(); nfFolderOpen = !was; renderMain(); document.querySelector('[data-text="new-cwd"]')?.focus(); },
   folder: (d) => pickFolder(d.cwd),
   "proj-open": () => { nfProj.open = !nfProj.open; renderMain(); },

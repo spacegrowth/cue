@@ -1,7 +1,7 @@
 //! Whose log a file is (Claude Code's, Pi's or Codex's), and each entry put in the shape Claude Code's
 //! transcript uses.
 
-use super::codex::from_codex;
+use super::codex::{codex_shaped, from_codex};
 use super::pi::from_pi;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -37,27 +37,30 @@ pub fn harness_of(path: &str) -> &'static str {
     }
 }
 
-/// The whole log at `path` as Claude Code transcript entries (`shaped`). None for a Codex log, which isn't read this
-/// way, or one that can't be read.
+/// The whole log at `path` as Claude Code transcript entries (`shaped`). None for one that can't be read.
 pub(crate) fn claude_shaped(path: &str) -> Option<Vec<Value>> {
-    let kind = kind_of(path);
-    if kind == Kind::Codex {
-        return None;
-    }
-    std::fs::read_to_string(path).ok().map(|text| shaped(kind, &text))
+    read_lossy(path).map(|text| shaped(kind_of(path), &text))
+}
+
+/// The whole file at `path` as text, a byte that isn't UTF-8 spoiling only its own line (as logs/transcript reads
+/// one), not the whole log. None when it can't be read.
+pub fn read_lossy(path: impl AsRef<std::path::Path>) -> Option<String> {
+    std::fs::read(path).ok().map(|b| String::from_utf8_lossy(&b).into_owned())
 }
 
 /// `text`, lines of the log at `path` (all of it, or its tail), as entries in Claude Code's shape: a Claude Code
-/// transcript's as they are, a Pi log's translated (#1678), each with its folder when Pi's first line is among them.
-/// A Codex log's lines are left as they are.
+/// transcript's as they are, a Pi log's translated (#1678), each with its folder when Pi's first line is among them,
+/// a Codex rollout's translated with its folders (#1713, `codex_shaped`).
 pub fn shaped_lines(path: &str, text: &str) -> Vec<Value> {
     shaped(kind_of(path), text)
 }
 
 fn shaped(kind: Kind, text: &str) -> Vec<Value> {
     let lines = text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok());
-    if kind != Kind::Pi {
-        return lines.collect();
+    match kind {
+        Kind::Claude => return lines.collect(),
+        Kind::Codex => return codex_shaped(lines),
+        Kind::Pi => {}
     }
     let mut cwd = Value::Null;
     let mut out = vec![];

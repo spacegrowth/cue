@@ -1,6 +1,9 @@
 // Cue UI chat — the conversation: earlier messages, your bubbles and the agent's steps.
 // ---------- earlier messages: a page at a time from Cue's log as you scroll up ----------
 const OLDER_PAGE = 30;
+// The agents whose own conversation file Cue reads for what came before its log: Claude Code's transcript, Pi's log,
+// Codex's rollout (ipc/chat.rs transcript_page).
+const LOGGED = ["claude", "pi", "codex"];
 const older = new Map();   // session id -> { msgs (oldest first), anchor (the thread's first message when they loaded), done, tdone, busy }
 /** The next page before the oldest message shown: from Cue's log as you scroll up; past its start, from
  *  the session's transcript, only when you click for it (`fromTranscript`: a heavier read). `pressed`: you asked
@@ -32,7 +35,11 @@ async function loadOlder(sid, fromTranscript = false, pressed = false) {
   if (!first) return;
   o.busy = true;
   renderMain();
-  let page = await invoke(fromTranscript ? "transcript_page" : "session_log_page", { sessionId: sid, beforeMs: first, limit: OLDER_PAGE }).catch(() => []);
+  let failed = false;
+  let page = await invoke(fromTranscript ? "transcript_page" : "session_log_page", { sessionId: sid, beforeMs: first, limit: OLDER_PAGE })
+    .catch((e) => { failed = fromTranscript; if (failed) toast(`Couldn't read its transcript: ${e}`); return []; });
+  // A transcript that couldn't be read isn't the start of the conversation: the button stays, to try again.
+  if (failed) { o.busy = false; renderMain(); return; }
   if (!Array.isArray(page)) page = [];
   if (!o.msgs.length) o.anchor = first;
   o.msgs = [...page, ...o.msgs];
@@ -40,11 +47,13 @@ async function loadOlder(sid, fromTranscript = false, pressed = false) {
   else o.done = page.length < OLDER_PAGE;
   // Past the start of Cue's log: one message from its transcript says whether anything came before. A session that
   // started in Cue has nothing, so it ends here, without offering to load what isn't there (a failed look keeps it).
-  // (The transcript's own copy of that first message can be stamped a moment earlier: it doesn't count.)
-  if (!fromTranscript && o.done && (cur.it?.harness || cur.s?.harness) === "claude") {
+  // (The transcript's own copy of that first message doesn't count, by its side and words whatever its stamp: a hook's
+  // and the transcript's can be far apart, a queued message, a slow hook. So by position: nothing, or that copy alone, is
+  // the start; two messages, or one with other words, means something came before.)
+  if (!fromTranscript && o.done && LOGGED.includes(cur.it?.harness || cur.s?.harness)) {
     const top = o.msgs[0] || conversation(cur.it, cur.s)[0];
     const probe = await invoke("transcript_page", { sessionId: sid, beforeMs: top.at_ms, limit: 2 }).catch(() => null);
-    o.tdone = Array.isArray(probe) && probe.every((e) => sameMessage(e, top));
+    o.tdone = Array.isArray(probe) && (probe.length === 0 || (probe.length === 1 && sameMessage(probe[0], top)));
   }
   o.busy = false;
   // The Board's chat is a [data-chat]; the Desk's and a view's drawn as the Desk draws a chat (Loops), a .dk-chat.
@@ -86,10 +95,13 @@ function fillOlder(sid, shown) {
 const sameMessage = (a, b) => a.role === b.role && String(a.text || "").trim() === String(b.text || "").trim();
 /** How far apart two records of one message can be stamped (the thread's copy and the log's). */
 const OLDER_SAME_MS = 5000;
+/** Two records of one message: the same words from the same side, stamped within a few seconds. The same words said
+ *  again earlier are a message of their own. */
+const sameRecord = (a, b) => sameMessage(a, b) && Math.abs(a.at_ms - b.at_ms) < OLDER_SAME_MS;
 /** Messages `a` and `b` (each oldest first) as one list, oldest first: one of `b`'s that `a` has already (the same
  *  words from the same side, stamped within a few seconds) is left out. */
 function olderMerge(a, b) {
-  const more = b.filter((m) => !a.some((x) => sameMessage(x, m) && Math.abs(x.at_ms - m.at_ms) < OLDER_SAME_MS));
+  const more = b.filter((m) => !a.some((x) => sameRecord(x, m)));
   return more.length ? [...a, ...more].sort((x, y) => x.at_ms - y.at_ms) : a;
 }
 /** The thread keeps only the last few messages, so once earlier ones are loaded, new messages push
@@ -110,8 +122,9 @@ function olderRow(sid, harness) {
   const row = `<div class="cv-older" data-older-for="${esc(sid)}">`;
   if (o?.busy) return `${row}Loading earlier messages…</div>`;
   if (o?.tdone) return `${row}Start of the conversation</div>`;
-  // Cue's log starts when Cue first saw the session; anything before is only in Claude Code's transcript or Pi's log.
-  if (o?.done) return `${row}Start of the conversation in Cue${harness === "claude" || harness === "pi" ?` · <button data-act="load-transcript" data-sid="${esc(sid)}">Load earlier from its transcript</button>` : ""}</div>`;
+  // Cue's log starts when Cue first saw the session; anything before is only in Claude Code's transcript, Pi's log or
+  // Codex's rollout.
+  if (o?.done) return `${row}Start of the conversation in Cue${LOGGED.includes(harness) ?` · <button data-act="load-transcript" data-sid="${esc(sid)}">Load earlier from its transcript</button>` : ""}</div>`;
   return `${row}<button data-act="load-older" data-sid="${esc(sid)}">Earlier messages</button></div>`;
 }
 

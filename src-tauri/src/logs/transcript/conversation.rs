@@ -70,10 +70,15 @@ pub fn status_asks(path: &str) -> Vec<(String, String)> {
 /// from before Cue, or one you resumed): read only when you ask for it, from the start of the file,
 /// stopping at `before_ms`.
 pub fn conversation_before(path: &str, before_ms: u64, limit: usize) -> Vec<Value> {
-    let Ok(text) = std::fs::read_to_string(path) else { return vec![] };
+    // A stray byte that isn't UTF-8 spoils only its own line (as read_from reads it), never the whole conversation.
+    std::fs::read(path).map(|bytes| conversation_in(path, &String::from_utf8_lossy(&bytes), before_ms, limit)).unwrap_or_default()
+}
+
+/// `conversation_before` from `text`, the log at `path` already read (by a caller that tells a failed read apart).
+pub fn conversation_in(path: &str, text: &str, before_ms: u64, limit: usize) -> Vec<Value> {
     let mut chat = Chat::default();
     // A Pi log's entries in Claude Code's shape (#1678).
-    for e in crate::logs::steps::shaped_lines(path, &text) {
+    for e in crate::logs::steps::shaped_lines(path, text) {
         let at = stamp(&e);
         if at >= before_ms {
             break;
@@ -175,8 +180,13 @@ impl Chat {
 /// The last `n` human-readable turns: your prompts and Claude's text replies (no tool noise).
 pub fn recent_context(path: &str, n: usize) -> Vec<Ctx> {
     let Some(text) = read_from(path, tail_offset(path)) else { return vec![] };
+    recent_context_of(lines(&text), n)
+}
+
+/// `recent_context` of entries in Claude Code's shape (a Codex rollout's, translated: steps::codex_recent_context).
+pub fn recent_context_of(entries: impl Iterator<Item = Value>, n: usize) -> Vec<Ctx> {
     let mut out: Vec<Ctx> = Vec::new();
-    for entry in lines(&text) {
+    for entry in entries {
         let role = match entry.get("type").and_then(Value::as_str) {
             Some("assistant") => "assistant",
             Some("user") => "user",

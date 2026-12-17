@@ -16,8 +16,41 @@ echo "$id $1 ${TMUX_PANE:-}" >>"$d/hook.log" 2>/dev/null
 # The event (a prompt, a command about to run) is yours alone: the file is readable by you only.
 input=$(cat)
 # A session cue-host runs for Cue (CUE_HOSTED): Cue hears all of it from the session directly, but for Ask me
-# before's check of a tool call, which only this hook makes.
-[ -z "${CUE_HOSTED:-}" ] || [ "$1" = guard ] || exit 0
+# before's check of a tool call, which only this hook makes. Only the very session Cue named (CUE_HOSTED_SESSION):
+# another id (an agent started inside it, which inherits the variables, a /clear, a new Codex Cue hasn't named
+# yet) goes to Cue with the agent's processes above this hook, and Cue decides (machines/hooks/events.rs). A
+# guard always goes, with them too: an agent started inside a hosted session is checked as its own.
+# Its id: the top-level "session_id" only (one inside its tool's input, at any depth, is skipped), read by awk.
+chain=
+if [ -n "${CUE_HOSTED:-}" ]; then
+  sid=$(printf '%s' "$input" | awk 'BEGIN { RS = "\001" } {
+    n = length($0); d = 0; ins = 0; esc = 0; tok = ""; key = ""; want = 0
+    for (i = 1; i <= n; i++) {
+      c = substr($0, i, 1)
+      if (ins) {
+        if (esc) { esc = 0; tok = tok c; continue }
+        if (c == "\\") { esc = 1; tok = tok c; continue }
+        if (c == "\"") { ins = 0; if (want) { print tok; exit } if (d == 1) key = tok; continue }
+        tok = tok c; continue
+      }
+      if (c == "\"") { ins = 1; tok = ""; continue }
+      if (c == "{" || c == "[") { d++; want = 0; key = ""; continue }
+      if (c == "}" || c == "]") { d--; want = 0; key = ""; continue }
+      if (c == ":") { want = (d == 1 && key == "session_id"); key = ""; continue }
+      if (c == ",") { want = 0; key = ""; continue }
+    }
+  }')
+  if [ -n "${CUE_HOSTED_SESSION:-}" ] && [ "$sid" != "$CUE_HOSTED_SESSION" ]; then
+    p=$PPID; i=0
+    while [ "$i" -lt 6 ] && [ "${p:-0}" -gt 1 ] 2>/dev/null; do
+      chain="$chain$(ps -o args= -p "$p" 2>/dev/null | head -n 1 | cut -c1-160 | tr -d '"\\|\t\r')|"
+      p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')
+      i=$((i+1))
+    done
+  elif [ "$1" != guard ]; then
+    exit 0
+  fi
+fi
 branch=
 nonce=
 case "$1" in permission|guard)
@@ -37,7 +70,7 @@ fi
 full="{\"systemMessage\":\"This machine's disk is full: Cue can't hear this session or check its steps until there's space.\",\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"This machine's disk is full (Cue's hook couldn't save a file in ~/.cue), so Cue can't hear this session or check its steps (Ask me before). Tell the user the disk is full.\"}}"
 put() {
   ( umask 077; {
-    printf '{"event":"%s","harness":"%s","pane":"%s","tmux":"%s","hosted":"%s","branch":"%s","nonce":"%s","input":' "$1" "$2" "${TMUX_PANE:-}" "${TMUX:+1}" "${CUE_HOSTED:+1}" "$branch" "$nonce"
+    printf '{"event":"%s","harness":"%s","pane":"%s","tmux":"%s","hosted":"%s","hosted_session":"%s","chain":"%s","branch":"%s","nonce":"%s","input":' "$1" "$2" "${TMUX_PANE:-}" "${TMUX:+1}" "${CUE_HOSTED:+1}" "${CUE_HOSTED_SESSION:-}" "$chain" "$branch" "$nonce"
     printf '%s' "$input"
     printf '}\n'
   } >"$d/in/$id.tmp" ) 2>/dev/null && mv "$d/in/$id.tmp" "$d/in/$id.json"

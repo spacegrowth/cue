@@ -79,9 +79,13 @@ impl Driver {
     }
 
     /// A request of Cue's to the agent itself (`body`, its protocol's: Claude Code's control request): the lines to
-    /// write, and its answer to wait for. Err for an agent that takes none.
+    /// write, and its answer to wait for. Err for an agent that takes none, or turns this one down for now (why).
     pub fn control(&self, body: Value) -> Result<Asked, String> {
-        let (id, lines) = self.speak(|p| p.control(body)).ok_or_else(|| format!("{} takes no requests of Cue's", self.name))?;
+        let name = &self.name;
+        let (id, lines) = self.speak(|p| match p.refuses(&body) {
+            Some(why) => Err(why),
+            None => p.control(body).ok_or_else(|| format!("{name} takes no requests of Cue's")),
+        })?;
         let (tx, answer) = channel();
         crate::locking::lock(&self.asked, "hosted session: asked").insert(id, tx);
         Ok(Asked { lines, answer })
@@ -146,10 +150,14 @@ impl Driver {
     pub fn exited(&self, code: Option<i32>) {
         // Nothing will answer them now: whoever waits hears so at once.
         crate::locking::lock(&self.asked, "hosted session: asked").clear();
-        let during_turn = self.speak(|p| {
-            p.gone();
-            p.in_turn()
+        let (during_turn, never) = self.speak(|p| {
+            let never = p.gone();
+            (p.in_turn(), never)
         });
+        // Messages of yours it held (Codex, while it compacted): said delivered, but never sent. Unsent in the chat.
+        for text in never {
+            self.not_taken(&text, "its session ended before this went to it");
+        }
         (self.sink)(&self.session_id(), HostedEvent::Exited { code, during_turn, last_words: self.last_words() });
     }
 
@@ -168,6 +176,9 @@ impl Driver {
                 Logged::Err(line) => self.error_line(line),
             }
         }
+        // A Compact the log shows asked for and not started: the Cue that would have stopped waiting for it is gone,
+        // so nothing would. Not waited on (a fresh protocol holds no messages, so nothing goes).
+        let _ = self.speak(|p| p.compact_overdue());
         asked.into_iter().filter(|a| self.speak(|p| p.waits_on(&a.request_id))).collect()
     }
 
@@ -203,8 +214,26 @@ impl Driver {
         self.speak(|p| p.message(text))
     }
 
-    pub fn message_with_images(&self, text: &str, images: &[super::Image]) -> Vec<String> {
-        self.speak(|p| p.message_with_images(text, images))
+    pub fn compact_overdue(&self) -> Vec<(String, String)> {
+        self.speak(|p| p.compact_overdue())
+    }
+
+    /// What an overdue Compact had held (`compact_overdue`), each line handed to `put` with its message's words (the
+    /// session writes it; a remote one's host takes it). One `put` refuses is said not taken: it was said delivered
+    /// when it was held, so the chat would show it sent. Err: the last refusal.
+    pub fn send_overdue(&self, mut put: impl FnMut(&str, &str) -> Result<(), String>) -> Result<(), String> {
+        let mut failed = Ok(());
+        for (line, text) in self.compact_overdue() {
+            if let Err(why) = put(&line, &text) {
+                self.not_taken(&text, &why);
+                failed = Err(why);
+            }
+        }
+        failed
+    }
+
+    pub fn message_with_images(&self, text: &str, images: &[super::Image], model: Option<&str>) -> Vec<String> {
+        self.speak(|p| p.message_with_images(text, images, model))
     }
 
     pub fn message_with_model(&self, text: &str, model: &str) -> Vec<String> {

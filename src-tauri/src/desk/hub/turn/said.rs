@@ -11,6 +11,9 @@ use crate::desk::hub::turn::heard::{designs_said, desk_line_start, holder_said, 
 use crate::desk::one_cause;
 
 mod cause_first;
+mod codex_list;
+mod context_keep;
+use context_keep::keep;
 mod one_cause_said;
 use one_cause_said::{from_loop_run, loop_run};
 mod item_said;
@@ -74,9 +77,10 @@ pub(crate) fn follow_on(st: &mut Store, project: &str, id: &str, from: &str, pic
 }
 
 /// Read before the store was taken: the repositories COPY lines name, the projects LOOP lines name with their folders,
-/// Claude Code's model names on this Mac when the turn says model: (desk/model_pick.rs listed), and the repositories ROUTE
+/// the model names a route's model: is matched against when the turn says one (routing::ModelNames: the lead's own agent's,
+/// Claude Code's or Pi's, and Codex's from Codex itself, desk/model_pick.rs), and the repositories ROUTE
 /// lines name with repo: (desk/hub/landing/other_repo.rs).
-type Read<'a> = (&'a [(String, Result<(String, String), String>)], &'a [(String, Option<String>)], Option<&'a [(String, String)]>, &'a crate::desk::hub::landing::other_repo::Found);
+type Read<'a> = (&'a [(String, Result<(String, String), String>)], &'a [(String, Option<String>)], &'a routing::ModelNames, &'a crate::desk::hub::landing::other_repo::Found);
 
 /// Lead `lsid` of `project` said `text` at its turn's end: its ITEM, ROUTE, ASK and DECIDED lines.
 /// `repos`: the repositories its COPY lines name, found before the store was taken (desk/hub/landing/named_copy.rs).
@@ -347,7 +351,7 @@ fn unstick_line(st: &mut Store, project: &str, by: &By, (what, id, commit, why):
 
 /// What a turn's lines need that was found before the store was taken (Hub::turn_heard): each item's work not yet
 /// committed, feature pieces on disk, the repositories COPY and ROUTE lines name, the folders LOOP lines name, the files HOLD
-/// lines' copies changed, Claude Code's model names, and the time.
+/// lines' copies changed, the model names its routes' model: go by (the lead's agent's, and Codex's own), and the time.
 struct Heard {
     loose: Vec<(String, Vec<String>)>,
     from_disk: Vec<DeskItem>,
@@ -355,7 +359,7 @@ struct Heard {
     routed: crate::desk::hub::landing::other_repo::Found,
     loops: Vec<(String, Option<String>)>,
     changes: crate::desk::hold_check::Changes,
-    model_names: Option<Vec<(String, String)>>,
+    model_names: routing::ModelNames,
     now: u64,
 }
 
@@ -394,7 +398,7 @@ fn turn_said(st: &mut Store, sid: &str, text: &str, turn: &[crate::model::TurnPa
     any_session_said(st, sid, text, now, &mut fx);
     let lead = st.desk.lead_of(sid);
     match &lead {
-        Some(project) => lead_said(st, project, sid, text, (&repos, &loops, model_names.as_deref(), &routed), &changes, now, &mut fx),
+        Some(project) => lead_said(st, project, sid, text, (&repos, &loops, &model_names, &routed), &changes, now, &mut fx),
         None => session_items(st, sid, text, now, &mut fx),
     }
     if st.desk.items.iter().any(|i| i.holder.as_ref().is_some_and(|h| h.is(sid))) {
@@ -831,30 +835,6 @@ fn done_refused(st: &mut Store, id: &str) -> Option<String> {
 /// (ui/desk/lead.js deskDoneNotes).
 const DONE_NOTE_FOR_LEAD: &str = "Say DONE for an item only once it's finishing or waiting on the user's check. Don't say DONE for these again.";
 
-/// The lead said to keep session `who`'s context ("me": its own) as it is: Cue asks it for no hand-off note for the
-/// idle stretch it's in (cache_tick's Desk rule), until it next works; said while it works, for the idle stretch
-/// after this turn (the turn's end stamps it: `keep_from_now`). A decision of the lead's, which can be undone.
-#[allow(clippy::too_many_arguments)]
-/// Refused (#1397): what the lead is told.
-fn keep(st: &mut Store, project: &str, by: &By, who: &str, why: &str, now: u64, fx: &mut Effects) -> Option<String> {
-    let sid = if who.eq_ignore_ascii_case("me") {
-        Some(by.sid.to_string())
-    } else {
-        // A session, not one of a lead's crew: a crew member's context is its lead's.
-        resolve(st, project, who).filter(|h| h.kind != "crew").map(|h| h.sid)
-    };
-    let Some(sid) = sid else {
-        return Some(format!("Refused: CONTEXT: {who} -> keep: no session on this Desk goes by {who} (a teammate's context is its lead's). You can name a session from your Desk routes, or me."));
-    };
-    let name = if sid == by.sid { "its own".to_string() } else { st.sessions.get(&sid).map(|s| format!("{}'s", shown_name(s))).unwrap_or_default() };
-    decide(st, project, None, by.name, by.sid, &format!("Kept {name} context as it is"), why, now, fx);
-    let id = fx.decisions.last().cloned().unwrap_or_default();
-    // The lead's own turn is ending as it says so: its idle stretch starts now.
-    let working = sid != by.sid && st.sessions.get(&sid).is_some_and(|s| s.state == "working");
-    st.desk.run.keep.insert(sid, (now, id, working));
-    None
-}
-
 /// The lines any session's turn may say, lead or not: DESIGNS:, PREVIEW: (#1484, its holder's), IF PICKED: (#543), PICKED: (#864) and TO LEAD:.
 fn any_session_said(st: &mut Store, sid: &str, text: &str, now: u64, fx: &mut Effects) {
     designs_said(st, sid, text, fx);
@@ -943,13 +923,33 @@ impl Hub {
         } else {
             Vec::new()
         };
-        // The models a route's `model:` is matched against: Pi's for a Pi lead (its holders are Pi too, #1680).
+        // The models a route's `model:` is matched against: Pi's for a Pi lead (its holders are Pi too, #1680), Claude
+        // Code's for a Claude lead; and Codex's own (#1713) for a Codex lead or a route with `agent: codex`.
         let model_names = if !(said && text.contains("model:")) {
-            None
-        } else if let Some(o) = self.session_origin(sid).filter(|o| o.harness == "pi") {
-            crate::desk::model_pick::listed_pi(&o.machine)
+            routing::ModelNames::default()
         } else {
-            crate::desk::model_pick::listed()
+            let origin = self.session_origin(sid);
+            let harness = origin.as_ref().map(|o| o.harness.as_str()).unwrap_or("");
+            let lead = match &origin {
+                Some(o) if o.harness == "pi" => crate::desk::model_pick::listed_pi(&o.machine),
+                Some(o) if o.harness == "codex" => None,
+                _ => crate::desk::model_pick::listed(),
+            };
+            // Each machine a route to a new Codex with model: names (its on:, "" for none: it starts on this Mac), read
+            // once each and from no Codex twice: the lead is asked only for the machine it runs on.
+            let lead_codex = origin.as_ref().filter(|o| o.harness == "codex").map(|o| (sid, o.machine.as_str()));
+            let mut codex = std::collections::HashMap::new();
+            for l in parse::lines(text) {
+                if let Line::Route { agent, model: Some(_), on, .. } = l {
+                    let to_codex = agent.as_deref().map_or(harness == "codex", |a| a == "codex");
+                    let machine = on.unwrap_or_default();
+                    if to_codex && !codex.contains_key(&machine) {
+                        let names = self.codex_names(lead_codex, &machine);
+                        codex.insert(machine, names);
+                    }
+                }
+            }
+            routing::ModelNames { lead, codex }
         };
         let now = now_ms();
         Heard { loose, from_disk, repos, routed, loops, changes, model_names, now }

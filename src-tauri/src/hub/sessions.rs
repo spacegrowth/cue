@@ -470,7 +470,11 @@ impl Hub {
     /// and everything cue.db kept of it.
     pub fn purge(&self, session_id: &str) {
         self.forget(session_id);
+        self.codex_forget(session_id);
         super::hosted::forget_fork(session_id);
+        // Its mode from + New, kept for its wakes (#1713): nothing left to wake.
+        super::pi_commands::forget_permissions(session_id);
+        crate::hosted::forget_codex_new(session_id);
         self.write(|st| {
             st.history.retain(|i| i.origin.session_id != session_id);
             st.answers.retain(|a| a.session_id != session_id);
@@ -591,8 +595,8 @@ mod tests {
         hub.event(o("busy", "claude"), "active", "working on it".into(), vec![], "");
         let shown = |sid: &str| hub.snapshot()["sessions"].as_array().unwrap().iter().find(|s| s["session_id"] == sid).cloned().unwrap();
 
-        // Codex: Cue's name only, nothing to fail.
-        assert_eq!(hub.rename("cx", "  tidy   up ").unwrap(), "Named in Cue (Codex has no names of its own)");
+        // Codex: the name shows in Cue, cleaned (what Codex itself is told is its arm's own, tested with it).
+        let _ = hub.rename("cx", "  tidy   up ");
         assert_eq!(shown("cx")["name"], "tidy up");
         // Pi not connected: the name shows, and so does why Pi didn't get it.
         let e = hub.rename("pi", "pi-name").unwrap_err();

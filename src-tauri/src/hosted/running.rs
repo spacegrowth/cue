@@ -53,12 +53,21 @@ pub trait Hosted: Send + Sync {
     fn send_with_model(&self, session_id: &str, text: &str, _model: &str) -> Result<(), String> {
         self.send(session_id, text)
     }
-    /// Your message with its pictures, for an agent that takes them (Pi); the rest get the text (its paths in it).
-    fn send_with_images(&self, session_id: &str, text: &str, _images: &[super::Image]) -> Result<(), String> {
-        self.send(session_id, text)
+    /// Your message with its pictures, for an agent that takes them (Pi, Codex); the rest get the text (its paths in
+    /// it). On `model` when one was picked.
+    fn send_with_images(&self, session_id: &str, text: &str, _images: &[super::Image], model: Option<&str>) -> Result<(), String> {
+        match model {
+            Some(m) => self.send_with_model(session_id, text, m),
+            None => self.send(session_id, text),
+        }
     }
     fn answer(&self, session_id: &str, request_id: &str, answer: &Answer) -> Result<(), String>;
     fn interrupt(&self, session_id: &str) -> Result<(), String>;
+    /// A Compact Cue asked of it hasn't started in its time (hub/codex_commands.rs): stop waiting for it, so the
+    /// messages held for it go. Nothing for an agent that holds none.
+    fn compact_overdue(&self, _session_id: &str) -> Result<(), String> {
+        Ok(())
+    }
     /// A request of Cue's to its agent itself (Claude Code's control request: `{"subtype": "mcp_status"}`), and the
     /// agent's answer. Blocking, up to `CONTROL_WAIT`: call it off the main thread.
     fn control(&self, _session_id: &str, _body: serde_json::Value) -> Result<serde_json::Value, String> {
@@ -176,8 +185,12 @@ impl Hosted for Running {
         self.get(session_id)?.session.send_with_model(text, model)
     }
 
-    fn send_with_images(&self, session_id: &str, text: &str, images: &[super::Image]) -> Result<(), String> {
-        self.get(session_id)?.session.send_with_images(text, images)
+    fn send_with_images(&self, session_id: &str, text: &str, images: &[super::Image], model: Option<&str>) -> Result<(), String> {
+        self.get(session_id)?.session.send_with_images(text, images, model)
+    }
+
+    fn compact_overdue(&self, session_id: &str) -> Result<(), String> {
+        self.get(session_id)?.session.compact_overdue()
     }
 
     fn answer(&self, session_id: &str, request_id: &str, answer: &Answer) -> Result<(), String> {

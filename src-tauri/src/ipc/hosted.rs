@@ -7,7 +7,6 @@ use super::with_hub;
 #[allow(unused_imports)]
 pub(crate) use crate::hub::{start_hosted, UNTRUSTED};
 use crate::hub::Hub;
-use crate::logs::transcript;
 use crate::model::{self, Origin};
 use std::sync::Arc;
 use tauri::State;
@@ -36,8 +35,7 @@ pub(crate) fn move_into_hosted(h: &Arc<Hub>, origin: Origin, end: impl FnOnce() 
     // On a machine it stays there, hosted by cue-host there (its conversation is there; `path` is Cue's copy of it).
     let fresh = Origin { session_id: sid.clone(), harness: origin.harness.clone(), cwd: origin.cwd.clone(), transcript_path: path.clone(), hosted: true, machine: origin.machine.clone(), ..Default::default() };
     let moved = h.resume_hosted_as(&fresh)?;
-    // (A Pi's chat reads its conversation as it is.)
-    let recent = if path.is_empty() || pi { Vec::new() } else { transcript::recent_context(&path, 6) };
+    let recent = super::sessions::recent_of(&origin.harness, &path);
     let label = if name.is_empty() { model::folder_of(&origin.cwd) } else { name };
     h.resumed(moved, &label, &recent, false);
     if star > 0 {

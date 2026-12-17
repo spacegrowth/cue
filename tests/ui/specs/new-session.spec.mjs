@@ -56,6 +56,78 @@ test("+ New's Model row for Pi with only your own proxy starts on it, and says h
   await expect(hint).toHaveClass(/\bwarn\b/);
 });
 
+// #1713: Codex's Model row lists what Codex's own app server lists there; Codex's default (no flag) unless you pick
+// one, which goes as --model (Cue hands it to the hosted Codex's thread/start).
+test("+ New's Model row for Codex lists Codex's models, starts on Codex's default, and passes the model you pick", async ({ cue, page }) => {
+  await cue.open("many-sessions", { frozen: true });
+  await cue.override("agents_installed", () => ["claude", "codex", "pi"]);
+  await cue.override("models_list", (a) => a.agent !== "codex" ? { models: [{ value: "default", label: "Default" }], reading: false }
+    : { reading: false, start: "gpt-6.3-astra", error: null, models: [
+      { value: "gpt-6.3-astra", label: "GPT-6.3-Astra", desc: "Most capable", default: true }, { value: "gpt-6.3-mini", label: "GPT-6.3-Mini", desc: "Fast and cheap", default: false }] });
+  await page.keyboard.press("Meta+n");
+  await page.locator('[data-lv="nf-more"]').click();
+  await page.locator('[data-lv="agent"][data-agent="codex"]').click();
+  const row = page.locator('.nf-row:has(#new-codex-model)');
+  await expect(row.locator(".csel-v")).toHaveText("Codex's default (GPT-6.3-Astra)");
+  await expect(row.locator(".nf-hint")).toHaveText("Codex's default · Most capable");
+  await row.locator(".csel-b").click();
+  await expect(row.locator(".csel-o")).toHaveText(["Codex's default (GPT-6.3-Astra)", "GPT-6.3-Astra", "GPT-6.3-Mini"]);
+  await page.keyboard.press("Escape");
+  await page.locator('[data-text="new-name"]').fill("fix-login");
+  await page.locator('[data-lv="start"]').click();
+  await cue.called("new_session", { agent: "codex", extra: "", name: "fix-login" });
+  expect((await cue.calls("models_list")).some((c) => c.args.agent === "codex" && c.args.machine === ""), "asked on the machine it starts on").toBe(true);
+
+  await page.keyboard.press("Meta+n");
+  await page.locator('[data-lv="nf-more"]').click();
+  await choose(page, "[data-codex-model]", "gpt-6.3-mini");
+  await expect(page.locator('.nf-row:has(#new-codex-model) .nf-hint')).toHaveText("Fast and cheap");
+  await page.locator('[data-lv="start"]').click();
+  await cue.called("new_session", { agent: "codex", extra: "--model gpt-6.3-mini" });
+
+  // Codex can't be asked there: why, in the row; it still starts, on Codex's default.
+  await cue.override("models_list", () => ({ models: [], reading: false, start: null, error: "couldn't read Codex's models on this Mac: Codex stopped before it answered" }));
+  await page.keyboard.press("Meta+n");
+  await page.locator('[data-lv="nf-more"]').click();
+  await page.locator('[data-lv="codex-models-reload"]').click();
+  await expect(page.locator('.nf-row:has(#new-codex-model) .nf-hint')).toHaveText("couldn't read Codex's models on this Mac: Codex stopped before it answered");
+  await page.locator('[data-lv="start"]').click();
+  await cue.called("new_session", { agent: "codex", extra: "" });
+});
+
+// #1713: a failed read of Codex's models is kept, as Cue keeps it, and shown each time + New opens without asking
+// again; Reload clears it at once and asks Cue afresh.
+test("+ New's Codex Model row keeps a failed read until Reload, which clears it and reads again", async ({ cue, page }) => {
+  await cue.open("many-sessions", { frozen: true });
+  await cue.override("agents_installed", () => ["claude", "codex", "pi"]);
+  await cue.override("models_list", (a) => a.agent !== "codex" ? { models: [{ value: "default", label: "Default" }], reading: false }
+    : { models: [], reading: false, start: null, error: "couldn't read Codex's models on this Mac: Codex took too long" });
+  const codexReads = async () => (await cue.calls("models_list")).filter((c) => c.args.agent === "codex");
+  await page.keyboard.press("Meta+n");
+  await page.locator('[data-lv="nf-more"]').click();
+  await page.locator('[data-lv="agent"][data-agent="codex"]').click();
+  const hint = page.locator('.nf-row:has(#new-codex-model) .nf-hint');
+  await expect(hint).toHaveText("couldn't read Codex's models on this Mac: Codex took too long");
+  expect((await codexReads()).length).toBe(1);
+
+  // Codex can be read now, but nothing asks until Reload: + New opened again still says why it couldn't.
+  await cue.override("models_list", (a) => a.agent !== "codex" ? { models: [{ value: "default", label: "Default" }], reading: false }
+    : { reading: false, start: "gpt-6", error: null, models: [{ value: "gpt-6", label: "GPT-6", desc: "Most capable", default: true }] });
+  await page.locator(".nf-x").click();
+  await page.keyboard.press("Meta+n");
+  await page.locator('[data-lv="nf-more"]').click();
+  await expect(hint).toHaveText("couldn't read Codex's models on this Mac: Codex took too long");
+  expect((await codexReads()).length, "the failure kept: not asked again on an open").toBe(1);
+
+  await page.locator('[data-lv="codex-models-reload"]').click();
+  await expect(hint).toHaveText("Codex's default · Most capable");
+  await expect(hint).not.toHaveClass(/\bwarn\b/);
+  await expect(page.locator('.nf-row:has(#new-codex-model) .csel-v')).toHaveText("Codex's default (GPT-6)");
+  const reads = await codexReads();
+  expect(reads.length).toBe(2);
+  expect(reads[1].args.fresh, "Reload has Cue read it afresh").toBe(true);
+});
+
 // #1706: a long model list keeps each row its full height (it scrolls instead of squeezing the rows), so no name loses
 // its letters' bottoms ("gpt" read "qpt") and the highlight sits on the row pointed at. Every Cue dropdown shares these
 // rows (New Desk's Model, Desk settings' model too).

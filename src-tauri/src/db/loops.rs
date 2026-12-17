@@ -180,7 +180,7 @@ pub struct More {
     /// and sits under Closed in the list until you open it again. 0: open. Nothing of it is deleted.
     #[serde(skip_serializing_if = "is_zero")]
     pub closed_ms: u64,
-    /// What a new session for it is (#1683): "pi", or "" Claude Code. A loop on a session already open runs on that.
+    /// What a new session for it is (#1683, #1713): "pi", "codex", or "" Claude Code. A loop on a session already open runs on that.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub agent: String,
 }

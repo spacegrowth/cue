@@ -441,6 +441,28 @@ test("New Desk with Pi lists Pi's models, and the Pi Desk's settings list them t
   await expect(page.locator(".nd [title], .ld-dialog [title]")).toHaveCount(0);
 });
 
+// #1713: a Desk whose lead is Codex: its settings' New sessions start on lists Codex's own models (read with
+// models_list for agent codex, as + New's Model row reads them), Codex's own default first, never Claude Code's list.
+test("a Codex Desk's settings list Codex's own models for its new sessions", async ({ cue, page }) => {
+  await cue.open("desk");
+  await cue.override("models_list", (a) => a.agent === "codex"
+    ? { reading: false, error: null, models: [{ value: "gpt-5.5", label: "GPT-5.5" }, { value: "gpt-5.5-mini", label: "GPT-5.5 mini" }] }
+    : { models: [{ value: "default", label: "Default" }, { value: "opus", label: "Opus" }], reading: false });
+  await cue.change((st) => { const d = st.desk.projects.find((x) => x.lead); d.lead.harness = "codex"; });
+  await page.locator('.switch-view [data-view="desk"]').click();
+  await deskAllSessions(page);
+  await page.locator(".dk-strip .dk-ab [data-lands-change]").click();
+  const dlg = page.locator(".ld-dialog"), row = dlg.locator('[data-ld-sec="model"]');
+  await dlg.locator('[data-ld-q="run"]').click();
+  await expect(row.locator(".ld-hint")).toHaveText("The model, from Codex's list on this Mac: from Codex's config there; never a Claude model");
+  await expect.poll(async () => (await cue.calls("models_list")).some((c) => c.args?.agent === "codex")).toBe(true);
+  await row.locator(".csel-b").click();
+  await expect(row.locator(".csel-o")).toHaveText(["Codex's own default", "GPT-5.5", "GPT-5.5 mini"]);
+  await row.locator('.csel-o[data-csel-val="gpt-5.5-mini"]').click();
+  await expect.poll(async () => (await cue.calls("desk_model_set")).at(-1)?.args).toMatchObject({ model: "gpt-5.5-mini" });
+  await expect(row.locator('[data-ld="codex-reload"]')).toHaveCount(1);
+});
+
 // #1192: New Desk's recent folders leave out temp and scratch folders (an agent's scratchpad, /tmp, macOS's temp
 // folders) and folders no longer on this Mac: the folder filled in is the first one left, and the list never shows them.
 test("New Desk's recent folders leave out temp and scratch folders and folders that are gone", async ({ cue, page }) => {

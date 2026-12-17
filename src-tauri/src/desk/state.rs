@@ -141,6 +141,8 @@ pub struct DeskRun {
     /// Machines a Pi item couldn't start on for want of Pi, and when (#1700, desk/hub/landing/no_pi.rs): only Pi items
     /// skip them. Not saved.
     pub no_pi: HashMap<String, u64>,
+    /// The same for Codex items and Codex (#1713). Not saved.
+    pub no_codex: HashMap<String, u64>,
     /// Each machine's disk as Cue last looked, and its build files' trim (#1426, desk/hub/landing/disk.rs): machine →
     /// what was seen ("" for this Mac). Not saved.
     pub disk: HashMap<String, crate::desk::hub::landing::disk::Seen>,

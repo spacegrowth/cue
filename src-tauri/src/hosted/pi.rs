@@ -176,11 +176,11 @@ impl Protocol for Pi {
     }
 
     fn message(&mut self, text: &str) -> Vec<String> {
-        self.message_with_images(text, &[])
+        self.message_with_images(text, &[], None)
     }
 
-    /// Pictures go in the prompt as Pi's image blocks, so its model sees them.
-    fn message_with_images(&mut self, text: &str, images: &[super::Image]) -> Vec<String> {
+    /// Pictures go in the prompt as Pi's image blocks, so its model sees them. (Pi takes its model by `set_model`.)
+    fn message_with_images(&mut self, text: &str, images: &[super::Image], _model: Option<&str>) -> Vec<String> {
         let id = self.request_id();
         self.sent.insert(id.clone(), text.to_string());
         let mut line = json!({ "id": id, "type": "prompt", "message": text, "streamingBehavior": "steer" });
@@ -231,9 +231,10 @@ impl Protocol for Pi {
         self.in_turn
     }
 
-    fn gone(&mut self) {
+    fn gone(&mut self) -> Vec<String> {
         self.dialogs.clear();
         self.sent.clear();
+        vec![]
     }
 
     fn wrote(&mut self, line: &str) {

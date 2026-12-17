@@ -83,9 +83,12 @@ pub(crate) async fn machine_check(hub: tauri::State<'_, std::sync::Arc<crate::hu
     super::with_hub(&hub, move |h| {
         let mut v = machines::check(&m);
         if v["ok"] == true {
-            // Pi found there, or not (#1700): Pi items go there again once it is.
-            let has_pi = v["tools"]["pi"] == true;
-            h.write(|st| crate::desk::hub::landing::no_pi::seen(st, &m.name, has_pi, crate::clock::now_ms()));
+            // Pi or Codex found there, or not (#1700, #1713): their items go there again once it is.
+            let now = crate::clock::now_ms();
+            for agent in [crate::hosted::Agent::Pi, crate::hosted::Agent::Codex] {
+                let has = v["tools"][agent.program()] == true;
+                h.write(|st| crate::desk::hub::landing::no_pi::seen(st, &m.name, agent, has, now));
+            }
             v["desks"] = serde_json::Value::Array(h.desk_fit_of_machine(&m.name));
         }
         v

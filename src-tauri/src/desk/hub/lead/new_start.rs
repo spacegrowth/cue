@@ -67,8 +67,9 @@ pub(super) fn new_start_given(st: &mut Store, s: &crate::desk::hub::core::desk::
             return fx;
         }
     }
-    if sid.is_ok() && st.desk.item(&s.id).is_some_and(|i| crate::desk::hub::landing::no_pi::is_pi(st, i)) {
-        st.desk.run.no_pi.remove(&machine);
+    if sid.is_ok() {
+        let agent = st.desk.item(&s.id).and_then(|i| crate::desk::hub::landing::no_pi::agent_of(st, i));
+        crate::desk::hub::landing::no_pi::started(st, agent, &machine);
     }
     // Whether the machine took it (#1398): a failed start takes it off new work till it answers again. Its rows go
     // out with the feed's tick, as a failed start's own does.

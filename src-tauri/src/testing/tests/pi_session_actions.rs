@@ -72,7 +72,7 @@ fn an_older_pi_conversation_is_found_by_its_name_and_resumed_hosted() {
         json!({ "type": "session_info", "name": "invoices-speed" }),
     ];
     std::fs::write(&file, lines.iter().map(|l| format!("{l}\n")).collect::<String>()).unwrap();
-    crate::logs::archive::refresh_from(&w.home().join("no-claude-here"), file.parent().unwrap().parent().unwrap());
+    crate::logs::archive::refresh_from(&w.home().join("no-claude-here"), file.parent().unwrap().parent().unwrap(), &w.home().join("no-codex-here"));
 
     let found = crate::logs::archive::find("invoices", &Default::default(), 20);
     let hit = found.iter().find(|r| r["session_id"] == sid).unwrap_or_else(|| panic!("{found:?}"));

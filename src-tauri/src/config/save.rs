@@ -30,6 +30,22 @@ pub fn update_yours<R>(key: &str, f: impl FnOnce(&Value) -> Result<(Option<Value
     save(key, By::You, f)
 }
 
+/// Dotted key `key` taken out of the settings (a session's entry once the session is gone). Nothing there: nothing
+/// written.
+pub fn forget(key: &str) -> Result<(), String> {
+    let (section, name) = key.split_once('.').ok_or_else(|| format!("{key} isn't a dotted key"))?;
+    let _one = super::cache::hold_file();
+    let path = super::path();
+    let mut c = current(&path, By::Cue)?;
+    let Some(entries) = c.get_mut(section).and_then(Value::as_object_mut) else { return Ok(()) };
+    if entries.remove(name).is_none() {
+        return Ok(());
+    }
+    let stamp = replace(&path, &(serde_json::to_string_pretty(&c).map_err(|e| e.to_string())? + "\n"))?;
+    super::cache::keep(&path, stamp, c);
+    Ok(())
+}
+
 fn save<R>(key: &str, by: By, f: impl FnOnce(&Value) -> Result<(Option<Value>, R), String>) -> Result<R, String> {
     let _one = super::cache::hold_file();
     let path = super::path();

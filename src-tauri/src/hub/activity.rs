@@ -108,7 +108,8 @@ impl Hub {
     fn catch_interrupted(&self, now: u64) {
         let candidates: Vec<(Origin, u64)> = self.read(|st| {
             let recent = |m: &HashMap<String, u64>, sid: &str, ms: u64| m.get(sid).is_some_and(|t| now.saturating_sub(*t) < ms);
-            st.sessions.all().into_iter().filter(|s| s.state == "working" && s.origin.harness == "claude" && !s.origin.transcript_path.is_empty())
+            // Claude Code's and Codex's: neither runs a Stop hook for an interrupt (transcript::interrupted_at reads each).
+            st.sessions.all().into_iter().filter(|s| s.state == "working" && matches!(s.origin.harness.as_str(), "claude" | "codex") && !s.origin.transcript_path.is_empty())
                 .filter(|s| !recent(&st.stopped_to_send, &s.origin.session_id, STOPPED_TO_SEND_MS) && !recent(&st.active_at, &s.origin.session_id, LOG_LAG_MS))
                 .map(|s| (s.origin, s.since_ms)).collect()
         });

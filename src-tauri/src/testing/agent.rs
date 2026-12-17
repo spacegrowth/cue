@@ -41,6 +41,12 @@ impl<'w> Agent<'w> {
         self
     }
 
+    /// Its hooks name no conversation file (Cue finds one by its id, if it can).
+    pub fn without_transcript(mut self) -> Self {
+        self.origin.transcript_path = String::new();
+        self
+    }
+
     /// Hosted by Cue (its extension says so: a hosted Pi's asks).
     pub fn hosted(mut self) -> Self {
         self.origin.hosted = true;

@@ -43,7 +43,7 @@ const ALLOWED: [(&str, &str); 23] = [
     ("voice/talk.rs", "h.send_to_session(&sid, &msg, &[], false)"),
     ("hub/team/out.rs", "self.send_to_session(sid, &self.team_words(sid, text), images, now)"),
     ("hub/send.rs", "self.send_saved(session_id, text, saved, now, Said::You)"),
-    ("desk/hub/core/desk.rs", "h.send_to_session(&lead, &words, &[], false)"),
+    ("desk/hub/core/card_words.rs", "h.send_to_session(&lead, &words, &[], false)"),
     ("ext/*", "send_to_session("),
     ("hub/send.rs", "send_to_session("),
 ];

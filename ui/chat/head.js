@@ -1,7 +1,7 @@
 // Cue UI chat — the one header over every chat (step 4 of docs/chat-surfaces-inventory.md): the Board's session and
 // the Desk's session, item, lead and crew member pages draw it here, with no hover words anywhere in it.
 
-/** A session's buttons at its header's right, the Board's and the Desk's: ⋯ (its menu), btw for a Claude or Pi session, Stop
+/** A session's buttons at its header's right, the Board's and the Desk's: ⋯ (its menu), btw for a Claude, Pi or Codex session, Stop
  *  (faded while it isn't working), Close (faded while it can't be closed). `harness`: its agent, when the open card
  *  knows it before the session does. The Desk lead's chat has them too (#1200). */
 function chatHeadActs(sid, s, closable, harness = s?.harness) {

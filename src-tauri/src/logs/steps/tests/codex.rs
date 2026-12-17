@@ -74,3 +74,90 @@ fn current_codex_user_message_starts_a_turn_with_working_steps() {
     assert_eq!(feed.turns[1].prompt, "next change");
     std::fs::remove_dir_all(dir).ok();
 }
+
+/// A Codex rollout as 0.178 writes it, trimmed: the instructions it puts in as "user" messages, your messages as
+/// completed UserMessage items (an older Codex's `user_message` event too), its replies as assistant messages (and
+/// again as AgentMessage items, not counted twice), a command between.
+#[test]
+fn a_codex_rollouts_last_messages_are_its_recent_context() {
+    let entries = [
+        r#"{"type":"session_meta","payload":{"id":"T1","cwd":"/a"}}"#,
+        r#"{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context>\n</environment_context>"}]}}"#,
+        r#"{"type":"event_msg","payload":{"type":"user_message","message":"an older prompt"}}"#,
+        r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","content":[{"type":"text","text":"speed up the invoices page"}]}}}"#,
+        r#"{"type":"response_item","payload":{"type":"function_call","name":"exec_command","arguments":"{\"cmd\":\"rg invoices\"}","call_id":"k1"}}"#,
+        r#"{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Cached the totals."}]}}"#,
+        r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","content":[{"type":"Text","text":"Cached the totals."}]}}}"#,
+    ];
+    let dir = std::env::temp_dir().join(format!("cue-steps-codex-recent-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("rollout-2026-12-16T22-15-50-T1.jsonl");
+    std::fs::write(&path, entries.join("\n") + "\n").unwrap();
+    let got: Vec<(String, String)> = codex_recent_context(path.to_str().unwrap(), 2).into_iter().map(|c| (c.role, c.text)).collect();
+    assert_eq!(got, [("user".to_string(), "speed up the invoices page".to_string()), ("assistant".to_string(), "Cached the totals.".to_string())]);
+    assert_eq!(codex_recent_context(path.to_str().unwrap(), 6).len(), 3, "the older prompt too; no instructions, no reply twice");
+    assert!(codex_recent_context(dir.join("missing.jsonl").to_str().unwrap(), 6).is_empty());
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// A Codex rollout of one turn whose call read `cached` tokens from its cache, in its own folder (`tag`).
+fn codex_cached_log(tag: &str, cached: u64) -> String {
+    let tokens = format!(r#"{{"timestamp":"2026-11-17T10:00:03.000Z","type":"event_msg","payload":{{"type":"token_count","info":{{"total_token_usage":{{"total_tokens":250100}},"last_token_usage":{{"input_tokens":250000,"cached_input_tokens":{cached},"output_tokens":100,"total_tokens":250100}},"model_context_window":400000}}}}}}"#);
+    let entries = [
+        r#"{"timestamp":"2026-11-17T10:00:00Z","type":"session_meta","payload":{"id":"x"}}"#.to_string(),
+        r#"{"timestamp":"2026-11-17T10:00:01Z","type":"event_msg","payload":{"type":"user_message","message":"fix the menu"}}"#.to_string(),
+        r#"{"timestamp":"2026-11-17T10:00:02Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Fixed."}]}}"#.to_string(),
+        tokens,
+    ];
+    let dir = std::env::temp_dir().join(format!("cue-steps-codex-cache-{tag}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("rollout.jsonl");
+    std::fs::write(&path, entries.join("\n") + "\n").unwrap();
+    path.to_string_lossy().into_owned()
+}
+
+#[test]
+fn a_codex_call_that_read_its_cache_is_taken_as_cached_five_minutes() {
+    let st = crate::logs::steps::insight_state(&codex_cached_log("read", 240_000)).expect("a Codex's numbers are read");
+    assert_eq!(st.tokens, 250_000);
+    assert!(st.last_ms > 0);
+    assert_eq!(st.until_ms, st.last_ms + 300_000, "its log says no expiry: taken as 5 minutes, as a Pi on ChatGPT");
+    let none = crate::logs::steps::insight_state(&codex_cached_log("none", 0)).unwrap();
+    assert_eq!(none.until_ms, 0, "a call that read no cache says nothing of one");
+}
+
+#[test]
+fn a_cold_codex_call_after_a_compaction_leaves_no_cache() {
+    // A call that read the cache, then Codex compacted (its running total starts again) and its next call read none.
+    let path = codex_cached_log("cold", 240_000);
+    let cold = r#"{"timestamp":"2026-11-17T10:05:00.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":30100},"last_token_usage":{"input_tokens":30000,"cached_input_tokens":0,"output_tokens":100,"total_tokens":30100},"model_context_window":400000}}}"#;
+    let text = std::fs::read_to_string(&path).unwrap() + cold + "\n";
+    std::fs::write(&path, text).unwrap();
+    let st = crate::logs::steps::insight_state(&path).unwrap();
+    assert_eq!(st.tokens, 30_000, "the call after the compaction is read");
+    assert_eq!(st.until_ms, 0, "it read no cache: none is left, not 5 minutes from before");
+}
+
+#[test]
+fn a_codex_logs_model_is_named_as_it_says_it_with_a_1m_window_too() {
+    let path = codex_cached_log("model", 0);
+    let ctx = r#"{"timestamp":"2026-11-17T10:00:01.500Z","type":"turn_context","payload":{"model":"gpt-5.5"}}"#;
+    let wide = r#"{"timestamp":"2026-11-17T10:00:04.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":250200},"last_token_usage":{"input_tokens":250000,"cached_input_tokens":0,"output_tokens":200,"total_tokens":250200},"model_context_window":1000000}}}"#;
+    let text = std::fs::read_to_string(&path).unwrap() + ctx + "\n" + wide + "\n";
+    std::fs::write(&path, text).unwrap();
+    assert_eq!(crate::logs::steps::model_as_logged(&path).as_deref(), Some("gpt-5.5"), "Codex takes its model's name alone");
+    assert_eq!(crate::logs::steps::model_of(&path).as_deref(), Some("gpt-5.5[1m]"), "Claude Code's way, which Codex would refuse");
+}
+
+#[test]
+fn a_codex_caches_five_minutes_from_its_turns_end_not_from_a_call_inside_it() {
+    // One call that read the cache at 10:00:03, then the turn ran on (a long command) and ended at 10:20:00.
+    let path = codex_cached_log("end", 240_000);
+    let end = r#"{"timestamp":"2026-11-17T10:20:00.000Z","type":"event_msg","payload":{"type":"task_complete","last_agent_message":"Fixed."}}"#;
+    let text = std::fs::read_to_string(&path).unwrap() + end + "\n";
+    std::fs::write(&path, text).unwrap();
+    let st = crate::logs::steps::insight_state(&path).unwrap();
+    let ended = crate::logs::transcript::iso_ms("2026-11-17T10:20:00.000Z").unwrap();
+    assert_eq!(st.last_ms, ended, "the clock starts when the turn ends");
+    assert_eq!(st.until_ms, ended + 300_000, "a long turn doesn't make the cache look cold the moment it ends");
+}

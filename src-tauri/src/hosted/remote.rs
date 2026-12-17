@@ -148,8 +148,13 @@ impl Remote {
         self.put(&self.driver.message(text), Some(text))
     }
 
-    pub(super) fn send_with_images(&self, text: &str, images: &[super::Image]) -> Result<(), String> {
-        self.put(&self.driver.message_with_images(text, images), Some(text))
+    /// What Codex held for an overdue Compact, each with its words, so one the host refuses is said not taken.
+    pub(super) fn compact_overdue(&self) -> Result<(), String> {
+        self.driver.send_overdue(|line, text| self.put(&[line.to_string()], Some(text)))
+    }
+
+    pub(super) fn send_with_images(&self, text: &str, images: &[super::Image], model: Option<&str>) -> Result<(), String> {
+        self.put(&self.driver.message_with_images(text, images, model), Some(text))
     }
 
     pub(super) fn send_with_model(&self, text: &str, model: &str) -> Result<(), String> {

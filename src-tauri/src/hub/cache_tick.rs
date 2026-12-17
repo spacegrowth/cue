@@ -272,7 +272,7 @@ fn scan_caches(waiting: Vec<Waiting>, now: u64) -> CacheScan {
             scan.ahead.push(a);
             continue;
         }
-        // Codex logs don't say how long they cache: no heads-up. (Pi's 5 minutes are too short for one.)
+        // A log that says no cache: no heads-up. (Pi's and Codex's 5 minutes, steps/observe.rs, are too short for one.)
         if state.until_ms == 0 {
             continue;
         }
@@ -288,14 +288,14 @@ fn scan_caches(waiting: Vec<Waiting>, now: u64) -> CacheScan {
     scan
 }
 
-/// What the Desk does with this card's session now (desk_now), if it's due: a waiting Claude Code or Pi card (a Pi
-/// compacts by its own request, hub/pi_commands.rs), no hand-off on
+/// What the Desk does with this card's session now (desk_now), if it's due: a waiting Claude Code, Pi or Codex card (a
+/// Pi compacts by its own request, hub/pi_commands.rs; a hosted Codex by its app server's, #1713), no hand-off on
 /// its way or written this idle stretch. Tried once per idle stretch (its key, `until`, is its last reply's time plus
 /// a day: not_told_yet keeps it that long; a hand-off after a failed compaction a millisecond on, so it isn't taken
 /// for the compaction tried), so one held (a draft of yours, its box not empty) waits for its next turn.
 fn full_wanted(it: &Item, state: &InsightState, role: &DeskRole, now: u64) -> Option<Ahead> {
     let sid = &it.origin.session_id;
-    if it.kind != "waiting" || !matches!(it.origin.harness.as_str(), "claude" | "pi") {
+    if it.kind != "waiting" || !desk_compacts(&it.origin.harness) {
         return None;
     }
     let marks = (crate::config::desk_handoff_tokens(), crate::config::desk_lead_handoff_tokens());
@@ -305,6 +305,12 @@ fn full_wanted(it: &Item, state: &InsightState, role: &DeskRole, now: u64) -> Op
     let k = crate::desk::hub::lead::run::context_k(state.tokens);
     let compact = (step == DeskNow::Compact).then(|| format!("{k}, over the {}k mark", desk_mark(role, marks) / 1000));
     (!handing && until > now).then(|| Ahead { origin: it.origin.clone(), until, tokens: state.tokens, by: crate::hub::AHEAD_FULL, compact })
+}
+
+/// The agents whose sessions the Desk's rule compacts or hands off as they grow (full_wanted): Claude Code, Pi and
+/// Codex (#1713).
+fn desk_compacts(harness: &str) -> bool {
+    matches!(harness, "claude" | "pi" | "codex")
 }
 
 /// Who a note ahead of this card's cache running out is due by, if one is. Put off for later too: leaving it for
@@ -421,6 +427,14 @@ mod tests {
         let member = DeskRole { member: true, ..Default::default() };
         assert_eq!(desk_now(&member, 450_000, 10, marks), None, "on the Desk's list, holding nothing (#1132)");
         assert_eq!(desk_now(&DeskRole { compact_failed: true, ..member }, 450_000, 10, marks), None, "holding nothing, its compacting failed");
+    }
+
+    #[test]
+    fn the_desks_rule_takes_codex_sessions_as_it_does_claude_and_pi() {
+        for h in ["claude", "pi", "codex"] {
+            assert!(super::desk_compacts(h), "{h}");
+        }
+        assert!(!super::desk_compacts("") && !super::desk_compacts("gemini"), "an agent Cue doesn't host");
     }
 
     #[test]

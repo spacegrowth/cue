@@ -248,7 +248,8 @@ fn strings(v: &Value, out: &mut String) {
 pub(crate) fn sent_by(logs: &[String], since: u64) -> Sent {
     let mut all = Sent::default();
     for log in logs {
-        let Ok(text) = std::fs::read_to_string(log) else { continue };
+        // A byte that isn't UTF-8 spoils only its own line, not the whole log (#1713).
+        let Some(text) = crate::logs::steps::read_lossy(log) else { continue };
         for line in text.lines().filter(|l| l.contains("assistant") || l.contains("_call")) {
             let Ok(e) = serde_json::from_str::<Value>(line) else { continue };
             let at = crate::logs::transcript::stamp(&e);

@@ -71,6 +71,78 @@ test("a reply with a cue-loop block draws one record card: its name, the drafted
   expect(await cue.calls("loop_draft_steps")).toHaveLength(1);
 });
 
+// #1713: Codex reports no cost, so a loop on Codex has no spend limit: it stops on rounds and time. Its card says so by
+// the limits; its form says so under Runs on, its Spend field off; and saved, it sends no spend.
+test("a draft on Codex has no spend limit: its card says so, and its form's Spend is off with why", async ({ cue, page }) => {
+  await openWithReply(cue, page, block({ ...DRAFT, agent: "Codex" }));
+  const c = card(page);
+  await expect(kv(c, "Gives up at")).toHaveText("5 rounds · 90 min · no spend limit (Codex doesn't report cost) · asks before one-way steps");
+  await c.locator(".btn", { hasText: "Edit" }).click();
+  const why = "Codex doesn't report cost, so a Codex loop stops on rounds and time, not spend.";
+  await expect(page.locator(".lp-codex-spend").first()).toHaveText(why);
+  await expect(page.locator("#lp-spend")).toBeDisabled();
+  await expect(page.locator("#lp-spend")).toHaveValue("");
+  // Picking Claude Code under Runs on turns Spend back on, with its number.
+  await page.locator('[data-lp-set="agent:"]').click();
+  await expect(page.locator("#lp-spend")).toBeEnabled();
+  await expect(page.locator("#lp-spend")).toHaveValue("15");
+  await expect(page.locator(".lp-codex-spend")).toHaveCount(0);
+  // A draft on Claude Code keeps its limit in dollars.
+  await openWithReply(cue, page, block(DRAFT));
+  await expect(kv(card(page), "Gives up at")).toHaveText("5 rounds · 90 min · $15 · asks before one-way steps");
+});
+
+// #1713: a block naming no agent, written in a Codex chat, runs on Codex (Start loop saves it so): its card and form
+// know it, and Save changes sends no spend; moved to Claude Code in the form, it says so and keeps its limit.
+test("a draft naming no agent in a Codex chat is on Codex: no spend limit on its card, its form or what it saves", async ({ cue, page }) => {
+  await cue.open("board-waiting", { frozen: true });
+  await cue.change((st, text) => {
+    const s = st.sessions.find((x) => x.session_id === "names");
+    Object.assign(s, { harness: "codex", hosted: true });
+    s.thread.push({ role: "you", text: "Give me a loop for the chart-line corrections", at_ms: s.since_ms + 1000 }, { role: "agent", text, at_ms: s.since_ms + 2000 });
+  }, block(DRAFT));
+  await page.evaluate(() => setActive(null, "names"));
+  const c = card(page);
+  await expect(kv(c, "Gives up at")).toHaveText("5 rounds · 90 min · no spend limit (Codex doesn't report cost) · asks before one-way steps");
+  await c.locator(".btn", { hasText: "Edit" }).click();
+  const pop = page.locator(".lp-pop");
+  await expect(page.locator("#lp-spend")).toBeDisabled();
+  await pop.locator("[data-lp-save]").click();
+  await expect(pop).toHaveCount(0);
+  await page.locator(".lp-rec [data-lp-dstart]").click();
+  expect((await cue.called("loop_start_draft")).args.draft).toMatchObject({ agent: "codex", spend_usd: 0 });
+});
+
+test("a Codex chat's draft moved to Claude Code in its form stays on Claude Code, with its spend limit", async ({ cue, page }) => {
+  await cue.open("board-waiting", { frozen: true });
+  await cue.change((st, text) => {
+    const s = st.sessions.find((x) => x.session_id === "names");
+    Object.assign(s, { harness: "codex", hosted: true });
+    s.thread.push({ role: "you", text: "Give me a loop", at_ms: s.since_ms + 1000 }, { role: "agent", text, at_ms: s.since_ms + 2000 });
+  }, block(DRAFT));
+  await page.evaluate(() => setActive(null, "names"));
+  await card(page).locator(".btn", { hasText: "Edit" }).click();
+  await page.locator('[data-lp-set="agent:"]').click();
+  await expect(page.locator("#lp-spend")).toHaveValue("15");
+  await page.locator(".lp-pop [data-lp-save]").click();
+  await expect(kv(card(page), "Gives up at")).toHaveText("5 rounds · 90 min · $15 · asks before one-way steps");
+  await page.locator(".lp-rec [data-lp-dstart]").click();
+  expect((await cue.called("loop_start_draft")).args.draft).toMatchObject({ agent: "claude", spend_usd: 15 });
+});
+
+// #1713: a run on Codex has no cost to show: its card's live line counts its tokens instead.
+test("a run on Codex shows the tokens it used, not dollars", async ({ cue, page }) => {
+  await openWithReply(cue, page, block({ ...DRAFT, agent: "codex" }));
+  await page.locator(".lp-rec [data-lp-dstart]").click();
+  await cue.called("loop_start_draft");
+  await page.evaluate(() => { loopsList = (loopsList || []).map((l) => (l.id === loopRuns[0].loop_id ? { ...l, agent: "codex" } : l)); if (!loopsList.some((l) => l.id === loopRuns[0].loop_id)) loopsList = [...(loopsList || []), { id: loopRuns[0].loop_id, agent: "codex" }]; });
+  await page.evaluate(() => setActive(null, "names"));
+  const c = card(page);
+  await runBecomes(page, { status: "working", round: 2, max_rounds: 5, time_min: 45, spend_usd: 0, spent_usd: 0, tokens: 1_200_000, clock_ms: 31 * 60000, rounds: [{ n: 1, pass: false, passed: 10, failed: 2, checked_ms: 1 }] });
+  await expect(c.locator(".lp-rec-live")).toHaveText("Round 2 of 5·last check 10 of 12·31/45 min·1.2M tokens");
+  await expect(c.locator(".lp-rec-live")).not.toContainText("$");
+});
+
 test("with no check, no setup and decisions none: the card says so; an old draft is named by its goal's start", async ({ cue, page }) => {
   const { name, summary, plan, setup, ...old } = DRAFT;
   await openWithReply(cue, page, block({ ...old, check: "", decisions: "none", rounds: 1, scope: ["src/lines/"], on_green: "commit" }));

@@ -8,12 +8,9 @@ use super::*;
 const RENAME_WITHIN_MS: u64 = 15_000;
 
 impl Hub {
-    /// Rename a session: Cue shows the name at once, and the agent is told in its own way. Claude Code:
-    /// "/rename <name>" typed at its prompt (deferred to the end of the turn if it's busy). Pi: through
-    /// Cue's extension, nothing typed. Codex: Cue only. Returns what happened, for a toast. Blocking.
-    /// Rename a session: Cue shows the new name at once, then tells the agent. If the agent doesn't take
-    /// it (Pi isn't connected, typing into Claude Code failed, or Claude Code's list never shows it), Cue
-    /// keeps your name and the chat says so (`rename_error`), with Try again. Codex has no names: Cue's only.
+    /// Rename a session: Cue shows the new name at once, then tells the agent in its own way (`tell_agent_name`,
+    /// one arm per agent). If the agent doesn't take it, Cue keeps your name and the chat says so (`rename_error`),
+    /// with Try again. Returns what happened, for a toast. Blocking.
     pub fn rename(&self, session_id: &str, name: &str) -> Result<String, String> {
         let name = clean_name(name);
         let (harness, state, origin) = self.write(|st| st.sessions.set_name(session_id, &name)).ok_or("that session is gone")?;
@@ -22,6 +19,28 @@ impl Hub {
         if name.is_empty() {
             return Ok("Name cleared in Cue".into());
         }
+        self.tell_agent_name(session_id, harness, state, origin, name)
+    }
+
+    /// + New's name for an agent that takes none on its command line (Codex): shown at once, as `name_new` shows one,
+    /// and given to the agent exactly as `rename` gives it (the same `tell_agent_name`, whatever its arm for that agent
+    /// does), called once its thread is open so it reaches it. A name the agent didn't take is in the chat's rename
+    /// notice, as a rename's is. A new session's name is no Desk lead's rename: nothing on a Desk changes (a lead
+    /// started from a Desk got its name there already).
+    pub fn name_new_told(&self, session_id: &str, name: &str) -> Result<String, String> {
+        let name = clean_name(name);
+        if name.is_empty() {
+            return Ok(String::new());
+        }
+        let (harness, state, origin) = self.write(|st| st.sessions.set_name(session_id, &name)).ok_or("that session is gone")?;
+        self.changed();
+        self.tell_agent_name(session_id, harness, state, origin, name)
+    }
+
+    /// The agent told its new name `name` in its own way: a hosted Claude as a message, a terminal Claude Code by
+    /// "/rename <name>" typed at its prompt (at the end of a busy turn), Pi through Cue's extension, Codex in its arm
+    /// below. `rename` and `name_new_told` both tell it here. Err: it didn't get it (noted in the chat).
+    fn tell_agent_name(&self, session_id: &str, harness: String, state: String, origin: Origin, name: String) -> Result<String, String> {
         // A hosted Claude has no terminal to type /rename into: it's sent as a message instead (rename_hosted).
         if origin.hosted && harness == "claude" {
             return self.rename_hosted(session_id, &state, &name);
@@ -45,7 +64,17 @@ impl Hub {
                 }
                 Err(e) => Err(self.rename_failed(session_id, &format!("Couldn't give Claude Code the new name: {e}"))),
             },
-            "codex" => Ok("Named in Cue (Codex has no names of its own)".into()),
+            // A hosted Codex names its conversation itself (`thread/name/set`, codex_commands.rs), as its own apps do.
+            // Resting, it isn't started just for that: Cue keeps the name, and Codex gets it once it runs again.
+            "codex" if origin.hosted && !self.hosted_for(session_id).running(session_id) => {
+                self.write(|st| st.sessions.defer_rename(session_id));
+                Ok("Renamed · Codex gets it when it starts again".into())
+            }
+            "codex" if origin.hosted => match self.codex_name(session_id, &name) {
+                Ok(()) => Ok("Renamed".into()),
+                Err(e) => Err(self.rename_failed(session_id, &format!("Couldn't give Codex the new name: {e}"))),
+            },
+            "codex" => Ok("Named in Cue".into()),
             _ => Ok("Named in Cue".into()),
         }
     }
@@ -84,7 +113,8 @@ impl Hub {
         }
     }
 
-    /// Pi named session `session_id` itself (/name typed in it, or Cue's own rename heard back): Cue shows the name, as
+    /// Pi or Codex named session `session_id` itself (/name typed in Pi, Codex's `thread/name/updated`, or Cue's own
+    /// rename heard back): Cue shows the name, as
     /// it follows a /rename typed into Claude Code. Cleaned as a name given in Cue is.
     pub fn named_in_agent(&self, session_id: &str, name: &str) {
         let name = clean_name(name);
@@ -105,6 +135,18 @@ impl Hub {
     pub fn dismiss_rename_error(&self, session_id: &str) {
         if self.write(|st| st.sessions.dismiss_rename_error(session_id)) {
             self.changed();
+        }
+    }
+
+    /// A hosted Codex started again (run_hosted): the name it was given while it rested, now its conversation is open.
+    pub(super) fn deliver_codex_name(&self, session_id: &str) {
+        let Some((name, _)) = self.write(|st| st.sessions.take_rename(session_id)) else { return };
+        self.give_codex_name(session_id, &name);
+    }
+
+    fn give_codex_name(&self, session_id: &str, name: &str) {
+        if let Err(e) = self.codex_name(session_id, name) {
+            self.rename_failed(session_id, &format!("Couldn't give Codex the new name: {e}"));
         }
     }
 
@@ -152,7 +194,11 @@ impl Hub {
         let Some((name, origin)) = self.write(|st| st.sessions.take_rename(session_id)) else { return };
         if origin.hosted {
             if self.hosted().running(session_id) {
-                let _ = self.send_hosted_rename(session_id, &name);
+                if origin.harness == "codex" {
+                    self.give_codex_name(session_id, &name);
+                } else {
+                    let _ = self.send_hosted_rename(session_id, &name);
+                }
             }
             return;
         }

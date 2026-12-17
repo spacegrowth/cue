@@ -7,10 +7,13 @@ use serde_json::Value;
 
 /// A turn that was interrupted (Esc: "[Request interrupted by user]") with nothing since: Claude Code
 /// sends no Stop for that, so the session would look busy while it waits at "What should Claude do
-/// instead?". Returns when.
+/// instead?". Returns when. Codex's rollout marks it its own way (`codex_interrupted_at`).
 pub fn interrupted_at(path: &str) -> Option<u64> {
     let len = std::fs::metadata(path).ok()?.len();
     let text = read_from(path, len.saturating_sub(64 * 1024))?;
+    if crate::logs::steps::harness_of(path) == "codex" {
+        return codex_interrupted_at(&text);
+    }
     let mut at = None;
     for e in lines(&text) {
         if !matches!(e.get("type").and_then(Value::as_str), Some("user" | "assistant")) || e.get("isSidechain").and_then(Value::as_bool) == Some(true) {
@@ -18,6 +21,23 @@ pub fn interrupted_at(path: &str) -> Option<u64> {
         }
         let said = content_blocks(&e).iter().any(|b| b.get("text").and_then(Value::as_str).is_some_and(|t| t.starts_with("[Request interrupted by user")));
         at = (e.get("type").and_then(Value::as_str) == Some("user") && said).then(|| stamp(&e)).filter(|t| *t > 0);
+    }
+    at
+}
+
+/// A Codex turn stopped by Esc: Codex writes a `turn_aborted` event (reason "interrupted"), and runs no Stop hook for
+/// it. Until a turn starts again (its `task_started`, your next message). Another reason (a turn replaced by the next)
+/// isn't a wait for you.
+fn codex_interrupted_at(text: &str) -> Option<u64> {
+    let mut at = None;
+    for e in lines(text).filter(|e| e.get("type").and_then(Value::as_str) == Some("event_msg")) {
+        let p = e.get("payload").unwrap_or(&Value::Null);
+        match p.get("type").and_then(Value::as_str) {
+            Some("turn_aborted") => at = (p.get("reason").and_then(Value::as_str) == Some("interrupted")).then(|| stamp(&e)).filter(|t| *t > 0),
+            Some("task_started" | "user_message") => at = None,
+            Some("item_completed") if p.pointer("/item/type").and_then(Value::as_str) == Some("UserMessage") => at = None,
+            _ => {}
+        }
     }
     at
 }

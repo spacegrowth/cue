@@ -125,9 +125,85 @@ pub(crate) fn named_pi(word: &str, list: Option<&[(String, String)]>) -> Result<
     }
 }
 
+/// The lead's `model:` word for a new Codex session (#1713), matched against `list` (a running Codex's own `model/list`:
+/// model, display name; None when no Codex here could be asked): its model or its name, any case, as Codex takes it.
+/// "default" is Codex's own pick (its config). A Claude model is never one: Codex runs OpenAI's (or its configured
+/// provider's) models. Err: why it's refused, with the list when there is one.
+pub(crate) fn named_codex(word: &str, list: Option<&[(String, String)]>) -> Result<String, String> {
+    let w = word.trim().trim_matches(['"', '`', '*', '.']).trim();
+    if w.eq_ignore_ascii_case(DEFAULT) {
+        return Ok(DEFAULT.into());
+    }
+    // One of Codex's own, by its id or the name it shows ("GPT-5.5 mini", spaces and all): its id.
+    if let Some((v, _)) = list.and_then(|l| l.iter().find(|(v, n)| v.eq_ignore_ascii_case(w) || n.eq_ignore_ascii_case(w))) {
+        return Ok(v.clone());
+    }
+    if !plain(w) {
+        return Err(format!("\"{w}\" isn't a model name"));
+    }
+    let names = |l: &[(String, String)]| l.iter().map(|(v, _)| v.as_str()).collect::<Vec<_>>().join(", ");
+    match list {
+        Some([]) => Err(format!("Codex here lists no models, so it can't start on {w}.")),
+        Some(l) => Err(format!("Codex here has no model called {w}. Its models: {}.", names(l))),
+        None if crate::hosted::pi_models::is_claude(w) => Err(format!("{w} is a Claude model, which Codex doesn't run: name one of Codex's (its /model list), or leave model: out for Codex's own default.")),
+        None => Ok(w.to_string()),
+    }
+}
+
+/// The Desk's default `set` as a Codex takes it (#1713): none when it's a Claude model (the Desk's setting for its
+/// Claude sessions) or a Pi `provider/model` name (Codex names its models alone): a Codex then starts on its own
+/// default, from its config.
+pub(crate) fn for_codex(set: &str) -> String {
+    if crate::hosted::pi_models::is_claude(set) || set.contains('/') { String::new() } else { set.to_string() }
+}
+
+/// The model a new session of `agent` starts on when its route named `asked` ("" or "default" for none): for Claude
+/// Code `claude()` (desk_start_model); for Pi or Codex, the one asked, else the Desk's default as that agent takes it.
+pub(crate) fn start_model_for(agent: crate::hosted::Agent, desk: &str, asked: &str, claude: impl FnOnce() -> String) -> String {
+    let set = || default_of(desk);
+    match agent {
+        crate::hosted::Agent::Claude => claude(),
+        _ if !asked.is_empty() && asked != DEFAULT => asked.to_string(),
+        crate::hosted::Agent::Pi => for_pi(&set()),
+        crate::hosted::Agent::Codex => for_codex(&set()),
+    }
+}
+
 /// Pi's models on `machine` ("" this Mac) as (value, id); None when Pi couldn't be asked.
 pub(crate) fn listed_pi(machine: &str) -> Option<Vec<(String, String)>> {
     crate::hosted::pi_models::listed(machine, false).ok().map(|l| l.into_iter().map(|m| (m.value, m.label)).collect())
+}
+
+/// Codex's models on `machine` ("" this Mac) as (value, display name), from Cue's one Codex model reader
+/// (hosted/codex_models.rs `listed`: one shared read per machine, the hidden ones left out, a failure kept until + New's
+/// Reload, #1713). None when Codex there couldn't be asked. The same code in tests: only the read is stood in.
+pub(crate) fn listed_codex(machine: &str) -> Option<Vec<(String, String)>> {
+    read_codex_models(machine).ok().map(|l| l.into_iter().map(|m| (m.value, m.label)).collect())
+}
+
+/// Codex's models on `machine`, as read there before (none read again for a route's check).
+#[cfg(not(test))]
+fn read_codex_models(machine: &str) -> Result<Vec<crate::hosted::codex_models::CodexModel>, String> {
+    crate::hosted::codex_models::listed(machine, false)
+}
+
+/// Tests never start a Codex: what `codex_stand_in` set for that machine, else Codex couldn't be asked.
+#[cfg(test)]
+fn read_codex_models(machine: &str) -> Result<Vec<crate::hosted::codex_models::CodexModel>, String> {
+    crate::locking::lock(codex_stand_ins(), "codex models stand-in").get(machine).cloned().ok_or_else(|| format!("couldn't read Codex's models on {machine}: no Codex there"))
+}
+
+/// Tests: Codex on `machine` lists `models` (value, display name).
+#[cfg(test)]
+pub(crate) fn codex_stand_in(machine: &str, models: &[(&str, &str)]) {
+    let l = models.iter().map(|(v, n)| crate::hosted::codex_models::CodexModel { value: v.to_string(), label: n.to_string(), desc: String::new(), default: false }).collect();
+    crate::locking::lock(codex_stand_ins(), "codex models stand-in").insert(machine.to_string(), l);
+}
+
+#[cfg(test)]
+fn codex_stand_ins() -> &'static std::sync::Mutex<std::collections::HashMap<String, Vec<crate::hosted::codex_models::CodexModel>>> {
+    static S: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, Vec<crate::hosted::codex_models::CodexModel>>>> = std::sync::OnceLock::new();
+    S.get_or_init(Default::default)
 }
 
 /// The Desk's default `set` as a Pi takes it (#1680): none when it's a Claude model (the Desk's setting for its Claude
@@ -198,14 +274,61 @@ pub(crate) fn flag(model: &str) -> String {
 }
 
 /// What the lead reads of the Desk's default in its <desk> block, with how to pick another. A Pi lead's new sessions
-/// are Pi (#1680): a Claude default isn't theirs, and with none they start on Pi's own default (#1709).
-pub(crate) fn lead_line(desk: &str, pi: bool) -> String {
+/// are Pi (#1680): a Claude default isn't theirs, and with none they start on Pi's own default (#1709). A Codex lead's
+/// are Codex (#1713), on Codex's models.
+pub(crate) fn lead_line(desk: &str, agent: crate::hosted::Agent) -> String {
     let d = default_of(desk);
-    if pi {
+    if agent == crate::hosted::Agent::Codex {
+        let d = for_codex(&d);
+        let now = if d.is_empty() { "Codex's own default model (from its config; never a Claude model)".to_string() } else { d };
+        return format!("New sessions are Codex and start on: {now}. Name another on a route to new with | model: <model>, as Codex's /model lists it (e.g. gpt-5.5).");
+    }
+    if agent == crate::hosted::Agent::Pi {
         let d = for_pi(&d);
         let now = if d.is_empty() { "Pi's model (Pi's own default from its settings, any provider Pi is set up for; never a Claude model unless the user picks one)".to_string() } else { d };
         return format!("New sessions are Pi and start on: {now}. Name another on a route to new with | model: <provider/model>, as pi --list-models names it.");
     }
     let now = if d.is_empty() { "Claude Code's own pick".to_string() } else { d };
     format!("New sessions start on: {now} (the Desk's default; name another on a route to new with | model: <name>).")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{for_codex, named_codex};
+
+    fn codex_list() -> Vec<(String, String)> {
+        vec![("gpt-5.5".into(), "GPT-5.5".into()), ("gpt-5.5-mini".into(), "GPT-5.5 mini".into())]
+    }
+
+    #[test]
+    fn a_codex_model_is_checked_against_codexs_own_list_and_never_taken_from_claudes() {
+        let list = codex_list();
+        let l = Some(list.as_slice());
+        assert_eq!(named_codex("gpt-5.5", l), Ok("gpt-5.5".into()));
+        assert_eq!(named_codex("GPT-5.5 MINI", l), Ok("gpt-5.5-mini".into()), "by its shown name, any case");
+        assert_eq!(named_codex("default", l), Ok("default".into()), "Codex's own pick");
+        assert_eq!(named_codex("o9", l), Err("Codex here has no model called o9. Its models: gpt-5.5, gpt-5.5-mini.".into()));
+        assert_eq!(named_codex("opus", l), Err("Codex here has no model called opus. Its models: gpt-5.5, gpt-5.5-mini.".into()));
+        assert_eq!(named_codex("gpt-5.5", Some(&[][..])), Err("Codex here lists no models, so it can't start on gpt-5.5.".into()));
+        // No Codex could be asked: taken as said, but never a Claude model.
+        assert_eq!(named_codex("gpt-5.5", None), Ok("gpt-5.5".into()));
+        assert!(named_codex("fable", None).unwrap_err().starts_with("fable is a Claude model, which Codex doesn't run"));
+        assert!(named_codex("rm -rf", None).is_err(), "not a model name");
+    }
+
+    #[test]
+    fn a_codex_takes_no_claude_or_pi_default() {
+        assert_eq!(for_codex("gpt-5.5"), "gpt-5.5");
+        assert_eq!(for_codex("opus"), "", "the Desk's Claude default: Codex's own instead");
+        assert_eq!(for_codex("openai-codex/gpt-5.5"), "", "a Pi provider/model name");
+    }
+
+    #[test]
+    fn codexs_list_is_the_one_readers_by_value_and_name_and_none_when_it_couldnt_read() {
+        super::codex_stand_in("pick-box", &[("gpt-5.5", "GPT-5.5"), ("gpt-5.5-mini", "GPT-5.5 mini")]);
+        assert_eq!(super::listed_codex("pick-box"), Some(vec![("gpt-5.5".into(), "GPT-5.5".into()), ("gpt-5.5-mini".into(), "GPT-5.5 mini".into())]));
+        super::codex_stand_in("pick-empty-box", &[]);
+        assert_eq!(super::listed_codex("pick-empty-box"), Some(vec![]), "a list with nothing in it is a list");
+        assert_eq!(super::listed_codex("pick-no-codex-box"), None, "Codex there couldn't be asked");
+    }
 }

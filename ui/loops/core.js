@@ -109,7 +109,8 @@ function lpProblems(f) {
   const t = Number(f.time);
   if (!/^\d+$/.test(f.time.trim()) || t < 1 || t > 1440) out.time = "Time: 1 minute to 24 hours.";
   const d = Number(f.spend.replace(/^\$/, ""));
-  if (!(d > 0 && d <= 1000)) out.spend = "Spend: more than $0, up to $1000.";
+  // On Codex no Spend (#1713): it reports no cost, so its field is off and nothing in it is checked.
+  if (!lpOnCodex(f) && !(d > 0 && d <= 1000)) out.spend = "Spend: more than $0, up to $1000.";
   if (f.every && !(f.cwd || lpCwd(f.project))) out.every = "A scheduled loop needs a folder on this Mac: start a session in its project once.";
   const named = f.mates.filter((m) => m.name.trim());
   if (named.some((m) => !lpList(m.files).length)) out.mates = "Give each one in the crew the files it owns.";
@@ -133,9 +134,15 @@ function lpUsual(project) {
   return spent.length ? spent[Math.floor(spent.length / 2)] : 0;
 }
 
-/** The agents a loop's lead can be (#1683): a session of either, or a new one ("Runs on"). */
-const LP_LEADS = ["claude", "pi"];
-const LP_AGENTS = [["", "Claude Code"], ["pi", "Pi"]];
+/** The agents a loop's lead can be (#1683, Codex #1713): a session of any of them, or a new one ("Runs on"). */
+const LP_LEADS = ["claude", "pi", "codex"];
+const LP_AGENTS = [["", "Claude Code"], ["pi", "Pi"], ["codex", "Codex"]];
+/** Whether form `f`'s loop runs on Codex (#1713): picked under Runs on, or its session is a Codex. */
+const lpOnCodex = (f) => (f.session ? sessionOf(f.session)?.harness === "codex" : f.agent === "codex");
+/** Why a loop on Codex has no Spend (#1713): said under Runs on, and the field is off (ipc/loops.rs CODEX_NO_SPEND). */
+const LP_CODEX_NO_SPEND = "Codex doesn't report cost, so a Codex loop stops on rounds and time, not spend.";
+/** A loop's saved agent as "Runs on" has it: "pi", "codex", or "" for Claude Code. */
+const lpAgentOf = (a) => { const v = String(a || "").toLowerCase(); return v === "pi" || v === "codex" ? v : ""; };
 
 /** The form's fields for a loop (a template, a draft from a chat, or none). */
 function lpFields(l = {}, project = "") {
@@ -145,7 +152,7 @@ function lpFields(l = {}, project = "") {
     project: l.project || project, session: l.session_id || "", goal: l.goal || "", done: l.done_when || "", judge: !!l.judge, check: l.check_cmd || "", rounds: String(l.max_rounds || LP_ROUNDS), green: l.on_green || "wait",
     reviewer: l.reviewer_model || "", time: String(l.time_min || LP_TIME), spend: String(l.spend_usd || LP_SPEND), scope: (l.scope || []).join(", "), signoff: (l.signoff || ["**/migrations/**", "migrations/**", "**/*.sql", "**/schema.prisma"]).join(", "),
     every: sch?.every || "", at: lpHhmm(sch?.at_min ?? 120), day: String(sch?.day ?? 1), mates: (l.mates || []).map((m) => ({ name: m.name || "", what: m.what || "", files: (m.files || []).join(", ") })),
-    template: l.template || "", sources: l.sources || {}, cwd: l.cwd || "", setup: l.setup || [], tried: false, found: [], pickedCheck: !!l.check_cmd, decide: l.decide || "oneway", report: l.report ? "tell" : "fix", checks: l.checks || "", watchLog: l.watch_log || "", watchRules: l.watch_rules || "", agent: l.agent === "pi" ? "pi" : "",
+    template: l.template || "", sources: l.sources || {}, cwd: l.cwd || "", setup: l.setup || [], tried: false, found: [], pickedCheck: !!l.check_cmd, decide: l.decide || "oneway", report: l.report ? "tell" : "fix", checks: l.checks || "", watchLog: l.watch_log || "", watchRules: l.watch_rules || "", agent: lpAgentOf(l.agent),
   };
 }
 
@@ -198,9 +205,9 @@ function lpFormLoop(f) {
   const schedule = f.every ? { every: f.every, at_min: lpMins(f.at), day: Number(f.day), at_ms: f.every === "once" ? lpOnceAt(f.at) : 0, paused: f.schedPaused } : null;
   return {
     ...(f.id ? { id: f.id } : {}), name: f.name.trim(), summary: f.summary.trim(), plan: f.plan, project: f.project, session_id: f.session || null, goal: f.goal.trim(), done_when: f.done.trim(), judge: f.judge && !f.check.trim(), check_cmd: f.check.trim(), max_rounds: Number(f.rounds), on_green: f.green,
-    reviewer_model: f.reviewer || null, time_min: Number(f.time), spend_usd: Number(f.spend.replace(/^\$/, "")), scope: lpList(f.scope), signoff: lpList(f.signoff), schedule,
+    reviewer_model: f.reviewer || null, time_min: Number(f.time), spend_usd: lpOnCodex(f) ? 0 : Number(f.spend.replace(/^\$/, "")), scope: lpList(f.scope), signoff: lpList(f.signoff), schedule,
     mates: f.mates.filter((m) => m.name.trim()).map((m) => ({ name: m.name.trim(), what: m.what.trim(), files: lpList(m.files) })), cwd: f.cwd || lpCwd(f.project), template: f.template, sources: f.sources, decide: f.decide, report: f.report === "tell", checks: f.report === "tell" ? (f.checks || "").trim() : "",
-    watch_log: f.report === "tell" ? (f.watchLog || "").trim() : "", watch_rules: f.report === "tell" ? (f.watchRules || "").trim() : "", agent: f.session ? "" : f.agent || "",
+    watch_log: f.report === "tell" ? (f.watchLog || "").trim() : "", watch_rules: f.report === "tell" ? (f.watchRules || "").trim() : "", agent: f.session ? (lpOnCodex(f) ? "codex" : "") : f.agent || "",
   };
 }
 
@@ -275,7 +282,9 @@ const lpTokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${
 /** What run `r` has spent: its counted turns, and while it runs, what its lead's turn under way has used so far
  *  (src-tauri/src/hub/loops/loop_spend.rs live_usd, priced each half minute), so Money moves during a round. */
 const lpSpent = (r) => (r?.spent_usd || 0) + (LP_ACTIVE.includes(r?.status) ? r?.live_usd || 0 : 0);
-const lpUsed = (r) => `${lpDur(r.clock_ms || 0)} of ${r.time_min || LP_TIME}m work · ${lpUsd(lpSpent(r))} of ${lpUsd(r.spend_usd || LP_SPEND)}`;
+const lpUsed = (r) => `${lpDur(r.clock_ms || 0)} of ${r.time_min || LP_TIME}m work · ${lpRunOnCodex(r) ? `${lpTokens(r.tokens)} tokens` : `${lpUsd(lpSpent(r))} of ${lpUsd(r.spend_usd || LP_SPEND)}`}`;
+/** A run led by a Codex (#1713): no cost to show (Codex reports none) and no spend limit, its tokens instead. */
+const lpRunOnCodex = (r) => !r.spend_usd && (sessionOf(r.session_id)?.harness === "codex" || lpLoopOf(r)?.agent === "codex");
 /** How long it waited on you, to now for a wait still open (src-tauri/src/db/loops.rs Run.waited_ms, wait_from, ask_from). */
 const lpWaitedMs = (r) => (r.waited_ms || 0) + (r.wait_from ? Math.max(0, now() - r.wait_from) : 0) + (r.ask_from ? Math.max(0, now() - r.ask_from) : 0);
 /** Its time, each kind named: "32m working · waited 36h for you". A run from before its waits were kept (books 0) says

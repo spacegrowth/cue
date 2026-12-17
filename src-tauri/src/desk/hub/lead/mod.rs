@@ -147,11 +147,12 @@ pub(crate) fn desk_set_lead_with(h: &Arc<Hub>, project: &str, sid: Option<&str>,
 }
 
 /// What Desk `project`'s lead is or last was (#1683): a new lead started for it with no agent picked (Start a new
-/// lead, Reopen on its page) is the same, so a Pi Desk stays Pi. Claude Code when it never had one.
+/// lead, Reopen on its page) is the same, so a Pi Desk stays Pi and a Codex Desk Codex (#1713). Claude Code when it
+/// never had one.
 pub(crate) fn last_lead_agent(h: &Hub, project: &str) -> crate::hosted::Agent {
     let Some(lead) = h.read(|st| st.desk.lead.get(project).cloned()) else { return crate::hosted::Agent::Claude };
     let harness = h.session_origin(&lead.sid).map(|o| o.harness).unwrap_or(lead.harness);
-    crate::hosted::Agent::named(&harness).filter(|a| *a == crate::hosted::Agent::Pi).unwrap_or(crate::hosted::Agent::Claude)
+    crate::hosted::Agent::named(&harness).unwrap_or(crate::hosted::Agent::Claude)
 }
 
 pub(crate) fn desk_start_named(h: &Arc<Hub>, folder: &str, trust: bool, name: Option<&str>) -> Result<serde_json::Value, String> {
@@ -170,7 +171,7 @@ fn pick_model(id: &str, model: Option<&str>) -> Result<(), String> {
 /// The flag a new lead of Desk `project` starts with: the Desk's default model (#1192), else (Claude Code on Default)
 /// the model the lead before it ran on (#1226), else none.
 fn lead_model_flag(h: &Hub, project: &str, agent: crate::hosted::Agent) -> String {
-    let model = if agent == crate::hosted::Agent::Claude { h.desk_start_model(project, "") } else { crate::desk::model_pick::for_pi(&crate::desk::model_pick::default_of(project)) };
+    let model = crate::desk::model_pick::start_model_for(agent, project, "", || h.desk_start_model(project, ""));
     crate::desk::model_pick::flag(&model)
 }
 

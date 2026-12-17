@@ -12,22 +12,8 @@ use std::sync::Weak;
 
 pub(crate) use super::hosted_fork::{fork_entry, fork_source, forget_fork, note_fork};
 use super::hosted_fork::written_as;
-
-/// What a hosted session's Claude starts with beyond its conversation.
-#[derive(Clone, Debug, Default)]
-pub struct HostedStart {
-    /// As + New session's Permissions names it; empty: the agent's own default.
-    pub permissions: String,
-    /// More arguments (an MCP selection, a model), each whole.
-    pub args: Vec<String>,
-    /// For an agent that takes its model in what Cue sends it rather than as an argument (Codex). None: its own.
-    pub model: Option<String>,
-}
-
-/// Claude Code's flag that starts it in fast mode.
-pub(crate) fn fast_mode() -> [String; 2] {
-    ["--settings".to_string(), r#"{"fastMode":true}"#.to_string()]
-}
+// What it starts with (hosted_start.rs), where callers have always found it.
+pub use super::hosted_start::HostedStart;
 
 impl Hub {
     /// The hosted port, once the sessions an earlier Cue left running are picked up (picking_up.rs).
@@ -76,99 +62,44 @@ impl Hub {
             Start::Resume(id) => self.hosted_for(id),
             _ => self.hosted(),
         };
-        let permissions = super::pi_commands::pi_permissions(agent, &origin.session_id, &with.permissions);
+        let permissions = super::pi_commands::kept_permissions(agent, &origin.session_id, &with.permissions);
         let spec = Spec { agent, cwd: origin.cwd.clone().into(), start, permissions, model, args, program: Program::Agent, machine: origin.machine.clone() };
         let base = self.session_cost(&origin.session_id).unwrap_or(0.0);
-        let started: crate::hosted::Started = port.start(&spec, self.hosted_report(origin.clone(), base))?;
+        // A brand-new Codex has no id of its own until its thread/start answers: its hook reads it from a marker
+        // (hosted/mod.rs), waiting until then, so its first command isn't taken for a terminal session's (#1713). On
+        // a machine too: its hook's events are read here (machines/hooks/events.rs `hosted_there`).
+        let new_codex = match &spec.start {
+            Start::New(picked) if agent == Agent::Codex => Some(picked.clone()),
+            _ => None,
+        };
+        if let Some(picked) = &new_codex {
+            crate::hosted::mark_codex_new(picked, "");
+        }
+        let started: crate::hosted::Started = match port.start(&spec, self.hosted_report(origin.clone(), base)) {
+            Ok(s) => s,
+            Err(e) => {
+                if let Some(picked) = &new_codex {
+                    crate::hosted::unmark_codex_new(picked);
+                }
+                return Err(e);
+            }
+        };
+        if let Some(picked) = &new_codex {
+            crate::hosted::mark_codex_new(picked, &started.session_id);
+        }
+        // A new Codex is known by the id Codex picked: its mode kept under that one too, for its wakes.
+        if started.session_id != origin.session_id && !spec.permissions.is_empty() {
+            super::pi_commands::kept_permissions(agent, &started.session_id, &spec.permissions);
+        }
         crate::desk::lead_skills::mark(&origin.session_id, desk_skills.is_some());
         crate::desk::lead_skills::mark(&started.session_id, desk_skills.is_some());
         let transcript_path = started_transcript(origin, started.transcript);
+        // A hosted Codex renamed while it rested gets the name now its conversation is open (renames.rs).
+        if agent == Agent::Codex {
+            let sid = started.session_id.clone();
+            self.later(0, move |me| me.deliver_codex_name(&sid));
+        }
         Ok(Origin { agent_pid: Some(started.pid), hosted: true, session_id: started.session_id, transcript_path, ..origin.clone() })
-    }
-
-    /// Where a Desk lead's rules for rarer situations are, as skills it opens when one comes up (#1031): a plugin in
-    /// Cue's folder, for a Claude here. None: not a lead, or one that can't load it (another machine, or it couldn't be
-    /// written), which is given them all.
-    fn desk_skills_dir(&self, agent: Agent, origin: &Origin) -> Option<std::path::PathBuf> {
-        match self.desk_skill(&origin.session_id) {
-            Some(_) if agent == Agent::Claude && origin.machine.is_empty() => crate::desk::lead_skills::plugin_in(&crate::server::cue_dir())
-                .map_err(|e| eprintln!("cue: desk: the lead's skills weren't written, so it's given them whole: {e}")).ok(),
-            _ => None,
-        }
-    }
-
-    /// The prompt a hosted session's agent starts with appended (`with_plugin`: its Desk skills are a plugin).
-    fn hosted_skill(&self, origin: &Origin, with_plugin: bool) -> String {
-        // A Claude lead starts with the team skill (team_out.rs), new or resumed: merged into a prompt you append; with
-        // what its project counts one-way (Ask me before, desk/one_way.rs), as the setting is at this start.
-        // A project's Desk lead (desk/hub/lead/run.rs) gets the Desk's instructions instead: it only hands work out, so no crew.
-        let kinds = crate::desk::one_way::kinds(&super::crew_log::project_shown_for(origin));
-        let skill = match self.desk_skill(&origin.session_id) {
-            // A Pi or Codex lead's rules go with its messages (desk_summary); another Pi or Codex gets the lines Cue
-            // reads and its crew lines (#1683, #1711).
-            Some(_) if matches!(origin.harness.as_str(), "pi" | "codex") => return String::new(),
-            None if matches!(origin.harness.as_str(), "pi" | "codex") => [super::team::out::PI_SKILL.to_string(), crate::desk::one_way::ask_first(&kinds)].join("\n").trim_end().to_string(),
-            Some(desk) => {
-                let rules = if with_plugin { desk.to_string() } else { crate::desk::lead_skills::whole() };
-                [rules, crate::desk::one_way::ask_first(&kinds)].join("\n").trim_end().to_string()
-            }
-            // With its Desk's crew rule (#943): off, or the most teammates at once.
-            None => {
-                let crew = self.read(|st| super::team::crew_set::crew_now(st, &origin.session_id));
-                let rule = super::team::out::crew_rule(&crew);
-                let skill = super::team::out::skill_for(&kinds);
-                if rule.is_empty() { skill } else { format!("{skill}\n{rule}") }
-            }
-        };
-        // Your name (owner.rs), so what it writes about you uses it.
-        let told = crate::owner::told_line();
-        if told.is_empty() { skill } else { format!("{skill}\n{}", told.trim_end()) }
-    }
-
-    /// A hosted session's agent's arguments: `with`'s, its prompt `skill`, its name, fast mode for a lead, and the
-    /// Desk skills' plugin `desk_skills`.
-    fn hosted_args(&self, agent: Agent, origin: &Origin, with: &HostedStart, skill: &str, desk_skills: Option<&std::path::Path>) -> Vec<String> {
-        let mut args = super::team::out::with_skill(agent, &with.args, skill);
-        // Its name in Claude Code's own list (what other sessions message it by, /resume): the one Cue shows,
-        // unless it's given one here already (a fork's). Without it, Claude makes one up ("cue-5b").
-        if agent == Agent::Claude && !args.iter().any(|a| a == "-n" || a == "--name") {
-            let name = self.session_name(&origin.session_id);
-            if !name.trim().is_empty() {
-                args.extend(["-n".to_string(), name.trim().to_string()]);
-            }
-        }
-        // A Desk lead runs in fast mode: turned on as it starts or resumes (hosted, Claude Code turns it on only when
-        // its settings say so), and left to it after that. Other sessions start as they are.
-        if agent == Agent::Claude && self.desk_skill(&origin.session_id).is_some() {
-            args.extend(fast_mode());
-        }
-        if let Some(dir) = desk_skills {
-            args.extend(["--plugin-dir".to_string(), dir.to_string_lossy().into_owned()]);
-        }
-        // On another machine (#1246): the commands you allowed on this Mac (yours and the project's), safe ones only.
-        if agent == Agent::Claude && !origin.machine.is_empty() {
-            super::machine_rules::add_settings(&mut args, &self.machine_rules(origin).allow);
-        }
-        args
-    }
-
-    /// The allowed commands a Claude Code session on a machine gets from this Mac (machine_rules.rs): yours, and its
-    /// project's here when this Mac has the project's folder (`rules_folder`).
-    pub(crate) fn machine_rules(&self, origin: &Origin) -> super::machine_rules::Shared {
-        super::machine_rules::for_machine(self.rules_folder(origin).as_deref().map(std::path::Path::new))
-    }
-
-    /// The folder on this Mac of the project a session works for (#1257): by its Desk (the one it leads, or the item it
-    /// holds: its repository's when routed to another, else the Desk's folder), never by its folder's name on the
-    /// machine, which can differ from this Mac's; a session on no Desk, by its folder's name.
-    pub(crate) fn rules_folder(&self, origin: &Origin) -> Option<String> {
-        let sid = origin.session_id.as_str();
-        let (desk, repo) = self.read(|st| {
-            let held = st.desk.items.iter().find(|i| i.holder.as_ref().is_some_and(|h| h.sid == sid));
-            let repo = held.and_then(|i| i.in_repo.as_ref()).map(|r| r.repo.clone());
-            (st.desk.lead_of(sid).or_else(|| held.map(|i| i.project.clone())), repo)
-        });
-        repo.or_else(|| self.desk_folder(&desk.unwrap_or_else(|| super::crew_log::project_shown_for(origin))))
     }
 
     /// `origin`'s conversation resumed hosted: on the model its log says it last used, with its MCP selection.
@@ -405,15 +336,22 @@ impl Hub {
         // The Desk leads first, then this Mac's, then the machines' (a round trip away): a message waits only for its
         // own session's pickup (#1109), and these are the ones written to first after a restart.
         hosted.sort_by_key(|o| (!leads.contains(&o.session_id), !o.machine.is_empty()));
+        // Markers of brand-new Codexes an earlier Cue started (#1713): kept only for one still running its first
+        // process under cue-host, which its hook still reads; the rest cleared.
+        let mut still_running: Vec<String> = vec![];
+        // Each one's mode from + New (pi_commands.rs `kept_permissions`): your settings read once for them all.
+        let config = crate::config::load();
         for o in hosted {
             // However this one goes, what waits on it goes after (picking_up.rs).
             let _picked = super::picking_up::Picked(&self.picking_up, &o.session_id);
             let Some(agent) = Agent::named(&o.harness) else { continue };
-            let spec = Spec { agent, cwd: o.cwd.clone().into(), start: Start::Resume(o.session_id.clone()), permissions: String::new(), model: None, args: vec![], program: Program::Agent, machine: o.machine.clone() };
+            let permissions = super::pi_commands::kept_permissions_in(&config, agent, &o.session_id);
+            let spec = Spec { agent, cwd: o.cwd.clone().into(), start: Start::Resume(o.session_id.clone()), permissions, model: None, args: vec![], program: Program::Agent, machine: o.machine.clone() };
             // Costs aren't kept across restarts: this run's count from zero, as a resumed one's does.
             let Some(back) = self.ports.hosted.reattach(&spec, self.hosted_report(o.clone(), 0.0)) else { continue };
             // Its process noted first: what it reports next (an ask again, what it said meanwhile) finds it.
             if let Some(started) = &back.started {
+                still_running.push(o.session_id.clone());
                 self.write(|st| st.sessions.set_pid(&o.session_id, Some(started.pid)));
                 if started.in_turn {
                     self.mark_state(&Origin { agent_pid: Some(started.pid), ..o.clone() }, "working");
@@ -421,6 +359,8 @@ impl Hub {
             }
             (back.go)();
         }
+        // Only those an earlier Cue left: a Codex started since (this runs on its own thread) keeps its marker.
+        crate::hosted::clear_codex_new_markers(&still_running, self.started);
         self.ports.hosted.settled();
         self.changed();
     }
@@ -502,8 +442,9 @@ impl Hub {
             HostedEvent::Said { agent: None, .. } | HostedEvent::ToolCall { agent: None, .. } | HostedEvent::ToolResult { agent: None, .. } => self.hosted_at_work(origin),
             HostedEvent::Said { .. } | HostedEvent::ToolCall { .. } | HostedEvent::ToolResult { .. } | HostedEvent::Task { .. } => {}
             HostedEvent::Rates(rl) => self.set_rates(&rl),
-            e @ (HostedEvent::Compacting { .. } | HostedEvent::CompactFailed) => self.hosted_compacted(&origin.session_id, &e),
+            e @ (HostedEvent::Compacting { .. } | HostedEvent::CompactFailed | HostedEvent::CompactStopped) => self.hosted_compacted(&origin.session_id, &e),
             HostedEvent::CommandRan { text } => self.hosted_command_ran(&origin.session_id, &text),
+            HostedEvent::Named { name } => self.named_in_agent(&origin.session_id, &name),
             HostedEvent::Suggested { text } => self.hosted_suggested(&origin, &text),
             HostedEvent::Ask(a) => self.hosted_ask(origin, a),
             HostedEvent::ApiError { error, text } => {
@@ -600,17 +541,21 @@ impl Hub {
     }
 
     /// It started compacting, or finished, or couldn't (CompactFailed: the Desk then hands it off, cache_tick.rs).
+    /// Stopped (CompactStopped): its compacting is over, and nothing was compacted (no hand-off either).
     fn hosted_compacted(&self, sid: &str, e: &HostedEvent) {
-        let (done, failed) = match e {
-            HostedEvent::Compacting { done } => (*done, false),
-            _ => (true, true),
+        let (done, failed, stopped) = match e {
+            HostedEvent::Compacting { done } => (*done, false, false),
+            HostedEvent::CompactStopped => (true, false, true),
+            _ => (true, true, false),
         };
         if failed {
             self.write(|st| st.desk.run.compact_failed.insert(sid.to_string(), now_ms()));
-        } else if done {
+        } else if done && !stopped {
             self.write(|st| st.desk.run.compact_failed.remove(sid));
         }
-        if self.hosted_compacting(sid, done) && !failed {
+        // A hosted Codex's compaction: `codex_compaction` follows the one Cue asked for (codex_commands.rs).
+        self.codex_compaction(sid, e);
+        if self.hosted_compacting(sid, done, !stopped) && !failed && !stopped {
             // A Desk's lead compacted between turns: its Desk's summary goes now, while nobody waits (#1362).
             let sid = sid.to_string();
             self.later(0, move |h| h.desk_lead_compacted(&sid));
@@ -641,7 +586,8 @@ impl Hub {
     /// moved past it.
     /// Compacting: not waiting on you meanwhile, and what you send is kept for when it's done. Done: noted, and
     /// a message kept for it goes now (unless a turn has started). True when it was compacting and is done now.
-    fn hosted_compacting(&self, sid: &str, done: bool) -> bool {
+    /// `compacted`: false when it was stopped before its summary: its compacting is over, its context as it was.
+    fn hosted_compacting(&self, sid: &str, done: bool, compacted: bool) -> bool {
         if !done {
             self.on_compacting(sid);
             return false;
@@ -650,7 +596,11 @@ impl Hub {
             if st.sessions.compacting_since(sid) == 0 {
                 return None;
             }
-            st.sessions.set_compacted(sid, now_ms());
+            if compacted {
+                st.sessions.set_compacted(sid, now_ms());
+            } else {
+                st.sessions.set_compacting(sid, 0);
+            }
             Some(st.sessions.held(sid).is_some() && st.sessions.state(sid).as_deref() != Some("working"))
         });
         self.changed();
@@ -780,6 +730,9 @@ impl Hub {
     fn hosted_ask(&self, origin: Origin, a: Ask) {
         let input = a.kind == AskKind::Input;
         let sid = origin.session_id.clone();
+        // Why it asks (a Codex asking to run outside its sandbox says so), and a network ask: never answered from
+        // your allowed commands, which say nothing about leaving the sandbox (#1713).
+        let (reason, network) = (a.message.clone(), a.kind == AskKind::Network);
         let (kind, tool_name, tool_input) = match a.kind {
             AskKind::Permission | AskKind::Network => ("permission", a.tool_name, a.input),
             AskKind::Question => ("question", a.tool_name, a.input),
@@ -798,8 +751,16 @@ impl Hub {
                 return self.answer_hosted_when_given(sid, a.request_id, card, false, answer);
             }
         };
-        // A Pi's command your allowed commands run without asking (#1683, pi_allow.rs): answered, no card.
-        if kind == "permission" && self.pi_allowed(&origin, &tool_name, &tool_input) {
+        // A Pi's or Codex's command your allowed commands run without asking (#1683, hosted_allow.rs): answered, no
+        // card. Not one asking to leave its sandbox: that card shows, with its reason.
+        let escalates = network || (origin.harness == "codex" && super::hosted_allow::leaves_sandbox(&tool_input, &reason));
+        let mut tool_input = tool_input;
+        if escalates && !reason.trim().is_empty() && tool_input.get("reason").is_none() && tool_input.get("description").is_none() {
+            if let Some(o) = tool_input.as_object_mut() {
+                o.insert("reason".into(), json!(reason));
+            }
+        }
+        if kind == "permission" && !escalates && self.hosted_allowed(&origin, &tool_name, &tool_input) {
             let allow = Given::Decision(Decision { behavior: "allow".into(), ..Default::default() });
             if let Err(e) = self.ports.hosted.answer(&sid, &a.request_id, &allow) {
                 eprintln!("cue: couldn't answer hosted session {sid}: {e}");
@@ -828,15 +789,25 @@ impl Hub {
         });
     }
 
+    /// What ends with a hosted session's process: a Compact asked of it (codex_commands.rs), a brand-new Codex's
+    /// marker, and its cards, gone.
+    fn exited_forget(&self, sid: &str) {
+        // A Compact asked of it ends with it.
+        self.codex_forget(sid);
+        // Its process gone, a brand-new Codex's marker goes too (#1713): woken, it is resumed under its own id.
+        crate::hosted::forget_codex_new(sid);
+        let asks: Vec<String> = self.read(|st| st.items.iter().filter(|i| i.origin.session_id == sid && i.kind != "waiting").map(|i| i.id.clone()).collect());
+        for id in asks {
+            self.finish(&id, "gone", "Claude Code exited");
+        }
+    }
+
     /// Claude exited by itself (Cue closing it says nothing). The session stays, paused: its cards can't be
     /// answered any more, and your next message starts it again. Mid-turn, that turn is over, and its card
     /// says why.
     fn hosted_exited(&self, origin: Origin, code: Option<i32>, during_turn: bool, last_words: &str) {
         let sid = origin.session_id.clone();
-        let asks: Vec<String> = self.read(|st| st.items.iter().filter(|i| i.origin.session_id == sid && i.kind != "waiting").map(|i| i.id.clone()).collect());
-        for id in asks {
-            self.finish(&id, "gone", "Claude Code exited");
-        }
+        self.exited_forget(&sid);
         let paused = Origin { agent_pid: None, ..origin };
         // What it hadn't read waits in its host's inbox (#1345): started again with it, unless just started for it.
         let keeps = self.ports.hosted.keeps_inbox(&sid);

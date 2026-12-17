@@ -164,7 +164,7 @@ function searchSections(q, sel, here = null) {
     }).join("");
   };
   return section("Closed", "ended; Cue has the conversation", (r) => r.kind === "session" && !r.live)
-    + (here?.sids ? "" : section("Older", "from Claude Code, before Cue; matched by name", (r) => r.kind === "older"))
+    + (here?.sids ? "" : section("Older", "from Claude Code, Pi and Codex, before Cue; matched by name", (r) => r.kind === "older"))
     + history();
 }
 /** What a session result is up to: live state, or ended. */
@@ -205,8 +205,8 @@ async function openFound(sid, act = "open") {
   return openConvo({ session_id: sid, name: s.name, project: s.project, harness: s.harness || "claude" }, null);
 }
 /** Agents whose ended sessions search can resume, and whose conversation file it reads (#1684). */
-const resumable = (h) => h === "claude" || h === "pi";
-/** An older Claude Code or Pi session: resumed hosted in Cue, and the session
+const resumable = (h) => h === "claude" || h === "pi" || h === "codex";
+/** An older Claude Code, Pi or Codex session: resumed hosted in Cue, and the session
  *  opens here in Active (with its last few messages), ready to type into; searched from the Desk or Loops, there. */
 async function resumeOlder(r) {
   sheet = null;

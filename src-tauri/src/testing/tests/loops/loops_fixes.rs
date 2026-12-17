@@ -291,8 +291,8 @@ fn a_result_waiting_for_review_lets_the_next_scheduled_run_go_but_a_question_hol
     assert_eq!((now(&second.id).status.as_str(), now(&second.id).stop.as_str()), ("stopped", "ask"));
     // Its chat still leads it (its answer goes there): Make this a loop there gets a new session; a chat whose run
     // ended is free.
-    assert_eq!(w.hub().lead_here(&second.session_id, &dir), None);
-    assert_eq!(w.hub().lead_here(&now(&first).session_id, &dir), Some(now(&first).session_id));
+    assert_eq!(w.hub().lead_here(&second.session_id, &dir, ""), None);
+    assert_eq!(w.hub().lead_here(&now(&first).session_id, &dir, ""), Some(now(&first).session_id));
     // Only a run that waits on you has it.
     assert!(w.hub().loop_act(&first, "let_next", "").is_err());
     // Answered, it's at work again and holds the next run back (tonight's ended meanwhile).

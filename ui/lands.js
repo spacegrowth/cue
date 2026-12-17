@@ -207,7 +207,43 @@ function landsAtOnce(l) {
     <button class="btn" data-ld="less" aria-label="Fewer"${n <= min ? " disabled" : ""}>−</button><b class="ld-n">${n}</b><button class="btn" data-ld="more" aria-label="More"${n >= max ? " disabled" : ""}>+</button></div>`, "", ` data-ld-sec="at-once"${landsLitHtml("at_once")}`);
 }
 /** The model a Desk's new sessions start on (#620). */
-const landsModelRow = () => landsRow("New sessions start on", landsPi() ? landsPiHelp() : "The model, from Claude Code's list on this Mac.", landsPi() ? landsPiModelPick() : landsModelPick(), "", ` data-ld-sec="model"${landsLitHtml("model")}`);
+const landsModelRow = () => landsRow("New sessions start on", landsPi() ? landsPiHelp() : landsCodex() ? landsCodexHelp() : "The model, from Claude Code's list on this Mac.", landsPi() ? landsPiModelPick() : landsCodex() ? landsCodexModelPick() : landsModelPick(), "", ` data-ld-sec="model"${landsLitHtml("model")}`);
+/** Whether the Desk's lead is Codex (#1713): its new sessions are Codex, so the row lists Codex's own models. */
+const landsCodex = () => deskOf(lands.desk)?.lead?.harness === "codex";
+/** Codex's models on each machine ("" this Mac), as Codex itself lists them (models_list with agent codex, as + New's
+ *  Model row reads them): { models: [{ value, label }], error }. Read the first time the row is drawn, and on Reload. */
+const landsCodexKept = new Map();
+const landsCodexReading = new Set();
+function landsCodexRead(fresh, machine) {
+  if (landsCodexReading.has(machine)) return;
+  landsCodexReading.add(machine);
+  const done = (r) => { landsCodexKept.set(machine, r); landsCodexReading.delete(machine); renderMain(); };
+  invoke("models_list", { fresh, machine, agent: "codex" }).then((r) => done(r || { models: [], error: "Codex said nothing" }), (e) => done({ models: [], error: String(e) }));
+}
+/** The Codex model picked: "" for Codex's own default, which a Claude model or a Pi provider/model set before is for
+ *  a Codex (desk/model_pick.rs for_codex). */
+const landsCodexPicked = () => (lands.model === "default" || isClaudeModel(lands.model) || String(lands.model || "").includes("/") ? "" : lands.model || "");
+/** Codex's models on the Desk's machine for the row: { opts, list, reading, error }. */
+function landsCodexChoices() {
+  const machine = landsPiOn(), reading = landsCodexReading.has(machine), r = landsCodexKept.get(machine);
+  if (!r && !reading) landsCodexRead(false, machine);
+  const list = r?.models || [];
+  return { opts: [["default", "Codex's own default"], ...list.map((m) => [m.value, m.label || m.value])], list, reading, error: reading ? "" : r?.error || "" };
+}
+/** Codex's row help: where the list is from, and what was picked (or why the list isn't there). */
+function landsCodexHelp() {
+  const c = landsCodexChoices(), pick = landsCodexPicked();
+  const where = landsPiOn() ? machName(landsPiOn()) : "this Mac";
+  const what = c.reading ? "asking Codex…" : c.error || (pick ? "" : "from Codex's config there; never a Claude model");
+  return `The model, from Codex's list on ${esc(where)}${what ? `: <span class="${c.error ? "ld-pi-warn" : ""}">${esc(what)}</span>` : "."}`;
+}
+/** Codex's models (#1713): Codex's own default first, then its list, then Reload. */
+function landsCodexModelPick() {
+  const pick = landsCodexPicked(), c = landsCodexChoices();
+  const opts = [...c.opts, ...(pick && !c.list.some((m) => m.value === pick) ? [[pick, pick]] : [])];
+  const reload = `<button class="nf-reload" data-ld="codex-reload" aria-label="Reload Codex's models"${c.reading ? " disabled" : ""}>${RELOAD_ICON}</button>`;
+  return `${cueSelect(`class="nf-in nf-sel ld-model" data-ld-model aria-label="Model new sessions start on"`, opts, pick || "default", { cls: "nf-csel" })}${reload}`;
+}
 /** Whether the Desk's lead is Pi (#1705): its new sessions are Pi, so the row lists Pi's models. */
 const landsPi = () => deskOf(lands.desk)?.lead?.harness === "pi";
 /** The machine whose Pi lists the models: the Desk's own ("" this Mac). */
@@ -902,6 +938,7 @@ document.addEventListener("click", (e) => {
   else if (act === "old-yes") return landsOldRemove();
   else if (act === "old-no") lands.old = null;
   else if (act === "pi-reload") readPiModels(true, landsPiOn());
+  else if (act === "codex-reload") landsCodexRead(true, landsPiOn());
   else if (act.startsWith("build-")) return landsBuildAct(act);
   else if (act === "close" || act === "scrim") return landsLeave();
   else if (act === "tell") return landsTell();

@@ -47,6 +47,10 @@ pub enum Start {
     New(String),
     /// An earlier conversation, picked up where it stopped.
     Resume(String),
+    /// A copy of conversation `from` that goes on as a new one (Fork), for an agent that forks as it opens the
+    /// conversation (Codex's `thread/fork`); `id`: what it's known by until the agent names the copy. Claude Code and
+    /// Pi fork by their arguments instead, starting `New`.
+    Fork { id: String, from: String },
 }
 
 impl Start {
@@ -57,7 +61,7 @@ impl Start {
 
     pub fn session_id(&self) -> &str {
         match self {
-            Start::New(id) | Start::Resume(id) => id,
+            Start::New(id) | Start::Resume(id) | Start::Fork { id, .. } => id,
         }
     }
 }
@@ -245,6 +249,8 @@ pub(super) fn for_machine(spec: &Spec) -> Result<HostCommand, String> {
     let script = MACHINE_SCRIPT;
     let argv: Vec<String> = ["/bin/sh", "-c", script, "cue-hosted"].into_iter().map(String::from).chain(args).collect();
     let mut env = vec![(super::HOSTED_ENV.to_string(), "1".to_string()), ("CUE_CWD".into(), spec.cwd.to_string_lossy().into_owned()), ("CUE_AGENT".into(), program), ("SHELL_SESSIONS_DISABLE".into(), "1".into())];
+    // Which session it is, as on this Mac (`environment`): its hook there takes itself as hosted for this one only.
+    env.push((super::HOSTED_SESSION_ENV.to_string(), hosted_session(spec)));
     if spec.agent == Agent::Pi {
         env.push(("CUE_PI_EXTENSION".into(), super::machine_host::PI_EXTENSION.into()));
         env.push((PI_SESSION_ENV.into(), spec.start.session_id().to_string()));
@@ -277,6 +283,7 @@ pub(super) fn arguments(spec: &Spec) -> Result<Vec<String>, String> {
     a.extend(match &spec.start {
         Start::New(_) => ["--session-id".to_string(), id.to_string()],
         Start::Resume(_) => ["--resume".to_string(), id.to_string()],
+        Start::Fork { .. } => return Err("Claude Code forks by its arguments (--fork-session), not by how it starts".into()),
     });
     if let Some(m) = spec.model.as_deref().filter(|m| !m.is_empty()) {
         a.extend(["--model".to_string(), m.to_string()]);
@@ -304,6 +311,9 @@ fn environment(c: &mut Command, spec: &Spec) {
         c.env_remove(k);
     }
     c.env(super::HOSTED_ENV, "1").env("CUE_CWD", &spec.cwd).env("CUE_AGENT_PATH", crate::focus::AGENT_PATH).env("SHELL_SESSIONS_DISABLE", "1");
+    // Which session it is (#1713): an agent started inside this one (from a tool) inherits CUE_HOSTED, and Cue's hook
+    // takes itself as hosted only for this session. A new Codex picks its own id: named by its marker (`hosted_session`).
+    c.env(super::HOSTED_SESSION_ENV, hosted_session(spec));
     if let Ok((Some((k, v)), _)) = crate::focus::permission_flags(spec.agent.program(), spec.mode()) {
         c.env(k, v);
     }
@@ -314,6 +324,15 @@ fn environment(c: &mut Command, spec: &Spec) {
     }
     if spec.agent == Agent::Pi {
         c.env(PI_SESSION_ENV, spec.start.session_id()).env("CUE_PI_EXTENSION", super::pi_extension());
+    }
+}
+
+/// HOSTED_SESSION_ENV for `spec`: its session id, or for a brand-new Codex (which picks its own) `codex-new:` and the
+/// id Cue picked, whose marker holds Codex's once it's known (hosted/mod.rs `named_session`).
+fn hosted_session(spec: &Spec) -> String {
+    match (&spec.start, spec.agent) {
+        (Start::New(id), Agent::Codex) => format!("{}{id}", super::CODEX_NEW),
+        (start, _) => start.session_id().to_string(),
     }
 }
 
@@ -393,6 +412,16 @@ mod tests {
         assert_eq!(cwd, "/tmp");
         let get = |k: &str| env.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
         assert_eq!(get(crate::hosted::HOSTED_ENV), Some("1"), "marked hosted");
+        assert_eq!(get(crate::hosted::HOSTED_SESSION_ENV), Some("0f0e-11"), "for this session only");
+        let codex = |start| for_host(&Spec { agent: Agent::Codex, ..spec(start) }).unwrap().env;
+        let named = |env: Vec<(String, String)>| env.into_iter().find(|(k, _)| k == crate::hosted::HOSTED_SESSION_ENV).map(|(_, v)| v);
+        assert_eq!(named(codex(Start::New("0f0e-12".into()))), Some(format!("{}0f0e-12", crate::hosted::CODEX_NEW)), "a new Codex picks its own id: named by its marker");
+        assert_eq!(named(codex(Start::Resume("th-1".into()))), Some("th-1".into()));
+        // On another machine the same (#1713): its hook there knows it is hosted, and doesn't show it twice.
+        let there = |agent, start| named(for_machine(&Spec { agent, machine: "box".into(), ..spec(start) }).unwrap().env);
+        assert_eq!(there(Agent::Codex, Start::Resume("th-1".into())), Some("th-1".into()));
+        assert_eq!(there(Agent::Codex, Start::New("0f0e-12".into())), Some(format!("{}0f0e-12", crate::hosted::CODEX_NEW)));
+        assert_eq!(there(Agent::Claude, Start::New("0f0e-13".into())), Some("0f0e-13".into()));
         assert!(get("TMUX").is_none() && get("CLAUDECODE").is_none(), "nothing that would make it think it's inside another session");
         assert_eq!(get("HOME").map(str::to_string), std::env::var("HOME").ok(), "and the rest of Cue's own");
     }

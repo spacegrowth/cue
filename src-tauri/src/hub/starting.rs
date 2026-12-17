@@ -66,7 +66,11 @@ pub(crate) fn start_session_with(h: &Arc<Hub>, agent: &str, cwd: &str, message: 
 /// handed to it once it's up. Its id is known when it has started (Cue's pick, or Codex's), so the session is in
 /// Active at once.
 pub(crate) fn start_hosted(h: &Arc<Hub>, agent: Agent, dir: &str, message: &str, name: &str, opts: &StartOpts, saved: &[crate::uploads::Saved]) -> Result<serde_json::Value, String> {
-    let start = Start::fresh();
+    // A Codex fork opens as a copy of its conversation (`thread/fork`); Claude Code and Pi fork by their arguments.
+    let start = match Start::fresh() {
+        Start::New(id) if agent == Agent::Codex && !opts.fork_of.is_empty() => Start::Fork { id, from: opts.fork_of.clone() },
+        fresh => fresh,
+    };
     let sid = start.session_id().to_string();
     let (mut args, model) = model_apart(agent, flag_words(&opts.extra)?);
     fork_selection(agent, opts, &sid, &mut args)?;
@@ -90,14 +94,12 @@ pub(crate) fn start_hosted(h: &Arc<Hub>, agent: Agent, dir: &str, message: &str,
     Ok(serde_json::json!({ "session_id": sid, "detail": format!("Started {}, {where_}", agent.name()) }))
 }
 
-/// A fork's checks before it starts: Claude Code or Pi, and Claude Code keeps a copy of its MCP selection (unless one
-/// was picked for it), passed in `args`. Nothing for a new conversation.
+/// A fork's MCP selection: Claude Code keeps a copy of its own (unless one was picked for it), passed in `args`.
+/// Nothing for a new conversation.
 fn fork_selection(agent: Agent, opts: &StartOpts, sid: &str, args: &mut Vec<String>) -> Result<(), String> {
-    if opts.fork_of.is_empty() || agent == Agent::Pi {
+    // Pi and Codex have no MCP selection of Cue's to copy.
+    if opts.fork_of.is_empty() || agent != Agent::Claude {
         return Ok(());
-    }
-    if agent != Agent::Claude {
-        return Err("Fork works with Claude Code and Pi sessions".into());
     }
     let (was, now) = (crate::logs::mcp::selection_path(&opts.fork_of), crate::logs::mcp::selection_path(sid));
     if opts.machine.is_empty() && opts.mcp.is_none() && was.exists() && std::fs::copy(&was, &now).is_ok() {
@@ -139,6 +141,11 @@ fn trusted_or_asked(agent: Agent, opts: &StartOpts, dir: &str, machine_trusts: b
 /// is followed back), and has its name for Claude Code's own list too (/resume), as a fork in a terminal had it.
 /// The conversation it forks from, if it's a fork.
 fn name_and_fork(agent: Agent, origin: &Origin, opts: &StartOpts, name: &str, args: &mut Vec<String>) -> Option<String> {
+    // Codex takes neither on its line: a fork opens as a copy of its conversation (Start::Fork, `thread/fork`), and its
+    // name (a new one's or a fork's) goes as Codex's own `thread/name/set` once it's open (first_message).
+    if agent == Agent::Codex {
+        return None;
+    }
     // Pi writes a fork's conversation as it starts (`--fork <id>`, under the new `--session-id`), so there's never an
     // unwritten fork to follow back or note.
     if agent == Agent::Pi && !opts.fork_of.is_empty() {
@@ -200,8 +207,18 @@ fn run_started(h: &Arc<Hub>, origin: &Origin, start: Start, opts: &StartOpts, wi
 /// The started session in Active under its name, and its first message (and images) handed to it.
 fn first_message(h: &Arc<Hub>, origin: Origin, name: &str, message: &str, saved: &[crate::uploads::Saved]) -> Result<(), String> {
     let sid = origin.session_id.clone();
+    let codex = origin.harness == "codex";
     h.started(origin, "", &[]);
-    h.name_new(&sid, name);
+    // Codex takes no name on its command line (Claude Code's `-n`, Pi's `--name`): it's given + New's name (or a
+    // fork's) here, once, now that its thread is open, the way a rename gives it one, without a rename's Desk side
+    // effect. A name it didn't take shows in the chat's rename notice (`name_new_told`); the session starts anyway.
+    if codex && !name.trim().is_empty() {
+        if let Err(e) = h.name_new_told(&sid, name) {
+            eprintln!("cue: Codex {sid} didn't take its name: {e}");
+        }
+    } else {
+        h.name_new(&sid, name);
+    }
     if !message.trim().is_empty() || !saved.is_empty() {
         // Under its typing gate (no lock held here): a reply sent meanwhile waits for this one.
         h.send_to_hosted(&sid, message, saved, false)?;

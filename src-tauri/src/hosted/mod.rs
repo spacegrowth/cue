@@ -19,6 +19,9 @@
 
 mod agent_check;
 mod codex;
+mod codex_hooks;
+pub mod codex_models;
+pub(crate) mod codex_once;
 mod conn;
 mod driver;
 mod host_key;
@@ -40,6 +43,8 @@ mod wire;
 
 #[cfg(test)]
 mod codex_tests;
+#[cfg(test)]
+mod codex_cue_tests;
 #[cfg(test)]
 mod compat_tests;
 #[cfg(test)]
@@ -83,6 +88,94 @@ use serde_json::Value;
 /// Set in a hosted session's environment, so Cue's own hook (hook.rs), run by that session, stays out of the
 /// way: Cue already hears everything from the session itself.
 pub const HOSTED_ENV: &str = "CUE_HOSTED";
+
+/// The session Cue started a hosted agent on, beside HOSTED_ENV: an agent started from a tool inside that session
+/// inherits both, and the hook stays out of the way only for this very session (hook.rs `hosted_here`).
+pub const HOSTED_SESSION_ENV: &str = "CUE_HOSTED_SESSION";
+
+/// HOSTED_SESSION_ENV for a brand-new Codex (`codex-new:<the id Cue picked>`): Codex picks its own id, known only once
+/// its `thread/start` answers, so the hook reads that id from a marker file (`codex_new_marker`) Cue writes (#1713).
+pub const CODEX_NEW: &str = "codex-new:";
+
+/// The marker for a brand-new Codex Cue started as `picked`: empty until Codex says its own id, then that id.
+pub fn codex_new_marker(picked: &str) -> std::path::PathBuf {
+    crate::server::cue_dir().join("hosted").join(format!("codex-new-{picked}"))
+}
+
+/// Written as Cue launches a brand-new Codex (`real` empty), then again with the id Codex picked, once known. The
+/// waiting state is cleared then: from that point its hook is hosted only for that id. Written whole to a file beside
+/// it and renamed into place, so a hook never reads it half-written (empty would mean any session is hosted).
+pub fn mark_codex_new(picked: &str, real: &str) {
+    let path = codex_new_marker(picked);
+    let part = path.with_file_name(format!(".codex-new-{picked}.{}", std::process::id()));
+    let wrote = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| std::fs::write(&part, real)).and_then(|_| std::fs::rename(&part, &path));
+    if let Err(e) = wrote {
+        let _ = std::fs::remove_file(&part);
+        eprintln!("cue: a new Codex's marker wasn't written, so its hook may take it for a terminal session: {e}");
+    }
+}
+
+/// A brand-new Codex's marker taken away: its start failed (`picked`, the id Cue picked).
+pub fn unmark_codex_new(picked: &str) {
+    let _ = std::fs::remove_file(codex_new_marker(picked));
+}
+
+/// The markers that name `real` (a Codex session that ended, or whose process went) taken away.
+pub fn forget_codex_new(real: &str) {
+    for (path, named) in codex_new_markers() {
+        if named == real {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
+/// As Cue starts: the markers an earlier Cue left (last written before `before`, this Cue's start) taken away, but
+/// those of the Codexes still running under cue-host (`running`, their own ids), whose hooks still read them. One
+/// written since (a Codex this Cue started meanwhile: the pickup runs on its own thread) is never touched.
+pub fn clear_codex_new_markers(running: &[String], before: std::time::SystemTime) {
+    for (path, named) in codex_new_markers() {
+        let earlier = std::fs::metadata(&path).and_then(|m| m.modified()).is_ok_and(|t| t < before);
+        if earlier && (named.is_empty() || !running.contains(&named)) {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
+/// Every marker there is, with the id it holds (empty: not told yet).
+fn codex_new_markers() -> Vec<(std::path::PathBuf, String)> {
+    let Ok(dir) = std::fs::read_dir(crate::server::cue_dir().join("hosted")) else { return vec![] };
+    dir.flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("codex-new-"))
+        .map(|e| (e.path(), std::fs::read_to_string(e.path()).unwrap_or_default().trim().to_string()))
+        .collect()
+}
+
+/// Which session a hook's HOSTED_SESSION_ENV says Cue started (hook.rs `hosted_here`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Named {
+    /// Any: none named (an older Cue), or a brand-new Codex whose marker waits for its id (no agent inside it yet).
+    Any,
+    /// This session.
+    Id(String),
+    /// A brand-new Codex with no marker on this Mac (its marker gone, or a hook on another machine reading for itself):
+    /// only its process can tell (its parent is Cue or cue-host). A machine's hook events are read on this Mac,
+    /// where its marker is (machines/hooks/events.rs).
+    ByProcess,
+}
+
+/// What the hook's HOSTED_SESSION_ENV `named` stands for: itself, or for a brand-new Codex the id its marker holds
+/// (`marker`: its text, None when there's none).
+pub fn named_session(named: Option<String>, marker: impl Fn(&str) -> Option<String>) -> Named {
+    let Some(named) = named.filter(|n| !n.is_empty()) else { return Named::Any };
+    match named.strip_prefix(CODEX_NEW) {
+        Some(picked) => match marker(picked).map(|m| m.trim().to_string()) {
+            None => Named::ByProcess,
+            Some(m) if m.is_empty() => Named::Any,
+            Some(m) => Named::Id(m),
+        },
+        None => Named::Id(named),
+    }
+}
 
 /// Cue's Pi extension (pi/cue.ts) a hosted Pi on this Mac loads (launch.rs): the app bundle's copy, else, in a
 /// development build, this checkout's (as `cue connect pi` finds it, lib.rs).
@@ -131,12 +224,18 @@ pub enum HostedEvent {
     Compacting { done: bool },
     /// Its compacting ended without a summary (a `compact_result` other than "success"): the Desk hands it off.
     CompactFailed,
+    /// Its compacting was stopped before it wrote its summary (Stop, during Codex's Compact): nothing was compacted,
+    /// and nothing failed either (no hand-off).
+    CompactStopped,
     /// It ran one of its own commands (`/compact`) between turns, saying nothing: no turn and no reply (#1389). A
     /// command you sent as a message is settled by it.
     CommandRan { text: String },
     /// The plan's usage, as the status line reports it (`five_hour` / `seven_day`, each with
     /// `used_percentage` and `resets_at` in seconds): a hosted session has no status line to say it.
     Rates(Value),
+    /// Its own name for the conversation is now `name` (Codex's `thread/name/updated`: given in Cue, or in another of
+    /// its apps), which Cue shows as it follows a /name typed into Pi.
+    Named { name: String },
     /// What you'd likely type next (Claude's prompt suggestion), after a turn with an obvious next step.
     Suggested { text: String },
     /// It needs an answer from you before it goes on (`Session::answer`).
@@ -153,7 +252,7 @@ pub enum HostedEvent {
     Exited { code: Option<i32>, during_turn: bool, last_words: String },
 }
 
-/// A picture sent with a message, for an agent that takes pictures in its messages (Pi): its type and its bytes in
+/// A picture sent with a message, for an agent that takes pictures in its messages (Pi, Codex): its type and its bytes in
 /// base64. Read on this Mac from the upload, so it goes the same way to a session on a machine.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Image {

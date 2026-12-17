@@ -383,7 +383,7 @@ const LP_BOX_RUNS = [["", "once, now"], ["daily", "daily 02:00"], ["weekly", "we
 function lpBoxSid(key) {
   try { return (typeof deskBoxSid === "function" && deskBoxSid(key)) || (typeof sidOfKey === "function" && sidOfKey(key)) || ""; } catch { return ""; }
 }
-/** Whether session `sid` can run a loop from its box: a Claude Code or Pi session Cue hosts on this Mac, with no loop running in
+/** Whether session `sid` can run a loop from its box: a Claude Code, Pi or Codex session Cue hosts on this Mac, with no loop running in
  *  it, that doesn't run a Desk (Make this a loop…'s rule, lpMenuItem). */
 function lpBoxCan(sid) {
   const s = sid && sessionOf(sid);

@@ -14,10 +14,33 @@ impl Hub {
         run.live_usd = 0.0;
         run.cost_seen = total;
         let log = self.read(|st| st.sessions.origin(&run.session_id)).map(|o| o.transcript_path).unwrap_or_default();
+        // A Codex reports no cost (#1713): only its tokens are counted (its card shows them), and its loop has no spend
+        // limit (ipc::check_more, CODEX_NO_SPEND).
         let (tokens, at) = tokens_since(&log, run.log_at);
         run.tokens += tokens;
         run.log_at = at;
     }
+}
+
+/// The running totals (`total_token_usage.total_tokens`) a Codex rollout's token_count events in `text` report, in
+/// order: Codex's count of every token the session used so far, which starts again after a compaction or a resume.
+fn codex_totals(text: &str) -> Vec<u64> {
+    text.lines().filter(|l| l.contains("\"token_count\"")).filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .filter_map(|v| v.pointer("/payload/info/total_token_usage/total_tokens").and_then(Value::as_u64)).collect()
+}
+
+/// The tokens a Codex rollout's calls used after byte `from` (`bytes`: the whole file, up to its last whole line),
+/// counted step by step from the last total before `from` (0 with none): each rise is added, a repeated total adds
+/// nothing, and a total lower than the one before (Codex counting afresh) adds that new total (#1713).
+fn codex_tokens(bytes: &[u8], from: usize) -> u64 {
+    let (before, after) = bytes.split_at(from.min(bytes.len()));
+    let mut last = codex_totals(&String::from_utf8_lossy(before)).last().copied().unwrap_or(0);
+    let mut used = 0;
+    for total in codex_totals(&String::from_utf8_lossy(after)) {
+        used += if total >= last { total - last } else { total };
+        last = total;
+    }
+    used
 }
 
 /// What its lead's turn cost (`spent`), on the run and in the part it was spent in: the commit turn after green, before
@@ -60,6 +83,12 @@ fn tokens_since(path: &str, at: u64) -> (u64, u64) {
         return (0, from);
     }
     let whole = bytes.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
+    // A Codex rollout (#1713): its running total's growth since `from`, read against the whole file.
+    if crate::logs::steps::harness_of(path) == "codex" {
+        let all = std::fs::read(path).unwrap_or_default();
+        let end = (from as usize + whole).min(all.len());
+        return (codex_tokens(&all[..end], from as usize), from + whole as u64);
+    }
     let text = String::from_utf8_lossy(&bytes[..whole]);
     let mut seen = std::collections::HashSet::new();
     let mut tokens = 0;
@@ -78,6 +107,32 @@ fn tokens_since(path: &str, at: u64) -> (u64, u64) {
 #[cfg(test)]
 mod spend_tests {
     use super::tokens_since;
+
+    #[test]
+    fn a_codex_loops_tokens_are_its_running_totals_growth_and_never_priced() {
+        let p = std::env::temp_dir().join(format!("cue-codex-tokens-{}.jsonl", std::process::id()));
+        let call = |total: u64, last: u64| format!("{{\"timestamp\":\"2026-12-16T10:00:00Z\",\"type\":\"event_msg\",\"payload\":{{\"type\":\"token_count\",\"info\":{{\"total_token_usage\":{{\"total_tokens\":{total}}},\"last_token_usage\":{{\"input_tokens\":{last},\"cached_input_tokens\":0,\"output_tokens\":0,\"total_tokens\":{last}}}}}}}}}\n");
+        let head = "{\"timestamp\":\"2026-12-16T10:00:00Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"c\"}}\n";
+        // Turn 1: two calls, 1.1M in all.
+        let turn1 = format!("{}{}", call(600_000, 600_000), call(1_100_000, 500_000));
+        std::fs::write(&p, format!("{head}{turn1}")).unwrap();
+        let path = p.to_string_lossy().to_string();
+        let (tokens, at) = tokens_since(&path, 0);
+        assert_eq!(tokens, 1_100_000);
+        // Turn 2 starts by repeating the total (no new call), then one call of 100k: only that 100k is new.
+        let turn2 = format!("{}{}", call(1_100_000, 500_000), call(1_200_000, 100_000));
+        std::fs::write(&p, format!("{head}{turn1}{turn2}")).unwrap();
+        let (tokens, _) = tokens_since(&path, at);
+        assert_eq!(tokens, 100_000, "the repeated total isn't counted again");
+        assert_eq!(super::priced_since(&path, 0), 0.0, "Codex reports no cost: Cue puts no dollar figure on it");
+        // Codex compacts: its total starts again (50k), then grows to 80k. 50k + 30k, not nothing.
+        let (_, at2) = tokens_since(&path, 0);
+        let turn3 = format!("{}{}", call(50_000, 50_000), call(80_000, 30_000));
+        std::fs::write(&p, format!("{head}{turn1}{turn2}{turn3}")).unwrap();
+        let (tokens, _) = tokens_since(&path, at2);
+        assert_eq!(tokens, 80_000, "after a reset each new total counts as fresh growth");
+        let _ = std::fs::remove_file(&p);
+    }
 
     #[test]
     fn a_line_still_being_written_is_counted_once_it_is_whole() {
@@ -166,7 +221,7 @@ impl Hub {
     }
 }
 
-/// What the replies a Claude Code transcript holds after byte `at` cost at list prices (each message once, by its
+/// What the replies a Claude Code transcript (a Codex rollout: nothing) holds after byte `at` cost at list prices (each message once, by its
 /// model; one Cue can't price counts nothing). Whole lines only; nothing is marked as read.
 fn priced_since(path: &str, at: u64) -> f64 {
     use std::io::{Read, Seek};
@@ -179,6 +234,10 @@ fn priced_since(path: &str, at: u64) -> f64 {
     }
     let whole = bytes.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
     let text = String::from_utf8_lossy(&bytes[..whole]);
+    // A Codex reports no cost and Cue prices no OpenAI model (#1713): nothing, never a made-up figure.
+    if crate::logs::steps::harness_of(path) == "codex" {
+        return 0.0;
+    }
     let mut seen = std::collections::HashSet::new();
     let mut total = 0.0;
     for line in text.lines().filter(|l| l.contains("\"usage\"")) {

@@ -61,6 +61,10 @@ pub struct Stint {
     pub until: Option<u64>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub next: String,
+    /// What that session was (#1713): "claude", "pi" or "codex", so its page draws a closed or gone holder's messages
+    /// as that agent's. "" when Cue no longer knows: drawn as Claude Code's.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub harness: String,
 }
 
 /// A lead's note on an item nobody held when it was said (#1225), kept for whoever takes the item.
@@ -437,6 +441,11 @@ pub struct DeskItem {
     /// moved on still ends the window of an item its old holder kept (desk/hub/core/view.rs `held_window`, #302).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub held_before: Vec<(String, u64, u64)>,
+    /// What each holder in `held_from` and `held_before` was ("claude", "pi", "codex"), by its session: recorded as its
+    /// stint starts, while the session is there to say (desk/hub/core/desk.rs), so its page names a holder long gone by
+    /// its own agent (view.rs `stint_harness`, #1713).
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub held_harness: HashMap<String, String>,
     /// Its stints with each session, oldest first, for its page to draw that session's chat for those times (#575):
     /// worked out as it's shown (desk/hub/core/view.rs `stints`), never saved.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -600,6 +609,17 @@ impl DeskItem {
             let over = self.held_before.len().saturating_sub(HELD_KEPT);
             self.held_before.drain(..over);
         }
+    }
+
+    /// Session `sid`, holding it now, is a `harness` session: kept for its stint; holders of stints no longer kept are
+    /// let go.
+    pub(crate) fn held_harness_is(&mut self, sid: &str, harness: String) {
+        if harness.is_empty() {
+            return;
+        }
+        self.held_harness.insert(sid.to_string(), harness);
+        let (now, before) = (&self.held_from, &self.held_before);
+        self.held_harness.retain(|s, _| now.as_ref().is_some_and(|(by, _)| by == s) || before.iter().any(|(by, _, _)| by == s));
     }
 
     /// Reopened from your check now (#448): see `reopened`.

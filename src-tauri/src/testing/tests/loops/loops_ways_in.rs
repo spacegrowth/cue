@@ -81,13 +81,13 @@ fn a_chats_loop_card_gets_its_own_session_while_the_chats_loop_waits_on_a_questi
 }
 
 #[test]
-fn a_chats_loop_card_gets_its_own_session_from_a_chat_on_a_machine_or_one_that_isnt_claude() {
+fn a_chats_loop_card_gets_its_own_session_from_a_chat_on_a_machine() {
+    // A Codex chat leads its own (#1713): loops/loop_codex.rs.
     let w = World::new();
     let dir = repo(&w, "proj", "feature");
     let folder = std::path::Path::new(&dir);
     w.session("far").claude().hosted().in_folder(folder).on_machine("box").started();
-    w.session("cx").codex().hosted().in_folder(folder).started();
-    for sid in ["far", "cx"] {
+    for sid in ["far"] {
         let launched = w.hosted.launched().len();
         let run = w.hub().loop_start_draft(sid, &card(&dir), false).unwrap().run;
         assert_ne!(run.session_id, sid, "{sid}");

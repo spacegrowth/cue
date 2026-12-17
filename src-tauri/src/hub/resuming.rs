@@ -95,6 +95,9 @@ pub(crate) fn end_session(h: &Arc<Hub>, session_id: &str) -> Result<String, Stri
     let session_id = session_id.to_string();
     {
         h.closable(&session_id)?;
+        // A brand-new Codex's marker (#1713) goes with it: nothing of it is left to ask. The mode it was started with
+        // stays: a closed session can be reopened (it goes only when the session is deleted, `purge`).
+        crate::hosted::forget_codex_new(&session_id);
         // Its machine can't be reached: nothing to end there now; it's taken out of Cue.
         if h.unreachable(&session_id) {
             h.forget(&session_id);

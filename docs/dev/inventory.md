@@ -16,11 +16,11 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | What | Count |
 |---|---|
 | `#[tauri::command]` | 225 (3 sync) |
-| Lock declarations (static or field) | 157 |
-| Lock acquisitions | 384 |
+| Lock declarations (static or field) | 159 |
+| Lock acquisitions | 388 |
 | Lock-graph edges | 75 |
-| Spawn sites | 107 |
-| External calls: fs / db / process / notify / login / socket | 750 / 550 / 87 / 4 / 1 / 5 |
+| Spawn sites | 108 |
+| External calls: fs / db / process / notify / login / socket | 770 / 550 / 89 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -66,7 +66,7 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `mcp_apply` | async | `ipc/chat.rs::mcp_apply` | ipc::with_hub |
 | `mcp_apply_clear` | async | `ipc/chat.rs::mcp_apply_clear` | ipc::with_hub |
 | `session_log` | async | `ipc/chat.rs::session_log` | ipc::blocking |
-| `transcript_page` | async | `ipc/chat.rs::transcript_page` | ipc::blocking |
+| `transcript_page` | async | `ipc/chat.rs::transcript_page` | ipc::with_hub |
 | `session_log_page` | async | `ipc/chat.rs::session_log_page` | ipc::blocking |
 | `focus_live` | async | `ipc/chat.rs::focus_live` | ipc::with_hub |
 | `btw` | async | `ipc/chat.rs::btw` | ipc::with_hub |
@@ -270,7 +270,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `commands.rs::READING` | `Mutex<Option<HashSet<String>>>` | "READING" (3 sites) |
 | `config.rs::ON_CHANGE` | `std::sync::OnceLock<Box<dynFn()+Send+Sync>>` | — |
 | `config/cache.rs::KEPT` | `RwLock<Option<Kept>>` | "config in memory" (3 sites) |
-| `config/cache.rs::FILE` | `Mutex<()>` | "config file" (3 sites) |
+| `config/cache.rs::FILE` | `Mutex<()>` | "config file" (4 sites) |
 | `config/mac.rs::Kept.facts` | `RwLock<Option<Facts>>` | "what macOS says" (2 sites) |
 | `db/handoffs.rs::Kept.kept` | `Mutex<Option<(u64,std::time::Instant,T)>>` | "a kept db answer" (2 sites) |
 | `db/loop_runs.rs::RUN_WRITES` | `std::sync::Mutex<()>` | "loop run writes" (4 sites) |
@@ -298,8 +298,10 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `desk/lead_skills.rs::W` | `OnceLock<Mutex<HashSet<String>>>` | — |
 | `desk/preview.rs::CARRIED` | `Mutex<Vec<Carried>>` | "preview" (5 sites) |
 | `extensions.rs::ONE` | `std::sync::Mutex<()>` | "extensions log" (1 sites) |
+| `hook/agent_proc.rs::FOUND` | `std::sync::OnceLock<AgentProc>` | — |
 | `hook/slow.rs::RUN` | `Mutex<Option<Run>>` | "hook run timing" (1 sites) |
 | `hosted/agent_check.rs::P` | `OnceLock<Mutex<HashSet<(String,&'staticstr)>>>` | — |
+| `hosted/codex_models.rs::KEPT` | `std::sync::LazyLock<(std::sync::Mutex<Kept>,std::sync::Condvar)>` | — |
 | `hosted/driver.rs::Driver.protocol` | `Mutex<Box<dynProtocol>>` | "hosted session: protocol" (1 sites) |
 | `hosted/driver.rs::Driver.last_words` | `Mutex<VecDeque<String>>` | "hosted session: last words" (2 sites) |
 | `hosted/driver.rs::Driver.asked` | `Mutex<HashMap<String,Sender<Result<Value,String>>>>` | "hosted session: asked" (3 sites) |
@@ -421,7 +423,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `voice/talk.rs::LAUNCH` | `Mutex<Option<Launch>>` | "talk launch" (2 sites) |
 | `voice/talk/colors.rs::OWN` | `std::sync::Mutex<(f64,f64)>` | "talk own hue" (2 sites) |
 
-Lock names not matched to a declaration: "FOUND" (4 sites), "agent checks passed" (2 sites), "caches" (5 sites), "command list reader" (2 sites), "copies" (7 sites), "desk skills plugin" (2 sites), "desk: found after-landing steps" (2 sites), "desk: lands undos" (7 sites), "desk: new Desk hellos" (2 sites), "disk ok" (1 sites), "ended sessions read for their edits" (2 sites), "full disks" (2 sites), "full run items" (2 sites), "hosts: a session's queue" (2 sites), "hosts: older hosts" (8 sites), "hosts: sessions" (8 sites), "leads sweeping for Away" (4 sites), "logs read for their edits" (4 sites), "machine hosts placed" (2 sites), "machine tails" (6 sites), "machine tails: expect" (3 sites), "music: Listen's holds" (1 sites), "open_terms" (8 sites), "pi models kept" (2 sites), "remote poll schedule" (2 sites), "shell line: done" (2 sites), "shell line: timed out" (2 sites), "typing gate" (15 sites), "warm check folders" (2 sites), "watchers" (2 sites).
+Lock names not matched to a declaration: "FOUND" (4 sites), "agent checks passed" (2 sites), "caches" (5 sites), "codex models kept" (3 sites), "command list reader" (2 sites), "copies" (7 sites), "desk skills plugin" (2 sites), "desk: found after-landing steps" (2 sites), "desk: lands undos" (7 sites), "desk: new Desk hellos" (2 sites), "disk ok" (1 sites), "ended sessions read for their edits" (2 sites), "full disks" (2 sites), "full run items" (2 sites), "hosts: a session's queue" (2 sites), "hosts: older hosts" (8 sites), "hosts: sessions" (8 sites), "leads sweeping for Away" (4 sites), "logs read for their edits" (4 sites), "machine hosts placed" (2 sites), "machine tails" (6 sites), "machine tails: expect" (3 sites), "music: Listen's holds" (1 sites), "open_terms" (8 sites), "pi models kept" (2 sites), "remote poll schedule" (2 sites), "shell line: done" (2 sites), "shell line: timed out" (2 sites), "typing gate" (15 sites), "warm check folders" (2 sites), "watchers" (2 sites).
 
 ## Lock graph
 
@@ -530,6 +532,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/look.rs::github` | thread::spawn | 2 |
 | `extensions.rs::run_program` | thread::spawn | 1 |
 | `hook/slow.rs::start` | thread::spawn | 1 |
+| `hosted/codex_once.rs::Once::start` | thread::spawn | 1 |
 | `hosted/conn.rs::machine` | thread::spawn | 2 |
 | `hosted/host_link.rs::HostLink::lost` | thread::spawn | 1 |
 | `hosted/host_link.rs::HostLink::open` | thread::spawn | 2 |
@@ -617,7 +620,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (750)
+### fs (770)
 
 | In | Call | Times |
 |---|---|---|
@@ -703,6 +706,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/copies.rs::copies_of` | Path::is_dir | 1 |
 | `desk/hub/landing/copies.rs::within` | canonicalize | 2 |
 | `desk/hub/landing/copies.rs::work_on_main` | Path::exists | 1 |
+| `desk/hub/landing/copy_guard.rs::canon` | Path::exists | 1 |
 | `desk/hub/landing/copy_guard.rs::canon` | canonicalize | 1 |
 | `desk/hub/landing/copy_guard.rs::existing` | Path::is_dir | 1 |
 | `desk/hub/landing/disk.rs::Hub::desk_disk_landed` | Path::exists | 1 |
@@ -834,7 +838,6 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/lead/run.rs::Hub::loop_folder` | Path::is_dir | 1 |
 | `desk/hub/lead/stop_lead.rs::Hub::spellings_of` | canonicalize | 2 |
 | `desk/hub/theirs/by_hunk.rs::own_by_hunk` | read_to_string | 1 |
-| `desk/hub/theirs/by_hunk.rs::sent_by` | read_to_string | 1 |
 | `desk/hub/theirs/theirs.rs::change_left` | read_to_string | 1 |
 | `desk/hub/theirs/theirs.rs::not_theirs` | read_to_string | 1 |
 | `desk/hub/theirs/theirs.rs::own_part` | read_to_string | 1 |
@@ -875,6 +878,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `extensions.rs::stamp` | Path::is_dir | 1 |
 | `extensions.rs::stamp` | Path::metadata | 1 |
 | `extensions.rs::stamp` | read_dir | 1 |
+| `hook/agent_proc.rs::hosted_hook` | read_to_string | 1 |
 | `hook/mod.rs::put_executable` | Permissions::from_mode | 1 |
 | `hook/mod.rs::put_executable` | create_dir_all | 1 |
 | `hook/mod.rs::put_executable` | read_to_string | 1 |
@@ -895,6 +899,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hook/slow.rs::keep` | create_dir_all | 1 |
 | `hook/slow.rs::keep` | metadata | 1 |
 | `hook/slow.rs::keep` | rename | 1 |
+| `hosted/codex.rs::skills_root` | Path::is_dir | 1 |
 | `hosted/host_key.rs::load` | read_to_string | 1 |
 | `hosted/host_key.rs::random` | File::open | 1 |
 | `hosted/host_key.rs::store` | DirBuilder::new | 1 |
@@ -909,7 +914,16 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hosted/machine_host.rs::expected_sum` | read_to_string | 2 |
 | `hosted/machine_host.rs::put` | read | 1 |
 | `hosted/mod.rs::Image::of` | read | 1 |
+| `hosted/mod.rs::clear_codex_new_markers` | metadata | 1 |
+| `hosted/mod.rs::clear_codex_new_markers` | remove_file | 1 |
+| `hosted/mod.rs::codex_new_markers` | read_dir | 1 |
+| `hosted/mod.rs::codex_new_markers` | read_to_string | 1 |
+| `hosted/mod.rs::forget_codex_new` | remove_file | 1 |
+| `hosted/mod.rs::mark_codex_new` | remove_file | 1 |
+| `hosted/mod.rs::mark_codex_new` | rename | 1 |
+| `hosted/mod.rs::mark_codex_new` | write | 1 |
 | `hosted/mod.rs::pi_extension` | Path::exists | 1 |
+| `hosted/mod.rs::unmark_codex_new` | remove_file | 1 |
 | `hosted/older_builds.rs::clear` | remove_dir_all | 2 |
 | `hosted/older_builds.rs::clear` | remove_file | 1 |
 | `hosted/older_builds.rs::find` | Path::exists | 1 |
@@ -935,6 +949,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/activity.rs::written_ms` | metadata | 1 |
 | `hub/hosted.rs::Hub::resume_hosted_as` | Path::is_file | 1 |
 | `hub/hosted.rs::written_on_machine_known` | metadata | 1 |
+| `hub/hosted_allow.rs::read` | read_to_string | 1 |
 | `hub/hosted_fork.rs::written_as` | Path::is_file | 1 |
 | `hub/inbox_files.rs::copy_one` | Path::is_file | 1 |
 | `hub/inbox_files.rs::copy_one` | copy | 1 |
@@ -958,11 +973,11 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/loops/loop_spend.rs::priced_since` | Path::metadata | 1 |
 | `hub/loops/loop_spend.rs::tokens_since` | File::open | 1 |
 | `hub/loops/loop_spend.rs::tokens_since` | Path::metadata | 1 |
+| `hub/loops/loop_spend.rs::tokens_since` | read | 1 |
 | `hub/loops/loop_watch.rs::read_new` | File::open | 1 |
 | `hub/loops/loop_watch.rs::read_new` | Path::metadata | 1 |
 | `hub/loops/runner.rs::Hub::loop_begin` | metadata | 1 |
 | `hub/machine_rules.rs::for_machine` | read_to_string | 1 |
-| `hub/pi_allow.rs::read` | read_to_string | 1 |
 | `hub/ports.rs::hosts` | Path::is_file | 1 |
 | `hub/resuming.rs::find_conversation` | Path::is_dir | 2 |
 | `hub/resuming.rs::find_conversation` | Path::is_file | 3 |
@@ -1025,6 +1040,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `ipc/chat.rs::still_here` | Path::is_dir | 1 |
 | `ipc/chat.rs::subfolders` | Path::is_dir | 1 |
 | `ipc/chat.rs::subfolders` | read_dir | 1 |
+| `ipc/chat.rs::transcript_page_of` | read | 1 |
 | `ipc/docs.rs::doc_writer` | Path::canonicalize | 2 |
 | `ipc/docs.rs::in_scratch` | Path::is_dir | 1 |
 | `ipc/docs.rs::near` | Path::exists | 5 |
@@ -1062,7 +1078,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `ipc/sessions.rs::delete_transcript` | read_dir | 1 |
 | `ipc/sessions.rs::delete_transcript` | remove_dir_all | 1 |
 | `ipc/sessions.rs::delete_transcript` | remove_file | 1 |
-| `ipc/sessions.rs::fork` | Path::is_file | 1 |
+| `ipc/sessions.rs::fork` | Path::is_file | 2 |
+| `ipc/sessions.rs::lsof_program` | Path::is_file | 1 |
 | `ipc/settings.rs::how_to_open` | Path::is_dir | 1 |
 | `ipc/settings.rs::how_to_open` | canonicalize | 1 |
 | `ipc/settings.rs::image_data` | canonicalize | 1 |
@@ -1080,8 +1097,12 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `locking/sample.rs::trim` | remove_file | 1 |
 | `locking/stats.rs::resident_bytes` | read_to_string | 1 |
 | `logs/about.rs::read_one` | metadata | 1 |
-| `logs/archive.rs::index_folder` | Path::metadata | 1 |
+| `logs/archive.rs::codex_names` | read_to_string | 1 |
+| `logs/archive.rs::index_codex` | Path::is_dir | 1 |
+| `logs/archive.rs::index_codex` | read_dir | 1 |
+| `logs/archive.rs::index_file` | Path::metadata | 1 |
 | `logs/archive.rs::index_folder` | read_dir | 2 |
+| `logs/archive.rs::read_codex_entry` | File::open | 1 |
 | `logs/archive.rs::read_pi_entry` | File::open | 1 |
 | `logs/archive.rs::tail_of` | File::open | 1 |
 | `logs/archive.rs::tail_of` | Path::metadata | 1 |
@@ -1123,17 +1144,18 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `logs/repos.rs::head_file` | Path::is_file | 1 |
 | `logs/repos.rs::linked_gitdir` | read_to_string | 1 |
 | `logs/repos.rs::look_on_disk` | Path::exists | 1 |
+| `logs/steps/codex.rs::recent_context` | File::open | 1 |
+| `logs/steps/codex.rs::recent_context` | Path::metadata | 1 |
 | `logs/steps/detail.rs::detail` | metadata | 1 |
 | `logs/steps/detail.rs::read_details` | File::open | 1 |
 | `logs/steps/edits.rs::agent_logs` | metadata | 1 |
 | `logs/steps/edits.rs::agent_logs` | read_dir | 1 |
-| `logs/steps/edits.rs::edited_files_by` | read_to_string | 2 |
 | `logs/steps/feed.rs::Head::read` | metadata | 1 |
 | `logs/steps/feed.rs::start_of` | File::open | 1 |
 | `logs/steps/helper.rs::helper_meta` | read | 1 |
 | `logs/steps/helper.rs::mtime_ms` | metadata | 1 |
-| `logs/steps/kind.rs::claude_shaped` | read_to_string | 1 |
 | `logs/steps/kind.rs::kind_of` | File::open | 1 |
+| `logs/steps/kind.rs::read_lossy` | read | 1 |
 | `logs/steps/pi.rs::pi_window` | read_to_string | 1 |
 | `logs/steps/reading.rs::read_log` | File::open | 1 |
 | `logs/steps/reading.rs::read_log` | Path::metadata | 1 |
@@ -1145,7 +1167,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `logs/transcript/activity.rs::activity` | metadata | 1 |
 | `logs/transcript/activity.rs::codex_activity` | metadata | 1 |
 | `logs/transcript/activity.rs::gist_of` | metadata | 1 |
-| `logs/transcript/conversation.rs::conversation_before` | read_to_string | 1 |
+| `logs/transcript/conversation.rs::conversation_before` | read | 1 |
 | `logs/transcript/conversation.rs::status_asks` | metadata | 1 |
 | `logs/transcript/mod.rs::find_claude_in` | Path::is_file | 1 |
 | `logs/transcript/mod.rs::find_claude_in` | read_dir | 1 |
@@ -1178,6 +1200,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `loop_check.rs::missing_script` | Path::is_file | 1 |
 | `loop_check.rs::runnable` | Path::is_dir | 1 |
 | `loop_check.rs::runnable` | Path::is_file | 1 |
+| `machines/hooks/events.rs::handle` | read_to_string | 1 |
 | `machines/hooks/events.rs::log` | OpenOptions::new | 1 |
 | `machines/hooks/events.rs::log` | metadata | 1 |
 | `machines/hooks/events.rs::log` | rename | 1 |
@@ -1766,7 +1789,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `uploads.rs::save` | db::private_dir | 1 |
 | `uploads.rs::save_kept` | db::private_dir | 1 |
 
-### process (87)
+### process (89)
 
 | In | Call | Times |
 |---|---|---|
@@ -1796,9 +1819,10 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `extensions.rs::ext_reveal` | /usr/bin/open | 1 |
 | `extensions.rs::run_program` | (program computed) | 1 |
 | `extensions.rs::run_program` | /bin/kill | 1 |
+| `hook/agent_proc.rs::ps` | /bin/ps | 1 |
+| `hook/agent_proc.rs::tty_of_pane` | (program computed) | 1 |
 | `hook/mod.rs::branch_in` | (program computed) | 1 |
-| `hook/mod.rs::ps` | /bin/ps | 1 |
-| `hook/mod.rs::tty_of_pane` | (program computed) | 1 |
+| `hosted/codex_once.rs::command` | (program computed) | 1 |
 | `hosted/launch.rs::command` | (program computed) | 1 |
 | `hosted/pi_models.rs::read` | (program computed) | 1 |
 | `hosted/running.rs::Running::end_left` | /bin/ps | 1 |
@@ -1813,6 +1837,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `ipc/loop_folder.rs::pick_file` | /usr/bin/osascript | 1 |
 | `ipc/loop_folder.rs::pick_folder` | /usr/bin/osascript | 1 |
 | `ipc/restore.rs::pane_screen` | (program computed) | 1 |
+| `ipc/sessions.rs::codex_running` | (program computed) | 1 |
 | `ipc/settings.rs::copy_text` | /usr/bin/pbcopy | 1 |
 | `ipc/settings.rs::open_link` | /usr/bin/open | 1 |
 | `lib.rs::activate_app` | open | 1 |

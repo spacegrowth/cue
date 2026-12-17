@@ -28,26 +28,39 @@ fn edited_path(tool: &str, input: &Value) -> Option<String> {
     input[key].as_str().filter(|p| !p.is_empty()).map(str::to_string)
 }
 
-/// `p` with its nearest folder that exists read through links (a file not made yet keeps its name).
+/// `p` where it really is: the part of it that exists (up to its first part not made yet) read through its links
+/// once, as the system reads it, so a `..` after a link goes up from where the link points (`copy/link/../f`, `link`
+/// to a folder outside the copy, is outside it); the rest added by its words, a `..` there going up a part
+/// (`copy/../elsewhere/f` is in `elsewhere`, never in `copy`, #1713). A file not made yet keeps its name. A `..` at
+/// the root stays there, and the root is "/".
 fn canon(p: &str) -> String {
-    let mut at = std::path::PathBuf::from(p);
-    let mut rest: Vec<std::ffi::OsString> = Vec::new();
-    loop {
-        if let Ok(c) = std::fs::canonicalize(&at) {
-            let mut c = c;
-            for r in rest.iter().rev() {
-                c.push(r);
-            }
-            return c.to_string_lossy().to_string();
+    use std::path::{Component, Path, PathBuf};
+    let parts: Vec<Component> = Path::new(p).components().collect();
+    let mut there = PathBuf::new();
+    let mut made = 0;
+    for c in &parts {
+        let next = there.join(c.as_os_str());
+        if !next.exists() {
+            break;
         }
-        match (at.file_name().map(|n| n.to_os_string()), at.parent().map(|p| p.to_path_buf())) {
-            (Some(n), Some(parent)) => {
-                rest.push(n);
-                at = parent;
+        there = next;
+        made += 1;
+    }
+    let mut out = if made > 0 { std::fs::canonicalize(&there).unwrap_or(there) } else { PathBuf::new() };
+    for c in &parts[made..] {
+        match c {
+            Component::CurDir => {}
+            // What's before it is real (read through its links) or not made yet: its parent is the real one.
+            Component::ParentDir => {
+                if !out.pop() && !out.has_root() {
+                    out.push("..");
+                }
             }
-            _ => return p.trim_end_matches('/').to_string(),
+            c => out.push(c.as_os_str()),
         }
     }
+    let s = out.to_string_lossy();
+    if s == "/" { s.to_string() } else { s.trim_end_matches('/').to_string() }
 }
 
 /// Whether `path` is `dir` or in it.
@@ -159,6 +172,11 @@ fn switches(g: &GitCall, dir: &str) -> bool {
 fn leaves(tool: &str, input: &Value, cwd: &str, repo: &str, copies: &[ItemTree]) -> Option<String> {
     let trees = copies.iter().find(|t| t.in_place).map(|t| format!("{}/{}", t.repo.trim_end_matches('/'), crate::desk::hub::landing::trees::TREES));
     if let Some(p) = edited_path(tool, input) {
+        // A path with no folder to read it from (a patch's relative path, its session's folder unknown): never read
+        // against Cue's own folder, it's taken as outside the copy.
+        if !p.starts_with('/') {
+            return (!copies.is_empty()).then(|| format!("{p} is outside it (a path with no folder to read it from)"));
+        }
         if trees.as_deref().is_some_and(|d| inside(&p, d)) {
             return Some(format!("{p} is in another copy of the project, outside it"));
         }
@@ -187,7 +205,8 @@ fn leaves(tool: &str, input: &Value, cwd: &str, repo: &str, copies: &[ItemTree])
 /// (#1510), if it does: any edit in it (main checkout or a copy), git's writing commands there, a worktree or branch.
 fn changes_waiting(tool: &str, input: &Value, cwd: &str, repo: &str) -> Option<String> {
     if let Some(p) = edited_path(tool, input) {
-        return outside(&p, repo, &[]).then(|| format!("{p} is in its repository"));
+        // No folder to read it from: it may be in it.
+        return (!p.starts_with('/') || outside(&p, repo, &[])).then(|| format!("{p} is in its repository"));
     }
     let command = input["command"].as_str()?;
     for (at, g) in git_calls(command, cwd) {
@@ -307,5 +326,52 @@ mod tests {
         assert_eq!(makes_own(&git_calls("git switch -c fix", "/r")[0].1), Some("a branch of your own"));
         assert_eq!(makes_own(&git_calls("git checkout -b fix", "/r")[0].1), Some("a branch of your own"));
         assert_eq!(makes_own(&git_calls("git branch fix-grip", "/r")[0].1), None, "made, not switched to (#1224)");
+    }
+
+    #[test]
+    fn a_path_climbing_out_of_a_copy_with_dots_is_outside_it() {
+        assert_eq!(canon("/no-such-cue-dir/copy/../elsewhere/f"), "/no-such-cue-dir/elsewhere/f");
+        assert_eq!(canon("/no-such-cue-dir/copy/./src/../a.rs"), "/no-such-cue-dir/copy/a.rs");
+        assert_eq!(canon("/../no-such-cue-dir/x"), "/no-such-cue-dir/x");
+        // The root stays the root: everything is inside it.
+        assert_eq!(canon("/"), "/");
+        assert_eq!(canon("/.."), "/");
+        assert!(inside("/no-such-cue-dir/f", "/"));
+        assert!(inside("/", "/"));
+        assert!(!inside("/no-such-cue-dir/copy/../elsewhere/f", "/no-such-cue-dir/copy"), "never made: read from its words");
+        assert!(inside("/no-such-cue-dir/copy/src/../a.rs", "/no-such-cue-dir/copy"));
+        let dir = std::env::temp_dir().join(format!("cue-dots-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("copy")).unwrap();
+        let d = dir.to_string_lossy();
+        assert!(!inside(&format!("{d}/copy/../elsewhere/f"), &format!("{d}/copy")), "the copy there, the rest not");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A relative path with no session folder to read it from is never read against Cue's own folder: outside.
+    #[test]
+    fn a_relative_path_with_no_folder_is_outside_the_copy() {
+        let copy = ItemTree { repo: "/no-such-cue-dir/r".into(), path: "/no-such-cue-dir/r-copy".into(), branch: "desk/1".into(), ..Default::default() };
+        let why = leaves("Write", &serde_json::json!({ "file_path": "a.txt" }), "", &copy.repo, std::slice::from_ref(&copy));
+        assert!(why.is_some_and(|w| w.contains("a.txt is outside it")));
+        assert!(leaves("Write", &serde_json::json!({ "file_path": "/no-such-cue-dir/r-copy/a.txt" }), "", &copy.repo, std::slice::from_ref(&copy)).is_none());
+        assert!(changes_waiting("Write", &serde_json::json!({ "file_path": "a.txt" }), "", "/no-such-cue-dir/r").is_some(), "waiting for a copy: it may be in its repository");
+    }
+
+    /// A link in the copy to a folder outside it: `..` after the link goes up from where it points, as the system
+    /// reads it, so `copy/link/../f` is outside the copy; and anything through the link is outside too.
+    #[test]
+    fn a_dot_dot_after_a_link_goes_up_from_where_the_link_points() {
+        let dir = std::env::temp_dir().join(format!("cue-link-dots-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("copy/src")).unwrap();
+        std::fs::create_dir_all(dir.join("outside/deep")).unwrap();
+        std::os::unix::fs::symlink(dir.join("outside/deep"), dir.join("copy/link")).unwrap();
+        let (d, copy) = (dir.to_string_lossy().to_string(), format!("{}/copy", dir.to_string_lossy()));
+        assert!(!inside(&format!("{copy}/link/../f.txt"), &copy), "lands in outside/, not in the copy");
+        assert!(inside(&format!("{copy}/link/../f.txt"), &format!("{d}/outside")));
+        assert!(!inside(&format!("{copy}/link/new.txt"), &copy), "through the link: outside");
+        assert!(inside(&format!("{copy}/src/../new.txt"), &copy), "no link: `..` stays in it");
+        assert!(!inside(&format!("{copy}/link/../not-made/../../copy-sibling/f"), &copy));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
