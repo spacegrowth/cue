@@ -120,6 +120,7 @@ fn reopen_goes_to_a_fresh_session_with_a_hand_off_when_its_session_stays_on_anot
     assert!(it.reopen_note.is_empty() && it.back_message.is_empty() && it.moved_from.is_none(), "taken, so cleared");
 }
 
+/// Closed with its record gone, so there's nothing to resume (one Cue can resume comes back instead: idle_cap.rs, #1715).
 #[test]
 fn send_back_goes_to_a_fresh_session_when_its_session_is_closed() {
     let w = World::new();
@@ -127,6 +128,7 @@ fn send_back_goes_to_a_fresh_session_when_its_session_is_closed() {
     let (h, _) = holder_of(&w, &project, "Header jumps");
     w.hub().forget(&h);
     w.settle();
+    crate::db::delete_session(&h);
 
     w.hub().desk_item_act(&id, "send_back", "The shadow is gone too").unwrap();
     w.settle();
@@ -177,6 +179,8 @@ fn the_lead_sends_back_an_item_to_check_to_a_new_session_when_its_holder_has_lef
         let (h, _) = holder_of(&w, &project, "Header jumps");
         w.hub().forget(&h);
         w.settle();
+        // Its record gone too: nothing to resume (one Cue can resume comes back for a send back: idle_cap.rs, #1715).
+        crate::db::delete_session(&h);
         let lead = desk(&w, &project)["lead"]["sid"].as_str().unwrap().to_string();
         let at = sent_to(&w, &lead).len();
         ends(&w, &lead, &format!("ROUTE: #{id} -> {to}"));

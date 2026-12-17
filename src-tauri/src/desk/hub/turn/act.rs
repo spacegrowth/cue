@@ -896,6 +896,10 @@ impl Hub {
             }
             _ => {}
         }
+        // Its holder closed (idle past its Desk's limit, #1715): your words go to its own conversation, resumed.
+        if matches!(act, "send_back" | "note" | "note_now" | "phrase") && !text.trim().is_empty() {
+            self.desk_wake_holder(id);
+        }
         let now = now_ms();
         let fx = self.write(|st| act_on(st, id, act, text, now))?;
         // As shown once its sends are stamped (desk_done).

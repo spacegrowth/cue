@@ -10,7 +10,8 @@
 //! Cue can't reach waits until it can.
 //!
 //! Nothing closes until you say yes once (config::close_cold, asked in the window with the count that would close);
-//! after that on the ~10 s tick, a few at a time, off the main thread (usage.rs).
+//! after that on the ~10 s tick, a few at a time, off the main thread (usage.rs). On top of the days, a Desk keeps at
+//! most so many idle sessions open (idle_cap.rs, #1715).
 
 use super::*;
 use crate::sessions::Session;
@@ -76,18 +77,20 @@ impl Hub {
         }
         let ids = self.read(|st| due(st, now_ms()));
         for sid in ids.into_iter().take(CLOSE_PER_TICK) {
-            self.close_one_cold(&sid);
+            self.close_one_if(&sid, "cold and idle for days", can_close);
         }
+        // On top of the days, at most so many idle sessions a Desk (#1715, idle_cap.rs).
+        self.close_over_cap();
     }
 
-    /// Close `sid` as Close does, looked at once more under its typing gate: a message being sent to it right now
-    /// means it isn't idle (the next tick looks again).
-    fn close_one_cold(&self, sid: &str) {
+    /// Close `sid` as Close does, `still` looked at once more under its typing gate: a message being sent to it right
+    /// now means it isn't idle (the next tick looks again). `why` for the log.
+    pub(super) fn close_one_if(&self, sid: &str, why: &str, still: impl Fn(&Store, &Session, u64) -> bool) {
         let gate = self.typing_gate(sid);
         let Some(_typing) = super::send::turn_if_free(&gate) else { return };
-        let Some(origin) = self.read(|st| st.sessions.get(sid).filter(|s| can_close(st, s, now_ms())).map(|s| s.origin.clone())) else { return };
+        let Some(origin) = self.read(|st| st.sessions.get(sid).filter(|s| still(st, s, now_ms())).map(|s| s.origin.clone())) else { return };
         match super::resuming::close_hosted(self, origin) {
-            Ok(_) => eprintln!("cue: {sid} was cold and idle for days: closed (its chat is kept; Resume brings it back)"),
+            Ok(_) => eprintln!("cue: {sid} was {why}: closed (its chat is kept; Resume brings it back)"),
             Err(e) => eprintln!("cue: {sid} was due to close: {e}"),
         }
     }

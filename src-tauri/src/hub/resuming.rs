@@ -29,7 +29,7 @@ pub(crate) const CLOSED_DAYS: u64 = 30;
 pub(crate) const CLOSED_MAX: usize = 30;
 
 /// A closed session's saved record, if it can be brought back: ended, not live again, an agent Cue resumes.
-pub(crate) fn closed_record(h: &Arc<Hub>, session_id: &str) -> Result<crate::sessions::Parked, String> {
+pub(crate) fn closed_record(h: &Hub, session_id: &str) -> Result<crate::sessions::Parked, String> {
     if h.session_origin(session_id).is_some() || live::claude().iter().any(|q| q.session_id == session_id) {
         return Err("it's running again".into());
     }
@@ -40,7 +40,7 @@ pub(crate) fn closed_record(h: &Arc<Hub>, session_id: &str) -> Result<crate::ses
 
 /// The work behind Resume, for a parked or a closed session: hosted by Cue, here or on its machine. One that ran in a
 /// terminal comes back hosted too, its conversation picked up by its id.
-pub(crate) fn resume_record(h: &Arc<Hub>, mut p: crate::sessions::Parked, message: &str) -> Result<String, String> {
+pub(crate) fn resume_record(h: &Hub, mut p: crate::sessions::Parked, message: &str) -> Result<String, String> {
     // A closed Desk's lead brought back opens its Desk again (#1218).
     h.desk_reopen_led_by(&p.session.origin.session_id);
     let o = &p.session.origin;
@@ -138,7 +138,7 @@ pub(crate) fn close_hosted(h: &Hub, origin: Origin) -> Result<String, String> {
 /// selection, its record back. `unread`, the messages of yours it hadn't read when it was ended (⋯ → Restart session
 /// parks and resumes it), go to it first, in order, once each: ending it let its host's inbox go, so nothing else
 /// brings them, and the first turn it starts would be taken for theirs (#1361). Then `message` (Resume & send).
-pub(crate) fn resume_hosted(h: &Arc<Hub>, p: crate::sessions::Parked, unread: &[String], message: &str) -> Result<String, String> {
+pub(crate) fn resume_hosted(h: &Hub, p: crate::sessions::Parked, unread: &[String], message: &str) -> Result<String, String> {
     let o = Origin { agent_pid: None, ..p.session.origin.clone() };
     let sid = o.session_id.clone();
     let woken = h.resume_hosted_as(&o)?;

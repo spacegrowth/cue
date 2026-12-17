@@ -175,6 +175,7 @@ mod redraw;
 mod relaunch;
 mod rest;
 mod close_cold;
+mod idle_cap;
 mod reply_saves;
 mod sessions;
 mod sessions_edges;

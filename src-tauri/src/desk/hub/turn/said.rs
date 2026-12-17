@@ -906,6 +906,8 @@ impl Hub {
         if !said && held.is_empty() && !done_held && asked.is_empty() {
             return;
         }
+        // A closed holder its lines send back to or write to: resumed first, its own conversation (#1715).
+        self.desk_wake_for_lines(sid, text);
         let heard = self.turn_heard(sid, text, said, &held, &asked);
         let fx = self.write(|st| turn_said(st, sid, text, turn, said, heard));
         self.desk_done(fx);
