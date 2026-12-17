@@ -672,13 +672,14 @@ fn a_remote_ask_carries_claudes_always_choices_and_an_always_answer_carries_the_
     let answerer = std::thread::spawn(move || {
         for _ in 0..300 {
             std::thread::sleep(Duration::from_millis(100));
-            if let Some(f) = std::fs::read_dir(h2.join(".cue/in")).ok().and_then(|mut d| d.next()).and_then(|e| e.ok()) {
-                let ev: Value = serde_json::from_str(&std::fs::read_to_string(f.path()).unwrap()).unwrap();
+            // The question once it's whole, as Cue takes it: never the hook's `<id>.tmp` it's still writing, which
+            // a busy Mac (a full run) left there long enough to be read half written (#1717).
+            if let Some((f, id)) = question_in(&h2) {
+                let ev: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
                 let ask = to_cue("box", &ev).unwrap();
-                let id = f.path().file_stem().unwrap().to_string_lossy().to_string();
                 let pick = json!({ "type": "decision", "behavior": "allow_always", "permission": ask["suggestions"][0] });
                 let answer = crate::hook::to_claude(&pick, &ev["input"]).to_string();
-                std::fs::write(h2.join(format!(".cue/out/{id}.json")), answer_to(&f.path(), &answer)).unwrap();
+                send_answer(&h2, &id, &answer_to(&f, &answer));
                 return ask;
             }
         }
