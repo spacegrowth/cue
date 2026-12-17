@@ -98,7 +98,9 @@ const isHostedClaude = (sid) => { const s = sessionOf(sid); return !!s?.hosted &
  *  terminal on this Mac. */
 const isPiMcp = (sid) => { const s = sessionOf(sid); return s?.harness === "pi" && (!!s.hosted || !s.machine); };
 /** Its list is asked of the session itself (chat/mcp_live.js), not read from the folder's config. */
-const isLiveMcp = (sid) => isHostedClaude(sid) || isPiMcp(sid);
+/** A hosted Codex session: its own app server says its servers (ipc/mcp_codex.rs). */
+const isCodexMcp = (sid) => { const s = sessionOf(sid); return !!s?.hosted && s.harness === "codex"; };
+const isLiveMcp = (sid) => isHostedClaude(sid) || isPiMcp(sid) || isCodexMcp(sid);
 function mcpClose(sid) { moreFor = null; mcpPicking = false; if (sid) mcpPick.delete(sid); }
 document.addEventListener("change", (e) => {
   const cb = e.target.closest?.("[data-mcp-pick]");

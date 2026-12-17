@@ -209,6 +209,11 @@ impl<'w> Agent<'w> {
         self.open_ask(json!({"type": "ask", "kind": "question", "tool_name": "AskUserQuestion", "tool_input": input}))
     }
 
+    /// Its AskUserQuestion with `input` as given (several questions, pick-any).
+    pub fn ask_questions(&self, input: Value) -> Ask {
+        self.open_ask(json!({"type": "ask", "kind": "question", "tool_name": "AskUserQuestion", "tool_input": input}))
+    }
+
     /// Its PreToolUse hook checking a Bash `command` for Ask me before (hook.rs `guard`), on `branch`: the card it
     /// waits on, or None when it passes.
     pub fn guard_bash(&self, command: &str, branch: &str) -> Option<Ask> {

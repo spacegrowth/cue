@@ -127,8 +127,8 @@ impl Hub {
         let mut scope = seen.files;
         let team = self.read(|st| st.sessions.team(sid));
         let open: Vec<_> = team.iter().filter(|t| !matches!(t.state.as_str(), "committed" | "aside" | "reviewed")).collect();
-        // Teammates only for a loop on Claude Code: a Pi or Codex runs none (ipc `mates_refused`, #1713).
-        if !open.is_empty() && crate::ipc::mates_refused(&l.more.agent, &[Mate::default()]).is_none() {
+        // Its crew as the loop's teammates: a Claude lead's background agents, a Pi or Codex lead's crew members (#1714).
+        if !open.is_empty() {
             l.more.mates = open.iter().map(|t| Mate { name: t.name.clone(), what: t.what.clone(), files: t.files.clone() }).collect();
             l.more.sources.insert("mates".into(), "the team now".into());
             let kept: Vec<String> = team.iter().filter(|t| matches!(t.state.as_str(), "committed" | "reviewed")).map(|t| t.name.clone()).collect();

@@ -322,6 +322,32 @@ mod tests {
         }
     }
 
+    /// A stand-in `claude` (on PATH, never SHELL): a side question about a Claude Code session forks it for one answer,
+    /// saves nothing and reads the question from its input, on the model the session last used.
+    #[test]
+    fn a_claude_side_question_asks_a_fork_that_saves_nothing_and_comes_back_answered() {
+        let root = std::env::temp_dir().join(format!("cue-btw-claude-{}-{}", std::process::id(), crate::model::now_ms()));
+        let bin = root.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let seen = root.join("seen");
+        let fake = format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" > '{}'\nq=$(cat)\nprintf '{{\"type\":\"result\",\"result\":\"got: %s\",\"is_error\":false}}\\n' \"$q\"\n",
+            seen.display()
+        );
+        std::fs::write(bin.join("claude"), fake).unwrap();
+        std::process::Command::new("chmod").args(["+x", &bin.join("claude").to_string_lossy()]).status().unwrap();
+        let line = claude_line("abc-123", Some("claude-opus-4-6[1m]")).unwrap();
+        let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap_or_default());
+        let out = asked_for(Command::new("/bin/sh").args(["-c", &line]).env("PATH", path), "why X?", 30).unwrap();
+        assert_eq!(reply_full(&out).map(|a| a.text), Ok("got: why X?".to_string()), "{}", String::from_utf8_lossy(&out.stderr));
+        let args = std::fs::read_to_string(&seen).unwrap();
+        for flag in ["-p --resume abc-123 --fork-session --no-session-persistence", "--output-format json", "--model claude-opus-4-6[1m]"] {
+            assert!(args.contains(flag), "{flag}: {args}");
+        }
+        assert!(claude_line("a b; rm", None).is_err(), "only a session id goes on its line");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// A stand-in `pi` that writes to the conversation it's given (as Pi does) and answers: the session's own
     /// file stays byte for byte as it was, the copy's folder is gone afterwards, and nothing of Cue's reaches it.
     #[test]

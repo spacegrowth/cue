@@ -142,6 +142,9 @@ impl Feed {
         // started mid-file, so it isn't this turn's.
         // A total lower than the last one: Codex counted afresh (a compaction or a resume, #1713), so it's a new call too.
         let reset = total > 0 && total < self.codex_total;
+        if total > 0 {
+            m.tokens = total;
+        }
         if total > self.codex_total || reset {
             if let Some(t) = self.turns.last_mut() {
                 t.tokens += if self.codex_total > 0 && !reset { total - self.codex_total } else { n(last.and_then(|l| l.get("total_tokens"))) };

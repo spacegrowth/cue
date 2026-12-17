@@ -177,7 +177,8 @@ function machEditPaneHtml(name) {
   const connectHtml = st && st !== "checking" && !st.ok ? machConnectBoxHtml(name, m.host) : "";
   return `${headHtml}${stateHtml}${machFieldsHtml(f, m.name)}${connectHtml}${machAgentsHtml(name)}${machUsingHtml(name)}<div class="mw-hint mw-foot">Each field saves as you leave it. A new address runs the first connection again.</div>`;
 }
-/** The agents found there, with how to install a missing one (Pi and Codex, with npm there: a button that does it), and
+/** The agents found there, with how to install a missing one (Pi and Codex with npm there, Claude Code with its own
+ *  installer: a button that does it), and
  *  what setting up Cue's hooks did. */
 function machAgentsHtml(name) {
   const st = machineState.get(name);
@@ -187,7 +188,7 @@ function machAgentsHtml(name) {
   const did = machInstalls.get(name);
   const missingHtml = (k) => {
     const nameHtml = esc(TOOL_NAMES[k]), cmdHtml = `<code>${esc(st.help[k])}</code>`;
-    if (!MACH_NPM_TOOLS.includes(k) || !st.tools?.npm) return `To add ${nameHtml}, run there: ${cmdHtml}`;
+    if (!(k === "claude" || (MACH_NPM_TOOLS.includes(k) && st.tools?.npm))) return `To add ${nameHtml}, run there: ${cmdHtml}`;
     if (did?.tool === k && did.state === "working") return `<button class="btn small" disabled>Installing ${nameHtml}…</button> Cue is running ${cmdHtml} there; it takes a minute or two`;
     return `<button class="btn small" data-mw="install-${esc(k)}">Install ${nameHtml}</button> Cue runs ${cmdHtml} there for you`;
   };
@@ -197,7 +198,7 @@ function machAgentsHtml(name) {
 }
 /** Agents Cue installs for you on a machine with npm there (machines/install.rs). */
 const MACH_NPM_TOOLS = ["pi", "codex"];
-/** Install Pi or Codex on machine `name`: {tool, state: "working" | "done" | "failed", text} while it runs and after. */
+/** Install Claude Code, Pi or Codex on machine `name`: {tool, state: "working" | "done" | "failed", text} while it runs and after. */
 const machInstalls = new Map();
 async function machInstall(name, tool) {
   if (machInstalls.get(name)?.state === "working") return;

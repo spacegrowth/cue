@@ -90,6 +90,7 @@ mod shown;
 mod state_since;
 mod starting;
 mod machine_trust;
+pub(crate) use machine_trust::{is_trust_card, waits_only_on_trust};
 pub(crate) mod machine_rules;
 pub(crate) use starting::{start_hosted, start_session, start_session_with, StartOpts, UNTRUSTED};
 pub(crate) mod team;

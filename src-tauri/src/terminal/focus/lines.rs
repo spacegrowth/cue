@@ -20,12 +20,15 @@ pub fn new_session_id() -> String {
 /// How much a new session may do without asking you (+ New session → Permissions), per agent, as its
 /// flags. "ask": asks before anything it isn't allowed, whatever your own default mode is (Claude's
 /// `defaultMode` in your settings could be "auto"); empty: as it normally does (a resume). Pi asks through Cue's own gate (Settings → Pi), so "skip" turns
-/// that off for this session alone.
+/// that off for this session alone, and "ask" has it ask about every command and edit.
 /// (A session Cue hosts takes the same flags: hosted::launch, but for Ask on another machine, which is that machine's own.)
 pub fn permission_flags(agent: &str, perm: &str) -> Result<(Option<(&'static str, &'static str)>, &'static [&'static str]), String> {
     // (a variable set for the program, flags after it)
     Ok(match (agent, perm) {
         ("claude", "ask") => (None, &["--permission-mode", "default"]),
+        // Ask picked: every command and edit asks first, as Claude's default does (Settings → Pi's gate is for a Pi
+        // you start yourself, and one started with nothing picked).
+        ("pi", "ask") => (Some(("CUE_PI_GATE", "all")), &[]),
         (_, "ask" | "") => (None, &[]),
         ("claude", "auto") => (None, &["--permission-mode", "auto"]),
         ("claude", "edits") => (None, &["--permission-mode", "acceptEdits"]),

@@ -23,9 +23,15 @@ impl Hub {
         if event != "active" && self.ended_just_now(&sid) {
             return;
         }
+        // A terminal Pi stopped by Esc: its extension says its turn ended as any other; its log says you stopped it.
+        let interrupted = event == "stopped" && !origin.hosted && origin.harness == "pi" && crate::transcript::interrupted_at(&origin.transcript_path).is_some();
+        let message = if interrupted { super::activity::INTERRUPTED.to_string() } else { message };
         // A terminal session's turn end, for the Desk (a hosted one's is read whole where it ends: hosted.rs).
         let desk = (event == "stopped" && !origin.hosted).then(|| (message.clone(), turn.clone()));
         self.on_event(origin, event, message, turn, driven_by, from_you);
+        if interrupted {
+            self.write(|st| st.items.iter_mut().filter(|i| i.kind == "waiting" && i.origin.session_id == sid).for_each(|i| i.interrupted = true));
+        }
         if let Some((text, turn)) = desk {
             // A lead's lines anywhere in its turn count, as a hosted lead's do (#1583): an ITEM in an earlier message,
             // with more work after it, is filed too.

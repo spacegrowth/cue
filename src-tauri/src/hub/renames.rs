@@ -38,32 +38,15 @@ impl Hub {
     }
 
     /// The agent told its new name `name` in its own way: a hosted Claude as a message, a terminal Claude Code by
-    /// "/rename <name>" typed at its prompt (at the end of a busy turn), Pi through Cue's extension, Codex in its arm
-    /// below. `rename` and `name_new_told` both tell it here. Err: it didn't get it (noted in the chat).
+    /// "/rename <name>" typed at its prompt (at the end of a busy turn), Pi in its ways (pi_commands.rs `pi_tell_name`),
+    /// Codex in its arm below. `rename` and `name_new_told` both tell it here. Err: it didn't get it (noted in the chat).
     fn tell_agent_name(&self, session_id: &str, harness: String, state: String, origin: Origin, name: String) -> Result<String, String> {
         // A hosted Claude has no terminal to type /rename into: it's sent as a message instead (rename_hosted).
         if origin.hosted && harness == "claude" {
             return self.rename_hosted(session_id, &state, &name);
         }
         match harness.as_str() {
-            "pi" => {
-                let sent = self.read(|st| st.subscribers.get(session_id).map(|(_, tx)| tx.send(json!({ "type": "rename", "name": name })).is_ok()).unwrap_or(false));
-                if sent { Ok("Renamed".into()) } else { Err(self.rename_failed(session_id, "Pi isn't connected to Cue, so it didn't get the new name")) }
-            }
-            "claude" if state == "working" => {
-                self.write(|st| st.sessions.defer_rename(session_id));
-                Ok("Renamed · Claude Code gets it when this turn ends".into())
-            }
-            "claude" => match self.type_command(&origin, &format!("/rename {name}")) {
-                Ok(_) => {
-                    // Claude Code's list shows a rename within a few seconds: give it 15.
-                    if origin.machine.is_empty() {
-                        self.write(|st| st.sessions.expect_rename(session_id, &name, now_ms() + RENAME_WITHIN_MS));
-                    }
-                    Ok("Renamed".into())
-                }
-                Err(e) => Err(self.rename_failed(session_id, &format!("Couldn't give Claude Code the new name: {e}"))),
-            },
+            "pi" => self.pi_tell_name(session_id, &state, &origin, &name),
             // A hosted Codex names its conversation itself (`thread/name/set`, codex_commands.rs), as its own apps do.
             // Resting, it isn't started just for that: Cue keeps the name, and Codex gets it once it runs again.
             "codex" if origin.hosted && !self.hosted_for(session_id).running(session_id) => {
@@ -74,7 +57,22 @@ impl Hub {
                 Ok(()) => Ok("Renamed".into()),
                 Err(e) => Err(self.rename_failed(session_id, &format!("Couldn't give Codex the new name: {e}"))),
             },
-            "codex" => Ok("Named in Cue".into()),
+            // A terminal Claude Code or Codex: "/rename <name>" typed at its prompt, as you would (Codex's TUI has it
+            // too, commands.rs), at the end of a busy turn.
+            "claude" | "codex" if state == "working" => {
+                self.write(|st| st.sessions.defer_rename(session_id));
+                Ok(format!("Renamed · {} gets it when this turn ends", agent_label(&harness)))
+            }
+            "claude" | "codex" => match self.type_command(&origin, &format!("/rename {name}")) {
+                Ok(_) => {
+                    // Claude Code's list shows a rename within a few seconds: give it 15.
+                    if origin.machine.is_empty() && harness == "claude" {
+                        self.write(|st| st.sessions.expect_rename(session_id, &name, now_ms() + RENAME_WITHIN_MS));
+                    }
+                    Ok("Renamed".into())
+                }
+                Err(e) => Err(self.rename_failed(session_id, &format!("Couldn't give {} the new name: {e}", agent_label(&harness)))),
+            },
             _ => Ok("Named in Cue".into()),
         }
     }
@@ -125,7 +123,7 @@ impl Hub {
     }
 
     /// The agent didn't get the name: Cue keeps it, and the chat says why. Returns `why`.
-    fn rename_failed(&self, session_id: &str, why: &str) -> String {
+    pub(super) fn rename_failed(&self, session_id: &str, why: &str) -> String {
         self.write(|st| st.sessions.rename_failed(session_id, why));
         self.changed();
         why.to_string()
@@ -192,6 +190,14 @@ impl Hub {
 
     pub(super) fn deliver_deferred_rename(&self, session_id: &str) {
         let Some((name, origin)) = self.write(|st| st.sessions.take_rename(session_id)) else { return };
+        if origin.harness == "pi" {
+            // Its own way (pi_commands.rs), a terminal's /name after its turn's last output settles.
+            let sid = session_id.to_string();
+            self.later(if origin.hosted { 0 } else { 2000 }, move |me| {
+                let _ = me.pi_tell_name(&sid, "", &origin, &name);
+            });
+            return;
+        }
         if origin.hosted {
             if self.hosted().running(session_id) {
                 if origin.harness == "codex" {
@@ -202,16 +208,21 @@ impl Hub {
             }
             return;
         }
-        if origin.machine.is_empty() {
+        if origin.machine.is_empty() && origin.harness == "claude" {
             self.write(|st| st.sessions.expect_rename(session_id, &name, now_ms() + 2_000 + RENAME_WITHIN_MS));
         }
         let sid = session_id.to_string();
         self.later(2000, move |me| {
             if let Err(e) = me.type_command(&origin, &format!("/rename {name}")) {
-                me.rename_failed(&sid, &format!("Couldn't give Claude Code the new name: {e}"));
+                me.rename_failed(&sid, &format!("Couldn't give {} the new name: {e}", agent_label(&origin.harness)));
             }
         });
     }
+}
+
+/// A terminal agent as a rename's notice names it.
+fn agent_label(harness: &str) -> &'static str {
+    if harness == "codex" { "Codex" } else { "Claude Code" }
 }
 
 /// A name as Cue keeps it: one line, single spaces, at most 60 characters.

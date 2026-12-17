@@ -360,9 +360,6 @@ pub(crate) fn check_more(m: &mut db::More) -> Result<(), String> {
         m.schedule = None;
     }
     m.mates.retain(|t| !t.name.trim().is_empty());
-    if let Some(no) = mates_refused(&m.agent, &m.mates) {
-        return Err(no);
-    }
     for t in &mut m.mates {
         t.name = t.name.trim().to_string();
         tidy(&mut t.files);
@@ -386,18 +383,6 @@ pub(crate) fn check_more(m: &mut db::More) -> Result<(), String> {
 
 /// Why a loop on Codex takes no Spend limit (#1713), as its form says under Runs on.
 pub(crate) const CODEX_NO_SPEND: &str = "Codex doesn't report cost, so a Codex loop stops on rounds and time, not spend: leave Spend empty for it.";
-
-/// Why a loop led by `agent` ("pi", "codex", or "claude"/"" for Claude Code) can't have teammates `mates` (#1713):
-/// a loop's teammates are Claude Code's own, which the round waits on and owns files by; Pi's and Codex's crew members
-/// (#1711) aren't. None: it may.
-pub(crate) fn mates_refused(agent: &str, mates: &[db::Mate]) -> Option<String> {
-    let name = match agent {
-        "pi" => "Pi",
-        "codex" => "Codex",
-        _ => return None,
-    };
-    (!mates.is_empty()).then(|| format!("Teammates: a loop on {name} can't have any yet: a loop's teammates are Claude Code's own. Take them out, or run it on Claude Code."))
-}
 
 /// The four templates New loop starts from (the Loops tab's empty state).
 #[tauri::command]
@@ -527,11 +512,8 @@ fn start_with(h: &Arc<Hub>, id: &str, cwd: &str, fresh: bool) -> Result<Run, Str
         if !o.machine.is_empty() {
             return Err("loops run on this Mac for now: its session is on a machine".into());
         }
-        // A loop in a Pi or Codex session: no loop teammates there, whatever the loop says it runs on (#1713).
-        if let Some(no) = mates_refused(&o.harness, &l.more.mates) {
-            return Err(no);
-        }
-        // Nor a spend limit in a Codex session: it reports no cost (#1713).
+        // No spend limit in a Codex session: it reports no cost (#1713). (Teammates are fine: a Pi or Codex lead
+        // starts them as crew members, hub/loops/loop_crew.rs.)
         if o.harness == "codex" && l.more.spend_usd > 0.0 {
             return Err(CODEX_NO_SPEND.into());
         }

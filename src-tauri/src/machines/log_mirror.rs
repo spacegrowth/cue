@@ -304,6 +304,21 @@ pub fn stop(m: &Machine, remote: &str) {
     }
 }
 
+/// Stop the copy `copy` is (Cue's copy here of a log on machine `m`, as a session's origin names it): its session's
+/// agent closed or gone (hub/hosted_again.rs `stop_log_copy`). Nothing for a log on this Mac (no note of a machine's
+/// path beside it). The copy stays, read as it is; `copy_again` goes on from where it ends.
+pub fn stop_copy(m: &Machine, copy: &str) {
+    let Ok(remote) = std::fs::read_to_string(from_file(Path::new(copy))) else { return };
+    stop(m, remote.trim());
+}
+
+/// The copy `copy` is going again, on from where it ends, if it was stopped (its session started again on the same
+/// conversation without naming its log: a hosted Claude Code's resume). Nothing for a log on this Mac.
+pub fn copy_again(m: &Machine, copy: &str) {
+    let Ok(remote) = std::fs::read_to_string(from_file(Path::new(copy))) else { return };
+    local_copy(m, remote.trim());
+}
+
 /// At launch: copies an earlier Cue left running write files this one doesn't track. End them.
 pub fn stop_strays() {
     machines::end_streams(MARK);

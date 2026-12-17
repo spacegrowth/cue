@@ -148,7 +148,7 @@ impl Hub {
             r.tick_ms = now;
         })
         .ok_or("that run is gone")?;
-        if let Err(e) = self.loop_send(&run, &first_message(&run), crate::sessions::Kind::Brief) {
+        if let Err(e) = self.loop_send(&run, &first_message(&run, self.loop_crew_lines(&run)), crate::sessions::Kind::Brief) {
             let why = format!("Couldn't send round 1 to the lead: {e}");
             self.loop_stop_as(run, "error", &why);
             return Err(e);

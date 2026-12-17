@@ -19,6 +19,18 @@ const KEY: &str = "machine_trust";
 pub(crate) const TRUST: &str = "Trust";
 pub(crate) const NOT_NOW: &str = "Not now";
 
+/// Card `i` is Cue's own Trust this folder? card: nothing of the agent's waits on it.
+pub(crate) fn is_trust_card(i: &crate::model::Item) -> bool {
+    i.tool_input.get(KEY).is_some_and(Value::is_object)
+}
+
+/// Session `sid` is asking you only on Cue's own Trust card: its turn ended with it open (turn_end.rs), so it isn't at
+/// work, and a Desk holder's DONE said then goes ahead (desk/hub/core/desk.rs `at_work`).
+pub(crate) fn waits_only_on_trust(st: &super::Store, sid: &str) -> bool {
+    let mut open = st.items.iter().filter(|i| i.kind != "waiting" && i.origin.session_id == sid).peekable();
+    open.peek().is_some() && open.all(is_trust_card)
+}
+
 impl Hub {
     /// Session `origin` started on a machine: asks you about its folder when Claude Code there doesn't trust it, you
     /// haven't said Not now for it, and it isn't being asked already. Reads the machine: called off the start's path.
@@ -96,15 +108,19 @@ impl Hub {
     }
 
     /// The card to History. It was Cue's, not the agent's: a session at work or one that asked meanwhile is put back as
-    /// any answered card puts it (`finish`); one at its prompt, or stopped, stays as it is.
+    /// any answered card puts it (`finish`), and one whose turn ended with the card open (turn_end.rs sets `at_prompt`)
+    /// goes back to its prompt; one at its prompt, or stopped, stays as it is.
     fn close_trust_card(&self, id: &str, sid: &str, outcome: &str) {
-        let at_work = self.read(|st| matches!(st.sessions.state(sid).as_deref(), Some("working" | "deciding")));
-        if at_work {
-            self.write(|st| {
-                if let Some(it) = st.items.iter_mut().find(|i| i.id == id) {
-                    it.at_prompt = false;
-                }
-            });
+        let state = self.read(|st| st.sessions.state(sid));
+        if matches!(state.as_deref(), Some("working" | "deciding")) {
+            // At work again since its turn ended at the card: answered, it goes on at work.
+            if state.as_deref() == Some("working") {
+                self.write(|st| {
+                    if let Some(it) = st.items.iter_mut().find(|i| i.id == id) {
+                        it.at_prompt = false;
+                    }
+                });
+            }
             return self.finish(id, "answered", outcome);
         }
         let filed = self.write(|st| {

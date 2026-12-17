@@ -33,6 +33,7 @@ impl Hub {
     /// took for read too early and one from before Cue last started, which it no longer counts as on its way.
     pub(crate) fn close_agent(&self, sid: &str) {
         let dropped = self.hosted_for(sid).close_dropping(sid);
+        self.stop_log_copy(sid);
         let lost: Vec<String> = self.read(|st| dropped.into_iter().filter(|t| !st.sessions.is_pending(sid, t)).collect());
         if lost.is_empty() {
             return;
@@ -40,6 +41,16 @@ impl Hub {
         let marked = self.write(|st| lost.iter().filter(|t| st.sessions.mark_dropped(sid, t, "it was closed before this went in")).count());
         eprintln!("cue: hosted session {sid}: closed with {} message(s) of yours its host still held, not in yet: {marked} now say they didn't go", lost.len());
         self.changed();
+    }
+
+    /// Session `sid`'s agent on a machine closed or gone: its log's copy here (machines/log_mirror.rs) stops, and with
+    /// it the ssh connection and `tail` it kept on the machine, which ran on until Cue quit. A terminal session's stops
+    /// on its end hook (machines/hooks/events.rs). Started again on the same conversation (a wake, a restart, a resume),
+    /// its copy goes on from where it ended (hosted.rs `started_transcript`). Nothing for a session on this Mac.
+    pub(crate) fn stop_log_copy(&self, sid: &str) {
+        let Some(o) = self.hosted_origin(sid).filter(|o| !o.machine.is_empty()) else { return };
+        let Some(m) = crate::machines::get(&o.machine) else { return };
+        crate::machines::log_mirror::stop_copy(&m, &o.transcript_path);
     }
 
     /// Send again on a message session `sid` hasn't read (#1343): its process is closed (its host's inbox with it) and

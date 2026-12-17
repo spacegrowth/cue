@@ -14,7 +14,7 @@ pub struct Saved {
 
 const KEEP_DAYS: u64 = 7;
 
-fn dir() -> std::path::PathBuf {
+pub(crate) fn dir() -> std::path::PathBuf {
     crate::server::cue_dir().join("uploads")
 }
 
@@ -201,6 +201,26 @@ pub fn with_paths(text: &str, saved: &[Saved]) -> String {
     let words = text.trim();
     let words = if words.starts_with('/') && text.starts_with(char::is_whitespace) { format!(" {words}") } else { words.to_string() };
     [words.as_str(), &paths.join(" ")].iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(" ")
+}
+
+/// Whether `path` is one of Cue's own uploads (`with_paths` appends them): a file in its uploads folder here, `here`
+/// (`dir()`; uploads/kept too), or in a machine's `$HOME/.cue/uploads` as `on_machine` copies it there (a home:
+/// /Users/<you>, /home/<you>, /root). A path with `..` in it is never one.
+pub fn is_upload_in(path: &str, here: &std::path::Path) -> bool {
+    use std::path::Component;
+    let p = std::path::Path::new(path);
+    if !p.is_absolute() || p.components().any(|c| matches!(c, Component::ParentDir | Component::CurDir)) {
+        return false;
+    }
+    let Some(folder) = p.parent().filter(|_| p.file_name().is_some()) else { return false };
+    if folder == here || folder == here.join("kept") {
+        return true;
+    }
+    let names: Vec<&str> = p.components().filter_map(|c| match c {
+        Component::Normal(n) => n.to_str(),
+        _ => None,
+    }).collect();
+    matches!(names.as_slice(), ["root", ".cue", "uploads", _] | ["Users" | "home", _, ".cue", "uploads", _])
 }
 
 /// A path as typed into a terminal: spaces backslash-escaped.

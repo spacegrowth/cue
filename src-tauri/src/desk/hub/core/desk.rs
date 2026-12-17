@@ -190,10 +190,16 @@ pub(crate) fn successor(st: &Store, sid: &str) -> String {
 }
 
 /// Holder `h` at work: its session mid-turn (or asking, or driven by its agents), or for a crew member, that teammate.
+/// Asking only on Cue's own Trust card on a machine isn't at work: its turn ended at the card, and a DONE it said then
+/// goes ahead (hub/turn_end.rs).
 pub(crate) fn at_work(st: &Store, h: &Holder) -> bool {
     match crew_parts(h) {
         Some((lead, agent)) => st.sessions.get(lead).is_some_and(|s| s.team.iter().any(|t| (t.agent_id == agent || t.call == agent) && t.working())),
-        None => st.sessions.get(&h.sid).is_some_and(|s| matches!(s.state.as_str(), "working" | "deciding" | "agent")),
+        None => st.sessions.get(&h.sid).is_some_and(|s| match s.state.as_str() {
+            "working" | "agent" => true,
+            "deciding" => !crate::hub::waits_only_on_trust(st, &h.sid),
+            _ => false,
+        }),
     }
 }
 

@@ -64,12 +64,19 @@ pub(super) fn inside(path: &str, cwd: &str, root: &str) -> Option<String> {
 }
 
 /// The paths a tool call writes: an edit tool's file, or what a shell command's words write (relative to where it
-/// started, or absolute).
-fn written(name: &str, input: &serde_json::Value) -> Vec<String> {
+/// started, or absolute). Pi's `edit` and `write` (its `path`) and `bash`, and Codex's `apply_patch` (each file it
+/// names), as Claude Code's are.
+pub(super) fn written(name: &str, input: &serde_json::Value) -> Vec<String> {
     if let Some((_, key)) = EDITS.iter().find(|(tool, _)| *tool == name) {
         return input.get(*key).and_then(|v| v.as_str()).filter(|p| !p.is_empty()).map(|p| vec![p.to_string()]).unwrap_or_default();
     }
-    if name == "Bash" {
+    if matches!(name, "edit" | "write") {
+        return input.get("path").and_then(|v| v.as_str()).filter(|p| !p.is_empty()).map(|p| vec![p.to_string()]).unwrap_or_default();
+    }
+    if name == "apply_patch" {
+        return crate::hub::guard::patch_paths(input);
+    }
+    if matches!(name, "Bash" | "bash") {
         return input.get("command").and_then(|v| v.as_str()).map(crate::sessions::shell_writes::writes).unwrap_or_default();
     }
     vec![]

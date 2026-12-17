@@ -14,6 +14,7 @@ mod insights_tab;
 mod loop_folder;
 mod loops;
 mod machines;
+mod mcp_codex;
 mod mcp_live;
 pub(crate) mod mcp_log;
 mod mcp_pi;

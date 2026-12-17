@@ -250,3 +250,40 @@ fn hey_cue_is_turned_on_and_off_in_settings() {
     assert_eq!(wake(), "off");
     assert!(!after());
 }
+
+/// Talking to a session Cue hosts, on each agent (#1714): what you said goes to it, the ask for a short answer added by
+/// its hook (Claude Code) or in the words (Pi and Codex: theirs take no added context), and its reply once the turn is
+/// over is what is read aloud.
+fn talks_to(agent: &str) {
+    use crate::hosted::HostedEvent;
+    let w = crate::testing::World::new();
+    let opts = crate::ipc::StartOpts { hosted: true, ..Default::default() };
+    let r = crate::ipc::start_session_with(w.hub(), agent, &w.home().to_string_lossy(), "", "trial", &opts).unwrap();
+    let sid = r["session_id"].as_str().unwrap().to_string();
+    let msg = message("open a new tab", hooked(w.hub(), &sid)).unwrap();
+    assert_eq!(msg.contains(ASK), agent != "claude", "{agent}: {msg}");
+    let t = Turn { sid: sid.clone(), after: crate::model::now_ms(), helpers: 0 };
+    std::thread::sleep(std::time::Duration::from_millis(2));
+    w.hub().send_to_session(&sid, &msg, &[], false).unwrap();
+    w.hub().said_by_voice(&sid, &msg);
+    assert_eq!(w.hosted.sent().last(), Some(&(sid.clone(), msg.clone())), "{agent}");
+    w.hosted_says(&sid, HostedEvent::Taken { text: msg.clone() });
+    w.settle();
+    assert!(outcome(&w.snapshot().0, &t).is_none(), "{agent}: still at it");
+    w.hosted_says(&sid, HostedEvent::TurnEnded { text: "Opened it.".into(), failed: false, cost_usd: 0.0, unprompted: false });
+    w.settle();
+    assert_eq!(outcome(&w.snapshot().0, &t), Some(json!({ "answer": "Opened it." })), "{agent}: {}", w.snapshot().session(&sid));
+}
+
+#[test]
+fn talks_to_a_hosted_claude() {
+    talks_to("claude");
+}
+#[test]
+fn talks_to_a_hosted_pi() {
+    talks_to("pi");
+}
+#[test]
+fn talks_to_a_hosted_codex() {
+    talks_to("codex");
+}

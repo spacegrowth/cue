@@ -222,7 +222,7 @@ fn codex_starts_hosted_under_the_id_it_picks_and_resumes_by_it() {
     assert!(!l.args.iter().any(|a| a.contains("gpt-6")), "the model isn't an argument");
     assert_eq!(w.hosted.sent().last(), Some(&(sid.clone(), "add a test".to_string())));
     let o = w.hub().session_origin(&sid).unwrap();
-    assert_eq!((o.harness.as_str(), o.transcript_path.as_str()), ("codex", format!("/codex/rollout-{sid}.jsonl").as_str()));
+    assert_eq!((o.harness.as_str(), o.transcript_path.as_str()), ("codex", &*crate::testing::codex_log(&sid).to_string_lossy()));
     w.hosted_says(&sid, HostedEvent::TurnStarted);
     w.hosted_says(&sid, HostedEvent::TurnEnded { text: "Added it.".into(), failed: false, cost_usd: 0.0, unprompted: false });
     w.settle();

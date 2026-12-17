@@ -15,17 +15,23 @@ pub const RUNS_IT: &str = r#"mkdir -p "$FAKE_HOME" && HOME="$FAKE_HOME" SHELL=/b
 
 /// The ssh every call runs: the host is the word after -T (or -tt, the built-in terminal's), the command the
 /// one after it. A port asked to be carried (`-L`) is in $FAKE_L for the host's script, a control word (`-O`) in
-/// $FAKE_O (desk/preview.rs; `CARRIES_PORTS`). What it runs leads a process group of its own (`perl`'s setpgrp, a no-op where it already
-/// does, as in the built-in terminal), and a watcher beside it ends that group, by its exact id, once the run
-/// that started it is gone or this FakeSsh is (its folder removed): a machine's `tail -F` copying a log
-/// (machines/log_mirror.rs) would otherwise run on after the test, left to launchd. A call that ends by
-/// itself leaves its watcher nothing to do.
+/// $FAKE_O (desk/preview.rs; `CARRIES_PORTS`). What it runs leads a process group of its own (`perl`'s setpgrp).
+///
+/// As with a real machine, the command isn't the ssh process: ssh (`-T`) stays here and runs it beside itself, its
+/// input a copy of ssh's own, as sshd gives it the connection's. So when Cue ends an ssh (`kill`), the command
+/// isn't killed with it, as a machine's never is; the watcher beside them then ends the command's group, by its
+/// exact id, as a machine's sshd hanging up would, and so do this FakeSsh going (its folder removed) and the run
+/// that started the call going. A machine's copy of a log (machines/log_mirror.rs) ends its `tail -F` then, its own
+/// way; a command killed in ssh's place never could, and its `tail` was left to launchd, one per test run. A call
+/// that ends by itself leaves its watcher nothing to do. The built-in terminal's (`-tt`) runs in place of ssh
+/// instead, in the terminal it was given (its group is already its own).
 const SHIM: &str = r#"#!/bin/sh
 fake="$(dirname "$0")"
 while [ $# -gt 0 ] && [ "$1" != -T ] && [ "$1" != -tt ]; do
   case "$1" in -L) FAKE_L=$2; export FAKE_L ;; -O) FAKE_O=$2; export FAKE_O ;; esac
   shift
 done
+mode=$1
 host=$2
 cmd=$3
 printf '%s\t%s\n' "$host" "$(printf '%s' "$cmd" | tr '\n\t' '  ' | cut -c1-2000)" >>"$fake/calls.log"
@@ -33,18 +39,28 @@ if [ ! -f "$fake/hosts/$host" ]; then
   echo "ssh: connect to host $host port 22: Connection refused" >&2
   exit 255
 fi
+FAKE_HOME="$fake/home/$host"
+export FAKE_HOME
 if ! command -v perl >/dev/null 2>&1; then
-  FAKE_HOME="$fake/home/$host" exec /bin/sh "$fake/hosts/$host" "$cmd"
+  exec /bin/sh "$fake/hosts/$host" "$cmd"
 fi
-perl -e "$WATCH" "$$" "$PPID" "$fake" </dev/null >/dev/null 2>&1 &
-FAKE_HOME="$fake/home/$host" exec perl -e 'setpgrp(0, 0); exec @ARGV or exit 127' /bin/sh "$fake/hosts/$host" "$cmd"
+if [ "$mode" = -tt ]; then
+  perl -e "$WATCH" "$$" "$PPID" "$fake" "$$" </dev/null >/dev/null 2>&1 &
+  exec perl -e 'setpgrp(0, 0); exec @ARGV or exit 127' /bin/sh "$fake/hosts/$host" "$cmd"
+fi
+exec 3<&0
+perl -e 'setpgrp(0, 0); exec @ARGV or exit 127' /bin/sh "$fake/hosts/$host" "$cmd" <&3 3<&- &
+run=$!
+exec 3<&-
+perl -e "$WATCH" "$$" "$PPID" "$fake" "$run" </dev/null >/dev/null 2>&1 &
+wait "$run"
 "#;
 
-/// The watcher: (the call's pid, the run that started it, the FakeSsh's folder). It waits while all three are
-/// there; once the call ends by itself it's done, else it ends the call's group.
-const WATCH: &str = r#"my ($me, $up, $dir) = @ARGV;
+/// The watcher: (ssh's pid, the run that started it, the FakeSsh's folder, the command's pid, which leads its group).
+/// It waits while all three are there; once the command has ended by itself it's done, else it ends the command's group.
+const WATCH: &str = r#"my ($me, $up, $dir, $run) = @ARGV;
 select(undef, undef, undef, 0.25) while kill(0, $me) && kill(0, $up) && -d $dir;
-kill("TERM", -$me) if kill(0, $me);
+kill("TERM", -$run) if kill(0, $run);
 "#;
 
 /// A machine that runs what Cue sends it (RUNS_IT) and carries a port to this Mac when asked (`-L here:host:there`):
@@ -147,6 +163,13 @@ impl Drop for FakeSsh {
         *PROGRAM.lock().unwrap_or_else(|e| e.into_inner()) = None;
         let _ = std::fs::remove_dir_all(&self.dir);
     }
+}
+
+/// The pids of the `tail`s on this Mac following `file` (a machine's copy of a log runs one there, played here).
+pub fn tails_following(file: &Path) -> Vec<i32> {
+    let Ok(out) = std::process::Command::new("/bin/ps").args(["-axo", "pid=,ppid=,command="]).output() else { return Vec::new() };
+    let f = file.to_string_lossy();
+    String::from_utf8_lossy(&out.stdout).lines().filter_map(crate::machines::ps_line).filter(|(_, _, c)| c.starts_with("tail ") && c.contains(&*f)).map(|(p, _, _)| p).collect()
 }
 
 /// Wait for `what` to come true: the work behind it runs on threads and processes of its own. A panic

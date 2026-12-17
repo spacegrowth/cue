@@ -170,6 +170,9 @@ pub struct Meta {
     pub(super) context: u64,
     pub(super) window: u64,
     pub(super) cost: Option<f64>,
+    /// Codex's tokens so far, as its own count says: it logs no cost, so the chat shows these in its place.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub(super) tokens: u64,
     /// When its latest reply came (from the log's timestamps), and how long the provider keeps that
     /// reply's context cached (Claude Code says, per reply: an hour or 5 minutes; 0 when the log doesn't
     /// say, or nothing was cached, as behind a proxy that strips it). Past that, the next reply pays to

@@ -164,7 +164,11 @@ impl Chat {
             return;
         }
         self.yours = e.get("uuid").and_then(Value::as_str).map(|u| (u.to_string(), self.out.len()));
-        self.out.push(chat_message(at, "you", text));
+        // The pictures you sent, as Cue's own log keeps them: apart from your words, so the chat shows them.
+        let (words, pictures) = pictures_sent(text);
+        let mut m = chat_message(at, "you", &words);
+        m["images"] = pictures.into();
+        self.out.push(m);
     }
 
     /// The last `limit` messages, the turn's reply still open included.
@@ -175,6 +179,29 @@ impl Chat {
         let skip = self.out.len().saturating_sub(limit);
         self.out.into_iter().skip(skip).collect()
     }
+}
+
+/// Your message as Cue handed it to any agent (uploads::with_paths: your words, then each picture's path, its spaces
+/// escaped), and so as each agent's file keeps it: your words, and the pictures' paths at its end. Only Cue's own
+/// uploads are pictures you sent: a path you typed stays in your words.
+fn pictures_sent(text: &str) -> (String, Vec<String>) {
+    pictures_sent_in(text, &crate::uploads::dir())
+}
+
+/// `pictures_sent`, Cue's uploads folder here being `uploads`.
+fn pictures_sent_in(text: &str, uploads: &std::path::Path) -> (String, Vec<String>) {
+    let mut rest = text.trim_end();
+    let mut pictures = vec![];
+    while !rest.is_empty() {
+        let start = rest.char_indices().rev().find(|&(i, c)| c.is_whitespace() && !rest[..i].ends_with('\\')).map_or(0, |(i, c)| i + c.len_utf8());
+        let path = rest[start..].replace("\\ ", " ");
+        if !crate::uploads::is_upload_in(&path, uploads) {
+            break;
+        }
+        pictures.insert(0, path);
+        rest = rest[..start].trim_end();
+    }
+    (rest.to_string(), pictures)
 }
 
 /// The last `n` human-readable turns: your prompts and Claude's text replies (no tool noise).
@@ -211,4 +238,52 @@ pub fn recent_context_of(entries: impl Iterator<Item = Value>, n: usize) -> Vec<
     }
     let skip = out.len().saturating_sub(n);
     out.into_iter().skip(skip).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{pictures_sent, pictures_sent_in};
+    use crate::uploads::{escape_path, with_paths, Saved};
+
+    /// An upload as copied to a machine (its ~/.cue/uploads): Cue's own folder here moves with CUE_HOME, which other
+    /// tests set at the same time (the World tests, testing/tests/parity_chat_read.rs, read uploads there).
+    fn upload(name: &str) -> String {
+        format!("/home/me/.cue/uploads/{name}")
+    }
+
+    fn sent(words: &str, paths: &[String]) -> String {
+        with_paths(words, &paths.iter().map(|p| Saved { path: p.clone(), mime: "image/png".into() }).collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn the_pictures_cue_appended_are_read_apart_from_your_words_and_a_path_you_typed_stays_yours() {
+        // Several, with and without spaces, read back whole, in order.
+        let pics = vec![upload("a.png"), upload("my shot.jpg"), upload("two  spaces.webp")];
+        assert!(sent("what's wrong?", &pics).contains(&escape_path(&pics[1])), "sent with its spaces escaped");
+        assert_eq!(pictures_sent(&sent("what's wrong?", &pics)), ("what's wrong?".to_string(), pics.clone()));
+        // Only pictures.
+        assert_eq!(pictures_sent(&sent("", &pics[..1])), (String::new(), pics[..1].to_vec()));
+        // A path you typed, with nothing attached or before what was: your words.
+        assert_eq!(pictures_sent("look at /tmp/x.png"), ("look at /tmp/x.png".to_string(), vec![]));
+        assert_eq!(pictures_sent(&sent("compare /tmp/x.png with", &pics[..1])), ("compare /tmp/x.png with".to_string(), pics[..1].to_vec()));
+        assert_eq!(pictures_sent(&format!("{} is mine", pics[0])), (format!("{} is mine", pics[0]), vec![]), "only at the end, as with_paths puts them");
+        // A path that climbs out with `..`, or only looks like a machine's uploads folder: your words.
+        for typed in ["/home/me/.cue/uploads/../../etc/y.png", "/tmp/.cue/uploads/x.png", "/home/me/.cue/uploads/sub/x.png"] {
+            assert_eq!(pictures_sent(&format!("see {typed}")), (format!("see {typed}"), vec![]), "{typed}");
+        }
+        assert_eq!(pictures_sent("/root/.cue/uploads/c.png").1, ["/root/.cue/uploads/c.png"]);
+        assert_eq!(pictures_sent("/Users/me/.cue/uploads/c.png").1, ["/Users/me/.cue/uploads/c.png"]);
+    }
+
+    /// This Mac's uploads folder (and its kept/), given here: Cue's own moves with CUE_HOME, which other tests set.
+    #[test]
+    fn a_picture_in_this_macs_uploads_folder_is_read_and_a_path_climbing_out_of_it_is_not() {
+        let here = std::path::Path::new("/Users/me/Library/Application Support/Cue/uploads");
+        let pic = |n: &str| here.join(n).to_string_lossy().into_owned();
+        let (a, kept) = (pic("1 a.png"), pic("kept/b.png"));
+        assert_eq!(pictures_sent_in(&sent("look", &[a.clone(), kept.clone()]), here), ("look".to_string(), vec![a.clone(), kept]));
+        for typed in [pic("../secret.png"), pic("kept/../../secret.png"), pic("other/c.png")] {
+            assert_eq!(pictures_sent_in(&sent("look", std::slice::from_ref(&typed)), here).1, Vec::<String>::new(), "{typed}");
+        }
+    }
 }

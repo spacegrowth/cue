@@ -291,14 +291,15 @@ const never = new Promise<never>(() => {});
 // names them. Each server's state goes to Cue for its MCP servers list: hosted, as Pi's status line `cue:mcp` (Cue
 // reads it from Pi's output, here or on a machine); a terminal Pi on this Mac, as `pi-mcp/<session>.json` in Cue's
 // folder. Cue turns one off or on, or reconnects it, with `/cue-mcp {"action":…,"server":…}` (hosted) or a `mcp`
-// message on its connection (terminal). Off is kept in the conversation, so a restart keeps it off.
+// message on its connection (terminal). Off is kept in the conversation, so a restart keeps it off. A server on the
+// web that wants a sign-in is signed in to by Pi itself (#1714: "sign-in" gives Cue the link, below).
 
-type McpDef = { type?: string; command?: string; args?: string[]; env?: Record<string, string>; url?: string; headers?: Record<string, string>; cwd?: string };
+type McpDef = { type?: string; command?: string; args?: string[]; env?: Record<string, string>; url?: string; headers?: Record<string, string>; cwd?: string; oauth?: { clientId?: string } };
 type McpStatus = "pending" | "connected" | "failed" | "needs-auth" | "disabled";
 type McpTool = { name: string; description?: string; inputSchema?: any };
 export type McpFound = { name: string; scope: string; def: McpDef; off: boolean };
 /** A server as it runs: `off` now (Claude Code's off, or Cue's here), `offInClaude` Claude Code's alone. */
-type McpServer = McpFound & { offInClaude: boolean; status: McpStatus; error?: string; tools: McpTool[]; conn?: McpConn; tries: number };
+type McpServer = McpFound & { offInClaude: boolean; status: McpStatus; error?: string; tools: McpTool[]; conn?: McpConn; tries: number; challenge?: string };
 /** Servers turned off, or on over Claude Code's off, from Cue in this conversation. */
 type McpHere = { off: string[]; on: string[] };
 
@@ -381,8 +382,221 @@ export function expandEnv<T>(v: T, env: Record<string, string | undefined> = pro
 	return v;
 }
 
-/** A server wants a sign-in Pi can't do (its OAuth is Claude Code's). */
-class McpNeedsAuth extends Error {}
+/** A server wants a sign-in: its 401's `WWW-Authenticate`, which may say where its sign-in is described. */
+class McpNeedsAuth extends Error {
+	challenge: string;
+	constructor(challenge: string | null) {
+		super("it needs a sign-in");
+		this.challenge = challenge ?? "";
+	}
+}
+
+// ---------- Signing in to a server on the web (the MCP spec's authorization: OAuth 2.1 with PKCE) ----------
+// A server that answers 401 is signed in to as Claude Code does: where its sign-in is (its protected-resource
+// metadata, then its authorization server's), a client registered for Pi when it offers that, PKCE, the browser sent
+// to its sign-in page, which ends on a page this extension listens on at 127.0.0.1 (or, from another device, the
+// address it ended on pasted back), and the code traded for tokens. The tokens are Pi's own, kept per server in
+// `mcp-auth.json` in Pi's agent folder (0600; never Claude Code's), sent as the Bearer token, refreshed when they run
+// out, and forgotten on sign-out.
+
+type McpAuth = { access_token: string; refresh_token?: string; expires_at?: number; token_endpoint: string; client_id: string; client_secret?: string; resource: string };
+/** Where Pi's sign-ins to MCP servers are kept (PI_CODING_AGENT_DIR moves ~/.pi/agent, as it does Pi's own files). */
+export const mcpAuthFile = () => path.join(process.env.PI_CODING_AGENT_DIR || path.join(os.homedir(), ".pi", "agent"), "mcp-auth.json");
+/** A sign-in is kept under the server's name and address, so another server of that name never gets it. */
+const authKey = (name: string, url: string) => `${name} ${url}`;
+/** Every sign-in kept: none when there's no file; null when it's there but can't be read (never written over). */
+function authAll(): Record<string, McpAuth> | null {
+	let text: string;
+	try {
+		text = fs.readFileSync(mcpAuthFile(), "utf8");
+	} catch (e: any) {
+		return e?.code === "ENOENT" ? {} : null;
+	}
+	try {
+		const v = JSON.parse(text);
+		return v && typeof v === "object" && !Array.isArray(v) ? v : null;
+	} catch {
+		return null;
+	}
+}
+const authGet = (name: string, url: string): McpAuth | undefined => authAll()?.[authKey(name, url)];
+function authSet(name: string, url: string, a: McpAuth | undefined) {
+	const all = authAll();
+	if (!all) throw new Error(`${mcpAuthFile()} can't be read, so Pi won't write over the sign-ins in it: mend or move it`);
+	const k = authKey(name, url);
+	if (!a && !(k in all)) return;
+	if (a) all[k] = a;
+	else delete all[k];
+	const file = mcpAuthFile();
+	fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+	const tmp = `${file}.${process.pid}.tmp`;
+	fs.writeFileSync(tmp, JSON.stringify(all, null, 2), { mode: 0o600 });
+	fs.chmodSync(tmp, 0o600);
+	fs.renameSync(tmp, file);
+}
+const b64url = (b: Uint8Array) => Buffer.from(b).toString("base64url");
+/** How long a sign-in server gets to answer one request. */
+const AUTH_ASK_MS = 15_000;
+async function getJson(url: string): Promise<any> {
+	try {
+		const r = await fetch(url, { headers: { accept: "application/json", "mcp-protocol-version": MCP_PROTOCOL }, signal: AbortSignal.timeout(AUTH_ASK_MS) });
+		return r.ok ? await r.json() : null;
+	} catch {
+		return null;
+	}
+}
+
+/** An address a server gave for its sign-in, if it's on the web (http or https): anything else is refused, since Cue opens the link. */
+export function authWebUrl(v: unknown, base?: string): string {
+	let u: URL;
+	try {
+		u = new URL(String(v), base);
+	} catch {
+		throw new Error("it doesn't say where to sign in");
+	}
+	if (u.protocol !== "http:" && u.protocol !== "https:") throw new Error("it doesn't say where to sign in");
+	return u.toString();
+}
+
+/** Where `serverUrl`'s sign-in is: its authorization server's endpoints, the scope to ask for, the resource it is. */
+async function authFind(serverUrl: string, challenge: string) {
+	const u = new URL(serverUrl);
+	const at = u.pathname.replace(/\/$/, "");
+	const said = /resource_metadata="([^"]+)"/.exec(challenge)?.[1];
+	let prm: any = null;
+	for (const m of [said === undefined ? undefined : authWebUrl(said, serverUrl), `${u.origin}/.well-known/oauth-protected-resource${at}`, `${u.origin}/.well-known/oauth-protected-resource`]) if (m && !prm) prm = await getJson(m);
+	const named = prm?.authorization_servers?.[0];
+	// With no protected-resource metadata, an older server (the spec's 2025-03-26) is its own authorization server.
+	const issuer = new URL(named === undefined ? u.origin : authWebUrl(named));
+	const ip = issuer.pathname.replace(/\/$/, "");
+	let as: any = null;
+	for (const m of ip ? [`/.well-known/oauth-authorization-server${ip}`, `/.well-known/openid-configuration${ip}`, `${ip}/.well-known/openid-configuration`] : ["/.well-known/oauth-authorization-server", "/.well-known/openid-configuration"])
+		if (!as) as = await getJson(issuer.origin + m);
+	// And if it describes nothing at all: its endpoints where that spec puts them, on the server's own site. A sign-in
+	// server it names whose metadata can't be read is never guessed at.
+	if (!as && !prm) as = { authorization_endpoint: `${u.origin}/authorize`, token_endpoint: `${u.origin}/token`, registration_endpoint: `${u.origin}/register` };
+	if (!as?.authorization_endpoint || !as.token_endpoint) throw new Error("it doesn't say where to sign in");
+	const endpoints = {
+		authorization_endpoint: authWebUrl(as.authorization_endpoint),
+		token_endpoint: authWebUrl(as.token_endpoint),
+		registration_endpoint: as.registration_endpoint ? authWebUrl(as.registration_endpoint) : undefined,
+	};
+	const scope = /scope="([^"]+)"/.exec(challenge)?.[1] ?? (Array.isArray(prm?.scopes_supported) ? prm.scopes_supported.join(" ") : "");
+	return { as: endpoints, scope, resource: String(prm?.resource ?? serverUrl) };
+}
+
+async function authToken(endpoint: string, form: Record<string, string>): Promise<any> {
+	const r = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" }, body: new URLSearchParams(form).toString(), signal: AbortSignal.timeout(AUTH_ASK_MS) });
+	const v: any = await r.json().catch(() => null);
+	if (!r.ok || !v?.access_token) throw new Error(`its sign-in refused the ${form.grant_type === "refresh_token" ? "refresh" : "code"}: ${v?.error_description ?? v?.error ?? r.status}`);
+	return v;
+}
+const authFrom = (v: any, base: Omit<McpAuth, "access_token">): McpAuth => ({
+	...base,
+	access_token: String(v.access_token),
+	refresh_token: v.refresh_token ?? base.refresh_token,
+	expires_at: v.expires_in ? Date.now() + Number(v.expires_in) * 1000 : undefined,
+});
+
+/** Server `name`'s token to send: refreshed first when it has run out (or `force`: the server refused it). */
+async function authBearer(name: string, url: string, force = false): Promise<string | undefined> {
+	const a = authGet(name, url);
+	if (!a) return undefined;
+	if (!force && (!a.expires_at || a.expires_at > Date.now() + 30_000)) return a.access_token;
+	if (!a.refresh_token) return force ? undefined : a.access_token;
+	try {
+		const extra: Record<string, string> = a.client_secret ? { client_secret: a.client_secret } : {};
+		const next = authFrom(await authToken(a.token_endpoint, { grant_type: "refresh_token", refresh_token: a.refresh_token, client_id: a.client_id, resource: a.resource, ...extra }), a);
+		authSet(name, url, next);
+		return next.access_token;
+	} catch {
+		return undefined;
+	}
+}
+
+/** A sign-in under way: the link to open; `finish` takes the address the browser ended on (true: signed in). */
+type McpSigning = { url: string; finish: (callback: string) => Promise<boolean>; close: () => void };
+
+/** Start signing in to server `name` at `serverUrl`; `done` once its tokens are kept (or with why it didn't work). */
+async function authStart(name: string, serverUrl: string, challenge: string, clientId: string | undefined, done: (err?: string) => void): Promise<McpSigning> {
+	const { as, scope, resource } = await authFind(serverUrl, challenge);
+	const http = await import("node:http");
+	let finish: (cb: string) => Promise<boolean> = async () => false;
+	const srv = http.createServer(async (req, res) => {
+		const ok = (req.url ?? "").startsWith("/callback") ? await finish(`http://127.0.0.1${req.url}`) : false;
+		res.writeHead(ok ? 200 : 400, { "content-type": "text/html; charset=utf-8", connection: "close" });
+		res.end(ok ? "<p>Signed in: Pi has it now. You can close this tab.</p>" : "<p>That sign-in didn't work. Sign in again from Cue's MCP servers list.</p>");
+	});
+	await new Promise<void>((ok, no) => {
+		srv.once("error", no);
+		srv.listen(0, "127.0.0.1", () => ok());
+	});
+	const redirect = `http://127.0.0.1:${(srv.address() as any).port}/callback`;
+	const close = () => {
+		clearTimeout(timer);
+		// The page being answered still gets its answer; nothing else is heard.
+		srv.close();
+		(srv as any).closeIdleConnections?.();
+	};
+	const timer = setTimeout(() => {
+		close();
+		done("it wasn't finished in 10 minutes");
+	}, 600_000);
+	timer.unref?.();
+	let client_id = clientId ?? "";
+	let client_secret: string | undefined;
+	try {
+		if (!client_id) {
+			if (!as.registration_endpoint) throw new Error("its sign-in doesn't let Pi register itself: give it a client id (`oauth.clientId` in its config)");
+			const r = await fetch(as.registration_endpoint, {
+				method: "POST",
+				headers: { "content-type": "application/json", accept: "application/json" },
+				body: JSON.stringify({ client_name: "Cue's Pi", redirect_uris: [redirect], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" }),
+				signal: AbortSignal.timeout(AUTH_ASK_MS),
+			});
+			const v: any = await r.json().catch(() => null);
+			if (!r.ok || !v?.client_id) throw new Error(`its sign-in didn't register Pi (${r.status})`);
+			client_id = String(v.client_id);
+			client_secret = v.client_secret ?? undefined;
+		}
+	} catch (e) {
+		close();
+		throw e;
+	}
+	const verifier = b64url(globalThis.crypto.getRandomValues(new Uint8Array(32)));
+	const challenged = b64url(new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
+	const state = b64url(globalThis.crypto.getRandomValues(new Uint8Array(16)));
+	const link = new URL(as.authorization_endpoint);
+	const params: Record<string, string> = { response_type: "code", client_id, redirect_uri: redirect, code_challenge: challenged, code_challenge_method: "S256", state, resource };
+	if (scope) params.scope = scope;
+	for (const [k, v] of Object.entries(params)) link.searchParams.set(k, v);
+	let used = false;
+	finish = async (cb) => {
+		let q: URL;
+		try {
+			q = new URL(cb.trim());
+		} catch {
+			return false;
+		}
+		if (used || q.searchParams.get("state") !== state) return false;
+		used = true;
+		try {
+			const code = q.searchParams.get("code");
+			if (!code) throw new Error(`its sign-in said no: ${q.searchParams.get("error_description") ?? q.searchParams.get("error") ?? "no code"}`);
+			const extra: Record<string, string> = client_secret ? { client_secret } : {};
+			const v = await authToken(as.token_endpoint, { grant_type: "authorization_code", code, redirect_uri: redirect, client_id, code_verifier: verifier, resource, ...extra });
+			authSet(name, serverUrl, authFrom(v, { token_endpoint: as.token_endpoint, client_id, client_secret, resource }));
+			done();
+			return true;
+		} catch (e: any) {
+			done(String(e?.message ?? e));
+			return false;
+		} finally {
+			close();
+		}
+	};
+	return { url: link.toString(), finish, close };
+}
 
 const MCP_PROTOCOL = "2025-06-18";
 /** How long a server gets to start and list its tools (Claude Code's MCP_TIMEOUT, else 30 s). */
@@ -527,7 +741,7 @@ class HttpConn extends McpConn {
 			headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": MCP_PROTOCOL, ...(this.session ? { "mcp-session-id": this.session } : {}), ...this.headers },
 			body: JSON.stringify(msg),
 		});
-		if (res.status === 401 || res.status === 403) throw new McpNeedsAuth("it needs a sign-in");
+		if (res.status === 401 || res.status === 403) throw new McpNeedsAuth(res.headers.get("www-authenticate"));
 		this.session = res.headers.get("mcp-session-id") ?? this.session;
 		if (!res.ok) throw new Error(`it answered ${res.status} ${res.statusText}`.trim());
 		if (!res.body || res.status === 202) return;
@@ -565,23 +779,33 @@ class SseConn extends McpConn {
 	private stop = new AbortController();
 	private url: string;
 	private headers: Record<string, string>;
-	constructor(url: string, headers: Record<string, string>) {
+	/** Pi's own sign-in is in `headers`: it's sent only to the server's own site. */
+	private signedIn: boolean;
+	constructor(url: string, headers: Record<string, string>, signedIn = false) {
 		super();
 		this.url = url;
 		this.headers = headers;
+		this.signedIn = signedIn;
 	}
 	/** Open the stream and wait for the address to POST to. */
 	async open(ms: number) {
 		const res = await fetch(this.url, { headers: { accept: "text/event-stream", ...this.headers }, signal: this.stop.signal });
-		if (res.status === 401 || res.status === 403) throw new McpNeedsAuth("it needs a sign-in");
+		if (res.status === 401 || res.status === 403) throw new McpNeedsAuth(res.headers.get("www-authenticate"));
 		if (!res.ok || !res.body) throw new Error(`it answered ${res.status} ${res.statusText}`.trim());
 		let ready: (v?: unknown) => void = () => {};
-		const endpoint = new Promise((r) => (ready = r));
+		let refuse: (e: Error) => void = () => {};
+		const endpoint = new Promise((r, no) => ((ready = r), (refuse = no)));
 		void (async () => {
 			try {
 				for await (const e of sseEvents(res.body!, this.stop.signal)) {
 					if (e.event === "endpoint") {
-						this.post = new URL(e.data.trim(), this.url).toString();
+						const post = new URL(e.data.trim(), this.url);
+						if (this.signedIn && post.origin !== new URL(this.url).origin) {
+							refuse(new Error(`it named another site to send to (${post.origin}), and Pi's sign-in goes only to the server's own`));
+							this.stop.abort();
+							break;
+						}
+						this.post = post.toString();
 						ready();
 					} else
 						try {
@@ -599,7 +823,7 @@ class SseConn extends McpConn {
 	}
 	protected async send(msg: object) {
 		const res = await fetch(this.post, { method: "POST", headers: { "content-type": "application/json", ...this.headers }, body: JSON.stringify(msg), signal: this.stop.signal });
-		if (res.status === 401 || res.status === 403) throw new McpNeedsAuth("it needs a sign-in");
+		if (res.status === 401 || res.status === 403) throw new McpNeedsAuth(res.headers.get("www-authenticate"));
 		if (!res.ok) throw new Error(`it answered ${res.status} ${res.statusText}`.trim());
 	}
 	close() {
@@ -664,6 +888,7 @@ class McpHub {
 	/** Start every server found for `cwd` that isn't off (Claude Code's off, or turned off in this conversation). */
 	start(cwd: string, here: McpHere) {
 		this.closeAll();
+		this.cwd = cwd;
 		this.here = { off: [...here.off], on: [...here.on] };
 		this.servers = mcpFound(cwd).map((f) => ({ ...f, def: expandEnv(f.def), offInClaude: f.off, off: here.off.includes(f.name) || (f.off && !here.on.includes(f.name)), status: "pending" as McpStatus, tools: [], tries: 0 }));
 		for (const s of this.servers) {
@@ -673,8 +898,8 @@ class McpHub {
 		this.report();
 	}
 
-	/** Connect `s` and give Pi its tools; its state as it goes. */
-	async connect(s: McpServer, cwd: string) {
+	/** Connect `s` and give Pi its tools; its state as it goes. `refreshed`: its token was refreshed for this try. */
+	async connect(s: McpServer, cwd: string, refreshed = false): Promise<void> {
 		s.conn?.close();
 		const n = ++s.tries;
 		Object.assign(s, { status: "pending", error: undefined, tools: [], conn: undefined });
@@ -682,14 +907,19 @@ class McpHub {
 		this.report();
 		const kind = s.def.type ?? (s.def.command ? "stdio" : "http");
 		let conn: McpConn | undefined;
+		let bearer: string | undefined;
 		try {
-			const headers = s.def.headers ?? {};
+			// Pi's own sign-in to it, when it has one (Bearer, as the spec has it), over any header of its config.
+			bearer = kind !== "stdio" && s.def.url ? await authBearer(s.name, s.def.url) : undefined;
+			// Pi's replaces the config's however it's written (`Authorization` too: fetch would join the two).
+			const headers = Object.fromEntries(Object.entries(s.def.headers ?? {}).filter(([k]) => !bearer || k.toLowerCase() !== "authorization"));
+			if (bearer) headers.authorization = `Bearer ${bearer}`;
 			if (kind === "stdio") {
 				if (!s.def.command) throw new Error("it has no command");
 				conn = new StdioConn(s.def, cwd);
 			} else if (kind === "http" || kind === "sse") {
 				if (!s.def.url) throw new Error("it has no url");
-				conn = kind === "sse" ? new SseConn(s.def.url, headers) : new HttpConn(s.def.url, headers);
+				conn = kind === "sse" ? new SseConn(s.def.url, headers, !!bearer) : new HttpConn(s.def.url, headers);
 				if (conn instanceof SseConn) await conn.open(MCP_CONNECT_MS);
 			} else throw new Error(`Pi can't reach a “${kind}” server`);
 			s.conn = conn;
@@ -714,7 +944,10 @@ class McpHub {
 		} catch (e: any) {
 			conn?.close();
 			if (s.tries !== n) return;
-			Object.assign(s, { status: e instanceof McpNeedsAuth ? "needs-auth" : "failed", error: e instanceof McpNeedsAuth ? "It needs a sign-in, which Pi can't do: Claude Code's sign-ins are its own" : String(e?.message ?? e), conn: undefined });
+			// Its token refused: refreshed once, then tried again; else it wants a sign-in.
+			if (e instanceof McpNeedsAuth && bearer && !refreshed && s.def.url && (await authBearer(s.name, s.def.url, true)) && s.tries === n) return this.connect(s, cwd, true);
+			if (e instanceof McpNeedsAuth) s.challenge = e.challenge;
+			Object.assign(s, { status: e instanceof McpNeedsAuth ? "needs-auth" : "failed", error: e instanceof McpNeedsAuth ? "It needs a sign-in: Sign in, and Pi keeps its own" : String(e?.message ?? e), conn: undefined });
 		}
 		this.setActive();
 		this.report();
@@ -741,7 +974,17 @@ class McpHub {
 	async call(server: string, tool: string, params: any, signal?: AbortSignal) {
 		const s = this.servers.find((x) => x.name === server);
 		if (!s?.conn || s.status !== "connected") throw new Error(`The MCP server ${server} isn't connected${s?.status === "disabled" ? " (it's turned off)" : ""}`);
-		const result = await s.conn.request("tools/call", { name: tool, arguments: params ?? {} }, MCP_CALL_MS, signal);
+		const ask = () => s.conn!.request("tools/call", { name: tool, arguments: params ?? {} }, MCP_CALL_MS, signal);
+		let result: any;
+		try {
+			result = await ask();
+		} catch (e) {
+			// Its token ran out mid-session: refreshed, connected again with it, and the call made once more.
+			if (!(e instanceof McpNeedsAuth) || !s.def.url || !(await authBearer(s.name, s.def.url, true))) throw e;
+			await this.connect(s, this.cwd, true);
+			if (!s.conn || s.status !== "connected") throw new Error(`The MCP server ${server} wants a sign-in again`);
+			result = await ask();
+		}
 		const content = mcpContent(result);
 		if (result?.isError) throw new Error(content.map((c: any) => (c.type === "text" ? c.text : "")).join("\n") || "the tool failed");
 		return { content, details: { server, tool } };
@@ -759,10 +1002,82 @@ class McpHub {
 		} catch {}
 	}
 
-	/** Cue's ask: "on", "off", "reconnect" a server (`ms`: how long to wait for it to connect before answering). */
-	async act(action: string, server: string, cwd: string, ms = 12_000) {
+	/** The folder the servers run for. */
+	cwd = process.cwd();
+	/** Sign-ins under way, by server. */
+	private signing = new Map<string, McpSigning>();
+	/** The last sign-in asked for, told to Cue with the servers: its link, or why it couldn't start or finish. */
+	signIn: { server: string; url?: string; error?: string } | null = null;
+
+	/** Start signing in to `s`: the link goes to Cue (`signIn`); once it's done, `s` connects with its token. */
+	private async signInTo(s: McpServer) {
+		const n = (this.starts.get(s.name) ?? 0) + 1;
+		this.starts.set(s.name, n);
+		this.signing.get(s.name)?.close();
+		this.signing.delete(s.name);
+		const kind = s.def.type ?? (s.def.command ? "stdio" : "http");
+		try {
+			if (!s.def.url || (kind !== "http" && kind !== "sse")) throw new Error("only a server on the web signs in");
+			// Where its tokens would go can't be written: said now, not after the whole sign-in in the browser.
+			if (!authAll()) throw new Error(`${mcpAuthFile()} can't be read, so Pi won't write over the sign-ins in it: mend or move it`);
+			let f: McpSigning | undefined;
+			f = await authStart(s.name, s.def.url, s.challenge ?? "", s.def.oauth?.clientId, (err) => {
+				if (!f || this.signing.get(s.name) !== f) return;
+				this.signing.delete(s.name);
+				// Only this server's word changes: another's link or error stays.
+				if (err) this.signIn = { server: s.name, error: err };
+				else if (this.signIn?.server === s.name) this.signIn = null;
+				if (err) {
+					s.error = `Signing in didn't work: ${err}`;
+					this.report();
+				} else this.signed = this.connect(s, this.cwd);
+			});
+			// Another sign-in to it was asked for while this one started: the newer one is the one kept.
+			if (this.starts.get(s.name) !== n) return f.close();
+			this.signing.get(s.name)?.close();
+			this.signing.set(s.name, f);
+			this.signIn = { server: s.name, url: f.url };
+		} catch (e: any) {
+			if (this.starts.get(s.name) === n) this.signIn = { server: s.name, error: String(e?.message ?? e) };
+		}
+	}
+	/** How many sign-ins to each server were asked for, so one overtaken while it started is dropped. */
+	private starts = new Map<string, number>();
+	/** The connect a finished sign-in started. */
+	private signed: Promise<void> = Promise.resolve();
+
+	/**
+	 * Cue's ask: "on", "off", "reconnect" a server (`ms`: how long to wait for it to connect before answering);
+	 * "sign-in" (its link, in `signIn`), "signed-in" (`url`: the address the browser ended on, pasted back in Cue),
+	 * "sign-out" (Pi's token for it forgotten).
+	 */
+	async act(action: string, server: string, cwd: string, ms = 12_000, url = "") {
 		const s = this.servers.find((x) => x.name === server);
 		if (!s) return;
+		const wait = (p: Promise<unknown>) => Promise.race([p, new Promise((r) => setTimeout(r, ms))]);
+		if (action === "sign-in") return this.signInTo(s);
+		if (action === "signed-in") {
+			const f = this.signing.get(server);
+			if (!f) this.signIn = { server, error: "no sign-in is under way for it: Sign in again" };
+			else if (!(await f.finish(url))) {
+				// Its own error (the code refused) is kept; else this one, whatever another server's says.
+				if (this.signIn?.server !== server || !this.signIn.error) this.signIn = { server, error: "that isn't the address this sign-in ended on: copy the whole address from the browser" };
+			}
+			else await wait(this.signed);
+			return;
+		}
+		if (action === "sign-out") {
+			try {
+				if (s.def.url) authSet(server, s.def.url, undefined);
+			} catch (e: any) {
+				s.error = `Signing out didn't work: ${e?.message ?? e}`;
+				return;
+			}
+			this.signing.get(server)?.close();
+			this.signing.delete(server);
+			if (!s.off) await wait(this.connect(s, cwd));
+			return;
+		}
 		const choose = (on: boolean) => {
 			this.here.off = this.here.off.filter((n) => n !== server).concat(on ? [] : [server]);
 			// On over Claude Code's off is kept; on where Claude Code has it on needs no word.
@@ -785,10 +1100,14 @@ class McpHub {
 
 	/** What Cue's list shows (ipc/mcp_live.rs `rows` for Claude Code): name, state, where from, tools, why it failed. */
 	rows() {
-		return this.servers.map((s) => ({ name: s.name, title: null, status: s.status, scope: s.scope, error: s.error ?? null, tools: s.tools.map((t) => t.name), can_sign_out: false }));
+		// Signed out of: a server Pi has its own sign-in to, as Claude Code's list has it for a server on the web.
+		return this.servers.map((s) => ({ name: s.name, title: null, status: s.status, scope: s.scope, error: s.error ?? null, tools: s.tools.map((t) => t.name), can_sign_out: s.status === "connected" && !!s.def.url && !!authGet(s.name, s.def.url) }));
 	}
 
 	closeAll() {
+		for (const f of this.signing.values()) f.close();
+		this.signing.clear();
+		this.signIn = null;
 		for (const s of this.servers) {
 			s.tries++;
 			s.conn?.close();
@@ -958,7 +1277,7 @@ export default function (pi: ExtensionAPI) {
 		const servers = mcp.rows();
 		if (HOSTED) {
 			try {
-				ctx.ui.setStatus(MCP_STATUS, JSON.stringify({ servers }));
+				ctx.ui.setStatus(MCP_STATUS, JSON.stringify({ servers, sign_in: mcp.signIn }));
 			} catch {}
 			return;
 		}
@@ -967,20 +1286,20 @@ export default function (pi: ExtensionAPI) {
 			fs.mkdirSync(MCP_STATE_DIR, { recursive: true });
 			const file = path.join(MCP_STATE_DIR, `${ctx.sessionManager.getSessionId()}.json`);
 			const tmp = `${file}.${process.pid}.tmp`;
-			fs.writeFileSync(tmp, JSON.stringify({ at_ms: Date.now(), pid: process.pid, servers }));
+			fs.writeFileSync(tmp, JSON.stringify({ at_ms: Date.now(), pid: process.pid, servers, sign_in: mcp.signIn }));
 			fs.renameSync(tmp, file);
 		} catch {}
 	};
 	const mcp = new McpHub(pi, mcpReport);
 	// Pi leaving without its shutdown event (a signal): the servers it started go with it.
 	process.once("exit", () => mcp.closeAll());
-	/** Cue's ask of the servers (`{"action": "status" | "on" | "off" | "reconnect", "server": …}`), then their state told. */
+	/** Cue's ask of the servers (`{"action": "status" | "on" | "off" | "reconnect" | "sign-in" | "signed-in" | "sign-out", "server": …, "url"?: …}`), then their state told. */
 	const mcpAsked = async (said: any, ctx: ExtensionContext) => {
 		mcpCtx = ctx;
 		const action = String(said?.action ?? "status");
 		if (action !== "status") {
 			const before = JSON.stringify(mcp.here);
-			await mcp.act(action, String(said?.server ?? ""), ctx.cwd);
+			await mcp.act(action, String(said?.server ?? ""), ctx.cwd, undefined, String(said?.url ?? ""));
 			if (JSON.stringify(mcp.here) !== before)
 				try {
 					pi.appendEntry(MCP_OFF_ENTRY, { off: [...mcp.here.off], on: [...mcp.here.on] });

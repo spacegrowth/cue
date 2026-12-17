@@ -137,7 +137,7 @@ Cue's own tests against a stand-in Codex that answers as Codex 0.178 does.
 | Codex as Desk lead | missing | ✔ with the lead's rules, again on a fresh start | tests |
 | The lead's model list for routes | Claude only | ✔ asks a Codex on the same machine, never the lead itself | tests |
 | Loops on Codex | missing | ◐ "Runs on" offers Codex; **no spend limit** (Codex reports no cost), tokens shown instead | tests |
-| A loop's teammates on Codex | missing | ◐ refused with why: a loop's teammates are Claude Code's own | tests |
+| A loop's teammates on Codex | missing | ✔ crew members (#1714, `hub/loops/loop_crew.rs`): each owns its files, the check waits for all, another's file, a write outside the folder or gone quiet twice stops it (Pi the same) | tests |
 | A Codex chat's loop card | ran on Claude Code | ✔ runs on Codex in that chat | tests |
 | Lead skills and Desk block | Claude and Pi only | ✔ say what Codex does: splits its own work, asks before commands as its approval settings say | tests |
 | Crew members | — | left to #1711 | — |

@@ -322,6 +322,10 @@ impl Hub {
             st.sessions.team_process_ended(sid, crate::clock::now_ms());
         });
         self.changed();
+        // A Pi renamed while paused gets its name now it runs, before your message's reply (pi_commands.rs).
+        if origin.harness == "pi" {
+            self.deliver_deferred_rename(sid);
+        }
         Ok(woken.agent_pid)
     }
 
@@ -439,7 +443,7 @@ impl Hub {
             }
             HostedEvent::NotTaken { text, why } => self.hosted_not_taken(&origin, &text, &why),
             // Its own lines only: a teammate's (`agent`) and its tasks' news come while its turn has ended too.
-            HostedEvent::Said { agent: None, .. } | HostedEvent::ToolCall { agent: None, .. } | HostedEvent::ToolResult { agent: None, .. } => self.hosted_at_work(origin),
+            e @ (HostedEvent::Said { agent: None, .. } | HostedEvent::ToolCall { agent: None, .. } | HostedEvent::ToolResult { agent: None, .. }) => self.hosted_own_step(origin, &e),
             HostedEvent::Said { .. } | HostedEvent::ToolCall { .. } | HostedEvent::ToolResult { .. } | HostedEvent::Task { .. } => {}
             HostedEvent::Rates(rl) => self.set_rates(&rl),
             e @ (HostedEvent::Compacting { .. } | HostedEvent::CompactFailed | HostedEvent::CompactStopped) => self.hosted_compacted(&origin.session_id, &e),
@@ -481,28 +485,9 @@ impl Hub {
             self.loops_turn_ended(&sid, super::loops::TurnEnd::Failed(said));
             return;
         }
-        if failed && stopped.is_some() {
-            // The turn Cue stopped, ending as Claude ends one ("[ede_diagnostic] …"): not an error. Stopped
-            // by you, it stays stopped (a step it was on may have brought it back to work meanwhile).
-            if stopped == Some(true) {
-                self.write(|st| st.sessions.mark(&origin, "stopped", None));
-                self.changed();
-                self.loops_turn_ended(&origin.session_id, super::loops::TurnEnd::Stopped);
-            }
-            // Stopped by Cue to send a message now (⌘↵, send.rs `send_saved_hosted`): kept until this turn ended, it
-            // goes now, the session at its prompt for it (#1125).
-            let sid = origin.session_id.clone();
-            let send_kept = stopped == Some(false) && self.write(|st| {
-                let kept = st.sessions.held(&sid).is_some();
-                if kept && st.sessions.state(&sid).as_deref() == Some("working") {
-                    st.sessions.mark(&origin, "waiting", None);
-                }
-                kept
-            });
-            if send_kept {
-                self.changed();
-                self.send_held_soon(&sid, 0);
-            }
+        if let Some(by_you) = stopped.filter(|_| failed || origin.harness != "claude") {
+            // The turn Cue stopped, ending as Claude ends one ("[ede_diagnostic] …"; Pi's and Codex's not failed): no error.
+            self.hosted_stopped_turn_ended(&origin, by_you);
             return;
         }
         let (sid, ended) = (origin.session_id.clone(), if failed { super::loops::TurnEnd::Failed(text.clone()) } else { super::loops::TurnEnd::Done(text.clone()) });
@@ -527,6 +512,30 @@ impl Hub {
         self.loops_turn_ended(&sid, ended);
     }
 
+    /// A turn Cue stopped has ended. Stopped by you (`by_you`), it stays stopped (a step it was on may have brought it
+    /// back to work meanwhile). Stopped by Cue to send a message now (⌘↵, send.rs `send_saved_hosted`): kept until this
+    /// turn ended, it goes now, the session at its prompt for it (#1125).
+    fn hosted_stopped_turn_ended(&self, origin: &Origin, by_you: bool) {
+        let sid = origin.session_id.clone();
+        if by_you {
+            self.write(|st| st.sessions.mark(origin, "stopped", None));
+            self.changed();
+            self.loops_turn_ended(&sid, super::loops::TurnEnd::Stopped);
+            return;
+        }
+        let send_kept = self.write(|st| {
+            let kept = st.sessions.held(&sid).is_some();
+            if kept && st.sessions.state(&sid).as_deref() == Some("working") {
+                st.sessions.mark(origin, "waiting", None);
+            }
+            kept
+        });
+        if send_kept {
+            self.changed();
+            self.send_held_soon(&sid, 0);
+        }
+    }
+
     /// A Desk lead's turn ended on an error (`last`: what the error said): the Desk lines it wrote before it, read off
     /// its transcript, are carried out as a finished turn's are (#1598). Its turn sent again, or carried on, the same
     /// lines do nothing twice (an open item's title files none, a turn's messages go once). A holder's failed turn
@@ -548,6 +557,10 @@ impl Hub {
             HostedEvent::CompactStopped => (true, false, true),
             _ => (true, true, false),
         };
+        if stopped {
+            // The stop ended the compaction, no turn of its own: the next turn to end isn't the stopped one.
+            self.write(|st| st.hosted_stopped.remove(sid));
+        }
         if failed {
             self.write(|st| st.desk.run.compact_failed.insert(sid.to_string(), now_ms()));
         } else if done && !stopped {
@@ -670,9 +683,11 @@ impl Hub {
     /// or when Claude repeats it back (`Taken`).
     fn hosted_turn_started(&self, origin: Origin) {
         let sid = origin.session_id.clone();
-        // An API error from a turn whose end never came is that turn's, not this one's.
+        // An API error from a turn whose end never came is that turn's, not this one's; so is a stop that ended no turn
+        // (it landed as the turn finished): this one, ending, isn't the stopped one.
         self.write(|st| {
             st.hosted_api_error.remove(&sid);
+            st.hosted_stopped.remove(&sid);
             st.turn_start_unsettled.remove(&sid);
         });
         let (first, any) = self.read(|st| (st.sessions.first_pending_in(&sid), st.sessions.first_pending(&sid).is_some()));
@@ -790,8 +805,12 @@ impl Hub {
     }
 
     /// What ends with a hosted session's process: a Compact asked of it (codex_commands.rs), a brand-new Codex's
-    /// marker, and its cards, gone.
+    /// marker, its cards, and on a machine its log's copy here (hosted_again.rs `stop_log_copy`), gone.
     fn exited_forget(&self, sid: &str) {
+        // Unless it already runs again: that process's copy is in use.
+        if !self.hosted_for(sid).running(sid) {
+            self.stop_log_copy(sid);
+        }
         // A Compact asked of it ends with it.
         self.codex_forget(sid);
         // Its process gone, a brand-new Codex's marker goes too (#1713): woken, it is resumed under its own id.
@@ -934,6 +953,14 @@ fn started_transcript(origin: &Origin, transcript: Option<String>) -> String {
         Some(here) => here,
         // A Pi started before Pi said where (its host's log read back without the answer): found by its id.
         None if origin.transcript_path.is_empty() && origin.harness == "pi" && origin.machine.is_empty() => super::log_paths::find_pi_log(&origin.session_id).unwrap_or_default(),
+        // On a machine, not named (Claude Code never names it): its copy here going again, stopped when its last
+        // process closed (hosted_again.rs `stop_log_copy`).
+        None if !origin.machine.is_empty() => {
+            if let Some(m) = crate::machines::get(&origin.machine) {
+                crate::machines::log_mirror::copy_again(&m, &origin.transcript_path);
+            }
+            origin.transcript_path.clone()
+        }
         None => origin.transcript_path.clone(),
     }
 }

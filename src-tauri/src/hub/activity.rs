@@ -12,6 +12,8 @@ const HELPERS_SETTLE_SECS: u64 = 15;
 /// No new output for this long while running a command, or while only thinking: stuck.
 const STUCK_RUNNING_MS: u64 = 10 * 60_000;
 const STUCK_THINKING_MS: u64 = 5 * 60_000;
+/// A turn you stopped mid-way, as its card says it.
+pub(crate) const INTERRUPTED: &str = "Interrupted: it stopped mid-turn and is waiting for you. Say “continue” to pick up where it left off.";
 
 /// After Cue stops a turn to send your message now, this long before the stop counts as yours: typing the
 /// message into a machine's terminal takes a few round trips, and a failed send says so itself.
@@ -118,7 +120,7 @@ impl Hub {
             .map(|(o, _)| o);
         for o in stopped {
             let sid = o.session_id.clone();
-            self.event(o, "stopped", "Interrupted: it stopped mid-turn and is waiting for you. Say “continue” to pick up where it left off.".into(), vec![], "");
+            self.event(o, "stopped", INTERRUPTED.into(), vec![], "");
             self.write(|st| {
                 if let Some(it) = st.items.iter_mut().find(|i| i.kind == "waiting" && i.origin.session_id == sid) {
                     it.interrupted = true;
@@ -166,7 +168,7 @@ impl Hub {
     /// build is fine; one waiting for input in its terminal isn't), or 5 while it's only thinking. Not
     /// while a helper agent works (that writes to its own log). Said once per quiet spell. Pi too, now Cue knows its
     /// conversation file (#1678, #1683): it writes each message and tool result as it ends, as Claude Code does.
-    fn catch_stuck(&self, now: u64) {
+    pub(crate) fn catch_stuck(&self, now: u64) {
         let working: Vec<Quiet> = self.read(|st| {
             st.sessions.all().into_iter().filter(|s| s.state == "working" && !s.origin.transcript_path.is_empty())
                 .map(|s| Quiet { sid: s.origin.session_id, path: s.origin.transcript_path, since: s.since_ms, doing: s.doing, was: s.stuck_ms, name: if s.name.is_empty() { crate::model::folder_of(&s.origin.cwd) } else { s.name } })
@@ -188,6 +190,8 @@ impl Hub {
         if stuck && q.was != at {
             self.write(|st| st.sessions.set_stuck(sid, at));
             self.changed();
+            // A Pi or Codex loop's teammate, stuck: the loop's to see to (hub/loops/loop_crew.rs).
+            self.loops_member_stuck(sid);
             if crate::config::flag("/notify/cold") {   // a heads-up, not a decision
 
                 let what = if q.doing.is_empty() { "Thinking".to_string() } else { q.doing.trim_end_matches('…').to_string() };

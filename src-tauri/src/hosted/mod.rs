@@ -20,6 +20,7 @@
 mod agent_check;
 mod codex;
 mod codex_hooks;
+pub(crate) mod codex_mcp;
 pub mod codex_models;
 pub(crate) mod codex_once;
 mod conn;
@@ -41,6 +42,8 @@ mod tails;
 mod translate;
 mod wire;
 
+#[cfg(test)]
+mod claude_tests;
 #[cfg(test)]
 mod codex_tests;
 #[cfg(test)]
@@ -71,6 +74,22 @@ pub(crate) fn fixture_events(lines: &str) -> Vec<Vec<HostedEvent>> {
     lines.lines().map(|l| t.step(&wire::parse(l))).collect()
 }
 
+/// Tests: Pi's protocol as a hosted Pi's session runs it (pi.rs), for the World tests: what a line Pi wrote says to
+/// Cue (and what's written back at once), and the line Cue's answer to one of its dialogs writes back.
+#[cfg(test)]
+#[derive(Default)]
+pub(crate) struct PiLines(pi::Pi);
+
+#[cfg(test)]
+impl PiLines {
+    pub(crate) fn read(&mut self, line: &str) -> (Vec<HostedEvent>, Vec<String>) {
+        protocol::Protocol::read(&mut self.0, line)
+    }
+    pub(crate) fn answer(&mut self, request_id: &str, a: &Answer) -> Result<Vec<String>, String> {
+        protocol::Protocol::answer(&mut self.0, request_id, a)
+    }
+}
+
 /// Tests: Cue forgets which machines have cue-host (a test machine's home there was made again).
 #[cfg(test)]
 pub(crate) fn forget_machine_hosts() {
@@ -78,6 +97,9 @@ pub(crate) fn forget_machine_hosts() {
 }
 
 pub use launch::{Agent, Program, Spec, Start};
+/// A hosted launch's whole command line, for the World tests to read (testing/tests/parity_chat.rs).
+#[cfg(test)]
+pub(crate) use launch::for_host;
 pub use hosts::Hosts;
 pub use running::{end_leftovers, Hosted, Reattached, Report, Running, Started};
 pub use tails::{tail_running, tail_start, tail_stop};

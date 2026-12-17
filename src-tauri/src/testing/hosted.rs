@@ -84,6 +84,11 @@ pub fn pi_log(sid: &str) -> std::path::PathBuf {
     crate::server::cue_dir().join("pi/sessions/--work--").join(format!("2026-12-14T10-00-00-000Z_{sid}.jsonl"))
 }
 
+/// Where a new Codex session `sid` keeps its rollout in a World (Codex names it as its thread starts).
+pub fn codex_log(sid: &str) -> std::path::PathBuf {
+    crate::server::cue_dir().join("codex/sessions").join(format!("rollout-{sid}.jsonl"))
+}
+
 impl FakeHosted {
     /// Sessions keep what's sent to them in an inbox until it's read, as under cue-host (#1345).
     pub fn keep_inbox(&self) {
@@ -288,7 +293,7 @@ impl Hosted for FakeHosted {
             l.len() as i32
         };
         let (session_id, transcript) = match (&spec.agent, &spec.start) {
-            (Agent::Codex, Start::New(_)) => (format!("codex-{n}"), Some(format!("/codex/rollout-codex-{n}.jsonl"))),
+            (Agent::Codex, Start::New(_)) => (format!("codex-{n}"), Some(codex_log(&format!("codex-{n}")).to_string_lossy().into_owned())),
             // Pi names its conversation file when asked at its start (hosted/pi.rs), before it writes it.
             (Agent::Pi, s) => (s.session_id().to_string(), Some(pi_log(s.session_id()).to_string_lossy().into_owned())),
             _ => (spec.start.session_id().to_string(), None),

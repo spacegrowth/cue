@@ -6,8 +6,12 @@
 //! - a terminal Pi on this Mac: in `pi-mcp/<session>.json` in Cue's folder. Cue asks down the session's connection
 //!   (`{"type": "mcp", …}`) and reads the file again once it has changed.
 //!
-//! It can turn a server off or on (kept in its conversation, so a restart keeps it) and reconnect one; it can't sign in
-//! (a server's sign-in is Claude Code's own), so a server that wants one says so.
+//! It can turn a server off or on (kept in its conversation, so a restart keeps it) and reconnect one. A server on the
+//! web that wants a sign-in (#1714) is signed in to by the extension itself, as Claude Code does its own: "sign-in"
+//! gives the link to open (in the servers it says, `sign_in`), and the browser ends on the extension's own page at
+//! 127.0.0.1, which it hears; from another device, or Pi on another machine, that page is out of the browser's reach, so
+//! the address it ended on is pasted back ("signed-in"). Its tokens are Pi's own (never Claude Code's); "sign-out"
+//! forgets them.
 
 use crate::hub::Hub;
 use serde_json::{json, Value};
@@ -40,14 +44,53 @@ pub(crate) fn live(h: &Arc<Hub>, session_id: &str, hosted: bool) -> Result<Value
     Ok(v)
 }
 
-/// `action` on server `server` of Pi session `session_id`: its state once it's done (null when it isn't listed).
-pub(crate) fn act(h: &Arc<Hub>, session_id: &str, server: &str, action: &str, hosted: bool) -> Result<Value, String> {
-    if !matches!(action, "on" | "off" | "reconnect") {
-        return Err("Pi can't sign in to an MCP server or out of one: its sign-in is Claude Code's. Sign in from a Claude session".into());
+/// `action` on server `server` of Pi session `session_id`: its state once it's done (null when it isn't listed); for
+/// "sign-in", its link and whether to paste back where the browser ends (`elsewhere`: see the top).
+pub(crate) fn act(h: &Arc<Hub>, session_id: &str, server: &str, action: &str, hosted: bool, elsewhere: bool) -> Result<Value, String> {
+    if !matches!(action, "on" | "off" | "reconnect" | "sign-in" | "sign-out") {
+        return Err(format!("no such thing to do to an MCP server: {action}"));
     }
     let ask = json!({ "action": action, "server": server });
     let servers = if hosted { ask_hosted(h, session_id, ask)? } else { ask_terminal(h, session_id, server, ask)? };
+    if action == "sign-in" {
+        return sign_in(&servers, server, elsewhere);
+    }
     Ok(json!({ "status": super::mcp_live::status_in(&servers, server) }))
+}
+
+/// The address the browser ended on after signing in to `server`, pasted back (see the top): the extension finishes it.
+pub(crate) fn signed_in(h: &Arc<Hub>, session_id: &str, server: &str, url: &str, hosted: bool) -> Result<(), String> {
+    let ask = json!({ "action": "signed-in", "server": server, "url": url.trim() });
+    let servers = if hosted { ask_hosted(h, session_id, ask)? } else { ask_terminal(h, session_id, server, ask)? };
+    if let Some(e) = failed(&servers, server) {
+        return Err(format!("Pi couldn't finish signing in: {e}"));
+    }
+    // Signed in only once it's connected with it.
+    match super::mcp_live::status_in(&servers, server).as_deref() {
+        Some("connected") => Ok(()),
+        Some(s) => Err(format!("Pi took the address, but {server} isn't connected yet (it's {s}). Refresh in a moment; if it still isn't, Sign in again")),
+        None => Err(format!("Pi doesn't list {server} any more: Refresh")),
+    }
+}
+
+/// Why the extension's last sign-in to `server` didn't start or finish, if it said.
+fn failed(said: &Value, server: &str) -> Option<String> {
+    let s = &said["sign_in"];
+    (s["server"] == server).then(|| s["error"].as_str().map(str::to_string)).flatten()
+}
+
+/// A sign-in's answer for the window, as Claude Code's is (mcp_live.rs `sign_in`): the link, and whether to ask for the
+/// address the browser ends on. The extension always waits on its own page, so that's whenever it's out of reach.
+fn sign_in(said: &Value, server: &str, elsewhere: bool) -> Result<Value, String> {
+    if let Some(e) = failed(said, server) {
+        return Err(format!("Pi couldn't start signing in: {e}"));
+    }
+    match said["sign_in"]["url"].as_str().filter(|_| said["sign_in"]["server"] == server) {
+        // Cue opens it, and its opener takes a file too: only a web page is ever given.
+        Some(url) if super::settings::is_web(url) => Ok(json!({ "url": url, "paste_back": elsewhere })),
+        Some(_) => Err("Pi's sign-in link isn't a web page, so Cue won't open it".into()),
+        None => Err("Pi gave no sign-in link: Cue's Pi extension there may be an older one. Restart session".into()),
+    }
 }
 
 /// A hosted Pi asked through its extension's command: the servers as it said them.
@@ -72,6 +115,8 @@ fn ask_terminal(h: &Arc<Hub>, session_id: &str, server: &str, ask: Value) -> Res
             let state = super::mcp_live::status_in(&s, server);
             let settled = match ask["action"].as_str() {
                 Some("off") => state.as_deref() == Some("disabled"),
+                Some("sign-in") => s["sign_in"]["server"] == server,
+                Some("signed-in") => state.as_deref() == Some("connected") || failed(&s, server).is_some(),
                 _ => state.as_deref() != Some("pending") && state.as_deref() != Some("disabled"),
             };
             if (Some(&s["at_ms"]) != before.as_ref() && settled) || since.elapsed() > SETTLE {
@@ -94,4 +139,26 @@ fn plain(e: &str) -> String {
         return "Pi ended before answering: send the session a message to start it again".into();
     }
     e.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pi_sign_in_gives_its_link_and_asks_for_the_address_only_when_its_page_is_out_of_reach() {
+        let said = json!({ "servers": [], "sign_in": { "server": "web", "url": "https://auth.example/authorize?x=1" } });
+        assert_eq!(sign_in(&said, "web", false).unwrap(), json!({ "url": "https://auth.example/authorize?x=1", "paste_back": false }));
+        assert_eq!(sign_in(&said, "web", true).unwrap()["paste_back"], true, "another device, or Pi on another machine");
+        assert!(sign_in(&said, "other", false).unwrap_err().contains("no sign-in link"), "another server's link is never given");
+        assert!(sign_in(&json!({ "servers": [] }), "web", false).is_err(), "an older extension says none");
+        for bad in ["file:///etc/passwd", "/Applications/Calculator.app", "javascript:alert(1)"] {
+            let said = json!({ "sign_in": { "server": "web", "url": bad } });
+            assert!(sign_in(&said, "web", false).unwrap_err().contains("isn't a web page"), "{bad} is never opened");
+        }
+        let refused = json!({ "sign_in": { "server": "web", "error": "its sign-in didn't register Pi (400)" } });
+        assert_eq!(sign_in(&refused, "web", false).unwrap_err(), "Pi couldn't start signing in: its sign-in didn't register Pi (400)");
+        assert_eq!(failed(&refused, "web").as_deref(), Some("its sign-in didn't register Pi (400)"));
+        assert_eq!(failed(&said, "web"), None);
+    }
 }

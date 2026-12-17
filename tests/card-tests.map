@@ -133,6 +133,9 @@ scripts/machine-nightly.sh           run tests/release/machine_nightly.test.sh
 tests/release/machine_nightly.test.sh run tests/release/machine_nightly.test.sh
 scripts/test-runner.sh               run tests/release/test_runner_lock.test.sh
 scripts/test-runner.sh               run tests/release/rust_tests.test.sh
+# the agent parity list (#1714): every test it names is there (the full run is node scripts/agent-parity.mjs)
+tests/parity/*.mjs                   run node scripts/agent-parity.mjs --list
+scripts/agent-parity.mjs             run node scripts/agent-parity.mjs --list
 scripts/rust-tests.sh                run tests/release/rust_tests.test.sh
 scripts/rust-tests.sh                run tests/release/full_run.test.sh
 tests/release/rust_tests.test.sh     run tests/release/rust_tests.test.sh

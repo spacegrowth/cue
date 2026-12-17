@@ -182,7 +182,7 @@ fn claude_names(tool: &str, input: &Value) -> (String, Value) {
 /// Every file a Codex edit (`apply_patch`) writes, each once: its patch's file lines (`command`, or `input`), and the
 /// ones it names outright, `file_path` and `files` (paths, or `{ "path": … }` each), as a hosted Codex's file change
 /// may say them.
-fn patch_paths(input: &Value) -> Vec<String> {
+pub(in crate::hub) fn patch_paths(input: &Value) -> Vec<String> {
     let patch = input.get("command").or_else(|| input.get("input")).and_then(Value::as_str).unwrap_or_default();
     let mut out = crate::hook::patch::paths(patch);
     let files = input["files"].as_array().into_iter().flatten().filter_map(|f| f.as_str().or_else(|| f["path"].as_str()));

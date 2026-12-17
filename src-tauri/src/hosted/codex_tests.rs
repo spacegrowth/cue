@@ -452,3 +452,37 @@ fn a_moved_files_card_names_where_it_lands() {
         { "path": "/work/demo/c.txt", "kind": "add" }
     ]), "each file's kind of change, by its path");
 }
+
+/// Codex's questions (`request_user_input`): a question card, one choice each (Codex has no pick-any), and the choice
+/// goes back under each question's id.
+#[test]
+fn a_question_is_a_card_of_one_choice_answered_under_its_id() {
+    let (mut c, _) = run(NEW, Start::New("x".into()));
+    let q = json!({ "id": 90, "method": "item/tool/requestUserInput", "params": { "threadId": "t", "turnId": "u", "itemId": "i", "questions": [
+        { "id": "db", "header": "Database", "question": "Which database?", "options": [{ "label": "Postgres", "description": "" }, { "label": "SQLite", "description": "" }] }
+    ] } });
+    let a = match c.read(&q.to_string()).0.pop() { Some(HostedEvent::Ask(a)) => a, e => panic!("{e:?}") };
+    assert_eq!((a.kind, a.tool_name.as_str()), (AskKind::Question, "AskUserQuestion"));
+    assert_eq!(a.input["questions"][0]["question"], "Which database?");
+    assert_eq!(a.input["questions"][0]["multiSelect"], false, "one choice");
+    assert_eq!(a.input["questions"][0]["options"][1]["label"], "SQLite");
+    let answer = Answer::Decision(Decision { behavior: "allow".into(), message: None, answers: Some(json!({ "Which database?": "SQLite" })), permission: None });
+    let said: Value = serde_json::from_str(&c.answer(&a.request_id, &answer).unwrap()[0]).unwrap();
+    assert_eq!((said["id"].clone(), said["result"]["answers"].clone()), (json!(90), json!({ "db": { "answers": ["SQLite"] } })));
+}
+
+/// + New's Permissions as the conversation Codex opens: Ask holds back every command it doesn't know to be safe and
+/// every edit (`untrusted`); Edits keeps Codex's own approval policy and lets it write in its folder; Skip all asks
+/// nothing and leaves the sandbox.
+#[test]
+fn each_mode_opens_the_conversation_with_codexs_approval_policy_and_sandbox() {
+    let opened = |perm: &str| {
+        let p = Codex::new(&spec(Start::New("x".into()), perm)).open["params"].clone();
+        (p.get("approvalPolicy").and_then(Value::as_str).map(str::to_string), p.get("sandbox").and_then(Value::as_str).map(str::to_string))
+    };
+    let s = |v: &str| Some(v.to_string());
+    assert_eq!(opened("ask"), (s("untrusted"), s("workspace-write")), "Ask: edits and commands ask first");
+    assert_eq!(opened("edits"), (None, s("workspace-write")), "Edits: no approval policy of Cue's, and it writes in its folder");
+    assert_eq!(opened("skip"), (s("never"), s("danger-full-access")));
+    assert_eq!(opened(""), (None, None), "nothing picked: Codex's own config");
+}

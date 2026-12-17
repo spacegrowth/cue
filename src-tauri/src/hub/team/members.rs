@@ -19,6 +19,32 @@ const AT_ONCE: u32 = 4;
 /// The longest name a member takes.
 const NAME_MAX: usize = 40;
 
+/// Per lead: the members its last CREW and CREW TO lines name that Cue is still starting or telling (off the turn's
+/// thread). A loop's round counts them at work, so its check never runs between a lead's turn and its crew starting.
+static PENDING: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
+
+/// The members lead `sid`'s crew lines name that Cue hasn't carried out yet, each once.
+pub(crate) fn crew_pending(sid: &str) -> Vec<String> {
+    let mut names: Vec<String> = vec![];
+    for (_, n) in crate::locking::lock(&PENDING, "crew pending").iter().filter(|(l, _)| l == sid) {
+        if !names.iter().any(|m| m.eq_ignore_ascii_case(n)) {
+            names.push(n.clone());
+        }
+    }
+    names
+}
+
+/// One line of lead `sid`'s naming `name`: pending (`on`, one entry per line), or carried out (that line's entry
+/// goes, so a second batch naming the same member keeps it pending until that batch is carried out too).
+fn set_pending(sid: &str, name: &str, on: bool) {
+    let mut p = crate::locking::lock(&PENDING, "crew pending");
+    if on {
+        p.push((sid.to_string(), name.to_string()));
+    } else if let Some(i) = p.iter().position(|(l, n)| l == sid && n.eq_ignore_ascii_case(name)) {
+        p.remove(i);
+    }
+}
+
 /// One of a lead's crew lines.
 #[derive(Debug, PartialEq)]
 pub(crate) enum CrewLine {
@@ -112,15 +138,40 @@ impl Hub {
             return;
         }
         let lead = origin.clone();
+        for l in &lines {
+            if let CrewLine::Start { name, .. } | CrewLine::To { name, .. } = l {
+                set_pending(&lead.session_id, name, true);
+            }
+        }
         self.later(0, move |h| {
-            let refused: Vec<String> = lines.into_iter().filter_map(|l| h.crew_line(&lead, l).err()).collect();
+            let refused: Vec<String> = lines
+                .into_iter()
+                .filter_map(|l| {
+                    let name = match &l {
+                        CrewLine::Start { name, .. } | CrewLine::To { name, .. } => Some(name.clone()),
+                        CrewLine::Stop { .. } => None,
+                    };
+                    let r = h.crew_line(&lead, l).err();
+                    if let Some(n) = name {
+                        set_pending(&lead.session_id, &n, false);
+                    }
+                    r
+                })
+                .collect();
             if refused.is_empty() {
                 return;
             }
-            if let Err(e) = h.tell(&lead.session_id, &format!("(Cue) {}", refused.join("\n")), Kind::Crew) {
+            if let Err(e) = h.tell_lead(&lead.session_id, &format!("(Cue) {}", refused.join("\n"))) {
                 eprintln!("cue: crew: couldn't tell {} what was refused: {e}", lead.session_id);
             }
         });
+    }
+
+    /// Cue's crew news `text` to lead `lead`: when it leads a loop, the loop takes it as Cue's (its turn stays the
+    /// round's, as a Claude lead's teammate's news is), never as you writing to it.
+    fn tell_lead(&self, lead: &str, text: &str) -> Result<String, String> {
+        self.loops_cue_tells(lead, text);
+        self.tell(lead, text, Kind::Crew)
     }
 
     /// One crew line of lead `lead`'s carried out: what was done, or why not (said back to it).
@@ -214,7 +265,7 @@ impl Hub {
             m.summary = format!("Stopped {by}");
         });
         if yours {
-            let _ = self.tell(lead, &format!("(Cue) Your crew member {} was stopped by the user. Start it again with CREW TO: {} | <message> if its part is still needed.", t.name, t.name), Kind::Crew);
+            let _ = self.tell_lead(lead, &format!("(Cue) Your crew member {} was stopped by the user. Start it again with CREW TO: {} | <message> if its part is still needed.", t.name, t.name));
         }
         Ok(format!("Stopped {}", t.name))
     }
@@ -268,7 +319,7 @@ impl Hub {
         let lead_name = self.session_name(&lead);
         if was_working {
             let words = format!("(Cue) Your crew member {name} finished. Its reply:\n\n{reply}\n\n(Tell it more with CREW TO: {name} | <message>; stop it with CREW STOP: {name}.)", name = t.name, reply = reply.trim());
-            if let Err(e) = self.tell(&lead, &words, Kind::Crew) {
+            if let Err(e) = self.tell_lead(&lead, &words) {
                 eprintln!("cue: crew: couldn't send {}'s reply to its lead: {e}", t.name);
             }
             self.loops_mates_done(&lead);
@@ -320,5 +371,17 @@ mod tests {
     fn a_members_brief_says_its_part_and_that_its_last_message_is_its_report() {
         let b = super::brief("parser", "Build", "Build the parser.");
         assert!(b.contains("crew member \"parser\"") && b.contains("Build the parser.") && b.contains("don't commit") && b.contains("last message"), "{b}");
+    }
+
+    #[test]
+    fn a_member_two_batches_name_stays_pending_until_both_are_carried_out() {
+        let lead = "lead-pending-two-batches";
+        super::set_pending(lead, "alpha", true);
+        super::set_pending(lead, "Alpha", true);
+        assert_eq!(super::crew_pending(lead), vec!["alpha".to_string()], "named once");
+        super::set_pending(lead, "alpha", false);
+        assert_eq!(super::crew_pending(lead), vec!["Alpha".to_string()], "the second batch's line (as it named it) is still to come");
+        super::set_pending(lead, "alpha", false);
+        assert!(super::crew_pending(lead).is_empty());
     }
 }

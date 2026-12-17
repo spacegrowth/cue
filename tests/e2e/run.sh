@@ -28,7 +28,11 @@ cleanup() {
   for sock in "$CUE_E2E_ROOT"/*/tmux/tmux-*/default; do
     [ -S "$sock" ] && tmux -S "$sock" kill-server 2>/dev/null || true
   done
-  if [ $status -eq 0 ]; then rm -rf "$CUE_E2E_ROOT"; else echo "kept for a look: $CUE_E2E_ROOT"; fi
+  # An agent a test Cue started (a real Codex's app-server) ends by itself once its Cue is gone, and can write its last
+  # lock file into its home here while the folder goes: try again for a few seconds rather than fail a passed run.
+  if [ $status -eq 0 ]; then
+    for _ in 1 2 3 4 5; do rm -rf "$CUE_E2E_ROOT" 2>/dev/null && break; sleep 1; done
+  else echo "kept for a look: $CUE_E2E_ROOT"; fi
   exit $status
 }
 trap cleanup EXIT INT TERM

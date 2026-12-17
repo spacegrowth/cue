@@ -180,13 +180,12 @@ impl Hub {
             let key = self.read(|st| st.desk.item(&s.id).and_then(|i| i.in_repo.as_ref().map(|r| r.project.clone()))).unwrap_or_else(|| s.project.clone());
             crate::desk::machine_pref::remember(&key, &o.machine, &o.folder);
         }
-        // Your allowed commands went with it (hub/machine_rules.rs, #1246; a Pi's asks are answered by them,
-        // hub/hosted_allow.rs, #1683); those kept back are named to its lead once per machine and set of them, so it can
-        // tell you. A Codex there gets none of them (#1713): it asks as its own approval settings say, which its lead is
-        // told by the machines skill, so no note of what was kept back.
+        // Your allowed commands went with it (hub/machine_rules.rs, #1246; a Pi's or Codex's asks are answered by them,
+        // hub/hosted_allow.rs, #1683, #1713); those kept back are named to its lead once per machine and set of them, so
+        // it can tell you.
         if let (Some(o), Ok(v)) = (&on, &started) {
             let sid = v["session_id"].as_str().unwrap_or_default();
-            if self.session_origin(sid).is_some_and(|o| matches!(o.harness.as_str(), "claude" | "pi")) {
+            if self.session_origin(sid).is_some_and(|o| matches!(o.harness.as_str(), "claude" | "pi" | "codex")) {
                 let folder = self.item_rules_folder(s);
                 let shared = crate::hub::machine_rules::for_machine((!folder.is_empty()).then(|| std::path::Path::new(&folder)));
                 self.desk_rules_note(&s.project, &s.id, &o.machine, &shared);

@@ -507,6 +507,25 @@ fn a_fork_opens_as_a_copy_with_the_projects_skills() {
     assert_eq!(sent(&lines[1])["params"]["extraRoots"][0], "/work/demo/.claude/skills");
 }
 
+/// A new Codex in a project with skills (`.claude/skills`) is given them before its conversation opens, as a fork is.
+#[test]
+fn a_new_codex_opens_with_the_projects_skills() {
+    let dir = std::env::temp_dir().join(format!("cue-codex-new-skills-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join(".claude/skills")).unwrap();
+    let mut c = Codex::new(&Spec { cwd: dir.clone(), ..spec(Start::New("x".into())) });
+    assert_eq!(c.open["method"].as_str(), Some("thread/start"));
+    c.opening();
+    let (_, lines) = c.read(&json!({ "id": 1, "result": {} }).to_string());
+    let skills = sent(&lines[1]);
+    let root = dir.join(".claude/skills").to_string_lossy().into_owned();
+    assert_eq!((skills["method"].as_str(), skills["params"]["extraRoots"][0].as_str()), (Some("skills/extraRoots/set"), Some(root.as_str())));
+    c.read(&json!({ "id": 2, "result": {} }).to_string());
+    c.read(&json!({ "id": 0, "result": { "config": {} } }).to_string());
+    let (_, lines) = c.read(NO_HOOKS);
+    assert_eq!(sent(&lines[0])["method"], "thread/start", "the conversation opens after its skills were set");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 #[test]
 fn claude_md_is_added_to_the_files_codex_reads_for_instructions_never_put_in_their_place() {
     let open_after = |config: Value| set_up(&mut Codex::new(&spec(Start::New("x".into()))), config);
@@ -525,19 +544,23 @@ fn claude_md_is_added_to_the_files_codex_reads_for_instructions_never_put_in_the
 /// 0.178 takes it (`config.hooks.state.<key>.trusted_hash`), beside the instructions files; nothing else trusted.
 #[test]
 fn the_conversation_opens_with_cues_guard_trusted_so_ask_me_before_holds() {
-    let guard = super::codex_hooks::guard_command("");
+    // The guard's command is the one each Codex read as it was made (it names Cue's folder, which other tests running
+    // at the same time move): read from it, never worked out again here.
     let hook = |key: &str, command: &str, trust: &str| json!({ "key": key, "command": command, "eventName": "preToolUse", "source": "user", "trustStatus": trust, "currentHash": format!("sha256:{key}") });
-    let list = json!({ "data": [{ "cwd": "/work/demo", "hooks": [hook("k-guard", &guard, "untrusted"), hook("k-yours", "my-hook", "untrusted")] }] });
-    let open = set_up_hooks(&mut Codex::new(&spec(Start::New("x".into()))), json!({ "id": 0, "result": { "config": {} } }), list);
+    let mut c = Codex::new(&spec(Start::New("x".into())));
+    let list = json!({ "data": [{ "cwd": "/work/demo", "hooks": [hook("k-guard", &c.guard.clone(), "untrusted"), hook("k-yours", "my-hook", "untrusted")] }] });
+    let open = set_up_hooks(&mut c, json!({ "id": 0, "result": { "config": {} } }), list);
     assert_eq!(open["method"], "thread/start");
     assert_eq!(open["params"]["config"], json!({ "project_doc_fallback_filenames": ["CLAUDE.md"], "hooks": { "state": { "k-guard": { "trusted_hash": "sha256:k-guard" } } } }));
     // Resumed or forked, the same: each conversation is trusted on its own.
-    let list = json!({ "data": [{ "hooks": [hook("k-guard", &guard, "untrusted")] }] });
-    let resumed = set_up_hooks(&mut Codex::new(&spec(Start::Resume("T0".into()))), json!({ "id": 0, "error": { "message": "unknown method" } }), list);
+    let mut c = Codex::new(&spec(Start::Resume("T0".into())));
+    let list = json!({ "data": [{ "hooks": [hook("k-guard", &c.guard.clone(), "untrusted")] }] });
+    let resumed = set_up_hooks(&mut c, json!({ "id": 0, "error": { "message": "unknown method" } }), list);
     assert_eq!((resumed["method"].as_str(), &resumed["params"]["config"]), (Some("thread/resume"), &json!({ "hooks": { "state": { "k-guard": { "trusted_hash": "sha256:k-guard" } } } })), "with no config read too");
     // Trusted already (you ran /hooks), or a Codex that can't list its hooks: it opens as it is.
-    let list = json!({ "data": [{ "hooks": [hook("k-guard", &guard, "trusted")] }] });
-    let trusted = set_up_hooks(&mut Codex::new(&spec(Start::New("x".into()))), json!({ "id": 0, "result": { "config": {} } }), list);
+    let mut c = Codex::new(&spec(Start::New("x".into())));
+    let list = json!({ "data": [{ "hooks": [hook("k-guard", &c.guard.clone(), "trusted")] }] });
+    let trusted = set_up_hooks(&mut c, json!({ "id": 0, "result": { "config": {} } }), list);
     assert!(trusted["params"]["config"].get("hooks").is_none());
     let mut old = Codex::new(&spec(Start::New("x".into())));
     old.opening();
@@ -545,6 +568,24 @@ fn the_conversation_opens_with_cues_guard_trusted_so_ask_me_before_holds() {
     old.read(&json!({ "id": 0, "result": { "config": {} } }).to_string());
     let (_, lines) = old.read(&json!({ "id": 0, "error": { "code": -32601, "message": "unknown method" } }).to_string());
     assert_eq!(sent(&lines[0])["method"], "thread/start", "an older Codex opens anyway");
+}
+
+/// MCP servers switched in Cue's list for one conversation (codex_mcp.rs) come back as it's resumed, beside the
+/// instructions files and the guard's trust; a fork of it opens without them.
+#[test]
+fn a_resumed_conversation_opens_with_its_own_mcp_switches_beside_its_instructions_and_trust() {
+    let _w = crate::testing::World::new(); // Cue's folder, where the switches are kept, held still
+    super::codex_mcp::set("T-mcp", "echo", false).unwrap();
+    let mut c = Codex::new(&spec(Start::Resume("T-mcp".into())));
+    let hook = json!({ "key": "k-guard", "command": c.guard.clone(), "eventName": "preToolUse", "source": "user", "trustStatus": "untrusted", "currentHash": "sha256:k-guard" });
+    let open = set_up_hooks(&mut c, json!({ "id": 0, "result": { "config": {} } }), json!({ "data": [{ "hooks": [hook] }] }));
+    assert_eq!(open["method"], "thread/resume");
+    assert_eq!(
+        open["params"]["config"],
+        json!({ "mcp_servers": { "echo": { "enabled": false } }, "project_doc_fallback_filenames": ["CLAUDE.md"], "hooks": { "state": { "k-guard": { "trusted_hash": "sha256:k-guard" } } } })
+    );
+    let fork = Codex::new(&spec(Start::Fork { from: "T-mcp".into(), id: "F1".into() }));
+    assert!(fork.open["params"].get("config").is_none(), "a fork has no switches of its own");
 }
 
 #[test]
@@ -614,4 +655,27 @@ fn a_compact_read_back_from_the_hosts_log_is_known_as_one() {
     c.wrote(&line);
     assert_eq!(says(&mut c, json!({ "id": 5, "error": { "message": "busy" } })), vec![HostedEvent::CompactFailed]);
     assert_eq!(says(&mut c, turn_started("U1")), vec![HostedEvent::TurnStarted]);
+}
+
+/// Stop: Codex's own interrupt of the turn running, which then ends `interrupted` (or `failed`, a request cut off) as a
+/// turn that ended with what it said so far, never a failure (#1714). One nobody stopped that fails still says why.
+#[test]
+fn a_turn_you_stopped_ends_as_stopped_not_failed() {
+    let mut c = open();
+    c.message("go");
+    says(&mut c, turn_started("U1"));
+    says(&mut c, json!({ "method": "item/completed", "params": { "item": { "type": "agentMessage", "id": "m1", "text": "Running it now." } } }));
+    let stop = sent(&c.interrupt()[0]);
+    assert_eq!((stop["method"].as_str(), stop["params"]["turnId"].as_str()), (Some("turn/interrupt"), Some("U1")));
+    for status in ["interrupted", "failed"] {
+        let ended = says(&mut c, turn_completed("U1", status));
+        assert!(matches!(ended.last(), Some(HostedEvent::TurnEnded { failed: false, text, .. }) if text == "Running it now." || status == "failed"), "{status}: {ended:?}");
+        c.message("again");
+        says(&mut c, turn_started("U1"));
+        c.interrupt();
+    }
+    let mut c = open();
+    c.message("go");
+    says(&mut c, turn_started("U2"));
+    assert!(matches!(says(&mut c, turn_completed("U2", "failed")).last(), Some(HostedEvent::TurnEnded { failed: true, .. })), "not stopped: a failure");
 }

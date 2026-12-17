@@ -87,7 +87,7 @@ impl Hub {
         if sid.is_empty() {
             return Ok(self.loop_checks_first(run));
         }
-        let text = if proposing { propose_message(&run, &crate::ipc::checks_in(std::path::Path::new(cwd))) } else { first_message(&run) };
+        let text = if proposing { propose_message(&run, &crate::ipc::checks_in(std::path::Path::new(cwd))) } else { first_message(&run, self.loop_crew_lines(&run)) };
         self.loop_send(&run, &text, crate::sessions::Kind::Brief)?;
         self.loops_changed();
         Ok(run)
@@ -209,7 +209,14 @@ impl Hub {
         if run.mates.is_empty() {
             return vec![];
         }
-        self.read(|st| st.sessions.team(&run.session_id)).into_iter().filter(|t| t.working()).map(|t| t.name).collect()
+        let mut working: Vec<String> = self.read(|st| st.sessions.team(&run.session_id)).into_iter().filter(|t| t.working()).map(|t| t.name).collect();
+        // A Pi or Codex lead's CREW lines Cue is still carrying out (a member starting, or told more): at work too.
+        for name in crate::hub::team::members::crew_pending(&run.session_id) {
+            if !working.iter().any(|w| w.eq_ignore_ascii_case(&name)) {
+                working.push(name);
+            }
+        }
+        working
     }
 
     /// Cue started again: each run that was active carries on from where it was kept. A lead cue-host kept running
@@ -403,7 +410,8 @@ pub(super) fn propose_message(run: &Run, suggested: &[(String, String)]) -> Stri
 }
 
 /// Round 1: the goal, and how the loop goes (with its teammates and their files, when it has them, and its scope).
-pub(super) fn first_message(run: &Run) -> String {
+/// `crew_lines`: its lead starts teammates with CREW lines (a Pi or Codex), not Claude Code's Agent tool.
+pub(super) fn first_message(run: &Run, crew_lines: bool) -> String {
     if run.report {
         return super::loop_report::first_message(run);
     }
@@ -425,7 +433,10 @@ pub(super) fn first_message(run: &Run) -> String {
     if !run.scope.is_empty() {
         text.push_str(&format!("\n\nChange only files under: {}. Anything else stops the loop.", run.scope.join(", ")));
     }
-    if !run.mates.is_empty() {
+    if !run.mates.is_empty() && crew_lines {
+        // A Pi or Codex lead has no Agent tool: its teammates are crew members it starts with CREW lines (loop_crew.rs).
+        text.push_str(&super::loop_crew::mates_words(run));
+    } else if !run.mates.is_empty() {
         let list: Vec<String> = run.mates.iter().map(|m| format!("- {}: {} — owns {}", m.name, if m.what.is_empty() { "its part" } else { m.what.as_str() }, m.files.join(", "))).collect();
         text.push_str(&format!(
             "\n\nSplit the work between these teammates. Start each as a named background agent (the Agent tool with its `name` and run_in_background, and no `isolation`: they work here in {}, where Cue runs the check, since a worktree's files never reach it), each changing only the files it owns; no two touch the same file, and don't do their parts yourself:\n{}\n\nEnd your turn only when all of them have finished. In later rounds, send each failure to the teammate that owns its files (SendMessage), and again wait for them all.",
@@ -620,7 +631,7 @@ mod tests {
     #[test]
     pub(super) fn round_one_gives_the_lead_the_notes_the_run_carries() {
         let run = Run { goal: "Keep api green".into(), check_cmd: "npm test".into(), cwd: "/w/api".into(), max_rounds: 3, notes: vec![db::Note { text: "per API key, not per IP".into(), by: "you".into(), ..Default::default() }], asks: "Push".into(), ..Default::default() };
-        let m = first_message(&run);
+        let m = first_message(&run, false);
         assert!(m.starts_with("Keep api green"), "{m}");
         assert!(m.contains("(follow them):\n- per API key, not per IP"), "{m}");
         assert!(m.contains("before: Push.") && m.contains("NOTE FOR NEXT TIME:"), "{m}");

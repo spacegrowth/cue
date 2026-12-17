@@ -75,7 +75,7 @@ impl Hub {
         run.status = "working".into();
         run.step = "working on it".into();
         self.loop_save(&run);
-        let text = format!("{}{}", first_message(&run), failed_words(&run, checked));
+        let text = format!("{}{}", first_message(&run, self.loop_crew_lines(&run)), failed_words(&run, checked));
         if let Err(e) = self.loop_send(&run, &text, crate::sessions::Kind::Brief) {
             self.loop_stop_as(run, "error", &format!("Couldn't send round 1 to the lead: {e}"));
         }

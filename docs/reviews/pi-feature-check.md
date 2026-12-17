@@ -47,7 +47,7 @@ Fixing this first (item A below) fixes or unblocks about a third of the list.
 | Chat: replies, tool steps, edit diffs | ✅ | Grep, find and other tool results show as plain text (`logs/steps/pi.rs:47`). |
 | Chat: images you sent | ◐ | Not shown when the chat is rebuilt from Pi's file (`logs/steps/pi.rs:16`, text blocks only). |
 | Load earlier from its transcript | ◐ | The button is Claude-only (`ui/chat/thread.js:114`). Older steps still load. |
-| Hosted Pi on another machine: chat history | ✖ | Its log isn't mirrored to this Mac (`hub/starting.rs:241`, Claude only), so there's no history or steps. |
+| Hosted Pi on another machine: chat history | ✅ | Since #1714: its conversation file is copied here as it's written and the chat reads the copy (`parity_machines::a_hosted_pis_conversation_on_a_machine_is_copied_here_and_its_chat_read_from_the_copy`). |
 | Send a message | ✅ | Tested for real. Terminal Pi: through the extension. Hosted: RPC prompt. |
 | Send now (steer) | ✅ | Terminal: `deliverAs: "steer"`. Hosted: stop and send, like Claude. |
 | Queued messages | ◐ | Terminal Pi: a message sent while busy isn't kept in Cue (`hub/send.rs:470`), so it can't be edited or taken back, and Cue can't tell when it was taken (`logs/transcript/queue.rs:70`, Claude only). |
@@ -78,7 +78,7 @@ Fixing this first (item A below) fixes or unblocks about a third of the list.
 | + New → Pi | ◐ | No Model row (`ui/sessions.js:248`), so Pi uses its own default. **On this Mac that default is a Claude model** (`~/.pi/agent/settings.json`), which isn't allowed. The name typed at + New isn't passed to Pi (`hub/starting.rs:144`). |
 | Default model / ChatGPT | ✖ | Nothing in Cue picks a ChatGPT model for Pi, and there's no ChatGPT sign-in check. A Pi with no signed-in provider fails on its first message. |
 | Model switch mid-session | ✖ | Hosted: /model is refused. Pi's RPC has `set_model`, but Cue doesn't use it. Desk model pick is Claude only (`desk/model_pick.rs:149`). |
-| Rename from Cue | ◐ | Works on this Mac. Fails for a hosted Pi on a machine ("isn't connected": it can't reach Cue's socket). A /name typed in Pi isn't picked up (`sessions/names.rs:61`). |
+| Rename from Cue | ◐ | Works on this Mac. Fails for a hosted Pi on a machine ("isn't connected": it can't reach Cue's socket; works since #1714). A /name typed in Pi isn't picked up (`sessions/names.rs:61`). |
 | Park, resume, restart | ✅ | |
 | Fork | ✖ | Claude only (`ipc/sessions.rs:273`). Pi's RPC has `fork`. |
 | Move to terminal | ✅ | |
@@ -118,8 +118,8 @@ Fixing this first (item A below) fixes or unblocks about a third of the list.
 | Find Pi on a machine | ✅ | |
 | Install Pi on a machine | ◐ | Only a hint ("run there: npm install -g …", `machines/mod.rs:658`). |
 | Hosted Pi on a machine: gate | ✅ | Gets `cue.ts` through `-e`. |
-| Terminal Pi on a machine | ✖ | Hook setup covers Claude and Codex only (`machines/hooks/setup.rs:11`), so a Pi started by hand there is invisible to Cue. |
-| Hosted Pi on a machine: activity, rename, "/" refresh | ◐ | These go through Cue's socket, which it can't reach. |
+| Terminal Pi on a machine | ✅ | Setup puts Cue's extension there, which reaches Cue through the machine's `cue-hook` (#1684). Replies, Stop and rename are typed into its tmux pane there, as Claude Code's (#1714: `/name`, Esc). |
+| Hosted Pi on a machine: activity, rename, "/" refresh | ✅ | Since #1714: rename and the "/" list are Pi's own RPC requests (`set_session_name`, `get_commands`) through cue-host; activity is read from its steps. |
 
 ## Proposed items, in order
 
@@ -200,8 +200,9 @@ own (`--fork <id>` under the fork's id, on the model its conversation used); By 
 conversation file (`pi -p --mode json --session <copy>`, no tools, no extensions), here or on its machine; search
 indexes Pi's conversations (`~/.pi/agent/sessions`, its header, `/name` and last prompt) and Resume starts them hosted;
 Move to Cue takes a terminal Pi (`/quit` if it won't take the signal); a machine's page installs Pi with npm, and setup
-puts Cue's extension there, which reaches Cue through the machine's `cue-hook` (no Cue socket there). Not yet: replies,
-rename and stop for a terminal Pi on a machine (they go over the socket). Tested: `testing/tests/pi_session_actions.rs`,
+puts Cue's extension there, which reaches Cue through the machine's `cue-hook` (no Cue socket there). Replies, rename
+and stop for a terminal Pi on a machine came in #1714: typed into its tmux pane there, as Claude Code's (`/name`, Esc;
+`testing/tests/parity_pi_remote.rs`). Tested: `testing/tests/pi_session_actions.rs`,
 `btw.rs` tests, `machines/hooks/tests_pi.rs`, `machines/install.rs`, `tests/ui/specs/btw-pi.spec.mjs`,
 `tests/ui/specs/machine-install.spec.mjs`.
 Files: `ipc/sessions.rs`, `btw.rs`, `ui/chat/compose.js`, `ui/chat/more_menu.js`, `logs/archive.rs`,
@@ -226,9 +227,20 @@ section) is its MCP client:
   connection.
 - **On, off and reconnect**: nothing restarts. A switch is kept in the conversation, so Restart session keeps it.
   This includes turning one on that Claude Code has off.
+- **Signing in** (#1714): Pi signs in to a server itself, since Claude Code's sign-ins are kept where Pi can't use
+  them. It does this for a server on the web that answers 401, using the MCP spec's OAuth flow:
+  - It finds the server's protected-resource metadata, then its authorization server's metadata. It registers a
+    client for Pi when the server offers that; otherwise it uses `oauth.clientId` from the server's config.
+  - It uses PKCE. The browser goes to the sign-in page, which ends on a page the extension listens on at 127.0.0.1.
+    There the code is traded for tokens.
+  - The tokens are Pi's own. They're kept per server in `mcp-auth.json` in Pi's agent folder (mode 0600) and sent as
+    the Bearer token. One that has run out, or that the server refuses, is refreshed and the call is made again.
+    Sign out forgets them.
+  - Cue's list shows Sign in and Sign out for a Pi, as for Claude. Sign in asks the extension with `/cue-mcp`, which
+    gives the link to open. When the sign-in finishes, the server connects and the list updates.
+  - From another device, or for a Pi on another machine, the browser can't reach that 127.0.0.1 page. Cue asks for
+    the address the browser ended on and hands it to the extension, as it does for Claude.
 - **Not done**:
-  - Signing in. A server's OAuth sign-in is Claude Code's own, kept where Pi can't use it. A server that wants one
-    says so in the list, and Pi gets no Sign in button.
   - claude.ai connectors, which come through Claude's account.
   - A terminal Pi on another machine runs its servers, but Cue's list can't show them, since there's no Cue folder
     there.

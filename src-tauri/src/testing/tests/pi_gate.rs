@@ -51,8 +51,11 @@ fn answered(w: &World, request_id: &str) -> Option<(String, String)> {
     })
 }
 
+/// A hosted holder asked about Pi's own tool names ("edit", "write", "bash") is checked as the terminal one is. The
+/// holder here is the World's stand-in; a hosted Pi through Pi's real protocol is in parity_desk.rs
+/// (`a_pi_holders_delete_and_push_are_held_while_away`).
 #[test]
-fn a_hosted_pi_holder_is_checked_the_same_way() {
+fn a_hosted_holder_is_checked_on_pis_tool_names_the_same_way() {
     let w = World::new();
     let (dir, project, _, h) = routed_with(&w, |_, _, _| {}, |_, _, _| {});
     let copy = item(&w, &project, "Header jumps")["tree"]["path"].as_str().expect("given a copy").to_string();

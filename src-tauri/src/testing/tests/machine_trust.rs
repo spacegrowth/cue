@@ -218,3 +218,37 @@ fn a_folder_inside_the_one_you_trust_on_a_machine_starts_without_asking() {
     let added = machines::settings::add_with("other-box", "", &machines::settings::Changes { label: Some(" Other ".into()), folder: Some("~/code".into()), trust: Some(true), host: None }).unwrap();
     assert_eq!((added.label.as_str(), added.folder.as_str(), added.trust), ("Other", "~/code", true), "set as it's added");
 }
+
+/// A Desk holder whose turn ended asking you (deciding) says DONE: with only Cue's Trust card open it isn't at work, so
+/// its DONE goes ahead (its item finishing); with an ask of its own open, or a Desk card, it is, and the DONE is held.
+#[test]
+fn a_holders_done_goes_ahead_with_only_cues_trust_card_open_and_is_held_behind_its_own_ask_or_a_desk_card() {
+    use crate::desk::{DeskItem, Holder};
+    let w = World::new();
+    // Holder "h" deciding on item "1" with the cards `cards` open (Cue's Trust card, its own question, a Desk card).
+    let done_with = |cards: &[&str]| {
+        w.hub().write(|st| {
+            let origin = crate::model::Origin { session_id: "h".into(), machine: "box".into(), harness: "claude".into(), ..Default::default() };
+            st.sessions.mark(&origin, "deciding", None);
+            st.items.retain(|i| i.origin.session_id != "h");
+            st.desk.run.done_held.remove("h");
+            st.desk.items.retain(|i| i.id != "1");
+            st.desk.items.push(DeskItem { id: "1".into(), title: "Footer".into(), state: "working".into(), holder: Some(Holder { kind: "session".into(), sid: "h".into(), ..Default::default() }), ..Default::default() });
+            for (n, card) in cards.iter().enumerate() {
+                let input = if *card == "trust" { json!({ "questions": [], "machine_trust": { "machine": "box", "dir": "/srv/app" } }) } else { json!({ "questions": [] }) };
+                let it: crate::model::Item = serde_json::from_value(json!({
+                    "id": format!("c{n}"), "kind": "question", "session_id": "h", "project": "", "tool_name": "AskUserQuestion", "tool_input": input,
+                    "suggestions": null, "context": [], "message": "", "created_ms": 1, "status": "pending", "outcome": "", "resolved_ms": null, "desk": *card == "desk",
+                }))
+                .unwrap();
+                st.items.push(it);
+            }
+            let mut fx = crate::desk::hub::core::desk::Effects::default();
+            crate::desk::hub::turn::heard::holder_said(st, "h", "Fixed.\nDONE: #1", false, crate::clock::now_ms(), &mut fx);
+            (st.desk.item("1").map(|i| i.state.clone()).unwrap_or_default(), st.desk.run.done_held.contains_key("h"))
+        })
+    };
+    assert_eq!(done_with(&["trust"]), ("finishing".to_string(), false), "only Cue's Trust card open: its DONE goes ahead");
+    assert_eq!(done_with(&["trust", "own"]), ("working".to_string(), true), "its own ask open too: at work, its DONE held");
+    assert_eq!(done_with(&["desk"]), ("working".to_string(), true), "a Desk card open: at work, its DONE held");
+}

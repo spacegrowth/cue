@@ -139,6 +139,12 @@ function run(scenario, env, args = []) {
   r = await run("edits", { CUE_HOSTED: "1", CUE_PI_SESSION: "H1" }, ["--session-id", "H1"]);
   assert.deepStrictEqual(r.dialogs.map((d) => [d.ask.kind, d.ask.tool_name]), [["guard", "edit"], ["guard", "bash"]]);
   await c.close();
+  // Started with Ask picked at + New (CUE_PI_GATE=all): the edit and every command ask first, after Cue's check.
+  c = await cue(() => null);
+  r = await run("edits", { CUE_HOSTED: "1", CUE_PI_SESSION: "H1", CUE_PI_GATE: "all" }, ["--session-id", "H1"]);
+  assert.deepStrictEqual(r.dialogs.map((d) => [d.ask.kind, d.ask.tool_name]), [["guard", "edit"], ["permission", "edit"], ["guard", "bash"], ["permission", "bash"], ["permission", "bash"]]);
+  assert.strictEqual(r.dialogs[1].ask.tool_input.path, "src/a.rs", "the edit's card names its file");
+  await c.close();
 
   // Pick any: the card is told so, and every pick comes back.
   c = await cue((m) => (m.type === "ask" ? { type: "decision", behavior: "allow", answers: { "Which?": "A, C" } } : null));

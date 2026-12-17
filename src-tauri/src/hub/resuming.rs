@@ -100,6 +100,8 @@ pub(crate) fn end_session(h: &Arc<Hub>, session_id: &str) -> Result<String, Stri
         crate::hosted::forget_codex_new(&session_id);
         // Its machine can't be reached: nothing to end there now; it's taken out of Cue.
         if h.unreachable(&session_id) {
+            // A hosted one's log copy (its ssh here) ends with it.
+            h.stop_log_copy(&session_id);
             h.forget(&session_id);
             return Ok("Removed from Cue (its machine can't be reached)".into());
         }

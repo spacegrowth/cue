@@ -31,7 +31,7 @@ pub(super) struct Codex {
     /// conversation opens (`skills/extraRoots/set`): Codex reads only its own skill folders. None: there's none.
     skills: Option<String>,
     /// Cue's guard command as Connect wrote it (Ask me before): trusted for this conversation (codex_hooks.rs).
-    guard: String,
+    pub(super) guard: String,
     /// A Compact Cue asked for (`thread/compact/start`) whose turn hasn't begun; then that turn's id. Codex
     /// compacts in a turn of its own, which is no turn of yours: its start and end say only that it compacted. Your
     /// messages wait for it to end (`compacting_now`).
@@ -82,9 +82,9 @@ enum Asked {
     Other,
 }
 
-/// Cue's requests of Codex itself (`control`): its models, Compact, and naming the conversation. The ones about the
-/// conversation are given its id here.
-const CONTROLS: [&str; 3] = ["model/list", "thread/compact/start", "thread/name/set"];
+/// Cue's requests of Codex itself (`control`): its models, Compact, naming the conversation, and its MCP servers
+/// (ipc/mcp_codex.rs). The ones about the conversation are given its id here.
+const CONTROLS: [&str; 6] = ["model/list", "thread/compact/start", "thread/name/set", "mcpServerStatus/list", "mcpServer/oauth/login", "config/mcpServer/reload"];
 
 impl Codex {
     pub(super) fn new(spec: &Spec) -> Codex {
@@ -169,7 +169,7 @@ impl Codex {
 /// permissions and model (Cue's own lines are on its command line: hub/team/out.rs `with_skill`). The project's CLAUDE.md, read as Codex reads
 /// AGENTS.md when the project has no AGENTS.md (Codex's `project_doc_fallback_filenames`), is added once Codex's
 /// config is read (`answered`): Cue's projects keep their instructions in CLAUDE.md, which Codex otherwise never reads.
-fn open_request(spec: &Spec) -> Value {
+pub(super) fn open_request(spec: &Spec) -> Value {
     let mut params = serde_json::Map::new();
     params.insert("cwd".into(), json!(spec.cwd));
     let (approval, sandbox) = permissions(spec.mode());
@@ -189,6 +189,11 @@ fn open_request(spec: &Spec) -> Value {
     };
     if let Some(id) = thread {
         params.insert("threadId".into(), json!(id));
+        // The MCP servers you switched in Cue's list for this conversation only (codex_mcp.rs). Resumed only: a fork is a
+        // conversation of its own, with no switches of its own yet, so it opens as a new one does.
+        if let Some(servers) = super::codex_mcp::config(id).filter(|_| method == "thread/resume") {
+            params.insert("config".into(), json!({ "mcp_servers": servers }));
+        }
     }
     json!({ "method": method, "params": params })
 }
@@ -311,7 +316,10 @@ impl Codex {
             (Asked::Config, error) => {
                 if error.is_none() {
                     let theirs = v.pointer("/result/config").and_then(|c| c.get("project_doc_fallback_filenames").or_else(|| c.get("projectDocFallbackFilenames")));
-                    self.open["params"]["config"] = json!({ "project_doc_fallback_filenames": doc_fallbacks(theirs) });
+                    if !self.open["params"]["config"].is_object() {
+                        self.open["params"]["config"] = json!({});
+                    }
+                    self.open["params"]["config"]["project_doc_fallback_filenames"] = json!(doc_fallbacks(theirs));
                 }
                 // Then its hooks, so Ask me before's guard is trusted as it opens (codex_hooks.rs). Id 0 again: the
                 // config's is answered, and the numbered requests keep their numbers.
@@ -678,7 +686,7 @@ impl Protocol for Codex {
         if !CONTROLS.contains(&method) {
             return None;
         }
-        if method.starts_with("thread/") {
+        if method.starts_with("thread/") || method.starts_with("mcpServer") {
             params["threadId"] = json!(self.thread.clone()?);
         }
         // One Compact at a time: another asked while one is on its way or running would be a second summary. Nor

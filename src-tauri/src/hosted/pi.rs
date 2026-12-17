@@ -47,6 +47,26 @@ pub(super) struct Pi {
     /// waiting for Pi's "done", by request id (each answered with the servers as said by then).
     mcp: Option<Value>,
     mcp_asks: std::collections::HashSet<String>,
+    /// What you allowed for this session on a card's "Always…" (`always_key`): asked again, allowed at once.
+    always: std::collections::HashSet<String>,
+    /// Each numbered line this protocol wrote, by its id (`cue-<n>`): a machine's host logs it and Cue reads it back
+    /// (remote.rs), maybe more than once, and it was counted as it went. Not by number alone: a log read after Cue
+    /// restarts can hold a Pi's earlier run and its run since (numbered from cue-1 again), and every line of both
+    /// counts; its numbers then go on past the highest. Kept as a hash of the line, for the last `COUNTED_KEPT` ids
+    /// (oldest first in `counted_order`): a read-back comes within moments, never hundreds of lines later.
+    counted: HashMap<String, u64>,
+    counted_order: std::collections::VecDeque<String>,
+}
+
+/// How many of its own lines' ids the protocol remembers for their read-back (`counted`).
+const COUNTED_KEPT: usize = 512;
+
+/// A line's hash, as `counted` keeps it.
+fn line_hash(line: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    line.hash(&mut h);
+    h.finish()
 }
 
 /// The status line Cue's Pi extension says its MCP servers' state on (pi/cue.ts `MCP_STATUS`).
@@ -59,6 +79,22 @@ impl Pi {
     fn request_id(&mut self) -> String {
         self.next_request += 1;
         format!("cue-{}", self.next_request)
+    }
+
+    /// A numbered line of Cue's, as written: counted now, so read back from a machine's log it isn't again (`wrote`).
+    fn counts(&mut self, line: Value) -> String {
+        let text = line.to_string();
+        if let Some(id) = str_of(&line, "id") {
+            if self.counted.insert(id.clone(), line_hash(&text)).is_none() {
+                self.counted_order.push_back(id);
+            }
+            while self.counted_order.len() > COUNTED_KEPT {
+                if let Some(old) = self.counted_order.pop_front() {
+                    self.counted.remove(&old);
+                }
+            }
+        }
+        text
     }
 
     fn turn_ended(&mut self) -> HostedEvent {
@@ -107,21 +143,30 @@ impl Pi {
         vec![HostedEvent::NotTaken { text, why: why.lines().next().unwrap_or_default().to_string() }]
     }
 
-    /// An extension's dialog: a card, kept until it's answered.
-    fn dialog(&mut self, v: &Value) -> Vec<HostedEvent> {
+    /// An extension's dialog: a card, kept until it's answered; and what's written back at once (a permission you
+    /// allowed for this session, answered yes, with no card).
+    fn dialog(&mut self, v: &Value) -> (Vec<HostedEvent>, Vec<String>) {
         let method = str_of(v, "method").unwrap_or_default();
         if method == "setStatus" && str_of(v, "statusKey").as_deref() == Some(MCP_STATUS) {
             self.mcp = str_of(v, "statusText").and_then(|t| serde_json::from_str(&t).ok());
-            return vec![];
+            return (vec![], vec![]);
         }
         if !DIALOGS.contains(&method.as_str()) {
-            return vec![];
+            return (vec![], vec![]);
         }
         let id = str_of(v, "id").unwrap_or_default();
         let title = str_of(v, "title").unwrap_or_else(|| "Pi asks you".into());
-        if let Some(ask) = (method == "input" && title == CUE_ASK).then(|| cue_ask(&id, v)).flatten() {
-            self.dialogs.insert(id, Dialog::Cue);
-            return vec![HostedEvent::Ask(ask)];
+        if let Some(mut ask) = (method == "input" && title == CUE_ASK).then(|| cue_ask(&id, v)).flatten() {
+            let key = always_key(&ask);
+            if key.as_ref().is_some_and(|k| self.always.contains(k)) {
+                let yes = Answer::Decision(crate::model::Decision { behavior: "allow".into(), ..Default::default() });
+                return (vec![], vec![cue_answer(&id, &yes).to_string()]);
+            }
+            if let Some(k) = &key {
+                ask.suggestions = json!([{ "type": "pi", "title": "Allow for this session", "where": always_where(k) }]);
+            }
+            self.dialogs.insert(id, Dialog::Cue { always: key });
+            return (vec![HostedEvent::Ask(ask)], vec![]);
         }
         let options: Vec<String> = match method.as_str() {
             "select" => v.get("options").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect(),
@@ -129,7 +174,7 @@ impl Pi {
             _ => vec![],
         };
         self.dialogs.insert(id.clone(), Dialog::Other { method, options: options.clone() });
-        vec![HostedEvent::Ask(dialog_ask(id, title, &options))]
+        (vec![HostedEvent::Ask(dialog_ask(id, title, &options))], vec![])
     }
 }
 
@@ -150,6 +195,9 @@ impl Protocol for Pi {
 
     fn read(&mut self, line: &str) -> (Vec<HostedEvent>, Vec<String>) {
         let Ok(v) = serde_json::from_str::<Value>(line) else { return (vec![], vec![]) };
+        if v.get("type").and_then(Value::as_str) == Some("extension_ui_request") {
+            return self.dialog(&v);
+        }
         let events = match v.get("type").and_then(Value::as_str).unwrap_or_default() {
             "agent_start" if !self.in_turn => {
                 self.in_turn = true;
@@ -168,7 +216,6 @@ impl Protocol for Pi {
             "compaction_start" => vec![HostedEvent::Compacting { done: false }],
             "compaction_end" if v.get("result").is_some_and(|r| !r.is_null()) || v.get("aborted").and_then(Value::as_bool) == Some(true) => vec![HostedEvent::Compacting { done: true }],
             "compaction_end" => vec![HostedEvent::CompactFailed],
-            "extension_ui_request" => self.dialog(&v),
             "response" => self.response(&v),
             _ => vec![],
         };
@@ -187,7 +234,7 @@ impl Protocol for Pi {
         if !images.is_empty() {
             line["images"] = images.iter().map(|i| json!({ "type": "image", "data": i.data, "mimeType": i.mime })).collect();
         }
-        vec![line.to_string()]
+        vec![self.counts(line)]
     }
 
     /// One of Pi's own requests (`{"type": "compact"}`, `set_model`, `get_available_models`): its answer is the
@@ -198,10 +245,10 @@ impl Protocol for Pi {
         if body["type"] == "cue_mcp" {
             self.mcp_asks.insert(id.clone());
             let message = format!("{MCP_COMMAND} {}", body.get("ask").cloned().unwrap_or(json!({})));
-            return Some((id.clone(), vec![json!({ "id": id, "type": "prompt", "message": message }).to_string()]));
+            return Some((id.clone(), vec![self.counts(json!({ "id": id, "type": "prompt", "message": message }))]));
         }
         body["id"] = json!(id);
-        Some((id, vec![body.to_string()]))
+        Some((id, vec![self.counts(body)]))
     }
 
     /// An MCP ask is answered with its servers as the extension said them; one it never said (an extension without
@@ -215,7 +262,14 @@ impl Protocol for Pi {
 
     fn answer(&mut self, request_id: &str, a: &Answer) -> Result<Vec<String>, String> {
         let reply = match self.dialogs.remove(request_id).ok_or("that request isn't waiting for an answer (answered already?)")? {
-            Dialog::Cue => cue_answer(request_id, a),
+            Dialog::Cue { always } => {
+                if let (Some(k), Answer::Decision(d)) = (always, a) {
+                    if d.behavior == "allow_always" {
+                        self.always.insert(k);
+                    }
+                }
+                cue_answer(request_id, a)
+            }
             Dialog::Other { method, options } => dialog_answer(request_id, &method, &options, a),
         };
         Ok(vec![reply.to_string()])
@@ -224,7 +278,7 @@ impl Protocol for Pi {
     fn interrupt(&mut self) -> Vec<String> {
         self.stopped = self.in_turn;
         let id = self.request_id();
-        vec![json!({ "id": id, "type": "abort" }).to_string()]
+        vec![self.counts(json!({ "id": id, "type": "abort" }))]
     }
 
     fn in_turn(&self) -> bool {
@@ -240,7 +294,15 @@ impl Protocol for Pi {
     fn wrote(&mut self, line: &str) {
         let Ok(v) = serde_json::from_str::<Value>(line) else { return };
         let id = str_of(&v, "id").unwrap_or_default();
-        self.next_request = self.next_request.max(super::protocol::numbered(Some(&id)));
+        let n = super::protocol::numbered(Some(&id));
+        // One this protocol wrote (`counted`): a machine's host logs Cue's own writes and they're read back (remote.rs),
+        // so it isn't counted again (an abort read back mid-turn would hide that turn's failure). Any other line of a
+        // log counts, an earlier run's with the same number too.
+        // Hashed as `counts` wrote it: parsed and written again, the same keys in the same order (preserve_order).
+        if n > 0 && self.counted.get(&id) == Some(&line_hash(&v.to_string())) {
+            return;
+        }
+        self.next_request = self.next_request.max(n);
         match v.get("type").and_then(Value::as_str).unwrap_or_default() {
             // An MCP ask of Cue's is no message of yours.
             "prompt" if !str_of(&v, "message").unwrap_or_default().starts_with(MCP_COMMAND) => {
@@ -261,10 +323,31 @@ impl Protocol for Pi {
 
 /// A dialog waiting for your answer.
 enum Dialog {
-    /// Cue's extension asking (its gate, or `ask_user`): answered with the decision.
-    Cue,
+    /// Cue's extension asking (its gate, or `ask_user`): answered with the decision. `always`: what an "Always…"
+    /// answer allows for the rest of this session (a permission's `always_key`).
+    Cue { always: Option<String> },
     /// Another extension's: answered as its `method` takes it, from the choices it offered.
     Other { method: String, options: Vec<String> },
+}
+
+/// What a permission's "Always…" allows for the session (Pi keeps no allow list of its own): a bash command, that
+/// command exactly; another tool (an edit, a write, an MCP server's tool), every call of it. None for anything else.
+fn always_key(ask: &Ask) -> Option<String> {
+    if ask.kind != AskKind::Permission || ask.tool_name.is_empty() {
+        return None;
+    }
+    Some(match ask.tool_name.as_str() {
+        "bash" => format!("bash:{}", ask.input["command"].as_str()?),
+        t => t.to_string(),
+    })
+}
+
+/// Where an "Always…" choice reaches, as its card says it.
+fn always_where(key: &str) -> String {
+    match key.strip_prefix("bash:") {
+        Some(_) => "this command, until this session ends".into(),
+        None => format!("every {key} call, until this session ends"),
+    }
 }
 
 /// What Cue's extension asks, from its dialog's placeholder: a permission for a tool call, or a question.

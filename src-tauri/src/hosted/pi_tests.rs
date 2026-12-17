@@ -233,3 +233,153 @@ fn an_mcp_ask_read_back_from_the_log_is_no_message_of_yours() {
     let es = p.read(r#"{"id":"cue-4","type":"response","command":"prompt","success":false,"error":"busy"}"#).0;
     assert!(es.is_empty(), "nothing said about a message you never sent");
 }
+
+/// "Always…" on a hosted Pi's permission card (Pi keeps no allow list): allowed for this session, the same command
+/// (or any call of an edit tool) is let through at once, with no card; another command still asks.
+#[test]
+fn always_on_its_card_lets_the_same_call_through_for_the_session() {
+    let mut p = Pi::default();
+    let gate = |id: &str, tool: &str, input: Value| json!({ "type": "extension_ui_request", "id": id, "method": "input", "title": "cue:ask", "placeholder": json!({ "kind": "permission", "tool_name": tool, "tool_input": input }).to_string() }).to_string();
+    let value = |lines: &[String]| -> Value { let r: Value = serde_json::from_str(&lines[0]).unwrap(); serde_json::from_str(r["value"].as_str().unwrap()).unwrap() };
+    let card = |es: Vec<HostedEvent>| match es.into_iter().next() { Some(HostedEvent::Ask(a)) => a, e => panic!("a card: {e:?}") };
+    let a = card(p.read(&gate("g1", "bash", json!({ "command": "cargo test" }))).0);
+    let titles: Vec<&str> = a.suggestions.as_array().unwrap().iter().filter_map(|s| s["title"].as_str()).collect();
+    assert_eq!(titles, ["Allow for this session"]);
+    let always = Answer::Decision(Decision { behavior: "allow_always".into(), permission: Some(a.suggestions[0].clone()), ..Default::default() });
+    assert_ne!(value(&p.answer("g1", &always).unwrap())["behavior"], "deny", "allowed");
+    // The same command again: answered yes at once, no card.
+    let (es, out) = p.read(&gate("g2", "bash", json!({ "command": "cargo test" })));
+    assert!(es.is_empty(), "{es:?}");
+    assert_eq!(value(&out)["behavior"], "allow");
+    // Another command still asks; a plain allow lets nothing through later.
+    card(p.read(&gate("g3", "bash", json!({ "command": "rm -rf target" }))).0);
+    p.answer("g3", &decision("allow", None)).unwrap();
+    card(p.read(&gate("g4", "bash", json!({ "command": "rm -rf target" }))).0);
+    // An edit allowed always: every edit after it goes through.
+    let a = card(p.read(&gate("g5", "edit", json!({ "path": "src/a.rs" }))).0);
+    assert_eq!(a.suggestions[0]["where"], "every edit call, until this session ends");
+    p.answer("g5", &Answer::Decision(Decision { behavior: "allow_always".into(), ..Default::default() })).unwrap();
+    let (es, out) = p.read(&gate("g6", "edit", json!({ "path": "src/b.rs" })));
+    assert!(es.is_empty() && value(&out)["behavior"] == "allow");
+    // A question is never answered for you, and has no "Always…".
+    let q = json!({ "type": "extension_ui_request", "id": "q1", "method": "input", "title": "cue:ask", "placeholder": json!({ "kind": "question", "tool_name": "ask_user", "tool_input": { "questions": [] } }).to_string() });
+    let (es, out) = p.read(&q.to_string());
+    assert!(out.is_empty());
+    assert_eq!(card(es).suggestions, json!([]));
+}
+
+/// #1714: a hosted Pi on another machine can't reach Cue's socket, so Cue's rename and its "/" menu are Pi's own RPC
+/// requests (Pi 0.87.1, docs/rpc-commands.md): `set_session_name` and `get_commands`, answered by Pi's `response` with
+/// that id (its data: `{"commands": [...]}`). Neither is a prompt, so nothing reaches its model or its chat.
+#[test]
+fn a_rename_and_the_slash_menu_are_pis_own_rpc_requests_answered_by_its_response() {
+    use super::{Agent, Program, Spec, Start};
+    let spec = Spec { agent: Agent::Pi, cwd: "/tmp".into(), start: Start::fresh(), permissions: String::new(), model: None, args: vec![], program: Program::Agent, machine: String::new() };
+    let d = super::driver::Driver::new(&spec, std::sync::Arc::new(|_: &str, _| {}));
+    let named = d.control(json!({ "type": "set_session_name", "name": "footer work" })).unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&named.lines[0]).unwrap(), json!({ "type": "set_session_name", "name": "footer work", "id": "cue-1" }));
+    d.read(r#"{"id":"cue-1","type":"response","command":"set_session_name","success":true}"#);
+    assert_eq!(named.answer(std::time::Duration::from_secs(1)), Ok(Value::Null));
+
+    let menu = d.control(json!({ "type": "get_commands" })).unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&menu.lines[0]).unwrap(), json!({ "type": "get_commands", "id": "cue-2" }));
+    d.read(r#"{"id":"cue-2","type":"response","command":"get_commands","success":true,"data":{"commands":[{"name":"fix-tests","description":"Fix failing tests","source":"prompt","sourceInfo":{"path":"/p/fix-tests.md","source":"local","scope":"project","origin":"top-level"}}]}}"#);
+    let said = menu.answer(std::time::Duration::from_secs(1)).unwrap();
+    assert_eq!((said["commands"][0]["name"].as_str(), said["commands"][0]["source"].as_str()), (Some("fix-tests"), Some("prompt")));
+
+    // A rename Pi turns down stays a refusal, with Pi's reason.
+    let refused = d.control(json!({ "type": "set_session_name", "name": "" })).unwrap();
+    d.read(r#"{"id":"cue-3","type":"response","command":"set_session_name","success":false,"error":"Session name cannot be empty"}"#);
+    assert_eq!(refused.answer(std::time::Duration::from_secs(1)), Err("Session name cannot be empty".to_string()));
+    // Read back from a machine's log: neither is a message of yours.
+    let mut p = Pi::default();
+    p.wrote(r#"{"type":"set_session_name","name":"x","id":"cue-8"}"#);
+    assert!(p.read(r#"{"id":"cue-8","type":"response","command":"set_session_name","success":false,"error":"busy"}"#).0.is_empty());
+}
+
+/// Cue's own lines are remembered for their read-back only as hashes, and only the last 512: a long session doesn't
+/// keep every message (and its pictures) it ever sent. The latest still count once read back.
+#[test]
+fn only_its_latest_lines_are_remembered_for_their_read_back() {
+    let mut p = Pi::default();
+    let first = p.message("the first");
+    for i in 0..600 {
+        let l = p.message(&format!("m{i}"));
+        p.read(&json!({ "id": serde_json::from_str::<Value>(&l[0]).unwrap()["id"], "type": "response", "command": "prompt", "success": true }).to_string());
+    }
+    p.read(r#"{"id":"cue-1","type":"response","command":"prompt","success":true}"#);
+    let last = p.message("the last");
+    p.read(r#"{"id":"cue-602","type":"response","command":"prompt","success":true}"#);
+    p.wrote(&last[0]);
+    assert!(p.read(r#"{"id":"cue-602","type":"response","command":"prompt","success":false,"error":"busy"}"#).0.is_empty(), "the latest: counted once");
+    p.wrote(&first[0]);
+    let es = p.read(r#"{"id":"cue-1","type":"response","command":"prompt","success":false,"error":"busy"}"#).0;
+    assert_eq!(es.len(), 1, "600 lines on, the first is forgotten: {es:?}");
+}
+
+/// A log holding two runs of a Pi (it was started again, and numbers its requests from cue-1 again), read back after
+/// Cue restarts: the later run's messages and its Stop count, though their ids were the earlier run's; and Cue's next
+/// request numbers on past both.
+#[test]
+fn a_log_of_a_pi_started_again_counts_the_later_runs_lines_too() {
+    let mut p = Pi::default();
+    for l in [r#"{"id":"cue-1","type":"prompt","message":"first run","streamingBehavior":"steer"}"#, r#"{"id":"cue-2","type":"abort"}"#] {
+        p.wrote(l);
+    }
+    p.read(r#"{"id":"cue-1","type":"response","command":"prompt","success":true}"#);
+    // The later run, from cue-1 again.
+    p.wrote(r#"{"id":"cue-1","type":"prompt","message":"second run","streamingBehavior":"steer"}"#);
+    let es = p.read(r#"{"id":"cue-1","type":"response","command":"prompt","success":false,"error":"No model selected"}"#).0;
+    assert_eq!(es, vec![HostedEvent::NotTaken { text: "second run".into(), why: "No model selected".into() }], "the later run's message was counted");
+    p.read(r#"{"type":"agent_start"}"#);
+    p.wrote(r#"{"id":"cue-2","type":"abort"}"#);
+    let es: Vec<_> = [r#"{"type":"message_end","message":{"role":"assistant","content":[],"stopReason":"error","errorMessage":"This operation was aborted"}}"#, r#"{"type":"agent_settled"}"#].iter().flat_map(|l| p.read(l).0).collect();
+    assert!(matches!(es.last(), Some(HostedEvent::TurnEnded { failed: false, .. })), "the later run's Stop counted: your stop, no failure: {es:?}");
+    // Cue's next message numbers on past both runs, and read back from the log it counts once.
+    let next = p.message("go");
+    assert_eq!(serde_json::from_str::<Value>(&next[0]).unwrap()["id"], "cue-3");
+    p.wrote(&next[0]);
+    p.read(r#"{"id":"cue-3","type":"response","command":"prompt","success":true}"#);
+    p.wrote(&next[0]);
+    assert!(p.read(r#"{"id":"cue-3","type":"response","command":"prompt","success":false,"error":"busy"}"#).0.is_empty(), "taken already");
+}
+
+/// On a machine the host logs what Cue wrote and Cue reads it back (remote.rs), maybe more than once: each line
+/// counts once. A message Pi took and answered isn't waiting again, and a Stop read back during a later turn doesn't
+/// make that turn's failure look like your stop. (Before lines were checked against what this protocol wrote, only the
+/// last check failed: the abort read back mid-turn.)
+///
+/// A line repeated in the log itself is out of scope here, on purpose: the host logs each line Cue writes once, and
+/// remote.rs reads each record once (its cursor), so a line twice in a log was written twice: by a Pi started again,
+/// whose requests are numbered from cue-1 again, and whose identical Stop (`{"id":"cue-2","type":"abort"}`) must count
+/// again (`a_log_of_a_pi_started_again_counts_the_later_runs_lines_too`). A copy read twice is told apart only from
+/// what this protocol wrote itself (`counted`), checked here.
+#[test]
+fn cues_own_lines_read_back_from_a_machine_count_once() {
+    let mut p = Pi::default();
+    let reads = |p: &mut Pi, lines: &[&str]| lines.iter().flat_map(|l| p.read(l).0).collect::<Vec<_>>();
+    let go = p.message("go on");
+    for l in &go {
+        p.wrote(l);
+    }
+    reads(&mut p, &[r#"{"id":"cue-1","type":"response","command":"prompt","success":true}"#, r#"{"type":"agent_start"}"#]);
+    for l in &go {
+        p.wrote(l);
+    }
+    let stop = p.interrupt();
+    for l in &stop {
+        p.wrote(l);
+    }
+    let es = reads(&mut p, &[r#"{"type":"message_end","message":{"role":"assistant","content":[],"stopReason":"error","errorMessage":"This operation was aborted"}}"#, r#"{"type":"agent_settled"}"#]);
+    assert!(matches!(es.last(), Some(HostedEvent::TurnEnded { failed: false, .. })), "your stop: {es:?}");
+    // The next turn: the same lines read back again in the middle of it.
+    let next = p.message("again");
+    reads(&mut p, &[r#"{"type":"agent_start"}"#]);
+    for l in go.iter().chain(&stop).chain(&next) {
+        p.wrote(l);
+    }
+    let late = p.read(r#"{"id":"cue-1","type":"response","command":"prompt","success":false,"error":"busy"}"#).0;
+    assert!(late.is_empty(), "the first message was taken long ago, not turned down now: {late:?}");
+    let es = reads(&mut p, &[r#"{"type":"message_end","message":{"role":"assistant","content":[],"stopReason":"error","errorMessage":"401 invalid api key"}}"#, r#"{"type":"agent_settled"}"#]);
+    assert!(matches!(es.last(), Some(HostedEvent::TurnEnded { failed: true, text, .. }) if text == "401 invalid api key"), "a failure, not your old stop: {es:?}");
+}

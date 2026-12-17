@@ -130,6 +130,11 @@ fn listed(hub: &Hub, session_id: &str, fresh: bool) -> serde_json::Value {
         commands::reread_all();
     }
     let done = |list: Option<Vec<commands::Cmd>>| serde_json::json!({ "list": list, "reading": false });
+    // A hosted Pi on another machine: asked over its RPC, at first and on Refresh, off this request; what it had
+    // (else Pi's built-ins) meanwhile, read again shortly.
+    if (fresh || hub.agent_commands(session_id).is_none()) && hub.pi_ask_commands_soon(session_id, fresh) {
+        return serde_json::json!({ "list": hub.agent_commands(session_id).unwrap_or_else(|| commands::for_pi(&[])), "reading": true });
+    }
     // A session that reported its commands (Pi): those, or a fresh set once it answers.
     if hub.agent_commands(session_id).is_some() && fresh && hub.ask_agent_commands(session_id) {
         return done(None);

@@ -6,7 +6,7 @@ use crate::hosted::{Agent, HostedEvent};
 use crate::testing::World;
 
 /// A Desk run by a lead of `agent`: (Desk, lead), the lead at its prompt.
-fn desk_of(w: &World, agent: Agent) -> (String, String) {
+pub(super) fn desk_of(w: &World, agent: Agent) -> (String, String) {
     let r = crate::ipc::desk_start_with_agent(w.hub(), &w.home().to_string_lossy(), true, Some("Desk"), agent).unwrap();
     let (project, lead) = (r["id"].as_str().unwrap().to_string(), r["sid"].as_str().unwrap().to_string());
     let first = w.hosted.sent().into_iter().filter(|(s, _)| *s == lead).map(|(_, t)| t).next_back().unwrap_or_default();

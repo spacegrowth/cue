@@ -202,7 +202,7 @@ fn debug_file(session_id: &str) -> Option<PathBuf> {
 }
 
 /// A command as cue-host runs it: the program and its arguments, the whole environment it gets, and its folder.
-pub(super) struct HostCommand {
+pub(crate) struct HostCommand {
     pub argv: Vec<String>,
     pub env: Vec<(String, String)>,
     pub cwd: String,
@@ -210,7 +210,7 @@ pub(super) struct HostCommand {
 
 /// `spec`'s command for cue-host: its environment is Cue's own with what `command` sets and removes, spelled out,
 /// so the host runs exactly that, whatever its own environment.
-pub(super) fn for_host(spec: &Spec) -> Result<HostCommand, String> {
+pub(crate) fn for_host(spec: &Spec) -> Result<HostCommand, String> {
     let c = command(spec)?;
     let text = |s: &std::ffi::OsStr| s.to_string_lossy().into_owned();
     let argv: Vec<String> = std::iter::once(c.get_program()).chain(c.get_args()).map(text).collect();

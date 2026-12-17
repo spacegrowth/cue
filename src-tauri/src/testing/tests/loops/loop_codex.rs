@@ -1,7 +1,7 @@
 //! A loop on Codex (#1713): one set to run on Codex starts a Codex for its run (with the approvals its config sets: it
 //! has no auto mode) while one set to nothing starts Claude Code in auto mode; a loop on a hosted Codex session runs
 //! there, and one made from a Codex chat runs on Codex; a cue-loop block's `"agent": "codex"` is kept on the loop it
-//! makes and gets a Codex even when a Claude chat wrote it; and a loop on Codex takes no teammates (a loop's are Claude Code's own).
+//! makes and gets a Codex even when a Claude chat wrote it. A Codex loop's teammates are crew members: loop_mates.rs.
 
 use crate::db::{self, Loop};
 use crate::hosted::Agent;
@@ -61,28 +61,6 @@ fn a_codex_block_written_in_a_claude_chat_in_its_folder_gets_a_codex() {
     let draft = serde_json::json!({ "name": "Here loop", "goal": "Make the tests pass", "done_when": "the tests pass", "project": "proj", "folder": here, "check": "" });
     let chat2 = start_session_with(w.hub(), "claude", &here, "", "claude-chat-2", &opts).unwrap()["session_id"].as_str().unwrap().to_string();
     assert_eq!(w.hub().loop_start_draft(&chat2, &draft, false).unwrap().run.session_id, chat2);
-}
-
-#[test]
-fn a_loop_on_codex_or_pi_or_in_a_codex_session_has_no_teammates() {
-    let mate = || vec![db::Mate { name: "alpha".into(), files: vec!["src/a.rs".into()], ..Default::default() }];
-    for (agent, name) in [("codex", "Codex"), ("pi", "Pi")] {
-        let mut m = db::More { agent: agent.into(), mates: mate(), spend_usd: if agent == "codex" { 0.0 } else { 10.0 }, ..Default::default() };
-        assert_eq!(crate::ipc::check_more(&mut m).unwrap_err(), format!("Teammates: a loop on {name} can't have any yet: a loop's teammates are Claude Code's own. Take them out, or run it on Claude Code."));
-    }
-    let mut m = db::More { mates: mate(), ..Default::default() };
-    assert!(crate::ipc::check_more(&mut m).is_ok(), "Claude Code runs teammates");
-
-    // A loop with teammates set to run in a Codex session: refused as it starts.
-    let w = World::new();
-    let dir = folder(&w);
-    let opts = StartOpts { hosted: true, ..Default::default() };
-    let sid = start_session_with(w.hub(), "codex", &dir, "", "codex-chat", &opts).unwrap()["session_id"].as_str().unwrap().to_string();
-    let l = new_loop(&dir, |l| {
-        l.session_id = Some(sid.clone());
-        l.more.mates = mate();
-    });
-    assert!(start_loop(w.hub(), &l.id, &dir).unwrap_err().starts_with("Teammates: a loop on Codex can't have any"));
 }
 
 #[test]

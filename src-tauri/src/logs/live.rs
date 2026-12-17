@@ -87,11 +87,21 @@ static THROWAWAY: Mutex<Option<HashMap<i32, (u64, bool)>>> = Mutex::new(None);
 /// folder or, for a fork, the session it forked; it isn't one, so it never becomes a card. Its command
 /// line is read once per process.
 fn throwaway(pid: i32, started: u64) -> bool {
+    throwaway_by(pid, started, |pid| std::process::Command::new("/bin/ps").args(["-ww", "-o", "args=", "-p", &pid.to_string()]).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default())
+}
+
+/// `throwaway`, `args_of` saying a process's command line. One that says nothing has ended since it was seen alive
+/// (a helper Cue stops as soon as it has its answer, the slash-command reader): no session to list, and not kept, so
+/// its pid is read again when it's reused. Taken for a session, it became a card that took your next message.
+fn throwaway_by(pid: i32, started: u64, args_of: impl Fn(i32) -> String) -> bool {
     let known = crate::locking::lock(&THROWAWAY, "throwaway runs").as_ref().and_then(|m| m.get(&pid).copied());
     if let Some((_, is)) = known.filter(|(at, _)| *at == started) {
         return is;
     }
-    let args = std::process::Command::new("/bin/ps").args(["-ww", "-o", "args=", "-p", &pid.to_string()]).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+    let args = args_of(pid);
+    if args.trim().is_empty() {
+        return true;
+    }
     let is = args.split_whitespace().any(|a| a == "--no-session-persistence");
     let mut cache = crate::locking::lock(&THROWAWAY, "throwaway runs");
     let map = cache.get_or_insert_with(HashMap::new);
@@ -290,6 +300,17 @@ mod tests {
         let _ = helper.wait();
         assert_eq!(got.iter().map(|q| q.pid).collect::<Vec<_>>(), [me as i32], "only the real session");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The slash-command reader stopped between being seen alive and `ps` reading it: `ps` says nothing. It's no
+    /// session (it once became a card that took the next message, so a reply went to "Cue can't type into this
+    /// terminal"), and nothing is kept: its pid, reused by a real session, is read again.
+    #[test]
+    fn a_run_that_ended_before_ps_read_it_is_not_a_session_and_is_read_again() {
+        let pid = -4242;
+        assert!(throwaway_by(pid, 7, |_| String::new()), "gone by the time ps looked: not listed");
+        assert!(!throwaway_by(pid, 7, |_| "node /x/claude --resume S1".into()), "read again, not taken from the first look");
+        assert!(throwaway_by(pid, 8, |_| "claude -p --no-session-persistence".into()), "a throwaway run is still one");
     }
 
     #[test]

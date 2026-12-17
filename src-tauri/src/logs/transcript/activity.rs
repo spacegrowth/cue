@@ -7,11 +7,12 @@ use serde_json::Value;
 /// What a working Claude Code session is doing right now, from the newest entry of this turn in its
 /// transcript, and since when: a tool running ("Running: cargo test", "Editing app.js"), "Thinking…"
 /// (a tool just finished, or it's reasoning) or "Writing…" (its reply). Never the words themselves:
-/// a line it wrote ("It works live") reads like a status, not an activity.
+/// a line it wrote ("It works live") reads like a status, not an activity. A Pi log is read the same, its entries put
+/// in Claude Code's shape.
 pub fn activity(path: &str) -> Option<(String, u64)> {
     let len = std::fs::metadata(path).ok()?.len();
     let text = read_from(path, len.saturating_sub(256 * 1024))?;
-    let entries: Vec<Value> = lines(&text).collect();
+    let entries = crate::logs::steps::shaped_lines(path, &text);
     for e in entries.iter().rev() {
         let kind = e.get("type").and_then(Value::as_str);
         // A subagent's own lines (inline, in older logs): not this session's, and its prompt isn't yours.
@@ -49,10 +50,10 @@ pub fn activity(path: &str) -> Option<(String, u64)> {
 pub fn gist_of(harness: &str, path: &str) -> Option<String> {
     let len = std::fs::metadata(path).ok()?.len();
     let text = read_from(path, len.saturating_sub(256 * 1024))?;
-    let entries: Vec<Value> = lines(&text).collect();
     match harness {
-        "codex" => codex_gist(&entries),
-        _ => claude_gist(&entries),
+        "codex" => codex_gist(&lines(&text).collect::<Vec<_>>()),
+        // A Pi log's entries in Claude Code's shape.
+        _ => claude_gist(&crate::logs::steps::shaped_lines(path, &text)),
     }
 }
 

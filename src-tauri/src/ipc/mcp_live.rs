@@ -27,6 +27,9 @@ pub(crate) fn mcp_live_of(h: &Arc<Hub>, session_id: &str) -> Result<Value, Strin
     if let Some(hosted) = pi_session(h, session_id) {
         return super::mcp_pi::live(h, session_id, hosted);
     }
+    if super::mcp_codex::is_codex(h, session_id) {
+        return super::mcp_codex::live(h, session_id).inspect_err(|e| super::mcp_log::step(session_id, "*", "list", &format!("not answered: {e}")));
+    }
     let mut v = ask(h, session_id, json!({ "subtype": "mcp_status" })).map(|v| rows(&v)).map_err(|e| {
         super::mcp_log::step(session_id, "*", "list", &format!("not answered: {e}"));
         plain(&e)
@@ -52,9 +55,19 @@ pub(crate) fn mcp_act_on(h: &Arc<Hub>, session_id: &str, server: &str, action: &
     log(&format!("asked, {}", machine.as_deref().map_or("on this Mac".to_string(), |m| format!("on {m}"))));
     let t = std::time::Instant::now();
     if let Some(hosted) = pi_session(h, session_id) {
-        let done = super::mcp_pi::act(h, session_id, server, action, hosted);
+        let done = super::mcp_pi::act(h, session_id, server, action, hosted, !browser_here || machine.is_some());
         log(&match &done {
+            Ok(_) if action == "sign-in" => format!("Pi gave its link in {} ms", t.elapsed().as_millis()),
             Ok(v) => format!("Pi answered in {} ms: it's {} now", t.elapsed().as_millis(), v["status"].as_str().unwrap_or("not listed")),
+            Err(e) => format!("not done after {} ms: {e}", t.elapsed().as_millis()),
+        });
+        return done;
+    }
+    if super::mcp_codex::is_codex(h, session_id) {
+        let done = super::mcp_codex::act(h, session_id, server, action);
+        log(&match &done {
+            Ok(_) if action == "sign-in" => format!("Codex gave its link in {} ms", t.elapsed().as_millis()),
+            Ok(v) => format!("Codex answered in {} ms: it's {} now", t.elapsed().as_millis(), v["status"].as_str().unwrap_or("not listed")),
             Err(e) => format!("not done after {} ms: {e}", t.elapsed().as_millis()),
         });
         return done;
@@ -110,6 +123,9 @@ pub(crate) async fn mcp_signed_in(hub: State<'_, Arc<Hub>>, session_id: String, 
 
 /// What `mcp_signed_in` does.
 pub(crate) fn mcp_signed_in_now(h: &Arc<Hub>, session_id: &str, server: &str, url: &str) -> Result<(), String> {
+    if let Some(hosted) = pi_session(h, session_id) {
+        return super::mcp_pi::signed_in(h, session_id, server, url, hosted);
+    }
     ask(h, session_id, json!({ "subtype": "mcp_oauth_callback_url", "serverName": server, "callbackUrl": url.trim() })).map(|_| ())
 }
 

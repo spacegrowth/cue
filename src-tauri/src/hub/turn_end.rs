@@ -196,16 +196,18 @@ impl Hub {
     /// can end with one still open: a background agent of it asking), and a "Tell me" stays for the turn end
     /// that does count. A Desk lead's own Yes / No card (desk_ask) is no such decision: nobody waits on it and the
     /// lead goes on answering while it's open (#1282), so its reply goes in its chat and it's at its prompt, still
-    /// showing as asking you (DeskCardOpen, no card of its own: the open one is).
+    /// showing as asking you (DeskCardOpen, no card of its own: the open one is). Nor is Cue's own Trust this folder?
+    /// card on a machine (machine_trust.rs): the same, and answered, the session is back at its prompt.
     fn waiting_for_you(st: &mut Store, origin: Origin, end: TurnEnd, context: Vec<Ctx>) -> Ended {
         let sid = origin.session_id.clone();
         // Counted even with a decision open (its turn ended all the same).
         st.sessions.turn_ended(&sid);
-        let open: Vec<bool> = st.items.iter().filter(|i| i.kind != "waiting" && i.origin.session_id == sid).map(|i| i.desk).collect();
-        if open.iter().any(|desk| !desk) {
-            return Ended::Asking;
-        }
-        if !open.is_empty() {
+        if let Some(ended) = open_asks(st, &sid) {
+            if matches!(ended, Ended::Asking) {
+                return ended;
+            }
+            // Answered, Cue's Trust card puts it back at its prompt, not at work (machine_trust.rs `close_trust_card`).
+            st.items.iter_mut().filter(|i| i.origin.session_id == sid && super::is_trust_card(i)).for_each(|i| i.at_prompt = true);
             st.sessions.mark(&origin, "deciding", None);
             st.sessions.set_queued(&sid, None);
             st.sessions.note_teammates(&sid, &end.heard, crate::config::context_keep());
@@ -300,6 +302,14 @@ impl Hub {
     }
 }
 
+/// The cards open for session `sid` as its turn ends: none (None), only ones nothing of the agent's waits on (a Desk
+/// lead's Yes / No card, Cue's own Trust this folder? card: DeskCardOpen), or one of its own among them (Asking).
+fn open_asks(st: &Store, sid: &str) -> Option<Ended> {
+    let mut open = st.items.iter().filter(|i| i.kind != "waiting" && i.origin.session_id == sid).peekable();
+    open.peek()?;
+    Some(if open.any(|i| !i.desk && !super::is_trust_card(i)) { Ended::Asking } else { Ended::DeskCardOpen })
+}
+
 /// How long a turn ran, as a notification says it: "45s", "38m", "1h 52m".
 fn took_words(ms: u64) -> String {
     let s = ms / 1000;
@@ -307,6 +317,33 @@ fn took_words(ms: u64) -> String {
         0..60 => format!("{s}s"),
         60..3600 => format!("{}m", s / 60),
         _ => format!("{}h {}m", s / 3600, s % 3600 / 60),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A card open for session "s": Cue's Trust card (`trust`), else a question of the agent's own.
+    fn card(st: &mut Store, trust: bool) {
+        let origin = Origin { session_id: "s".into(), ..Default::default() };
+        let mut it = Hub::new_item(st, "question", origin);
+        if trust {
+            it.tool_input = json!({ "questions": [], "machine_trust": { "machine": "box", "dir": "/srv/app" } });
+        }
+        st.items.push(it);
+    }
+
+    #[test]
+    fn a_turn_ending_with_only_cues_trust_card_open_waits_on_you_and_one_with_its_own_ask_is_asking() {
+        let mut st = Store::default();
+        assert!(open_asks(&st, "s").is_none(), "nothing open: its own card");
+        card(&mut st, true);
+        assert!(matches!(open_asks(&st, "s"), Some(Ended::DeskCardOpen)), "Cue's Trust card alone: waiting on you at it");
+        assert!(super::super::waits_only_on_trust(&st, "s"));
+        card(&mut st, false);
+        assert!(matches!(open_asks(&st, "s"), Some(Ended::Asking)), "its own ask beside it is the one that counts");
+        assert!(!super::super::waits_only_on_trust(&st, "s"));
     }
 }
 

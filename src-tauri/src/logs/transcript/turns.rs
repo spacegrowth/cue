@@ -14,6 +14,9 @@ pub fn interrupted_at(path: &str) -> Option<u64> {
     if crate::logs::steps::harness_of(path) == "codex" {
         return codex_interrupted_at(&text);
     }
+    if crate::logs::steps::harness_of(path) == "pi" {
+        return pi_interrupted_at(&text);
+    }
     let mut at = None;
     for e in lines(&text) {
         if !matches!(e.get("type").and_then(Value::as_str), Some("user" | "assistant")) || e.get("isSidechain").and_then(Value::as_bool) == Some(true) {
@@ -36,6 +39,29 @@ fn codex_interrupted_at(text: &str) -> Option<u64> {
             Some("turn_aborted") => at = (p.get("reason").and_then(Value::as_str) == Some("interrupted")).then(|| stamp(&e)).filter(|t| *t > 0),
             Some("task_started" | "user_message") => at = None,
             Some("item_completed") if p.pointer("/item/type").and_then(Value::as_str) == Some("UserMessage") => at = None,
+            _ => {}
+        }
+    }
+    at
+}
+
+/// A Pi turn stopped by Esc: Pi ends the reply it cut off as "aborted" (an older Pi: as an error saying so), and its
+/// extension says the turn ended as any other. Until your next message.
+fn pi_interrupted_at(text: &str) -> Option<u64> {
+    let mut at = None;
+    for e in lines(text).filter(|e| e.get("type").and_then(Value::as_str) == Some("message")) {
+        let m = e.get("message").unwrap_or(&Value::Null);
+        match m.get("role").and_then(Value::as_str) {
+            Some("user") => at = None,
+            Some("assistant") => {
+                let why = m.get("errorMessage").and_then(Value::as_str).unwrap_or("");
+                let aborted = match m.get("stopReason").and_then(Value::as_str) {
+                    Some("aborted") => true,
+                    Some("error") => why.contains("aborted"),
+                    _ => false,
+                };
+                at = aborted.then(|| stamp(&e)).filter(|t| *t > 0);
+            }
             _ => {}
         }
     }

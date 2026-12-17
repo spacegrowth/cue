@@ -1,6 +1,8 @@
 //! A loop's teammate gone quiet (docs/cue-loops.md §3.4): no line from it for Cue's quiet threshold and nothing
 //! running (sessions/quiet.rs; hub/team/mod.rs sees each quiet stretch once and hands a loop's to it here). The
-//! first time, its lead is asked to wake it once with SendMessage; the second time, the loop stops for you.
+//! first time, its lead is asked to wake it once with SendMessage; the second time, the loop stops for you. A Pi or
+//! Codex lead's crew member is a session of its own: its stuck spells (hub/activity.rs) come here the same way
+//! (loop_crew.rs), and its lead wakes it with a CREW TO line.
 
 use crate::db;
 use crate::hub::*;
@@ -16,7 +18,9 @@ impl Hub {
             self.loop_stop_as(run, "mate", &why);
         } else {
             let Some(run) = db::update_run(&run.id, |r| r.quiet_mates.push(t.name.clone())) else { return true };
-            let text = format!("Your teammate {name} has been quiet for {mins} min with nothing running. Wake it once with SendMessage (to: \"{name}\"): ask where it is and to finish its part. If it goes quiet again, Cue stops the loop for the user.", name = t.name);
+            // A Pi or Codex lead's teammate is a crew member: woken with a CREW TO line, as it tells it anything.
+            let how = if self.loop_crew_lines(&run) { format!("with a line CREW TO: {} | <your message>", t.name) } else { format!("with SendMessage (to: \"{}\")", t.name) };
+            let text = format!("Your teammate {name} has been quiet for {mins} min with nothing running. Wake it once {how}: ask where it is and to finish its part. If it goes quiet again, Cue stops the loop for the user.", name = t.name);
             if let Err(e) = self.loop_send(&run, &text, crate::sessions::Kind::Nudge) {
                 let why = format!("Couldn't ask the lead to wake its teammate {}: {e}", t.name);
                 self.loop_stop_as(run, "error", &why);

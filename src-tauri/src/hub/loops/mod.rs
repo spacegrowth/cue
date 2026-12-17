@@ -4,6 +4,7 @@
 
 mod loop_acts;
 mod loop_close;
+mod loop_crew;
 pub(crate) mod loop_checks;
 mod loop_decisions;
 pub(crate) mod loop_free;
@@ -51,6 +52,10 @@ impl Hub {
     /// stops that loop for you (loop_oneway.rs), and a write outside its folder goes on its run (loop_outside.rs), and what it runs in the background holds its round's
     /// check (loop_jobs.rs).
     pub(crate) fn loops_on_hosted(&self, origin: &crate::model::Origin, e: &crate::hosted::HostedEvent) {
+        // A Pi or Codex loop's teammate, a crew member in a session of its own: its events are its lead's run's.
+        if self.loop_member_sees(origin, e) {
+            return;
+        }
         match e {
             crate::hosted::HostedEvent::Said { text, agent } => {
                 self.loop_said(&origin.session_id, text, agent.as_deref());
@@ -60,7 +65,7 @@ impl Hub {
                 self.loop_found_said(&origin.session_id, text, agent.as_deref());
             }
             // A shell command that can't be undone from its loop's folder stops the loop for you (loop_oneway.rs).
-            crate::hosted::HostedEvent::ToolCall { name, input, agent, .. } if name == "Bash" => {
+            crate::hosted::HostedEvent::ToolCall { name, input, agent, .. } if name == "Bash" || name == "bash" => {
                 if let Some(cmd) = input.get("command").and_then(|v| v.as_str()) {
                     self.loop_sees_command(&origin.session_id, cmd, agent.as_deref());
                 }
