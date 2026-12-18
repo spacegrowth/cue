@@ -84,15 +84,21 @@ fn lines(w: &mut Watcher, n: usize) -> Vec<String> {
 #[test]
 fn on_a_full_disk_the_watcher_says_so_before_its_beat_and_when_it_cant_start() {
     let _turn = WATCHERS.lock().unwrap_or_else(|e| e.into_inner());
-    // Its stamp can't be written (a folder where the new stamp goes): each beat says the disk is full first.
     let home = home("watch");
-    std::fs::create_dir_all(home.join(".cue/watching.new/x")).unwrap();
+    // Space: beats alone. It has recorded itself, in a file of its own that can still be written below.
+    let mut w = Watcher::start(&watch_script(), &home, Stdio::piped());
+    let got = lines(&mut w, 1);
+    drop(w);
+    assert_eq!(got, ["@@hb"]);
+    // Nothing new can be made in ~/.cue, so its stamp can't be written (each one is written aside first, under the
+    // watcher's own pid, #1721): each beat says the disk is full first.
+    mode(&home.join(".cue"), 0o500);
     let mut w = Watcher::start(&watch_script(), &home, Stdio::piped());
     let got = lines(&mut w, 2);
     drop(w);
+    mode(&home.join(".cue"), 0o700);
     assert_eq!(got, ["@@full", "@@hb"], "the disk full, then alive");
     // Space again: beats alone.
-    std::fs::remove_dir_all(home.join(".cue/watching.new")).unwrap();
     let mut w = Watcher::start(&watch_script(), &home, Stdio::piped());
     let got = lines(&mut w, 1);
     drop(w);

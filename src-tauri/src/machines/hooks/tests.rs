@@ -202,40 +202,47 @@ impl Drop for Gone {
 #[test]
 fn a_new_watcher_ends_the_one_before_and_gets_every_event() {
     let _turn = WATCHERS.lock().unwrap_or_else(|e| e.into_inner());
-    let home = std::env::temp_dir().join(format!("cue-watch2-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&home);
+    let home = Gone(std::env::temp_dir().join(format!("cue-watch2-{}", std::process::id())));
+    let home = &home.0;
+    let _ = std::fs::remove_dir_all(home);
     std::fs::create_dir_all(home.join(".cue/in")).unwrap();
+    // Only so a watcher that stopped fails the test instead of hanging it: every wait below is on what the watchers
+    // do, never on time passing, which a Mac busy with a full run stretches (#1721).
+    let stuck = Duration::from_secs(60);
+    let until = |what: &str, done: &mut dyn FnMut() -> bool| {
+        let since = std::time::Instant::now();
+        while !done() {
+            assert!(since.elapsed() < stuck, "{what}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
     // A watcher left behind by an earlier Cue (its output going nowhere, as on a server that never ends it).
-    let mut old = Watcher::start(&watch_script(), &home, Stdio::null());
+    let mut old = Watcher::start(&watch_script(), home, Stdio::null());
     // Registered before the new one starts (#1688): a pause of 400 ms was taken to be enough, and on a Mac busy
     // with a full run the old one could register after the new one, which then left instead of it.
-    let since = std::time::Instant::now();
-    while !old.registered(&home) {
-        assert!(since.elapsed() < Duration::from_secs(10), "the earlier watcher registers itself");
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    let mut c = Watcher::start(&watch_script(), &home, Stdio::piped());
+    until("the earlier watcher registers itself", &mut || old.registered(home));
+    let mut c = Watcher::start(&watch_script(), home, Stdio::piped());
     let rx = c.lines();
-    assert_eq!(rx.recv_timeout(Duration::from_secs(3)).unwrap().0, "@@hb");
-    let gone = (0..100).any(|_| {
-        std::thread::sleep(Duration::from_millis(100));
-        matches!(old.0.try_wait(), Ok(Some(_)))
-    });
+    let next = || rx.recv_timeout(stuck).expect("the new watcher goes on").0;
+    // Alive, its disk never taken to be full: the earlier one stamps too as it steps aside, and when both wrote their
+    // stamp aside under one name, one moved the other's away and that one said "@@full" (#1721).
+    assert_eq!(next(), "@@hb");
+    until("the earlier watcher leaves at its next look", &mut || matches!(old.0.try_wait(), Ok(Some(_))));
+    // Each whole, as the hook puts it there (written aside, then moved): written in place, the watcher could take
+    // one before its line was in.
     for i in 0..10 {
-        std::fs::write(home.join(format!(".cue/in/9-{i}.json")), format!("{{\"n\":{i}}}\n")).unwrap();
+        let tmp = home.join(format!(".cue/in/9-{i}.tmp"));
+        std::fs::write(&tmp, format!("{{\"n\":{i}}}\n")).unwrap();
+        std::fs::rename(&tmp, home.join(format!(".cue/in/9-{i}.json"))).unwrap();
     }
     let mut got = vec![];
-    while let Ok((l, _)) = rx.recv_timeout(Duration::from_secs(2)) {
+    while got.len() < 10 {
+        let l = next();
         if l != "@@hb" {
             got.push(l);
         }
-        if got.len() == 10 {
-            break;
-        }
     }
     drop((old, c));
-    let _ = std::fs::remove_dir_all(&home);
-    assert!(gone, "the earlier watcher left");
     got.sort();
     assert_eq!(got, (0..10).map(|i| format!("@@9-{i} {{\"n\":{i}}}")).collect::<Vec<_>>(), "every event, whole, to the current watcher");
 }

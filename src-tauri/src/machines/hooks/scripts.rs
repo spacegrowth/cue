@@ -184,7 +184,7 @@ pub(super) const WATCH: &str = r#"# cue-watch
 d="$HOME/.cue"; mkdir -p "$d/in" "$d/out"
 v2=cue-watch-v2; w="$d/watcher-@MAC@"
 { echo $$ >"$w"; } 2>/dev/null || { echo "@@full"; exit 0; }
-echo @RUN@ >"$d/run-@MAC@.new" && mv -f "$d/run-@MAC@.new" "$d/run-@MAC@"
+{ echo @RUN@ >"$d/run-@MAC@.$$" && mv -f "$d/run-@MAC@.$$" "$d/run-@MAC@"; } 2>/dev/null || rm -f "$d/run-@MAC@.$$"
 for g in "$d"/in/*.json.*; do
   [ -e "$g" ] || continue
   kill -0 "${g##*.}" 2>/dev/null || mv "$g" "${g%.*}" 2>/dev/null
@@ -200,8 +200,9 @@ while :; do
   # The beat comes after the events waiting there: the first one means all of them were handed over.
   if [ "$n" -eq 0 ]; then
     # Written whole (a rename), never truncated first: a hook reads it between writes. Not written: the disk is
-    # full, said before the beat (Cue shows it on the machine, #1716).
-    { date +%s >"$d/watching.new" && mv -f "$d/watching.new" "$d/watching"; } 2>/dev/null || echo "@@full"
+    # full, said before the beat (Cue shows it on the machine, #1716). Written aside under its own pid: a watcher
+    # stepping aside for this one stamps too, and with one name for both, one moved the other's away (#1721).
+    { date +%s >"$d/watching.$$" && mv -f "$d/watching.$$" "$d/watching"; } 2>/dev/null || { rm -f "$d/watching.$$"; echo "@@full"; }
     for x in $(pgrep -f '# cue-watch' 2>/dev/null); do
       case "$(cat "/proc/$x/comm" 2>/dev/null)" in sh|bash|dash|ash|zsh|ksh|busybox) ;; *) continue ;; esac
       grep -q "$v2" "/proc/$x/cmdline" 2>/dev/null && continue
