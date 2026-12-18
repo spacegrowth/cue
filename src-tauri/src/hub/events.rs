@@ -220,7 +220,7 @@ mod tests {
     /// yours (sent as the turn seemed over) between; a new turn's same words are a reply of their own.
     #[test]
     fn a_turns_second_end_after_a_stop_hook_doesnt_note_its_answer_again() {
-        let dir = std::env::temp_dir().join(format!("cue-twice-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("cue-second-end-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let _g = crate::db::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         std::env::set_var("CUE_HOME", &dir);

@@ -262,7 +262,7 @@ mod tests {
 
     #[test]
     fn a_waiting_session_comes_back_with_its_card_at_launch() {
-        let dir = std::env::temp_dir().join(format!("cue-back-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("cue-restore-waiting-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let _g = crate::db::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         std::env::set_var("CUE_HOME", &dir);

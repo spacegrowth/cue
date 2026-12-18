@@ -248,7 +248,7 @@ mod tests {
 
     #[test]
     fn a_sample_log_flags_exactly_what_the_rules_match_one_problem_per_rule_then_only_new_lines() {
-        let dir = std::env::temp_dir().join(format!("cue-watch-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("cue-log-watch-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let log = dir.join("sends.log");
         let day1 = concat!(

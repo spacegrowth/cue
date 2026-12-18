@@ -42,7 +42,8 @@ pub fn run(repo: &Path, allow: &Path) -> Result<Outcome, String> {
     let tmux = check::tmux::literal_tmux(&rust, &allow.tmux_seam);
     let sizes = sizes::measure(repo, &rust)?;
     let landing = check::landing::reads_settings(&rust);
-    let check = check::check(&model, &allow, tmux, landing, &sizes);
+    let test_dirs = check::test_dirs::shared_test_dirs(&rust);
+    let check = check::check(&model, &allow, tmux, landing, test_dirs, &sizes);
     let inventory = report::inventory(&model, &sizes, &check);
     let lock_graph = report::lock_graph_dot(&model);
     Ok(Outcome { check, inventory, lock_graph, sizes })

@@ -633,7 +633,7 @@ mod tests {
 
     #[test]
     fn sending_a_waiting_card_to_the_back_reorders_it_without_reaging_it() {
-        let dir = std::env::temp_dir().join(format!("cue-back-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("cue-card-back-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let _g = crate::db::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         std::env::set_var("CUE_HOME", &dir);
@@ -766,7 +766,7 @@ mod tests {
 
     #[test]
     fn tell_me_is_for_a_working_turn_and_ends_with_it() {
-        let dir = std::env::temp_dir().join(format!("cue-watch-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("cue-tell-me-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let _g = crate::db::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         std::env::set_var("CUE_HOME", &dir);

@@ -146,53 +146,57 @@ fn cues_status_line_goes_in_once_keeping_yours_to_run() {
 #[test]
 fn the_watcher_hands_an_event_over_within_a_fraction_of_a_second() {
     let _turn = WATCHERS.lock().unwrap_or_else(|e| e.into_inner());
-    let home = std::env::temp_dir().join(format!("cue-watch-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&home);
-    std::fs::create_dir_all(home.join(".cue/in")).unwrap();
-    // Its rounds counted: the `sleep` each one ends with is a stand-in, first on its PATH, that numbers the round
-    // (in ~/.cue/rounds) and says it ("@@round N") before it sleeps. A link to the one program the stand-ins share
-    // (fake_claude::runner), not a new program here: macOS checks a new one first, slowly (#1689).
-    let bin = home.join("bin");
+    // A folder no other test names (#1720: two tests that used this one deleted it under the watcher in full runs;
+    // xtask check now fails on a shared name). Gone however the test ends, and with it any round still held.
+    let home = Gone(std::env::temp_dir().join(format!("cue-watch-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&home.0);
+    std::fs::create_dir_all(home.0.join(".cue/in")).unwrap();
+    // Its rounds in step with the test: the `sleep` each one ends with is a stand-in, first on its PATH, that numbers
+    // the round (in ~/.cue/rounds), says it with how long it is to sleep ("@@round N 0.1"), and sleeps only once the
+    // test lets that round go (~/.cue/go, the last round let go). So the test knows from the watcher which round it
+    // is in when the event comes, never from the wall's clock, which a busy Mac stretches (#1695). A link to the one
+    // program the stand-ins share (fake_claude::runner), not a new program here: macOS checks a new one first,
+    // slowly (#1689).
+    let bin = home.0.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
-    std::fs::write(bin.join("steps"), "echo >> \"$HOME/.cue/rounds\"; echo \"@@round $(wc -l < \"$HOME/.cue/rounds\")\"; exec /bin/sleep \"$@\"\n").unwrap();
+    std::fs::write(bin.join("steps"), concat!(
+        "c=\"$HOME/.cue\"; echo >> \"$c/rounds\"; n=$(($(wc -l < \"$c/rounds\"))); echo \"@@round $n $*\"\n",
+        "until [ \"$(cat \"$c/go\" 2>/dev/null)\" -ge \"$n\" ] 2>/dev/null || [ ! -d \"$c\" ]; do /bin/sleep 0.01; done\n",
+        "exec /bin/sleep \"$@\"\n",
+    )).unwrap();
     std::os::unix::fs::symlink(crate::testing::fake_claude::runner(), bin.join("sleep")).unwrap();
     let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap_or_default());
-    let mut c = Watcher(Command::new("/bin/sh").arg("-c").arg(watch_script()).env("HOME", &home).env("PATH", path).stdout(Stdio::piped()).spawn().unwrap());
+    let mut c = Watcher(Command::new("/bin/sh").arg("-c").arg(watch_script()).env("HOME", &home.0).env("PATH", path).stdout(Stdio::piped()).spawn().unwrap());
     let rx = c.lines();
-    let round = |l: &str| l.strip_prefix("@@round ").map(|n| n.trim().parse::<usize>().unwrap());
-    let first = loop {
-        let (l, _) = rx.recv_timeout(Duration::from_secs(10)).expect("it starts its rounds");
-        if round(&l).is_none() {
-            break l;
+    // Only so a watcher that stopped fails the test instead of hanging it: nothing here waits on time to pass.
+    let next = || rx.recv_timeout(Duration::from_secs(60)).expect("the watcher goes on").0;
+    let go = |n: usize| std::fs::write(home.0.join(".cue/go"), n.to_string()).unwrap();
+    assert_eq!(next(), "@@hb", "it says it's alive first");
+    // Three rounds after its beat, mid-second: a watcher that looked only at its once-a-second beat would hand the
+    // event over seven rounds later. Each round a tenth of a second.
+    for want in 1..=3 {
+        assert_eq!(next(), format!("@@round {want} 0.1"), "its rounds, one after another, each a tenth of a second");
+        if want < 3 {
+            go(want);
         }
-    };
-    assert_eq!(first, "@@hb", "it says it's alive first");
-    // Dropped mid-second, a few rounds after a beat: a watcher that looked only at its once-a-second beat would
-    // hand it over up to nine rounds later.
-    let rounds = || std::fs::read_to_string(home.join(".cue/rounds")).map_or(0, |s| s.lines().count());
-    let since_beat = rounds();
-    let end = std::time::Instant::now() + Duration::from_secs(10);
-    while rounds() < since_beat + 3 && std::time::Instant::now() < end {
-        std::thread::sleep(Duration::from_millis(10));
     }
-    std::fs::write(home.join(".cue/in/123-4.json"), "{\"event\":\"stop\"}\n").unwrap();
-    // Counted just after it was dropped (a round begun before then counts as its own round, never as a later one).
-    let dropped_in = rounds();
-    // The last round begun before it came: by the count, not by the wall's clock, which a busy Mac starting `mv` and
-    // `tr` slowly stretched past 400ms in a full run, rounds and all (#1695, after #1688).
-    let mut last = dropped_in;
-    let line = loop {
-        let (l, _) = rx.recv_timeout(Duration::from_secs(10)).expect("the event comes through");
-        match round(&l) {
-            Some(n) => last = last.max(n),
-            None if l != "@@hb" => break l,
-            None => {}
-        }
-    };
+    // Dropped while it is held in round 3, its look done: whole, as the hook puts it there (written aside, then moved).
+    std::fs::write(home.0.join(".cue/in/123-4.tmp"), "{\"event\":\"stop\"}\n").unwrap();
+    std::fs::rename(home.0.join(".cue/in/123-4.tmp"), home.0.join(".cue/in/123-4.json")).unwrap();
+    go(3);
+    // Its next look, a tenth of a second on, hands it over: before round 4 (and before the beat, six rounds off).
+    let line = next();
     drop(c);
-    let _ = std::fs::remove_dir_all(&home);
-    assert_eq!(line, r#"@@123-4 {"event":"stop"}"#);
-    assert!(last - dropped_in <= 1, "handed over at its next look, a tenth of a second's round: dropped in round {dropped_in}, came after round {last}");
+    assert_eq!(line, r#"@@123-4 {"event":"stop"}"#, "handed over at its very next look, a tenth of a second after it came");
+}
+
+/// A test's folder, deleted however the test ends.
+struct Gone(std::path::PathBuf);
+
+impl Drop for Gone {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 #[test]
@@ -492,7 +496,8 @@ fn a_hosted_agents_events_stay_on_the_machine() {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
     std::fs::write(home.join(".cue/watching"), format!("{now}\n")).unwrap();
     let hosted = |args: &[&str], input: &str| {
-        let mut c = Command::new("/bin/sh").arg("-c").arg(SCRIPT).arg("cue-hook").args(args).env("HOME", &home).env("CUE_HOSTED", "1").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        // Never the CUE_HOSTED_SESSION of a hosted session running the tests: "s1" would then be another session's.
+        let mut c = Command::new("/bin/sh").arg("-c").arg(SCRIPT).arg("cue-hook").args(args).env("HOME", &home).env("CUE_HOSTED", "1").env_remove("CUE_HOSTED_SESSION").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
         c.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
         let t = std::time::Instant::now();
         let out = String::from_utf8_lossy(&c.wait_with_output().unwrap().stdout).to_string();

@@ -4,6 +4,7 @@
 pub mod landing;
 mod locks;
 mod sizes;
+pub mod test_dirs;
 pub mod tmux;
 
 use crate::allow::Allow;
@@ -36,7 +37,7 @@ impl CheckReport {
     }
 }
 
-pub fn check(model: &Model, allow: &Allow, literal_tmux: Vec<String>, landing: Vec<String>, sizes: &crate::sizes::Sizes) -> CheckReport {
+pub fn check(model: &Model, allow: &Allow, literal_tmux: Vec<String>, landing: Vec<String>, test_dirs: Vec<String>, sizes: &crate::sizes::Sizes) -> CheckReport {
     let mut failures = vec![];
     failures.extend(cycles(model));
     failures.extend(lock_order(model, allow));
@@ -47,6 +48,7 @@ pub fn check(model: &Model, allow: &Allow, literal_tmux: Vec<String>, landing: V
     failures.extend(locks::shared_names(model));
     failures.extend(literal_tmux.into_iter().map(|t| format!("tmux started by its literal name at {t}: go through terminal::focus::tmux_bin() (tests then use a private tmux server, never yours)")));
     failures.extend(landing);
+    failures.extend(test_dirs);
     failures.extend(sizes::sizes(sizes, &allow.size_exempt));
     CheckReport { failures, calls: model.call_stats(), allowed_store_io }
 }

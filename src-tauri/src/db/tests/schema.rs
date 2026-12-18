@@ -81,7 +81,7 @@ fn a_database_from_before_notes_ahead_keeps_its_hand_offs() {
 #[test]
 fn a_write_waits_for_another_connections_write_instead_of_failing() {
     let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = std::env::temp_dir().join(format!("cue-db-busy-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("cue-db-write-waits-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::env::set_var("CUE_HOME", &dir);
