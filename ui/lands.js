@@ -634,7 +634,7 @@ function landsHtml() {
 function landsPaneHtml(a, l) {
   const why = l.why ? `<div class="ld-why">${esc(l.why)}</div>` : "";
   const part = (k) => { const p = l.parts.find((x) => x.key === k); return p ? landsPart(p) : ""; };
-  if (a.q === "run") return `${why}${landsMach()}<div data-ld-sec="lands">${part("where")}</div>${landsOnRow()}${landsAtOnce(l)}${landsModelRow()}<div data-ld-sec="lands">${part("waits")}</div>`;
+  if (a.q === "run") return `${why}${landsMach()}<div data-ld-sec="lands">${part("where")}</div>${landsOnRow()}${leadOnRowHtml()}${landsAtOnce(l)}${landsModelRow()}<div data-ld-sec="lands">${part("waits")}</div>`;
   if (a.q === "check") return `${why}<div data-ld-sec="lands">${ldfTests(a)}</div>`;
   if (a.q === "land") return `<div data-ld-sec="lands">${ldfQ(a, "how")}${ldfOnto(a)}</div><h5 class="ld-sub">Ways to land</h5><div data-ld-sec="ways"${landsLitHtml("ways")}>${ldwPane(a)}</div><h5 class="ld-sub">What runs</h5><div data-ld-sec="runs">${landsPlanPane()}</div>`;
   if (a.q === "after") return `<div data-ld-sec="lands">${ldfAfterPush(a)}</div>`;

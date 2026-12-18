@@ -51,7 +51,7 @@ fn lands_on_is_this_mac_by_default_and_can_be_set_to_a_machine_the_desk_has_a_fo
 fn a_desk_made_for_a_folder_on_a_machine_lands_there_by_default_and_its_folder_is_never_looked_at_here() {
     let w = World::new();
     let (_, _ssh) = routed_there(&w);
-    let space = crate::desk::model::DeskSpace { id: "desk-there".into(), name: "There".into(), project: "app".into(), folder: "/srv/app".into(), machine_folders: Default::default(), machine: "box".into() };
+    let space = crate::desk::model::DeskSpace { id: "desk-there".into(), name: "There".into(), project: "app".into(), folder: "/srv/app".into(), machine_folders: Default::default(), machine: "box".into(), ..Default::default() };
     w.hub().desk_put_space(space).unwrap();
     let on = w.hub().read(|st| (crate::desk::hub::landing::lands_on::lands_on(st, "desk-there"), crate::desk::hub::core::view::desk_folder(st, "desk-there")));
     assert_eq!(on, ("box".to_string(), String::new()), "lands on box; no folder here");

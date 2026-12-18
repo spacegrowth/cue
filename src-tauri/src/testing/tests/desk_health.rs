@@ -13,7 +13,7 @@ use crate::testing::World;
 /// Its `df` and login shell are links to the one program the stand-ins share (fake_claude::runner), each running the
 /// `steps` beside it: a new program in each test's home is one macOS checks first, one at a time, and with the tests'
 /// programs side by side that wait ran Cue's 20-second ask of box out (#1689: "it didn't answer (it took too long)").
-fn set_disk() -> String {
+pub(super) fn set_disk() -> String {
     let runner = crate::machines::shq(&crate::testing::fake_claude::runner().to_string_lossy());
     format!(
         r#"mkdir -p "$FAKE_HOME/bin" "$FAKE_HOME/shell" "$FAKE_HOME/.cue"
@@ -27,7 +27,7 @@ HOME="$FAKE_HOME" SHELL="$FAKE_HOME/shell/login-shell" exec /bin/sh -c "$1""#
 }
 
 /// Box's free space, as its `df` says it (`set_disk`).
-fn free_on_box(ssh: &crate::testing::FakeSsh, kb: u64) {
+pub(super) fn free_on_box(ssh: &crate::testing::FakeSsh, kb: u64) {
     std::fs::create_dir_all(ssh.home("box")).unwrap();
     std::fs::write(ssh.home("box").join("free"), kb.to_string()).unwrap();
 }

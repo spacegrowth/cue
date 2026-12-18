@@ -17,6 +17,7 @@ pub(crate) mod stop_lead;
 pub(crate) mod fits;
 pub(crate) mod inbox;
 pub(crate) mod risk_inbox;
+pub(crate) mod lead_place;
 
 pub(crate) use send::{desk_send_cue, desk_send_images, desk_send_now, desk_send_with, held_yours_first, take_back_yours, DeskStart};
 use send::desk_message;
@@ -193,7 +194,7 @@ pub(crate) fn desk_start_on_model(h: &Arc<Hub>, machine: &str, folder: &str, tru
 pub(crate) fn desk_start_on_lands(h: &Arc<Hub>, machine: &str, folder: &str, trust: bool, name: Option<&str>, agent: crate::hosted::Agent, model: Option<&str>, lands: Option<&serde_json::Value>) -> Result<serde_json::Value, String> {
     let machine = machine.trim();
     if machine.is_empty() {
-        return desk_start_here(h, folder, trust, name, agent, model, lands);
+        return desk_start_here(h, folder, trust, name, agent, model, lands, None);
     }
     let m = crate::machines::get(machine).ok_or_else(|| format!("Cue has no machine called {machine}"))?;
     let shown = crate::machines::display_name(&m.name);
@@ -208,7 +209,7 @@ pub(crate) fn desk_start_on_lands(h: &Arc<Hub>, machine: &str, folder: &str, tru
         return Err("a Desk needs a name of 1–80 characters".into());
     }
     let id = format!("desk-{}", crate::focus::new_session_id());
-    let space = crate::desk::model::DeskSpace { id: id.clone(), name, project: workspace.clone(), folder: dir.clone(), machine_folders: Default::default(), machine: m.name.clone() };
+    let space = crate::desk::model::DeskSpace { id: id.clone(), name, project: workspace.clone(), folder: dir.clone(), machine_folders: Default::default(), machine: m.name.clone(), ..Default::default() };
     h.desk_put_space(space)?;
     // Its sessions there start in that folder too.
     crate::desk::machine_pref::remember(&id, &m.name, &dir);
@@ -241,11 +242,21 @@ pub(crate) fn desk_start_with_agent(h: &Arc<Hub>, folder: &str, trust: bool, nam
 
 /// `desk_start_with_agent` with the model picked in New Desk (#1192), None for none.
 pub(crate) fn desk_start_with_agent_model(h: &Arc<Hub>, folder: &str, trust: bool, name: Option<&str>, agent: crate::hosted::Agent, model: Option<&str>) -> Result<serde_json::Value, String> {
-    desk_start_here(h, folder, trust, name, agent, model, None)
+    desk_start_here(h, folder, trust, name, agent, model, None, None)
 }
 
-/// A new Desk on this Mac, with New Desk's model and setting (`desk_start_on_lands`).
-fn desk_start_here(h: &Arc<Hub>, folder: &str, trust: bool, name: Option<&str>, agent: crate::hosted::Agent, model: Option<&str>, lands: Option<&serde_json::Value>) -> Result<serde_json::Value, String> {
+/// A new Desk on this Mac (New Desk, #1719) whose lead runs on machine `lead.0`, in the Desk's clone there at `lead.1`
+/// ("" for the one the Desk knows), downloaded first when it isn't there.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn desk_start_with_lead(h: &Arc<Hub>, folder: &str, trust: bool, name: Option<&str>, agent: crate::hosted::Agent, model: Option<&str>, lands: Option<&serde_json::Value>, lead: (&str, &str)) -> Result<serde_json::Value, String> {
+    crate::machines::get(lead.0.trim()).ok_or_else(|| format!("Cue has no machine called {}", lead.0.trim()))?;
+    desk_start_here(h, folder, trust, name, agent, model, lands, Some(lead))
+}
+
+/// A new Desk on this Mac, with New Desk's model and setting (`desk_start_on_lands`); its lead on `lead` (machine,
+/// folder of the Desk's clone there: #1719) when given, else here.
+#[allow(clippy::too_many_arguments)]
+fn desk_start_here(h: &Arc<Hub>, folder: &str, trust: bool, name: Option<&str>, agent: crate::hosted::Agent, model: Option<&str>, lands: Option<&serde_json::Value>, lead: Option<(&str, &str)>) -> Result<serde_json::Value, String> {
     let dir = expand_home(folder);
     if dir.is_empty() || !std::path::Path::new(&dir).is_dir() {
         return Err(format!("no such folder: {}", folder.trim()));
@@ -258,11 +269,15 @@ fn desk_start_here(h: &Arc<Hub>, folder: &str, trust: bool, name: Option<&str>, 
         return Err("a Desk needs a name of 1–80 characters".into());
     }
     let id = format!("desk-{}", crate::focus::new_session_id());
-    let space = crate::desk::model::DeskSpace { id: id.clone(), name, project: workspace.clone(), folder: dir.clone(), machine_folders: Default::default(), machine: String::new() };
+    let space = crate::desk::model::DeskSpace { id: id.clone(), name, project: workspace.clone(), folder: dir.clone(), machine_folders: Default::default(), machine: String::new(), ..Default::default() };
     h.desk_put_space(space)?;
     pick_model(&id, model)?;
     first_lands_or_back(h, &id, lands)?;
-    let result = set_lead(h, &id, None, trust, Some(dir), agent, true);
+    let dir = match lead {
+        Some((m, f)) => lead_place::put_back_on_err(h, &id, lead_place::prepare(h, &id, m, f)).map(|_| None)?,
+        None => Some(dir),
+    };
+    let result = set_lead(h, &id, None, trust, dir, agent, true);
     let r = result?;
     Ok(serde_json::json!({ "id": id, "project": id, "workspace_project": workspace, "sid": r["sid"] }))
 }
@@ -349,8 +364,9 @@ fn set_lead(h: &Arc<Hub>, project: &str, sid: Option<&str>, trust: bool, dir: Op
         }
     }
     let (sid, name) = made?;
-    // The lead it replaces keeps what it holds, and is told it no longer runs the Desk.
-    if let Some(old) = before.map(|l| l.sid).filter(|old| *old != sid && h.session_origin(old).is_some()) {
+    // The lead it replaces keeps what it holds, and is told it no longer runs the Desk: not one whose machine is away
+    // a stand-in took over from (#1719), told on its return instead.
+    if let Some(old) = before.map(|l| l.sid).filter(|old| *old != sid && h.session_origin(old).is_some() && !lead_place::is_away(h, project, old)) {
         let words = format!("You no longer run {}'s Desk: {name} does now. Keep on with the items you hold.", h.desk_name(project));
         if let Err(e) = h.tell(&old, &words, crate::sessions::Kind::Desk) {
             eprintln!("cue: desk: {project}'s last lead wasn't told it was replaced: {e}");
@@ -397,13 +413,20 @@ pub(super) fn resume(h: &Arc<Hub>, sid: &str, message: &str) -> Result<String, S
 
 /// A new hosted lead for `project` named `name`, started in the project's folder with the Desk and a hello
 /// (its instructions come with its system prompt): its id.
+/// Given no `dir`, it starts where the Desk's lead runs (#1719: its clone on that machine), else in the Desk's folder.
 fn start(h: &Arc<Hub>, project: &str, name: &str, trust: bool, dir: Option<String>, agent: crate::hosted::Agent, fresh: bool) -> Result<String, String> {
-    let dir = dir.or_else(|| h.desk_folder(project)).ok_or_else(|| format!("no folder known for {project}: start a session there first"))?;
+    let (machine, dir) = match dir {
+        Some(d) => (String::new(), d),
+        None => match h.desk_lead_start_place(project)? {
+            Some(place) => place,
+            None => (String::new(), h.desk_folder(project).ok_or_else(|| format!("no folder known for {project}: start a session there first"))?),
+        },
+    };
     // Claude receives the Desk instructions as a system prompt; other agents need them in the first message.
     let (summary, _) = h.desk_summary(project, "", agent != crate::hosted::Agent::Claude);
     let message = desk_message(&summary, &hello_for(h, project, fresh));
     // On the Desk's default model (#1192), as its new sessions start.
-    let opts = StartOpts { trust, desk_lead: project.to_string(), extra: lead_model_flag(h, project, agent), ..Default::default() };
+    let opts = StartOpts { trust, desk_lead: project.to_string(), machine, extra: lead_model_flag(h, project, agent), ..Default::default() };
     h.cue_says(&message, crate::sessions::Kind::HandOff);
     let started = crate::hub::start_hosted(h, agent, &dir, &message, name, &opts, &[])?;
     started["session_id"].as_str().filter(|s| !s.is_empty()).map(str::to_string).ok_or_else(|| "it started without a session id".into())

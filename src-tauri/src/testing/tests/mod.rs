@@ -55,6 +55,7 @@ mod desk_lands_on;
 mod desk_fit;
 mod desk_codex;
 mod desk_health;
+mod desk_remote_lead;
 mod desk_disk;
 mod desk_steps_queue;
 mod desk_run_again;

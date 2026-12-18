@@ -753,7 +753,7 @@ pub struct Desk {
 }
 
 /// A Desk's identity and workspace, independent of its lead and items.
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct DeskSpace {
     pub id: String,
     pub name: String,
@@ -766,6 +766,29 @@ pub struct DeskSpace {
     /// unless you pick another machine in How work lands (desk/hub/landing/lands_on.rs).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub machine: String,
+    /// The machine its lead runs on (#1719, desk/hub/lead/lead_place.rs): "" for where its folder is. Only for a Desk
+    /// whose folder is on this Mac: its items, landing and Inbox stay here.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub lead_machine: String,
+    /// The lead standing in on this Mac while the lead's machine is away (#1719), saved so a restart still hands back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stand_in: Option<StandIn>,
+}
+
+/// A stand-in lead on this Mac for a Desk whose lead's machine went away (#1719): the lead that's away (`away`, named
+/// `away_name`) on `machine`, why it went (`why`), the stand-in (`sid`, "" while it starts), and since when (ms).
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct StandIn {
+    pub away: String,
+    #[serde(default)]
+    pub away_name: String,
+    pub machine: String,
+    #[serde(default)]
+    pub why: String,
+    #[serde(default)]
+    pub sid: String,
+    #[serde(default)]
+    pub at: u64,
 }
 
 /// The session that runs a project's Desk, and the name it went by when last seen (shown once it has ended).

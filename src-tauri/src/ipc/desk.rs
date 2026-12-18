@@ -29,6 +29,14 @@ pub(crate) async fn desk_set_lead(hub: State<'_, Arc<Hub>>, project: String, sid
     with_hub(&hub, move |h| desk_set_lead_with(h, &project, sid.as_deref().filter(|s| !s.is_empty()), trust.unwrap_or(false))).await?
 }
 
+/// Desk settings, Lead runs on (#1719): Desk `project`'s lead from now on `machine` ("" for this Mac), in the Desk's
+/// copy there at `folder` ("" for the one it knows). A lead elsewhere is replaced by a new one there, sent its last
+/// reply. Returns { sid }.
+#[tauri::command]
+pub(crate) async fn desk_set_lead_machine(hub: State<'_, Arc<Hub>>, project: String, machine: String, folder: Option<String>, trust: Option<bool>) -> Result<serde_json::Value, String> {
+    with_hub(&hub, move |h| crate::desk::hub::lead::lead_place::desk_set_lead_machine(h, &project, &machine, folder.as_deref().unwrap_or(""), trust.unwrap_or(false))).await?
+}
+
 /// The lead Desk `project` had before session `sid` ran it, for "Show earlier" over the lead chat's hand-off band
 /// (#792): its name, when it handed off, how many messages it has; null when `sid` was the first.
 #[tauri::command]
@@ -42,7 +50,7 @@ pub(crate) async fn desk_lead_before(hub: State<'_, Arc<Hub>>, project: String, 
 /// { id, project: id, sid }.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-pub(crate) async fn desk_start(hub: State<'_, Arc<Hub>>, folder: String, trust: Option<bool>, name: Option<String>, agent: Option<String>, machine: Option<String>, model: Option<String>, lands: Option<serde_json::Value>) -> Result<serde_json::Value, String> {
+pub(crate) async fn desk_start(hub: State<'_, Arc<Hub>>, folder: String, trust: Option<bool>, name: Option<String>, agent: Option<String>, machine: Option<String>, model: Option<String>, lands: Option<serde_json::Value>, lead_machine: Option<String>, lead_folder: Option<String>) -> Result<serde_json::Value, String> {
     let agent = match agent.as_deref() {
         None => crate::hosted::Agent::Claude,
         Some(a) => crate::hosted::Agent::named(a).ok_or_else(|| format!("unknown agent: {a}"))?,
@@ -50,6 +58,12 @@ pub(crate) async fn desk_start(hub: State<'_, Arc<Hub>>, folder: String, trust: 
     // On another machine (#1020): the Desk is made for that folder there, and lands there.
     let machine = machine.unwrap_or_default();
     let lands = lands.unwrap_or_else(|| serde_json::json!({}));
+    // Its folder here, its lead on another machine (#1719).
+    let lead_machine = lead_machine.unwrap_or_default();
+    if machine.is_empty() && !lead_machine.trim().is_empty() {
+        let lead_folder = lead_folder.unwrap_or_default();
+        return with_hub(&hub, move |h| crate::desk::hub::lead::desk_start_with_lead(h, &folder, trust.unwrap_or(false), name.as_deref(), agent, model.as_deref(), Some(&lands), (&lead_machine, &lead_folder))).await?;
+    }
     with_hub(&hub, move |h| crate::desk::hub::lead::desk_start_on_lands(h, &machine, &folder, trust.unwrap_or(false), name.as_deref(), agent, model.as_deref(), Some(&lands))).await?
 }
 

@@ -20,6 +20,14 @@ CueBridge.area("desk", (w) => {
   return {
     // Who led a Desk before session `sid` (#792): none, unless a test says so.
     desk_lead_before: () => null,
+    // Desk settings, Lead runs on (#1719): the Desk's lead from now on that machine ("" for this Mac).
+    desk_set_lead_machine: ({ project, machine }) => {
+      const d = deskOf(project);
+      d.lead_machine = machine || "";
+      d.stand_in = null;
+      w.changed();
+      return d.lead;
+    },
     desk_set_lead: ({ project, sid }) => {
       const d = deskOf(project);
       if (sid) {

@@ -59,12 +59,13 @@ pub(crate) fn disk_need(st: &Store, machine: &str) -> u64 {
     desks_on(st, machine).iter().map(|d| crate::desk::lands::limits::NEW_SESSION_DISK.of(d) as u64).max().unwrap_or(DISK_LIMIT_GB)
 }
 
-/// The Desks that start new items on `machine` or land there.
+/// The Desks that start new items on `machine`, land there, or whose lead runs there (#1719).
 fn desks_on(st: &Store, machine: &str) -> Vec<String> {
     let mut all: Vec<&String> = st.desk.spaces.keys().chain(st.desk.lead.keys()).collect();
     all.sort();
     all.dedup();
-    all.into_iter().filter(|d| crate::desk::hub::answer::desk_machines(d).spread().iter().any(|m| m == machine) || lands_on(st, d) == machine).cloned().collect()
+    let leads_there = |d: &str| !machine.is_empty() && crate::desk::hub::lead::lead_place::lead_machine(st, d) == machine;
+    all.into_iter().filter(|d| crate::desk::hub::answer::desk_machines(d).spread().iter().any(|m| m == machine) || lands_on(st, d) == machine || leads_there(d)).cloned().collect()
 }
 
 /// `machine` is off for `now_off` (kind, why), or back (None). When that changes (not only its words), each of its
@@ -169,5 +170,7 @@ impl Hub {
         for (m, desk) in self.write(|st| due(st, now)) {
             self.later(0, move |h| h.desk_learn_fit(&desk, Some(&m), true));
         }
+        // Leads on other machines (#1719): their machine asked, a stand-in started here or handed back.
+        self.desk_lead_place_tick();
     }
 }

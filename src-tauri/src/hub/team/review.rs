@@ -415,9 +415,10 @@ pub(in crate::hub) fn didnt_come_back(m: &mut Teammate) {
 /// its `asks`, in its transcript, `said`, written since that ask went) got neither its review nor word that the lead
 /// runs it in the background (`Reviewing <name>`), and stops waiting. One whose ask isn't there yet (sent, not
 /// taken), or one an earlier turn took (its fork still out), waits on. Whether any changed.
-/// SHORTCUT: needs the lead's transcript on this Mac (a lead on another machine has none here); the tidy's
-/// REVIEW_SHOWN_MS fallback (team_tidy.rs) covers that, and a background review that never reports, slower. Upgrade:
-/// the turn's asks, and the Agent calls it started, from the stream itself.
+/// Reads the lead's transcript on this Mac: for a lead on another machine (#1719) that's its copy here, kept over the
+/// machine's link (machines/log_mirror.rs). SHORTCUT: a copy a moment behind the turn's end can miss the ask; the
+/// tidy's REVIEW_SHOWN_MS fallback (team_tidy.rs) covers that, and a background review that never reports, slower.
+/// Upgrade: the turn's asks, and the Agent calls it started, from the stream itself.
 fn unanswered(st: &mut Store, lead: &str, turn: &LeadTurn) -> bool {
     let all = turn.all.to_lowercase();
     let took = |t: &Teammate| {

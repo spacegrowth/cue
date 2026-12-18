@@ -129,6 +129,9 @@ let ndEl = null, ndBusy = false, ndBack = null, ndAgent = "claude";
 let ndModel = "default";
 /** The machine the new Desk's folder is on (#1020): "" for This Mac. A Desk made there lands there. */
 let ndMachine = "";
+/** The machine the new Desk's lead runs on (#1719): "" for where its folder is. Only for a folder on this Mac: the
+ *  Desk, its items and landing stay here; `ndLeadFolder` is the project's copy there (Cue downloads it when it's not). */
+let ndLead = "", ndLeadFolder = "";
 /** One page, no questions (#1258): the folder, its name, the agent, its model and machine, then Start Desk. The Desk
  *  starts with the safe settings (finished work stays on this Mac, nothing goes to GitHub), checked with the steps the
  *  look at the folder found when it finished in time; the lead says how it works, and you tell it what to change. */
@@ -169,6 +172,7 @@ function deskNewOpen() {
   ndAgent = newAgent;
   ndModel = "default";
   ndMachine = "";
+  ndLead = ""; ndLeadFolder = "";
   if (typeof machPickOpen !== "undefined") machPickOpen = null;
   if (typeof machinesList !== "undefined" && machinesList === null && typeof loadMachines === "function") loadMachines();
   ndBack = document.activeElement;
@@ -181,11 +185,13 @@ function deskNewOpen() {
     <label class="nd-l" for="nd-name">Name</label><input class="nd-f" id="nd-name" required maxlength="80" spellcheck="false" autocomplete="off" placeholder="${esc(ndNameHint(cs[0]?.folder))}" value=""/>
     <span class="nd-l" id="nd-agent-label">Agent</span><div class="nd-agent" role="group" aria-labelledby="nd-agent-label"></div>
     <div class="nd-model"></div>
+    <div class="nd-lead"></div>
     <div class="nd-look-at"></div></div>
     <div class="nd-acts"></div></form>`;
   document.body.append(ndEl);
   ndAgentDraw();
   ndMachDraw();
+  ndLeadDraw();
   ndReopenDraw();
   ndLookStart(cs[0] ? homeless(cs[0].folder) : "");
   ndDropGone();
@@ -390,11 +396,31 @@ function ndMachDraw() {
   if (!ms.length) { box.innerHTML = ""; return; }
   box.innerHTML = `<span class="nd-l">On</span>${machinePick({ id: "nd-machine", value: ndMachine, onPick: ndMachPicked })}`;
 }
+/** Where the new Desk's lead runs (#1719), when Cue has a machine and the folder is on this Mac: This Mac, or one of
+ *  them with the folder of the project's copy there. */
+function ndLeadDraw() {
+  const box = ndEl?.querySelector(".nd-lead");
+  const ms = (typeof machinesList !== "undefined" && machinesList) || [];
+  if (!box) return;
+  if (!ms.length || ndMachine) { box.innerHTML = ""; return; }
+  const thereHtml = ndLead ? `<label class="nd-l" for="nd-lead-folder">Its copy there</label><input class="nd-f" id="nd-lead-folder" spellcheck="false" autocomplete="off" placeholder="~/path/to/the project there" value="${esc(ndLeadFolder)}"/><div class="nd-hint">The Desk, its items and landing stay on this Mac. If ${esc(machLabelOf(ndLead))} goes offline or its disk fills, a lead here stands in until it's back.</div>` : "";
+  box.innerHTML = `<span class="nd-l">Lead runs on</span>${machinePick({ id: "nd-lead", value: ndLead, onPick: ndLeadPicked })}${thereHtml}`;
+}
+function ndLeadPicked(name) {
+  if (!ndEl?.isConnected) return;
+  ndLeadFolder = ndEl.querySelector("#nd-lead-folder")?.value.trim() || ndLeadFolder;
+  ndLead = name || "";
+  ndLeadDraw();
+  ndEl.querySelector("#nd-lead-folder")?.focus();
+}
 /** A machine picked in New Desk's dropdown (machines.js): its Desks to reopen, its models, a new look. */
 function ndMachPicked(name) {
   if (!ndEl?.isConnected) return;
   ndMachine = name || "";
+  // A folder on another machine has its lead there.
+  if (ndMachine) ndLead = "";
   ndMachDraw();
+  ndLeadDraw();
   ndReopenDraw();
   ndModelDraw();
   ndLookStart(ndFolder());
@@ -419,7 +445,8 @@ async function deskNewStart() {
   ndLookGen++; clearTimeout(ndLookTimer);
   ndBusy = true;
   ndLookFoot();
-  const r = await deskStartIn(folder, name, ndAgent, ndMachine, ndModel, lands);
+  const lead = ndLead && !ndMachine ? { leadMachine: ndLead, leadFolder: ndEl?.querySelector("#nd-lead-folder")?.value.trim() || "" } : undefined;
+  const r = await deskStartIn(folder, name, ndAgent, ndMachine, ndModel, lands, lead);
   const ow = state.settings?.project?.oneway, ticks = ow?.ask_default || ow?.default || ["main"];
   if (r && askBeforeKinds().length) {
     const kinds = askBeforeKinds().map((k) => k.key).filter((k) => k === "main" || ticks.includes(k));
@@ -521,12 +548,12 @@ function ndLookLands() {
 
 let deskStarting = false;   // a Desk starting, until Cue answers
 /** Start a Desk in `folder`, then open it. Cue's answer ({ project, sid }), or null when it couldn't. */
-async function deskStartIn(folder, name = undefined, agent = undefined, machine = "", model = "default", lands = undefined) {
+async function deskStartIn(folder, name = undefined, agent = undefined, machine = "", model = "default", lands = undefined, lead = undefined) {
   if (!folder || deskStarting) return null;
   deskStarting = true;
   let r = null;
   try {
-    r = await invoke("desk_start", { folder, ...(name && { name }), ...(agent && { agent }), ...(machine && { machine }), ...(model && model !== "default" && { model }), ...(lands && { lands }) });
+    r = await invoke("desk_start", { folder, ...(name && { name }), ...(agent && { agent }), ...(machine && { machine }), ...(model && model !== "default" && { model }), ...(lands && { lands }), ...(lead || {}) });
     if (r?.project) { view = "desk"; deskSelect(r.id || r.project); deskOpen = null; deskTab = "lead"; deskChatEnd = true; }
   } catch (e) { toast(`Couldn't start the Desk: ${e}`); }
   deskStarting = false; renderMain();

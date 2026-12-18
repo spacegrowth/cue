@@ -29,7 +29,7 @@ test("the app's own Desk says how its work lands, and Change opens the setting w
   await expect(dlg.locator(".ld-side-q.on")).toHaveAttribute("data-ld-q", "run");
   const seg = (key) => segOf(dlg, key);
   const q = (k) => dlg.locator(`[data-ld-q="${k}"]`).click();
-  await expect(dlg.locator('[data-ld-pane="run"] .ld-label')).toHaveText(["Each item works in", "At once", "New sessions start on", "Items waiting on another start"]);
+  await expect(dlg.locator('[data-ld-pane="run"] .ld-label')).toHaveText(["Each item works in", "Lead runs on", "At once", "New sessions start on", "Items waiting on another start"]);
   await expect(seg("where").locator("button.on")).toHaveText("Own copy");
   await expect(dlg.locator(".ld-n")).toHaveText("3");
   // Not built yet: shown, can't be picked.

@@ -138,6 +138,11 @@ pub struct DeskRun {
     /// Machines taking no new session now, and why (#1398, desk/hub/landing/health.rs): machine → why ("" for this
     /// Mac). Not saved: asked again as Cue starts.
     pub machine_off: HashMap<String, crate::desk::hub::landing::health::Off>,
+    /// When each Desk whose lead runs on another machine last asked that machine whether it's there (#1719,
+    /// desk/hub/lead/lead_place.rs): Desk → ms. Not saved.
+    pub lead_asked: HashMap<String, u64>,
+    /// Desks whose stand-in lead is starting or handing back now (#1719): one at a time each. Not saved.
+    pub lead_moving: HashSet<String>,
     /// Machines a Pi item couldn't start on for want of Pi, and when (#1700, desk/hub/landing/no_pi.rs): only Pi items
     /// skip them. Not saved.
     pub no_pi: HashMap<String, u64>,

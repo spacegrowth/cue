@@ -133,7 +133,9 @@ impl Hub {
             Some(f) => f,
             None => crate::db::ended_session(sid).map(|(_, s)| (s.project.clone(), shown_name(&s), "ended")).ok_or("no such session")?,
         };
-        if of != self.read(|st| st.desk.project_of(project).to_string()) {
+        // The lead a stand-in runs the Desk for (#1719) is its own, whatever its clone there is called.
+        let away = self.read(|st| super::lead_place::stand_in(st, project).is_some_and(|s| s.away == sid));
+        if !away && of != self.read(|st| st.desk.project_of(project).to_string()) {
             return Err(format!("{name} isn't a session of {}", self.desk_name(project)));
         }
         if let Some(other) = self.read(|st| st.desk.lead_of(sid)).filter(|p| p != project) {
@@ -456,7 +458,13 @@ impl Hub {
         if lead.is_empty() {
             return String::new();
         }
+        // Where it runs (#1719): only said for a lead on another machine, or one standing in for it.
+        let place = self.read(|st| super::lead_place::place_line(st, project, lead));
         let mut out = format!("{}\n{}", self.desk_lands_line(project).trim_end(), crate::desk::model_pick::lead_line(project, self.session_origin(lead).and_then(|o| crate::hosted::Agent::named(&o.harness)).unwrap_or(crate::hosted::Agent::Claude)));
+        if !place.is_empty() {
+            out.push('\n');
+            out.push_str(&place);
+        }
         if self.desk_folder(project).is_some_and(|f| crate::desk::hub::lead::checks::builds_this_cue(&f)) {
             out.push('\n');
             out.push_str(OWN_CONTROLS);

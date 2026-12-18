@@ -488,6 +488,8 @@ function loadMachines() {
     for (const m of l) if (!machineState.has(m.name)) checkMachine(m.name);
     // New Desk, open, picks the machine its folder is on (#1020).
     if (typeof ndMachDraw === "function") ndMachDraw();
+    // …and where its lead runs (#1719).
+    if (typeof ndLeadDraw === "function") ndLeadDraw();
     renderMain();
   }).catch(() => {});
 }

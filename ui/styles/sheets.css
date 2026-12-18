@@ -169,6 +169,9 @@ kbd { font: 600 var(--type-label)/var(--type-label-lh) var(--mono); padding: 2px
 .ld-n { min-width: 14px; text-align: center; font-size: var(--type-body); }
 .ld-esc { cursor: pointer; }
 .ld-folder { margin-top: 2px; resize: none; }
+/* Lead runs on (#1719): the project's copy there and Move the lead, under the row. */
+.ld-lead-go { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; }
+.ld-lead-go .nf-in { flex: 1; min-width: 0; }
 /* Machines (#938): one list, a row per machine: its tick and whole name on the left, − n + on the right; a ticked
    machine's folder under its name. */
 .ld-mach-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius-tray); padding: 0 12px; }

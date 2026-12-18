@@ -20,7 +20,7 @@ use std::collections::BTreeSet;
 /// How long what a machine has is trusted before it's asked again.
 pub(crate) const FRESH: u64 = 10 * 60 * 1000;
 /// How long asking one machine may take.
-const ASK_LIMIT: std::time::Duration = std::time::Duration::from_secs(20);
+pub(crate) const ASK_LIMIT: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// What a machine has for one Desk, as Cue last asked it.
 #[derive(Clone, Debug, Default, PartialEq)]

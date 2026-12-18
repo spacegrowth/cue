@@ -86,3 +86,51 @@ function landsOnPicked(name) {
   lands.landsOn = name;
   landsAuto();
 }
+/** Lead runs on (#1719): the machine this Desk's lead runs on, for a Desk whose folder is on this Mac. Its items,
+ *  landing and Inbox stay here. Picking another place asks for the project's copy there (the one known filled in);
+ *  Move the lead starts a new lead there, sent the last one's last reply. Only when Cue has a machine. */
+function leadOnRowHtml() {
+  const d = deskOf(lands.desk), ms = (typeof machinesList !== "undefined" && machinesList) || [];
+  if (!d || d.machine || (!ms.length && !d.lead_machine)) return "";
+  const now = d.lead_machine || "", v = lands.leadPick ?? now;
+  const sel = machinePick({ id: "ld-lead-on", value: v, onPick: leadOnPicked });
+  const known = (d.machines?.machines || []).find((m) => m.name === v)?.folder || "";
+  const away = d.stand_in?.sid ? ` A lead on this Mac stands in now: ${esc(machLabelOf(d.stand_in.machine))} is away.` : "";
+  const help = `Where this Desk's lead runs. Its items, landing and Inbox stay on this Mac; if that machine goes offline or its disk fills, a lead here stands in until it's back.${away}`;
+  const moving = v !== now;
+  const thereHtml = moving && v ? `<input class="nf-in" data-ld-lead-folder spellcheck="false" autocomplete="off" placeholder="~/path/to/the project there" value="${esc(lands.leadFolder ?? known)}"/>` : "";
+  const extra = moving ? `<div class="ld-lead-go">${thereHtml}<button type="button" class="btn small" data-ld-lead-go${lands.leadBusy ? " disabled" : ""}>${lands.leadBusy ? "Moving…" : "Move the lead"}</button></div>` : "";
+  const rowHtml = landsRow("Lead runs on", help, sel, extra);
+  return `<div data-ld-sec="lead-on">${rowHtml}</div>`;
+}
+function leadOnPicked(name) {
+  if (!lands) return;
+  lands.leadPick = name || "";
+  lands.leadFolder = undefined;
+  renderMain();
+}
+/** Move the lead: a new lead where it was picked, then the screen as it is. */
+async function leadOnMove() {
+  const d = deskOf(lands?.desk);
+  if (!d || lands.leadBusy) return;
+  const folder = document.querySelector(".ld-dialog [data-ld-lead-folder]")?.value.trim() || "";
+  lands.leadFolder = folder;
+  lands.leadBusy = true;
+  renderMain();
+  try {
+    await invoke("desk_set_lead_machine", { project: d.id || lands.desk, machine: lands.leadPick || "", folder });
+    lands.leadPick = undefined;
+    lands.leadFolder = undefined;
+  } catch (e) { toast(`Couldn't move the lead: ${e}`); }
+  if (lands) lands.leadBusy = false;
+  renderMain();
+}
+// What you type in the copy's box is kept across redraws.
+document.addEventListener("input", (e) => {
+  if (lands && e.target.matches?.(".ld-dialog [data-ld-lead-folder]")) lands.leadFolder = e.target.value;
+});
+document.addEventListener("click", (e) => {
+  if (!e.target.closest?.(".ld-dialog [data-ld-lead-go]")) return;
+  e.stopPropagation();
+  leadOnMove();
+}, true);
