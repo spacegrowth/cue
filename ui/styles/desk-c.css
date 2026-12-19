@@ -247,10 +247,11 @@
 /* Time left (#1748, option A of #1744): the top right of each item's row in Items (in one row with its strip), in plain words on
    one line, always how much longer; not on session rows (#1756). The Desk's line at the Items card's top right. */
 .dkn-row:has(.dkn-tl) { grid-template-columns: minmax(130px, 1fr) max-content 24px 24px; }
-/* One row (#1756): the time, then the strip right beside it, both at the row's top right, level with the title. */
-.dkn-pl:has(> .dkn-tl) { align-self: start; display: flex; align-items: flex-start; justify-content: flex-end; gap: 10px; }
+/* One row (#1756): the strip, then the time right after it at the row's far right, level with the title. The time
+   keeps room for its usual words, so the strips of rows under each other start in the same place. */
+.dkn-pl:has(> .dkn-tl) { align-self: start; display: flex; flex-direction: row-reverse; align-items: flex-start; justify-content: flex-start; gap: 10px; }
 .dkn-pl:has(> .dkn-tl) > .dkn-ks { flex: none; margin-top: 6px; }
-.dkn-tl { display: block; flex: none; text-align: right; white-space: nowrap; font-size: var(--type-small); line-height: 18px; font-weight: 400; }
+.dkn-tl { display: block; flex: none; min-width: 92px; text-align: right; white-space: nowrap; font-size: var(--type-small); line-height: 18px; font-weight: 400; }
 .dkn-tl > b { font-weight: 600; }
 .dkn-tl > span { color: var(--muted); }
 .dkn-row.on:not(.dkn-b-blocked *) .dkn-tl > span { color: var(--on-sel); opacity: .8; }
@@ -284,7 +285,7 @@
   /* The ✓ keeps its column beside the title and sentence; the strip goes under both. */
   .dkn-card .dkn-row > .dkn-okc { grid-column: 2; grid-row: 1; }
   .dkn-card .dkn-row > .dkn-pl { grid-column: 1 / -1; grid-row: 2; }
-  .dkn-card .dkn-row > .dkn-pl:has(> .dkn-tl) { flex-direction: row-reverse; justify-content: space-between; }
+  .dkn-card .dkn-row > .dkn-pl:has(> .dkn-tl) { justify-content: space-between; }
   /* One column: the ⋯ goes to the row's top right corner, in the room kept for it. */
   .dkn-card .dkn-row > .dkn-rwrap { position: absolute; top: 10px; right: 8px; }
 }

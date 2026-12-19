@@ -1,8 +1,8 @@
 // The Desk's time left (#1748, option A of #1744; #1756): at the top right of each item's row in Items and of the
 // Items card, on one line, always how much longer: a range within its usual time, "~N min left" once past it (Cue
 // works it out again from the step it's on, desk/hub/core/time_left.rs), "~N min to installed" after its DONE.
-// Never on the session rows, never "running long". The time and the strip are one row: the time, then the strip
-// right beside it, at the row's top right.
+// Never on the session rows, never "running long". The time and the strip are one row: the strip, then the time
+// right after it, at the row's far right.
 import { test, expect, openDesk } from "./cue.mjs";
 import { compareShot } from "./shots.mjs";
 
@@ -33,14 +33,14 @@ test("time left is one line at the top right, always how much longer: a range, a
     const { h, lh } = await el.evaluate((e) => ({ h: e.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(e).lineHeight) }));
     expect(h).toBeLessThan(lh * 1.5);
   }
-  // One row at the row's top right: the time, then the strip right beside it (no line of its own, no gap between
-  // them), level with the title.
+  // One row at the row's top right: the strip, then the time right after it at the far right (no line of its own, no
+  // gap between them), level with the title.
   for (const id of ["d5", "d3", "d4"]) {
     const box = (sel) => page.locator(`.dkn-items [data-desk-item="${id}"] ${sel}`).boundingBox();
     const [tl, ks, pl, tt] = await Promise.all([corner(id).boundingBox(), box(".dkn-ks"), box(".dkn-pl"), box(".dkn-tt")]);
-    expect(Math.abs(ks.x + ks.width - (pl.x + pl.width)), "the strip ends at the right").toBeLessThanOrEqual(1);
-    expect(ks.x - (tl.x + tl.width), "the time sits right before the strip").toBeGreaterThanOrEqual(8);
-    expect(ks.x - (tl.x + tl.width)).toBeLessThanOrEqual(12);
+    expect(Math.abs(tl.x + tl.width - (pl.x + pl.width)), "the time ends at the far right").toBeLessThanOrEqual(1);
+    expect(tl.x - (ks.x + ks.width), "the time sits right after the strip").toBeGreaterThanOrEqual(8);
+    expect(tl.x - (ks.x + ks.width)).toBeLessThanOrEqual(12);
     expect(ks.y, "the strip's bar is on the time's line").toBeGreaterThan(tl.y);
     expect(ks.y).toBeLessThan(tl.y + tl.height);
     expect(Math.abs(tl.y - tt.y), "level with the title").toBeLessThanOrEqual(3);
