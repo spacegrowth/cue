@@ -18,8 +18,6 @@
  *  - "composer" only: bang (a "!" line typed), cmd (the "/" menu's slot), clock (the "Send at" button), below (under
  *    the row: the "Send at" bar and the "/" hint).
  *  Other looks, each the box of one place:
- *  - "mini": an answer in the mini panel's Desk row (.m-dk-box; rows 1): the words and Send, no mic or pictures.
- *    attrs: more of the textarea's attributes.
  *  - "btw": the by-the-way panel's question (.btw-ask; rows 1), "forward": the note on a forwarded message (.fwd-note;
  *    rows 2): just the words, Enter sends (app/keys.js).
  *  No hover text: say what a button does in its aria-label. */
@@ -49,7 +47,6 @@ function boxHtml(o) {
   const mic = o.mic === false ? "" : `<button class="icon-btn mic ${on ? "on" : ""}" data-mic="${k}" aria-label="${on ? "Stop dictating" : "Dictate"}">${MIC_ICON}</button>`;
   const attach = o.attach === false ? "" : `<button class="icon-btn" data-attach="${k}" aria-label="Add an image">${IMAGE_ICON}</button>`;
   const go = `<button class="btn primary small" ${send.attrs || ""}${send.disabled ? " disabled" : ""}>${send.label ?? "Send"}</button>`;
-  if (o.look === "mini") return `<div class="m-dk-box"><textarea rows="${o.rows || 1}" data-text="${k}"${o.attrs ? ` ${o.attrs}` : ""}${label} placeholder="${placeholder}" ${fixed}>${esc(text)}</textarea>${go}</div>`;
    const ta = `<textarea rows="${o.rows || 1}" data-text="${k}"${sug ? ` class="sug"${o.sugSid != null ? ` data-sug-sid="${esc(o.sugSid)}"` : ""}` : ""}${label} placeholder="${placeholder}" ${fixed}>${esc(text)}</textarea>`;
   const field = o.wrap ? `<div class="ta-wrap">${ta}${sugLineHtml(sug)}</div>` : ta;
   const inner = `<div class="dk-box${o.head ? " dk-sb-box" : ""}"${o.drop === false ? "" : ` data-drop="${k}"`}>${o.top || ""}${chips}<div class="dk-box-row">${field}${mic}${attach}${o.extra || ""}${go}</div></div>`;

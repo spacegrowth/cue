@@ -191,15 +191,13 @@ ctx.deskGoBackOpen = null;
 same("gobackShut", ctx.deskGoBackHtml("dec", 1));
 for (const html of Object.values(OLD_DESK)) assert.doesNotMatch(html, /title=/, "no hover text");
 
-// ---- markup: the mini panel's box, btw's and a forward's note (on boxHtml since step 3d) ----
-// What mini.js deskAskHtml's answer box, chat/send.js btwPanel and sheets.js
+// ---- markup: btw's and a forward's note (on boxHtml since step 3d; the mini panel's Desk answer box went in #1767) ----
+// What chat/send.js btwPanel and sheets.js
 // forwardPop drew before they moved onto boxHtml, word for word.
 const OLD_3D = {
   btw: "<div class=\"btw-pop\">\n    <div class=\"btw-head\">BY THE WAY · NOT PART OF THE CHAT<button class=\"btw-clear\" data-act=\"btw-clear\" data-sid=\"A\">Clear</button><button class=\"btw-x\" data-act=\"btw-close\" aria-label=\"Close\">×</button></div>\n    <div class=\"btw-ask\"><textarea data-text=\"btw:A\" rows=\"1\" placeholder=\"Ask without interrupting it…  ↵\" spellcheck=\"false\">why &lt;so&gt;?</textarea></div>\n    <div class=\"btw-body\"><div class=\"btw-q\">third</div><div class=\"btw-a dim\"><span class=\"dot-live\"></span>Thinking…</div><div class=\"btw-q\">second</div><div class=\"btw-a bad\">boom</div><div class=\"btw-q\">first</div><div class=\"btw-a msg\"><md>an answer</md></div><div class=\"btw-a-acts\"><button class=\"btw-fork\" data-act=\"btw-fork\" data-sid=\"A\" data-i=\"0\" >Fork</button></div></div></div>",
   fwd: "<div class=\"fwd-catch\" data-act=\"cancel-forward\"></div><div class=\"fwd-pop\" role=\"dialog\" aria-label=\"Send to another session\">\n    <div class=\"fwd-head\">SEND THIS MESSAGE TO</div>\n    <input class=\"fwd-q\" type=\"search\" placeholder=\"Search sessions\" aria-label=\"Search sessions\" value=\"\" autocomplete=\"off\" spellcheck=\"false\">\n    <div class=\"fwd-list\"><button class=\"fwd-opt on\" data-fwd-to=\"A\" data-fwd-name=\"proj&lt;1&gt; proj&lt;1&gt;\">\n      <badge claude><span class=\"proj\">proj&lt;1&gt;</span></button></div>\n    <textarea rows=\"2\" class=\"fwd-note\" spellcheck=\"false\" data-text=\"fwd\" placeholder=\"Add a note (optional)\">a &lt;note&gt;</textarea>\n    <div class=\"fwd-foot\"><button class=\"btn\" data-act=\"cancel-forward\">Cancel</button><button class=\"btn primary\" data-act=\"send-forward\" >Send to proj&lt;1&gt;</button></div></div>",
-  fwdNone: "<div class=\"fwd-catch\" data-act=\"cancel-forward\"></div><div class=\"fwd-pop\" role=\"dialog\" aria-label=\"Send to another session\">\n    <div class=\"fwd-head\">SEND THIS MESSAGE TO</div>\n    <input class=\"fwd-q\" type=\"search\" placeholder=\"Search sessions\" aria-label=\"Search sessions\" value=\"\" autocomplete=\"off\" spellcheck=\"false\">\n    <div class=\"fwd-list\"><button class=\"fwd-opt \" data-fwd-to=\"A\" data-fwd-name=\"proj&lt;1&gt; proj&lt;1&gt;\">\n      <badge claude><span class=\"proj\">proj&lt;1&gt;</span></button></div>\n    <textarea rows=\"2\" class=\"fwd-note\" spellcheck=\"false\" data-text=\"fwd\" placeholder=\"Add a note (optional)\"></textarea>\n    <div class=\"fwd-foot\"><button class=\"btn\" data-act=\"cancel-forward\">Cancel</button><button class=\"btn primary\" data-act=\"send-forward\" disabled>Pick a session</button></div></div>",
-  mini: "<div class=\"m-dk-box\"><textarea rows=\"1\" data-text=\"ans:7\" data-mdk-box=\"7\" aria-label=\"Your answer\" placeholder=\"Your answer\" spellcheck=\"false\" autocorrect=\"off\" autocapitalize=\"off\" autocomplete=\"off\">yes &lt;please&gt;</textarea><button class=\"btn primary small\" data-mdk-send=\"7\">Send</button></div>",
-  miniEmpty: "<div class=\"m-dk-box\"><textarea rows=\"1\" data-text=\"ans:7\" data-mdk-box=\"7&quot;x\" aria-label=\"Your answer\" placeholder=\"Your answer\" spellcheck=\"false\" autocorrect=\"off\" autocapitalize=\"off\" autocomplete=\"off\"></textarea><button class=\"btn primary small\" data-mdk-send=\"7&quot;x\">Send</button></div>"
+  fwdNone: "<div class=\"fwd-catch\" data-act=\"cancel-forward\"></div><div class=\"fwd-pop\" role=\"dialog\" aria-label=\"Send to another session\">\n    <div class=\"fwd-head\">SEND THIS MESSAGE TO</div>\n    <input class=\"fwd-q\" type=\"search\" placeholder=\"Search sessions\" aria-label=\"Search sessions\" value=\"\" autocomplete=\"off\" spellcheck=\"false\">\n    <div class=\"fwd-list\"><button class=\"fwd-opt \" data-fwd-to=\"A\" data-fwd-name=\"proj&lt;1&gt; proj&lt;1&gt;\">\n      <badge claude><span class=\"proj\">proj&lt;1&gt;</span></button></div>\n    <textarea rows=\"2\" class=\"fwd-note\" spellcheck=\"false\" data-text=\"fwd\" placeholder=\"Add a note (optional)\"></textarea>\n    <div class=\"fwd-foot\"><button class=\"btn\" data-act=\"cancel-forward\">Cancel</button><button class=\"btn primary\" data-act=\"send-forward\" disabled>Pick a session</button></div></div>"
 };
 const same3 = (name, html) => assert.strictEqual(html, OLD_3D[name], name);
 Object.assign(ctx, { phrases: () => ["Yes", "No <way>"], md: (t) => `<md>${esc(t)}</md>`, badge: (h) => `<badge ${h}>`, idleNote: () => false });
@@ -218,13 +216,6 @@ same3("fwd", ctx.forwardPop());
 ctx.forward = { fromSid: "X", to: null, key: "k" }; D("fwd", "");
 same3("fwdNone", ctx.forwardPop());
 Object.assign(ctx.state, was3); ctx.sessionOf = sessionOf3; ctx.forward = null;
-// The mini panel's answer box, as mini.js deskAskHtml asks for it (that's inside the mini window's own block).
-const miniBox = (key, i) => ctx.boxHtml({ look: "mini", key, attrs: `data-mdk-box="${esc(i.id)}"`, label: "Your answer", placeholder: "Your answer", send: { attrs: `data-mdk-send="${esc(i.id)}"` } });
-D("ans:7", "yes <please>");
-same3("mini", miniBox("ans:7", { id: "7" }));
-D("ans:7", "");
-same3("miniEmpty", miniBox("ans:7", { id: '7"x' }));
-assert.match(fs.readFileSync(`${__dirname}/../ui/mini.js`, "utf8"), /const box = key \? boxHtml\(\{ look: "mini", key, attrs: `data-mdk-box="\$\{esc\(i\.id\)\}"`, label: "Your answer", placeholder: "Your answer", send: \{ attrs: `data-mdk-send="\$\{esc\(i\.id\)\}"` \} \}\) : "";/, "mini.js asks for that box");
 for (const html of Object.values(OLD_3D)) assert.doesNotMatch(html, /title=/, "no hover text");
 
 // ---- putting words back ----
