@@ -9,14 +9,49 @@ const boxAtEnd = (el, px = 24) => !!el && el.scrollHeight - el.scrollTop - el.cl
  *  below loading late, a picture or a table, would leave the end just out of view). `el`. */
 function boxStickToEnd(el, settle = true) {
   if (!el) return el;
+  // A fold opening or closing in it (#1757): its button kept where it was, whenever the draw that would pin it comes.
+  if (boxHolding(el)) { boxHold.put(); return el; }
   const pin = () => { el.scrollTop = el.scrollHeight; el._pinTop = el.scrollTop; el._pinAt = Date.now(); el._wasEnd = true; };
   pin();
   if (settle) {
-    const again = () => { if (el.isConnected && (el.scrollTop === el._pinTop || boxAtEnd(el))) pin(); };
+    const again = () => { if (el.isConnected && !boxHolding(el) && (el.scrollTop === el._pinTop || boxAtEnd(el))) pin(); };
     requestAnimationFrame(again);
     setTimeout(again, 250);
   }
   return el;
+}
+
+// ---------- a fold opening in a chat keeps your place (#1757) ----------
+// A reply's "Full reply" (and any fold drawn with data-ask-open in a chat) opens under its button. A chat at its end
+// follows what grows at its end (below, #795), and each view's draw pins a chat that was at its end, so opening the last
+// reply's fold scrolled to the end of the full reply and its short lines went up out of sight. Opening or closing one,
+// its button is put back where it was on screen for a moment while the draw and what lays out after it settle, and the
+// chat stops counting as at its end unless it still is. Held from the click on, not only after its draw: a draw can be
+// held back a moment (app/render.js renderMain waits out a press), and the late one pinned the chat to its end (#1771).
+const BOX_HOLD_MS = 1500;
+/** The fold being kept in place now: its key, where its button was, until when, and `put` to put it back. */
+let boxHold = null;
+/** The fold's button in the window now (in a chat), or null. */
+const boxHoldButton = (h) => [...document.querySelectorAll("[data-ask-open]")].find((x) => x.dataset.askOpen === h.key && x.closest(BOX_CHATS)) || null;
+/** Chat `c` holds the fold being kept in place, while that lasts. */
+const boxHolding = (c) => !!boxHold && Date.now() < boxHold.until && !!c && boxHoldButton(boxHold)?.closest(BOX_CHATS) === c;
+/** Fold button `btn` (its data-ask-open key) is about to open or close: kept where it is now from here on, and the
+ *  function that puts it back, run after the draw too; null when it isn't in a chat. */
+function boxFoldHold(btn) {
+  if (!btn.closest(BOX_CHATS)) return null;
+  const hold = boxHold = { key: btn.dataset.askOpen, top: btn.getBoundingClientRect().top, until: Date.now() + BOX_HOLD_MS };
+  hold.put = () => {
+    if (boxHold !== hold) return;
+    const b = boxHoldButton(hold), c = b?.closest(BOX_CHATS);
+    if (!c) return;
+    c.scrollTop += b.getBoundingClientRect().top - hold.top;
+    c._pinTop = null;
+    c._wasEnd = boxAtEnd(c);
+    if (c._wasEnd) c._endTop = c.scrollTop;
+    // The Desk's lead chat pins itself on its next draw while it's at its newest (desk/view.js): not any more.
+    else if (c.matches(".dk-chat") && typeof deskChatEnd !== "undefined") deskChatEnd = false;
+  };
+  return () => { hold.put(); requestAnimationFrame(hold.put); };
 }
 
 // ---------- a chat at its end follows what comes in after it's drawn (#795) ----------
@@ -31,6 +66,8 @@ const boxFollowed = new Set();
 const boxFollowSizes = typeof ResizeObserver === "function" ? new ResizeObserver((entries) => {
   const chats = new Set(entries.map((e) => (e.target._follows ? e.target : e.target.parentElement)).filter((c) => c?._follows && c.isConnected));
   for (const c of chats) {
+    // A fold just opened or closed in it (#1757): its button stays where it was, not the chat's end.
+    if (boxHolding(c)) { boxHold.put(); continue; }
     if (c._wasEnd && !boxAtEnd(c, 2)) { c.scrollTop = c.scrollHeight; c._pinTop = c.scrollTop; c._pinAt = Date.now(); }
     c._wasEnd = boxAtEnd(c);
     if (c._wasEnd) c._endTop = c.scrollTop;

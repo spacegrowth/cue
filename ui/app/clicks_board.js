@@ -139,7 +139,8 @@ const PARKED_CLICKS = [
 
 /** A review folded into Cue's bubble: the chat's own, in both windows (clicks.js CHAT_CLICKS). */
 const FOLD_CLICKS = [
-  rule("[data-ask-open]", (va) => { flipIn(openAsks, va.dataset.askOpen); renderMain(); }),
+  // A reply's Full reply keeps its place as it opens or closes (#1757, box/end.js boxFoldHold).
+  rule("[data-ask-open]", (va) => { const keep = va.matches(".rf-btn") ? boxFoldHold(va) : null; flipIn(openAsks, va.dataset.askOpen); renderMain(); keep?.(); }),
 ];
 /** An ask's answers on its card: a question's steps and choices, a terminal's numbered choice, Always…. */
 const ANSWER_CLICKS = [
