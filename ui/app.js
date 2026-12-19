@@ -25,6 +25,7 @@ function setState(s) {
   if (typeof deskGoneApply === "function") deskGoneApply(s);   // a Desk deleted here stays gone (desk/home.js)
   if (typeof landsHeldApply === "function") landsHeldApply(s);   // a Desk's settings just saved stay shown (lands.js)
   state = s;
+  if (typeof deskItemHeldLive === "function") deskItemHeldLive(s);   // a closed holder's log read again once it says more (desk/earlier.js)
   for (const [sid, c] of Object.entries(s.insight || {})) insCache.set(sid, c);   // the board's numbers, as of this change
   // A rename Cue's update doesn't have yet keeps showing (no flash of the old name).
   for (const [sid, r] of renamedNow) {

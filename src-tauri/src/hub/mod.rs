@@ -13,7 +13,7 @@ pub(crate) mod activity;
 pub(crate) mod asks;
 pub(crate) mod cache_tick;
 mod close_cold;
-mod idle_cap;
+pub(crate) mod idle_cap;
 pub(crate) mod crew_log;
 pub(crate) use crate::desk::hub::away::pause::pause_view as desk_pause_view;
 /// Since when (ms) Cue hasn't reached `machine`: None while it answers.

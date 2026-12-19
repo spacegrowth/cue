@@ -2,36 +2,46 @@
 //! sessions than its limit (`IDLE_MAX`, 12 unless its Limits say) has the longest idle closed, as Close does, until it's
 //! back at its limit or none left can close. Idle: a session Cue runs at its prompt, not the Desk's lead. One closes
 //! only as close_cold's do (never starred, pinned, asking you, with anything going, on a machine Cue can't reach), and
-//! never while it holds an item that's at work, asking, finishing, landing or paused: an item waiting for your check
-//! doesn't keep it, and the item keeps its holder; a Send back or a note to it resumes that same conversation
-//! (desk_wake_holder). Under the same yes as close_cold (config::close_cold).
+//! never while it holds an item that isn't done (#1738: one waiting for your check too, as close_cold: its chat is
+//! where you read its work and ask about it, and an item's page shows nothing of a closed holder's). Nor one that
+//! changed lately (`CAP_GRACE_MS`): it just answered you, so you're reading it or writing to it. A closed holder is
+//! resumed by a Send back, a note or a question to it (desk_wake_holder). Under the same yes as close_cold
+//! (config::close_cold).
 
 use super::*;
 use crate::desk::lands::limits::IDLE_MAX;
 use crate::sessions::Session;
+
+/// How long a session stays open at its prompt before the limit may close it (#1738): on a Desk over its limit whose
+/// other idle sessions can't close, the one that just ended its turn would otherwise close on the next tick, its
+/// answer to you leaving the chat you're reading.
+pub(crate) const CAP_GRACE_MS: u64 = 10 * 60 * 1000;
 
 /// Whether `s` is idle: Cue runs it and it's at its prompt.
 fn idle(s: &Session) -> bool {
     s.origin.hosted && matches!(s.state.as_str(), "waiting" | "stopped") && s.since_ms > 0
 }
 
-/// Whether idle `s` can close to bring its Desk under its limit (see the module's note).
-pub(crate) fn can_close_over_cap(st: &Store, s: &Session) -> bool {
+/// Whether idle `s` can close to bring its Desk under its limit at `now` (see the module's note).
+pub(crate) fn can_close_over_cap(st: &Store, s: &Session, now: u64) -> bool {
     let sid = s.origin.session_id.as_str();
     if !idle(s) || s.starred_ms > 0 || s.pinned_ms > 0 || st.desk.lead_of(sid).is_some() {
+        return false;
+    }
+    if now.saturating_sub(s.since_ms) < CAP_GRACE_MS {
         return false;
     }
     if !s.origin.machine.is_empty() && st.unreachable.contains(&s.origin.machine) {
         return false;
     }
-    // An item waiting for your check doesn't keep it open: Send back resumes it.
-    let holds = st.desk.items.iter().any(|i| !matches!(i.state.as_str(), "done" | "dropped" | "to_check") && i.holder.as_ref().is_some_and(|h| h.is(sid)));
+    // Any item not done keeps its holder open, one waiting for your check too (#1738).
+    let holds = st.desk.items.iter().any(|i| !matches!(i.state.as_str(), "done" | "dropped") && i.holder.as_ref().is_some_and(|h| h.is(sid)));
     let asks = st.items.iter().any(|i| i.origin.session_id == sid && i.kind != "waiting");
     !holds && !asks && super::rest::nothing_going(st, s)
 }
 
-/// The sessions to close now to bring each Desk back to its limit, longest idle first: ids.
-pub(crate) fn over_cap(st: &Store) -> Vec<String> {
+/// The sessions to close at `now` to bring each Desk back to its limit, longest idle first: ids.
+pub(crate) fn over_cap(st: &Store, now: u64) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for desk in st.desk.lead.keys() {
         // Oldest first (routable sorts by since).
@@ -43,7 +53,7 @@ pub(crate) fn over_cap(st: &Store) -> Vec<String> {
                 break;
             }
             let sid = &s.origin.session_id;
-            if can_close_over_cap(st, s) && !out.contains(sid) {
+            if can_close_over_cap(st, s, now) && !out.contains(sid) {
                 out.push(sid.clone());
                 over -= 1;
             }
@@ -58,12 +68,12 @@ impl Hub {
         if crate::config::close_cold() != Some(true) {
             return;
         }
-        for sid in self.read(over_cap) {
-            self.close_one_if(&sid, "one of the longest idle past its Desk's limit", |st, s, _| can_close_over_cap(st, s));
+        for sid in self.read(|st| over_cap(st, now_ms())) {
+            self.close_one_if(&sid, "one of the longest idle past its Desk's limit", can_close_over_cap);
         }
     }
 
-    /// Desk item `id`'s holder, closed (by the limit above, the days rule or Close) while the item waits for your
+    /// Desk item `id`'s holder, closed (by Close, or before #1738 by the limit above) while the item waits for your
     /// check or is open: resumed with its own conversation, so what's sent to it next (a Send back, a note) reaches
     /// it there. Nothing when it's open, its record is gone, or its machine can't be reached; then the usual way
     /// (a fresh session's hand-off) takes over. Whether it's open now.

@@ -168,6 +168,21 @@ function deskEarlierNote(project, sid) {
 
 /** Each earlier holder's whole log, by session: its messages, oldest first (null while Cue is asked). */
 const deskItemHeldLogs = new Map();
+/** A log read before its session said more (#1738), by session: shown while it's read again, so nothing blinks. */
+const deskItemHeldStale = new Map();
+/** Cue's new state `s` (app.js setState): a session whose chat has a message newer than its log as read here has said
+ *  more since (#1738: a holder closed, woken by your question, answered, and closed again), so its log is read again
+ *  when it's next drawn from it; till then the one read before shows. */
+function deskItemHeldLive(s) {
+  for (const x of s?.sessions || []) {
+    const msgs = deskItemHeldLogs.get(x.session_id);
+    if (!msgs) continue;
+    const top = msgs.reduce((m, e) => Math.max(m, e.at_ms || 0), 0);
+    if (!(x.thread || []).some((e) => (e.at_ms || 0) > top)) continue;
+    deskItemHeldStale.set(x.session_id, msgs);
+    deskItemHeldLogs.delete(x.session_id);
+  }
+}
 /** How long before a stint's start its messages still count as its (the message that gave it the item). */
 const DESK_HELD_LEAD_IN = 60000;
 
@@ -204,11 +219,12 @@ function deskItemHeldLog(sid) {
     invoke("session_log", { sessionId: sid }).then((msgs) => {
       if (!Array.isArray(msgs)) return failed();
       deskItemHeldLogs.set(sid, msgs);
+      deskItemHeldStale.delete(sid);
       deskItemHeldFailed.delete(sid);
       renderMain();
     }, failed);
   }
-  return deskItemHeldLogs.get(sid) || undefined;
+  return deskItemHeldLogs.get(sid) || deskItemHeldStale.get(sid) || undefined;
 }
 
 /** Where stint `x` starts counting messages: a lead-in before its `from` (the message that gave it the item), never
