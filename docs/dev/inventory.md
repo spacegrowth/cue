@@ -19,7 +19,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock declarations (static or field) | 162 |
 | Lock acquisitions | 395 |
 | Lock-graph edges | 77 |
-| Spawn sites | 109 |
+| Spawn sites | 111 |
 | External calls: fs / db / process / notify / login / socket | 776 / 557 / 89 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
@@ -598,6 +598,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `startup/mod.rs::setup` | async_runtime::spawn | 1 |
 | `startup/tickers.rs::inbox_sweep` | async_runtime::spawn | 1 |
 | `startup/tickers.rs::inbox_sweep` | async_runtime::spawn_blocking | 1 |
+| `startup/tickers.rs::install_line` | async_runtime::spawn | 1 |
+| `startup/tickers.rs::install_line` | async_runtime::spawn_blocking | 1 |
 | `startup/tickers.rs::local_reads` | async_runtime::spawn | 1 |
 | `startup/tickers.rs::read_due_machines` | thread::spawn | 1 |
 | `startup/tickers.rs::refresh_local` | async_runtime::spawn_blocking | 4 |

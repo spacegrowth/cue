@@ -130,6 +130,8 @@ impl Hub {
             }
         }
         if let (Ok(()), Some(it)) = (&started, go.first()) {
+            // At the window's bottom at once (#1752), not at the next look of Cue's tick.
+            self.desk_install_watch();
             self.install_said(&pick, &commit, &it.project);
         }
     }

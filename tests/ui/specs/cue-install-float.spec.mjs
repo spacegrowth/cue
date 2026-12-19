@@ -63,3 +63,38 @@ test("an install with an item waiting: the corner line says what the Waiting to 
   await page.locator('.switch-view [data-view="board"]').click();
   await expect(float(page)).toHaveText(/^Installing/);
 });
+
+// #1752: every way an install starts shows the same line, from its start to its restart: Cue's own install right
+// after an item lands, Install now and the batch after a full run (tag desk-), the lead's INSTALL: main (lead-), the
+// app put back after a take-back (desk-back-), ./install.sh (install.sh); and an item's install while it waits to be
+// tried once more.
+for (const [tag, by] of [["desk-1", "Cue's queue"], ["lead-1", "the lead's INSTALL: main"], ["desk-back-1", "the app put back"], ["install.sh", "./install.sh"]]) {
+  test(`an install by ${by} shows at the bottom from its start to its restart (#1752)`, async ({ page, cue }) => {
+    await cue.open("desk");
+    const began = (await page.evaluate(() => now())) - 2 * 60_000;
+    for (const [s, word] of [["building", "Building Cue"], ["installing", "Installing"], ["starting", "Restarting"]]) {
+      await cue.change((st, [s, tag, began]) => { st.desk.install = { step: s, tag, at: Date.now(), began, items: [], project: tag.startsWith("lead") ? "cue" : "" }; }, [s, tag, began]);
+      await expect(float(page)).toHaveText(new RegExp(`^${word}\\s*·\\s*2m`));
+      await atCorner(page);
+    }
+    await cue.change((st) => { st.desk.install = { ...st.desk.install, step: "installed", at: Date.now() }; });
+    await expect(float(page)).toHaveCount(0);
+  });
+}
+
+test("an install that stopped and is tried once more keeps the line, saying so, till it builds again (#1752)", async ({ page, cue }) => {
+  await cue.open("desk");
+  const t = Date.now();
+  const fin = (step, wait) => cue.change((st, [step, wait, t]) => { const d = st.desk.projects.find((x) => x.project === "cue"); Object.assign(d.items.find((i) => i.id === "d3"), { state: "finishing", finish: { step, wait, commit: "c71e0b4feed", at: t, retried: true } }); }, [step, wait, t]);
+  await fin("building", "");
+  await expect(float(page)).toHaveText(/^Building Cue/);
+  await cue.change((st) => { st.desk.install = { step: "failed", tag: "desk-1", at: Date.now(), items: ["d3"], project: "cue" }; });
+  await fin("failed", "trying once more");
+  await expect(float(page)).toHaveText(/^Trying again/);
+  await atCorner(page);
+  await fin("building", "");
+  await expect(float(page)).toHaveText(/^Building Cue/);
+  // Stopped for good (its second stop goes to the lead): gone.
+  await fin("failed", "");
+  await expect(float(page)).toHaveCount(0);
+});

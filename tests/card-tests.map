@@ -169,7 +169,7 @@ tests/ui/baseline/**                 window screens
 # ---- the Desk's Rust, by what it does (src-tauri/src/testing/tests/desk_*.rs)
 # desk_combos: one item's story across the supported setting combinations (docs/dev/desk-settings.md); with every landing change
 set land    = desk_land desk_land_moved desk_lands desk_finish desk_commit desk_spec_landing desk_clear_land desk_on_main desk_main_left desk_full_run desk_combos desk_push_passed desk_check_first desk_try_matrix desk_try_preview
-set install = desk_install desk_install_passed desk_served desk_combos desk_take_back
+set install = desk_install desk_install_passed desk_served desk_combos desk_take_back desk_install_line
 set copies  = desk_copies desk_copy_guard desk_copy_wait desk_spec_copies desk_branch desk_main_left desk_cleanup
 set routing = desk_routing desk_routes desk_spec_routing desk_pick desk_session_names
 set queue   = desk_queue desk_spec_queue desk_start_after desk_wait_list desk_waits
@@ -220,6 +220,10 @@ src-tauri/src/desk/plain.rs                    rust desk_lands desk_lands_on
 # landing: the install after it
 src-tauri/src/desk/hub/landing/install.rs      rust @install
 src-tauri/src/desk/hub/landing/install_pick.rs rust @install desk_full_run
+# the install the window's bottom line shows (#1752), and the loop that reads it again every 2 s
+src-tauri/src/desk/hub/landing/install_shown.rs rust @install desk_block
+src-tauri/src/startup/tickers.rs               rust desk_install_line
+src-tauri/src/startup/mod.rs                   rust desk_install_line
 src-tauri/src/desk/installer.rs                rust @install
 src-tauri/src/install/**                       rust @install
 # landing: each item's copy

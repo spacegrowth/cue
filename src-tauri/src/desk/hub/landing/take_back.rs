@@ -151,6 +151,8 @@ impl Hub {
         match inst.start(repo, &s.back_to, &format!("desk-back-{now}")) {
             Ok(()) => {
                 (s.back_to, s.back_from, s.back_after) = (String::new(), String::new(), String::new());
+                // At the window's bottom at once (#1752): no item goes with it, so nothing else shows it.
+                self.desk_install_watch();
                 let words = format!("Cue is being put back on main at {at}, the last version the full test run passed, so the app doesn't run the change that broke it.");
                 self.desk_feed_line(desk, crate::desk::feed::ChangeKind::Installed, &words, &format!("put back on {at}"));
             }

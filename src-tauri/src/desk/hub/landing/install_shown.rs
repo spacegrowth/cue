@@ -259,6 +259,7 @@ impl Hub {
         inst.start(&repo, &tip, &tag).map_err(|e| format!("The install didn't start: {e}"))?;
         let desk = desk.to_string();
         self.write(|st| st.desk.run.install_lead_desk = Some((tag, desk)));
+        self.desk_install_watch();
         Ok(format!("Installing main ({}) through Cue now: the Desk shows it.", &tip[..tip.len().min(7)]))
     }
 }

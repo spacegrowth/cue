@@ -104,6 +104,21 @@ fn read_machine(a: &Arc<Hub>, s: &Mutex<Schedule>, m: &Machine, has_sessions: bo
     }
 }
 
+/// The install the window's bottom line shows (#1752, desk/hub/landing/install_shown.rs): read again every 2 s on a
+/// loop of its own. Cue's tick reads it too, but a landing's check run from that tick holds it for minutes, and an
+/// install that started or moved on meanwhile went unshown till then.
+pub(super) fn install_line(hub: &Arc<Hub>) {
+    let h = hub.clone();
+    tauri::async_runtime::spawn(async move {
+        let mut every = tokio::time::interval(std::time::Duration::from_secs(2));
+        loop {
+            every.tick().await;
+            let h = h.clone();
+            let _ = tauri::async_runtime::spawn_blocking(move || h.desk_install_watch()).await;
+        }
+    });
+}
+
 /// Your usage file: when it changes, the usage pill shows the new numbers (or what's wrong).
 pub(super) fn usage_file(hub: &Arc<Hub>) {
     let h = hub.clone();

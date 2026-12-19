@@ -727,6 +727,7 @@ function deskCKeepPlace(list) {
 /** The step of an install under way as Desk `d`'s waiting group says it (#949), by the Desk's own names: its default
  *  ones in the words of Cue's own install line ("Building Cue", "Installing", "Restarting"), a name it gave its own. */
 function deskCInstallStep(d, step) {
+  if (step === "retrying") return "Trying again";
   const name = d?.lands?.set?.after_names?.[step], plain = { building: "Build", installing: "Install", starting: "Restart" }[step];
   if (name && name !== plain) return name;
   return step === "building" ? "Building Cue" : CUE_INSTALL_STEPS[step] || name || "Installing";
@@ -737,6 +738,8 @@ function deskCInstallStep(d, step) {
  *  once and then only its step word. Its time counts from when the install began (the installer's `began`), else from
  *  when this window first saw it going, never from each step's start. "" when nothing is installing. */
 const deskCInstallSince = new Map();   // project → when this window first saw its install going (ms)
+/** What a stopped install's item waits for while Cue tries it once more by itself (desk/hub/landing/retry.rs RETRYING). */
+const DESK_RETRYING = "trying once more";
 function deskCInstallRun(d, inst) {
   const g = deskCInstallGoing(d, inst);
   return g ? `<div class="dkn-gbar dkn-grun" role="status"><span><span class="dot-live"></span>${esc(deskCInstallStep(d, g.step))} · <span data-ago="${g.from}">${ago(g.from)}</span></span></div>` : "";
@@ -751,11 +754,14 @@ function deskCInstallGoing(d, inst) {
   const run = x && !own && (!x.project || x.project === d.project) ? x : null;
   const f = inst.map((i) => i.finish).find((f) => ["building", "installing", "starting"].includes(f?.step));
   const asked = deskCInstalling === d.project || inst.some((i) => i.finish?.now && !i.finish.wait);
+  // An install that stopped and is tried once more by itself in a moment (#1731, retry.rs RETRYING): still under way
+  // for you, so the line stays, saying so, rather than going and coming back half a minute on (#1752).
+  const retry = inst.some((i) => i.finish?.wait === DESK_RETRYING && ["failed", "rolled_back"].includes(i.finish.step));
   // Once the Desk says it's going, the Desk's word is the line's: Install now's own stands in only till then.
   if (deskCInstalling === d.project && (run || f || inst.some((i) => i.finish?.now))) deskCInstalling = "";
-  if (!run && !f && !asked) { deskCInstallSince.delete(d.project); return null; }
+  if (!run && !f && !asked && !retry) { deskCInstallSince.delete(d.project); return null; }
   if (!deskCInstallSince.has(d.project)) deskCInstallSince.set(d.project, now());
-  return { step: run?.step || f?.step || "building", from: run?.began || deskCInstallSince.get(d.project) };
+  return { step: run?.step || f?.step || (retry ? "retrying" : "building"), from: run?.began || deskCInstallSince.get(d.project) };
 }
 /** Every install while it runs (#1161), at the window's bottom right whatever's open: its step in the waiting group's
  *  words ("Building Cue", "Installing", "Restarting") and its time, whoever started it and whether or not an item waits
