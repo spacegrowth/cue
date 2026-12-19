@@ -68,6 +68,19 @@ pub(crate) fn name_for(desk: &str, id: &str, title: &str, taken: &[String]) -> S
     (1..).map(|n| if n == 1 { base.clone() } else { format!("{base}-{n}") }).find(|n| free(n)).unwrap_or(base)
 }
 
+/// `name` is one `name_for` gives item `id` (titled `title`) of Desk `desk`, whatever was taken then (#1776): a session
+/// Cue named before it kept the name it gave (`Session::cue_name`) still counts as going by Cue's name.
+pub(crate) fn cue_gave(desk: &str, id: &str, title: &str, name: &str) -> bool {
+    let words = words_of(title);
+    let mut bases = vec![format!("{desk}-{id}")];
+    if !words.is_empty() {
+        bases.extend([format!("{words} {id}"), words]);
+    }
+    // Its "-2", "-3"… when that name was taken.
+    let bare = name.rsplit_once('-').filter(|(_, n)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit())).map_or(name, |(b, _)| b);
+    bases.iter().any(|b| b.eq_ignore_ascii_case(name) || b.eq_ignore_ascii_case(bare))
+}
+
 /// The item number in a Desk session's old name (`<desk>-<n>`, and its "-2"… when that was taken): Some(n) for one
 /// Cue gave it, None for any other name.
 pub(crate) fn old_number<'a>(desk: &str, name: &'a str) -> Option<&'a str> {
@@ -133,5 +146,15 @@ mod tests {
         assert_eq!(old_number("cue", "cue-1413-2"), Some("1413"));
         assert_eq!(old_number("cue", "cue-lead"), None);
         assert_eq!(old_number("cue", "cue-mini"), None);
+    }
+
+    #[test]
+    fn a_name_cue_gave_is_told_from_one_you_gave() {
+        assert!(cue_gave("cue", "1413", "Pi sessions miss their MCP servers", "Pi sessions miss MCP"));
+        assert!(cue_gave("cue", "1413", "Pi sessions miss their MCP servers", "Pi sessions miss MCP 1413"));
+        assert!(cue_gave("cue", "1413", "Pi sessions miss their MCP servers", "Pi sessions miss MCP 1413-2"));
+        assert!(cue_gave("cue", "7", "#12", "cue-7"));
+        assert!(!cue_gave("cue", "1413", "Pi sessions miss their MCP servers", "MCP fixes"));
+        assert!(!cue_gave("cue", "1413", "Pi sessions miss their MCP servers", " 1413"));
     }
 }

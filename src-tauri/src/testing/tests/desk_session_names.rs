@@ -68,7 +68,47 @@ fn a_route_by_the_old_name_or_the_new_reaches_the_session() {
     let told = super::desk::sent_to(&w, &l).join("\n");
     assert!(it.to_string().contains("Typo footer"), "{it}\n{told}");
     w.hub().read(|st| assert_eq!(resolve(st, &project, "typo footer").map(|h| h.sid), Some(sid.clone()), "by its new name, any case"));
-    assert_eq!(w.snapshot().session(&sid)["name"], "Typo footer", "taking another item, it keeps its name");
+}
+
+/// #1776: a session given a second item while still under the name Cue gave it takes a name from that item, with that
+/// item's number on it, in the window, on its items and in the Desk block; one you renamed keeps your name.
+#[test]
+fn a_sessions_name_follows_its_second_item_unless_you_named_it() {
+    for yours in [false, true] {
+        let w = World::new();
+        let (_, project) = holder(&w);
+        let l = new_lead(&w, &project);
+        ends(&w, &l, "ITEM: Typo in the footer\nROUTE: #new -> new | why: nobody's near it");
+        w.settle();
+        let (sid, name, no) = held(&w, &project, "Typo in the footer");
+        assert_eq!(name, "Typo footer");
+        if yours {
+            w.hub().rename(&sid, "Footer fixes").unwrap();
+        }
+        ends(&w, &sid, &format!("DONE: #{no}"));
+        w.settle();
+        // Given its next item (as a route to it once it's free does).
+        let next = w.hub().desk_add(&project, "", "Header colour drifts on scroll", "", None).unwrap();
+        w.hub().desk_give(&next.id, &sid).unwrap();
+        w.settle();
+        w.hub().desk_name_old_sessions();
+        let it = item(&desk(&w, &project), "Header colour drifts on scroll").clone();
+        let second = it["id"].as_str().unwrap().to_string();
+        assert_eq!(it["holder"]["sid"].as_str(), Some(sid.as_str()), "{it}");
+        let s = w.snapshot().session(&sid).clone();
+        let block = w.hub().desk_summary(&project, &l, false).0;
+        if yours {
+            assert_eq!((s["name"].as_str(), s["item_no"].as_str()), (Some("Footer fixes"), Some(no.as_str())), "your name is kept: {s}");
+            continue;
+        }
+        assert_eq!((s["name"].as_str(), s["item_no"].as_str()), (Some("Header colour drifts scroll"), Some(second.as_str())), "{s}");
+        let it = item(&desk(&w, &project), "Header colour drifts on scroll").clone();
+        assert_eq!(it["holder"]["name"], "Header colour drifts scroll", "{it}");
+        assert!(block.contains("Header colour drifts scroll"), "{block}");
+        // Once is enough: the next tick leaves it be.
+        w.hub().desk_name_old_sessions();
+        assert_eq!(w.snapshot().session(&sid)["name"], "Header colour drifts scroll");
+    }
 }
 
 /// A holder renamed, then closed: its item still says its new name (the Desk and its block), and a route back to it

@@ -44,6 +44,8 @@
 .dk-pill { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--panel); color: var(--ink); font: 600 var(--type-label)/var(--type-label-lh) var(--mono); white-space: nowrap; }
 .dk-pill.loose { color: var(--amber); box-shadow: inset 0 0 0 1px var(--amber); text-transform: none; letter-spacing: 0; }
 .dk-srow.past { opacity: .6; }
+/* An idle session's row (#1776): its name and line quiet in the muted colour; busy rows and the open one unchanged. */
+.dk-srow.idle:not(.on) :is(.dk-nm, .dk-s2) { color: var(--muted); }
 .dk-sfold { display: block; margin: 0; padding: 4px 20px 8px 44px; border: 0; background: none; color: var(--muted); font: 600 var(--type-small)/var(--type-small-lh) var(--sans); cursor: pointer; }
 .dk-sfold:hover { color: var(--ink); }
 /* Older (#485): the cold sessions' group, shut by default; a click on its header opens it. At its right, once some sat

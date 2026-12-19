@@ -87,6 +87,7 @@ pub(super) fn new_start_given(st: &mut Store, s: &crate::desk::hub::core::desk::
     // and its old "<desk>-<n>" still reaches it, closed or open.
     if let Ok(sid) = &sid {
         st.sessions.set_item_no(sid, &s.id);
+        st.sessions.cue_named(sid);
     }
     let given = sid.and_then(|sid| crate::desk::hub::core::desk::give_started(st, &s.id, &sid, (&s.by, &s.by_sid, &s.why), &handoff, now, &mut fx).map(|_| sid));
     match given {

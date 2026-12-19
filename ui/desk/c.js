@@ -178,12 +178,13 @@ function deskCSessions(project) {
   // a machine taking no new items (#1667); null, a number not known.
   const atOnce = (m) => (m ? (d.machines?.machines || []).find((x) => x.name === m || machName(x.name) === machName(m))?.at_once : d.lands?.set?.at_once) ?? null;
   // A row (#1724, pick B of #1723): its dot and its name, whole, wrapping if it must; under it #item · how it stands,
-  // the number said once. `one`, a cold row on one line, its words at the right, its number after its name.
-  const row = (s, { one = false } = {}) => {
+  // the number said once. A cold row the same (#1776): its name on one line, "#item · 112k · 4h ago" under it. Idle
+  // and cold rows quiet (desk-c.css): idle's name muted, cold's quieter still.
+  const row = (s) => {
     const sid = s.session_id, shut = cold.includes(s), [dot, line] = shut ? ["idle", deskCColdWords(sid)] : deskCSessWord(d, s), on = lit(sid);
     const team = (sessionOf(sid)?.team || []).filter((t) => deskMateLive(sid, t));
     const crew = team.map((t) => deskCMate(project, sid, t, o)).join("");
-    return `<button class="dkn-ss${one ? " one" : ""}${on ? " on" : ""}${shut ? " cold" : ""}" data-desk-chat-of="${esc(sid)}" aria-label="${esc(deskHolderName(sid))}"><span class="dkn-n"><i class="dkn-d ${dot}" aria-hidden="true"></i><span class="dkn-nm">${esc(deskHolderName(sid))}</span>${one ? itemNoHtml(sid) : ""}${deskCPinHtml(s)}${on ? '<span class="dkn-chev" aria-hidden="true">›</span>' : ""}</span><span class="dkn-s">${line}</span></button>${crew}`;
+    return `<button class="dkn-ss${on ? " on" : ""}${shut ? " cold" : dot === "idle" ? " idle" : ""}" data-desk-chat-of="${esc(sid)}" aria-label="${esc(deskHolderName(sid))}"><span class="dkn-n"><i class="dkn-d ${dot}" aria-hidden="true"></i><span class="dkn-nm">${esc(deskHolderName(sid))}</span>${deskCPinHtml(s)}${on ? '<span class="dkn-chev" aria-hidden="true">›</span>' : ""}</span><span class="dkn-s">${line}</span></button>${crew}`;
   };
   // Pinned, Working, then Idle, the one that stopped last first. On a Desk using more than one machine, each machine
   // is named once in each group, on a thin line over its rows (#1724); Idle names only machines with idle sessions,
@@ -221,7 +222,7 @@ const deskCPinHtml = (s) => `<span class="dkn-pin${s.pinned_ms ? " on" : ""}" ro
 /** The column's foot (#1604): COLD (`cold`, drawn with `row`) and CLOSED, each folded shut till you open it (kept). */
 function deskCFoldsHtml(project, d, all, cold, row) {
   const kkey = `cold:${project}`, kopen = deskOlderOpen.has(kkey);
-  const kArrowHtml = DESK_C_ARROW(kopen), coldRowsHtml = kopen ? cold.map((s) => row(s, { one: true })).join("") : "";
+  const kArrowHtml = DESK_C_ARROW(kopen), coldRowsHtml = kopen ? cold.map((s) => row(s)).join("") : "";
   const coldHtml = cold.length ? `<div class="dkn-rule" aria-hidden="true"></div><button class="dkn-mg dkn-cg dkn-cold" data-desk-older="${esc(kkey)}" aria-expanded="${kopen ? "true" : "false"}">${kArrowHtml}<b>COLD</b><span>· ${cold.length}</span></button>${coldRowsHtml}` : "";
   // Closed: this Desk's sessions that really ended (by you, or by Cue after days cold); a click opens its chat, where
   // Resume brings it back.
@@ -235,18 +236,21 @@ function deskCFoldsHtml(project, d, all, cold, row) {
   const closedGroup = ended.length ? `<button class="dkn-mg dkn-cg" data-desk-older="${esc(ckey)}" aria-expanded="${copen ? "true" : "false"}">${cArrowHtml}<b>CLOSED</b><span>· ${esc(nClosed)}</span></button>${endedHtml}` : "";
   return `${coldHtml}${closedGroup}`;
 }
-/** A cold row's words (#1604): its size and how long ago it last replied, "142k · 3d ago", as the Desk weighs waking
- *  it; "cold" till its numbers are in (asked for here). */
+/** A cold row's words (#1604): its item's number (#1776, the one it was started for or last put to), its size and how
+ *  long ago it last replied, "#1413 · 142k · 3d ago", as the Desk weighs waking it; "cold" till its numbers are in
+ *  (asked for here). */
 function deskCColdWords(sid) {
   deskInsAsk(sid);
-  const c = deskSessNums(sid);
-  const size = c?.tokens ? insTok(c.tokens) : "cold";
+  const c = deskSessNums(sid), no = itemNoOf(sid);
+  const size = `${no ? `#${no} · ` : ""}${c?.tokens ? insTok(c.tokens) : "cold"}`;
   return c?.last_ms ? `${esc(size)} · <span data-ago="${c.last_ms}">${ago(c.last_ms)}</span> ago` : esc(size);
 }
 /** A session of this Desk that really ended, under Closed: its name and when; a click opens its chat (Resume). */
 function deskCClosedRowHtml(c) {
   const name = c.name || baseName(c.cwd) || c.project || "session";
-  return `<button class="dkn-ss one closed" data-session="${esc(c.session_id)}" aria-label="${esc(name)}"><span class="dkn-n"><i class="dkn-d idle" aria-hidden="true"></i><span class="dkn-nm">${esc(name)}</span>${itemNoHtml(c.session_id, c)}</span><span class="dkn-s">closed ${ago(c.ended_ms)} ago</span></button>`;
+  // Laid out as an idle row (#1776): its name on one line, "#item · closed 2h ago" under it, the number as readable.
+  const no = itemNoOf(c.session_id, c);
+  return `<button class="dkn-ss closed" data-session="${esc(c.session_id)}" aria-label="${esc(name)}"><span class="dkn-n"><i class="dkn-d idle" aria-hidden="true"></i><span class="dkn-nm">${esc(name)}</span></span><span class="dkn-s">${no ? `#${esc(no)} · ` : ""}closed ${ago(c.ended_ms)} ago</span></button>`;
 }
 
 // ---------- Items: one white card, then Up next and Done today on the green ----------

@@ -16,8 +16,53 @@ impl Hub {
             if let Err(e) = self.rename(&sid, &name) {
                 eprintln!("cue: desk: couldn't rename {sid} for #{id}: {e}");
             }
+            self.write(|st| st.sessions.cue_named(&sid));
+        }
+        self.desk_names_follow_items();
+    }
+
+    /// Each open Desk session put to another item (routed or given it) while it still goes by the name Cue gave it
+    /// (#1776): that item's number goes on it and it's renamed for that item's work, as a new session for it would be,
+    /// so its name matches the #number under it. One you or its agent renamed keeps its name.
+    pub(crate) fn desk_names_follow_items(&self) {
+        for (sid, project, id, mine) in self.read(moved_on) {
+            self.write(|st| st.sessions.set_item_no(&sid, &id));
+            // Its own name isn't in the way of its new one.
+            let taken: Vec<String> = self.names_taken().into_iter().filter(|n| !n.eq_ignore_ascii_case(&mine)).collect();
+            let (desk, title) = self.read(|st| (st.desk.name_of(&project).to_string(), st.desk.item(&id).map(|i| i.title.clone()).unwrap_or_default()));
+            let name = crate::desk::session_name::name_for(&desk, &id, &title, &taken);
+            if let Err(e) = self.rename(&sid, &name) {
+                eprintln!("cue: desk: couldn't rename {sid} for #{id}: {e}");
+            }
+            self.write(|st| st.sessions.cue_named(&sid));
         }
     }
+}
+
+/// (session, its item's project, the item, the name it goes by) of each open Desk session at work on an item other
+/// than its own (`Session::item_no`), no longer at work on that one, and still under the name Cue gave it: the one it
+/// kept (`cue_name`), else, named before that was kept, one Cue gives its item (`session_name::cue_gave`).
+pub(crate) fn moved_on(st: &Store) -> Vec<(String, String, String, String)> {
+    fn working<'a>(st: &'a Store, sid: &'a str) -> impl Iterator<Item = &'a crate::desk::DeskItem> {
+        st.desk.items.iter().filter(move |i| i.state == "working" && i.holder.as_ref().is_some_and(|h| h.kind != "crew" && h.sid == sid))
+    }
+    st.sessions
+        .iter()
+        .filter(|s| !s.item_no.is_empty() && !s.name.is_empty() && st.desk.lead_of(&s.origin.session_id).is_none())
+        .filter_map(|s| {
+            let sid = s.origin.session_id.as_str();
+            if working(st, sid).any(|i| i.id == s.item_no) {
+                return None;
+            }
+            let on = working(st, sid).max_by_key(|i| i.updated)?;
+            let cue = if s.cue_name.is_empty() {
+                st.desk.item(&s.item_no).is_some_and(|it| crate::desk::session_name::cue_gave(st.desk.name_of(&it.project), &s.item_no, &it.title, &s.name))
+            } else {
+                s.name == s.cue_name
+            };
+            cue.then(|| (sid.to_string(), on.project.clone(), on.id.clone(), s.name.clone()))
+        })
+        .collect()
 }
 
 impl Hub {

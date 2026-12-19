@@ -320,6 +320,73 @@ test("a row's state dot sits after its name with its word: working blinks, waiti
   expect(await boxOf(host)).toEqual(before);
 });
 
+test("an idle session's name and line are in the muted colour; a busy one's stay in ink (#1776)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await openSessions(page);
+  await cue.change((st) => {
+    const site = st.sessions.find((x) => x.session_id === "site");
+    st.sessions.push({ ...site, session_id: "spare", project: "cue", name: "spare", state: "idle", thread: [] });
+    st.desk.projects.find((d) => d.project === "cue").members.push("spare");
+  });
+  const left = page.locator(".dk-sessions");
+  const idle = left.locator('[data-desk-chat-of="spare"]'), busy = left.locator('[data-desk-chat-of="host"]');
+  await expect(idle).toHaveClass(/\bidle\b/);
+  await expect(busy).not.toHaveClass(/\bidle\b/);
+  // The muted colour is the state word's (var(--muted)), in both rows; the ink is the busy name's.
+  const [muted] = await cssOf(idle.locator(".dk-st"), "color");
+  const [ink] = await cssOf(busy.locator(".dk-nm"), "color");
+  expect(ink).not.toBe(muted);
+  expect(await cssOf(idle.locator(".dk-nm"), "color")).toEqual([muted]);
+  expect(await cssOf(idle.locator(".dk-s2"), "color")).toEqual([muted]);
+  expect(await cssOf(busy.locator(".dk-s2"), "color")).toEqual([ink]);
+});
+
+test("in the Desk's column, idle, cold and closed rows are muted and laid out alike, their #number readable; a busy one's name isn't muted (#1776)", async ({ page, cue }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await cue.open("desk");
+  await openDesk(page);
+  await cue.change((st) => {
+    const site = st.sessions.find((x) => x.session_id === "site"), t = Date.now();
+    st.sessions.push({ ...site, session_id: "spare", project: "cue", name: "spare", state: "waiting", agent_pid: null, since_ms: t - 5 * 60000, thread: [] },
+      { ...site, session_id: "big", project: "cue", name: "Hook watcher race on start up", item_no: "1413", state: "waiting", agent_pid: null, since_ms: t - 200 * 60000, thread: [] });
+    st.ended = [...(st.ended || []), { session_id: "ended", name: "Footer colour drifts on narrow windows", item_no: "1500", project: "cue", cwd: site.cwd, harness: "claude", machine: "", ended_ms: t - 2 * 3600000 }];
+    st.desk.projects.find((d) => d.project === "cue").members.push("spare", "big", "ended");
+  });
+  await page.evaluate(() => {
+    const t = now();
+    insCache.set("big", { tokens: 112000, until_ms: t - 3 * 3600000, last_ms: t - 4 * 3600000, said: "Big reply." });
+    renderMain();
+  });
+  const side = page.locator(".dkn-side");
+  await side.locator('[data-desk-older="cold:cue"]').click({ position: { x: 150, y: 10 } });
+  await side.locator('[data-desk-older="closed:cue"]').click({ position: { x: 150, y: 10 } });
+  const idle = side.locator('[data-desk-chat-of="spare"]'), busy = side.locator('[data-desk-chat-of="host"]'), cold = side.locator('[data-desk-chat-of="big"]');
+  const closed = side.locator('[data-session="ended"]');
+  await expect(idle).toHaveClass(/\bidle\b/);
+  await expect(busy).not.toHaveClass(/\b(idle|cold)\b/);
+  await expect(cold).toHaveClass(/\bcold\b/);
+  await expect(closed).toHaveClass(/\bclosed\b/);
+  // Cold and closed rows as an idle one: the name on one line, then "#item · …" under it; no faint number tag.
+  await expect(cold.locator(".dkn-s")).toHaveText(/^#1413 · 112k · 4h ago$/);
+  await expect(closed.locator(".dkn-s")).toHaveText("#1500 · closed 2h ago");
+  for (const r of [cold, closed]) {
+    await expect(r.locator(".item-no")).toHaveCount(0);
+    const [nameH, lineH] = await cssOf(r.locator(".dkn-nm"), "height", "line-height");
+    expect(parseFloat(nameH)).toBeLessThanOrEqual(parseFloat(lineH) + 1);   // the name on one line
+  }
+  // Muted: idle, cold and closed names in their line's colour, the line (its #number too) that readable grey, never
+  // faded further; the busy name not muted.
+  const [muted] = await cssOf(idle.locator(".dkn-s"), "color");
+  for (const r of [idle, cold, closed]) {
+    expect(await cssOf(r.locator(".dkn-nm"), "color")).toEqual([muted]);
+    expect(await cssOf(r.locator(".dkn-s"), "color")).toEqual([muted]);
+    expect(await cssOf(r, "opacity")).toEqual(["1"]);
+  }
+  expect((await cssOf(busy.locator(".dkn-nm"), "color"))[0]).not.toBe(muted);
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/desk-c-quiet.png`, clip: await side.boundingBox() });
+});
+
 test("under each session's name: the item it holds with its kind's icon, lined up with the name", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);

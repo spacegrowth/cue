@@ -127,9 +127,13 @@ pub struct Session {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub claude_pid: Option<i32>,
     /// The Desk item it was started for (#1722, "1413"; "" for none): shown small beside its name, and its old name
-    /// "<desk>-<n>" still reaches it. Kept when it takes another item.
+    /// "<desk>-<n>" still reaches it. Moves to the next item it's put to while it still goes by Cue's name (#1776).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub item_no: String,
+    /// The name Cue last gave it for its Desk item (#1776, "" for none yet): while it still goes by that, the next item
+    /// it's put to renames it for that item's work; a name you (or its agent) gave it is kept.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub cue_name: String,
     /// A rename Cue typed into Claude Code, until its list shows it: the name, and by when it must.
     #[serde(skip)]
     pub rename_check: Option<(String, u64)>,
