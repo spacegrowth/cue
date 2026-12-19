@@ -29,14 +29,15 @@ test("pin an idle session: it moves to PINNED above WORKING with its state and m
   // It didn't open its chat: the click was the pin's.
   await expect(row).not.toHaveClass(/\bon\b/);
   await expect.poll(() => heads(page)).toEqual(["PINNED", "WORKING", "IDLE"]);
-  // First under PINNED, its idle state and its machine with it, the pin still shown with the mouse away.
-  const first = page.locator(".dkn-side .dkn-sg").first().locator("xpath=following-sibling::*[1]");
-  await expect(first).toHaveAttribute("data-desk-chat-of", "s-pin");
+  // First under PINNED, under its machine's line (#1724), its idle state with it, the pin still shown with the mouse away.
+  const pinHead = page.locator(".dkn-side .dkn-sg").first();
+  await expect(pinHead.locator("xpath=following-sibling::*[1]")).toHaveClass(/\bdkn-ml\b/);
+  await expect(pinHead.locator("xpath=following-sibling::*[1]")).toHaveText("build-box");
+  await expect(pinHead.locator("xpath=following-sibling::*[2]")).toHaveAttribute("data-desk-chat-of", "s-pin");
   await expect(row).toContainText("idle");
-  await expect(row.locator(".dkn-mach")).toContainText("build-box");
-  // Its machine's Idle line says none idle there, not that it has no sessions.
-  await expect(page.locator(".dkn-side")).toContainText("No idle session here");
-  await expect(page.locator(".dkn-side")).not.toContainText("No sessions here yet.");
+  // Idle names only machines with idle sessions there: build-box is named once, under Pinned.
+  await expect(page.locator(".dkn-side .dkn-ml", { hasText: "build-box" })).toHaveCount(1);
+  await expect(page.locator(".dkn-side")).not.toContainText("No idle session here");
   await page.mouse.move(5, 5);
   await expect(pin).toHaveClass(/\bon\b/);
   await expect(pin).toHaveCSS("opacity", "1");

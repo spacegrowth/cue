@@ -8,7 +8,8 @@ test("adding or removing a Desk's machine changes the sessions column's machines
   await cue.open("desk");
   await openDesk(page);
   const head = page.locator(".dkn-side .dkn-cnt");
-  const heading = (name) => page.locator(".dkn-side .dkn-msub", { hasText: name });
+  // A machine's thin line over its rows (#1724): only where it has a session to head.
+  const heading = (name) => page.locator(".dkn-side .dkn-ml", { hasText: name });
   const machines = (picked) => ({ machine: "", picked, machines: picked.filter(Boolean).map((name) => ({ name, label: name, full: name, folder: "~/code/cue", at_once: 2 })), at_once: { min: 1, max: 9 } });
   // Only This Mac, with an old session the Desk once ran on another machine.
   await cue.change((st, m) => {
@@ -19,13 +20,16 @@ test("adding or removing a Desk's machine changes the sessions column's machines
   }, machines([""]));
   await expect(head).toBeVisible();
   await expect(head).not.toContainText("machines");
-  await expect(heading("BOX2")).toHaveCount(0);
-  // A machine added in Desk settings: its heading and the count, right away.
+  await expect(heading("box2")).toHaveCount(0);
+  await expect(heading("this Mac")).toHaveCount(0);
+  // A machine added in Desk settings: the count right away, and this Mac's rows now under its line; box1, with no
+  // session yet, has no line.
   await cue.change((st, m) => { st.desk.projects.find((x) => x.project === "cue").machines = m; }, machines(["", "box1"]));
   await expect(head).toContainText("2 machines");
-  await expect(heading("BOX1")).toHaveCount(1);
+  await expect(heading("this Mac").first()).toBeVisible();
+  await expect(heading("box1")).toHaveCount(0);
   // And removed again: gone right away.
   await cue.change((st, m) => { st.desk.projects.find((x) => x.project === "cue").machines = m; }, machines([""]));
   await expect(head).not.toContainText("machines");
-  await expect(heading("BOX1")).toHaveCount(0);
+  await expect(heading("this Mac")).toHaveCount(0);
 });

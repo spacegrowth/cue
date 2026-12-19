@@ -71,7 +71,7 @@ test("a session whose turn is over while its tests run on keeps its item Working
   await expect(page.locator(".dkn-items .dkn-row.quiet")).toHaveCount(0);
   await expect(page.locator('.dkn-items [data-desk-item="d5"]')).not.toContainText("Quiet");
   // In the sessions column it's busy too: a working dot, and counted in its machine's "N of M busy".
-  const busyN = () => page.locator(".dkn-side .dkn-msub span").allTextContents().then((l) => l.reduce((n, x) => n + (+(/(\d+)( of \d+)? busy/.exec(x)?.[1]) || 0), 0));
+  const busyN = () => page.locator(".dkn-side .dkn-busy").allTextContents().then((l) => l.reduce((n, x) => n + (+(/(\d+)( of \d+)? busy/.exec(x)?.[1]) || 0), 0));
   const hostDot = page.locator('.dkn-side [data-desk-chat-of="host"] .dkn-d');
   await expect(hostDot).toHaveClass(/\bwork\b/);
   const busyRunning = await busyN();
@@ -97,7 +97,7 @@ test("a session whose crew member is still at work is in Working and counted bus
   await page.setViewportSize({ width: 1800, height: 1100 });
   await cue.open("desk");
   await openDesk(page);
-  const busyN = () => page.locator(".dkn-side .dkn-msub span").allTextContents().then((l) => l.reduce((n, x) => n + (+(/(\d+)( of \d+)? busy/.exec(x)?.[1]) || 0), 0));
+  const busyN = () => page.locator(".dkn-side .dkn-busy").allTextContents().then((l) => l.reduce((n, x) => n + (+(/(\d+)( of \d+)? busy/.exec(x)?.[1]) || 0), 0));
   const inWorking = (sid) => page.locator(".dkn-side").evaluate((el, sid) => {
     // The rows between the WORKING heading and the IDLE one.
     let on = false, out = false;

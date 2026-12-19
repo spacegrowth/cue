@@ -79,17 +79,47 @@ test("a machine of 12 letters or fewer shows whole, with no Name it", async ({ p
   await expect(page.locator("[data-desk-name-it]")).toHaveCount(0);
 });
 
-test("on a Desk that used more than one machine, this Mac's sessions say this Mac; on one machine, nothing", async ({ page, cue }) => {
+// #1724 (pick B of #1723): each machine named once per group on a thin line over its rows; none on one machine; a long
+// name wraps whole.
+test("sessions on two machines: each machine named once per group over its rows; on one machine, no machine lines", async ({ page, cue }) => {
   await page.setViewportSize({ width: 1500, height: 1100 });
   await cue.open("desk");
   await openDesk(page);
-  const tags = page.locator(".dkn-ss .dkn-mach");
+  const side = page.locator(".dkn-side"), lines = side.locator(".dkn-ml");
   await expect(page.locator(".dkn-ss").first()).toBeVisible();
-  await expect(tags).toHaveCount(0);
-  await cue.change((st) => { st.desk.projects.find((d) => d.project === "cue").items.find((i) => i.id === "d3").machine = "box"; });
-  await expect(tags.filter({ hasText: "this Mac" }).first()).toBeVisible();
-  await expect(tags.filter({ hasText: "this Mac" }).first().locator("svg")).toHaveCount(1);
-  await expect(page.locator(".dkn-ss [title]")).toHaveCount(0);
+  await expect(lines).toHaveCount(0);
+  // An idle session with a long name, and another, on a second machine.
+  await cue.change((st, t) => {
+    const host = st.sessions.find((s) => s.session_id === "host"), d = st.desk.projects.find((x) => x.project === "cue");
+    for (const [sid, name] of [["s-box1", "Session list machine named once over its rows"], ["s-box2", "box-two"]]) {
+      st.sessions.push({ ...host, session_id: sid, name, state: "waiting", since_ms: t - 5 * 60000, running: "", scripts: 0, background: 0, machine: "box", team: [], thread: [] });
+      d.members.push(sid);
+    }
+  }, await page.evaluate(() => now()));
+  // The heads in column order: group headings and machine lines.
+  const order = () => side.locator(".dkn-sg, .dkn-ml").evaluateAll((els) => els.map((e) => (e.classList.contains("dkn-sg") ? e.querySelector("b").textContent : e.querySelector(".dkn-mln").textContent)));
+  await expect.poll(order).toContain("box");
+  const seq = await order();
+  for (const g of ["WORKING", "IDLE"]) {
+    const from = seq.indexOf(g), to = seq.findIndex((x, i) => i > from && /^[A-Z]+$/.test(x));
+    const names = seq.slice(from + 1, to < 0 ? undefined : to);
+    expect(new Set(names).size).toBe(names.length);
+  }
+  // box has idle sessions only: named once, under Idle, its busy count with it; its rows say no machine of their own.
+  await expect(lines.filter({ hasText: "box" }).filter({ hasNotText: "this Mac" })).toHaveCount(1);
+  await expect(lines.filter({ hasText: /^box/ }).locator(".dkn-busy")).toHaveText(/^· \d+ (of \d+ )?busy$/);
+  await expect(lines.filter({ hasText: "this Mac" }).first().locator("svg")).toHaveCount(1);
+  // The long name is whole, on two lines, and its line under it is #item-less "idle Nm".
+  const long = side.locator('[data-desk-chat-of="s-box1"]');
+  const nm = long.locator(".dkn-nm");
+  await expect(nm).toHaveText("Session list machine named once over its rows");
+  expect(await nm.evaluate((el) => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().height > parseFloat(getComputedStyle(el).lineHeight) * 1.5)).toBe(true);
+  await expect(long.locator(".dkn-s")).toHaveText(/^idle \d+m$/);
+  await side.screenshot({ path: test.info().outputPath("machine-lines.png") });
+  await expect(page.locator(".dkn-side [title]")).toHaveCount(0);
+  // Back to one machine: no machine lines.
+  await cue.change((st) => { for (const s of st.sessions) if (s.machine === "box") s.machine = ""; });
+  await expect(lines).toHaveCount(0);
 });
 
 test("New machine: its Name is filled in from the address, counts its 12 letters and shows how the Desk will", async ({ page, cue }) => {

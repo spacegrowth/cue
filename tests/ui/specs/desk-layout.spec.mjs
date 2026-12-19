@@ -42,9 +42,10 @@ test("the sessions column: the lead on top under a line, Working then Idle by ma
   await expect(side.locator(".dkn-lead")).toContainText("web-lead");
   await expect(side.locator(".dkn-lead")).toHaveClass(/\bon\b/);
   await expect(side.locator(".dkn-rule")).toHaveCount(1);
-  // Pick B of #1000 (#1017): Working on top when any session works, then Idle, then a heading per machine under it.
-  await expect(side.locator(".dkn-mg.dkn-sg").last()).toHaveText(/^IDLE· \d+$/);
-  await expect(side.locator(".dkn-mg.dkn-msub").first()).toHaveText(/^THIS MAC· \d+ (of \d+ )?busy$/);
+  // Working on top when any session works, then Idle; on one machine (#1724) no machine lines, Idle's heading carrying
+  // the busy count.
+  await expect(side.locator(".dkn-mg.dkn-sg").last()).toHaveText(/^IDLE· \d+· \d+ (of \d+ )?busy$/);
+  await expect(side.locator(".dkn-ml")).toHaveCount(0);
   const host = side.locator('[data-desk-chat-of="host"]');
   await expect(host).toContainText("#d5 · Building");
   await host.click();
@@ -79,7 +80,7 @@ test("an idle session with no item says just idle and how long; one holding an i
 
 // #1028: an idle row says only its item's number and how long it has sat, never where the item stands (on main,
 // installs at…); the machine's busy count is its sessions at work, not ones holding an item that's landing.
-test("idle rows say just #item · idle Nm, and THIS MAC's busy count counts only sessions at work", async ({ page, cue }) => {
+test("idle rows say just #item · idle Nm, and the busy count counts only sessions at work", async ({ page, cue }) => {
   await open(page, cue);
   await cue.change((st) => {
     const site = st.sessions.find((x) => x.session_id === "site"), t = Date.now();
@@ -92,13 +93,15 @@ test("idle rows say just #item · idle Nm, and THIS MAC's busy count counts only
   const side = page.locator(".dkn-side");
   for (const [sid, id] of [["landed", "d1028a"], ["landing", "d1028b"]]) {
     const row = side.locator(`[data-desk-chat-of="${sid}"]`);
-    await expect(row).toHaveClass(/\bone\b/);
+    // Two lines as a working row (#1724): the name, then the number, said once.
+    await expect(row).not.toHaveClass(/\bone\b/);
+    await expect(row.locator(".item-no")).toHaveCount(0);
     await expect(row.locator(".dkn-s")).toHaveText(new RegExp(`^#${id} · idle \\d+m$`));
   }
-  await expect(side.locator(".dkn-ss.one .dkn-s", { hasText: /On main|installs|being tested/ })).toHaveCount(0);
-  // The busy count on This Mac's heading is the Working rows that run here.
-  const working = await side.locator(".dkn-ss:not(.one):not(.closed)").evaluateAll((els) => els.filter((e) => !e.querySelector(".dkn-mach")).length);
-  await expect(side.locator(".dkn-mg.dkn-msub").first()).toHaveText(new RegExp(`^THIS MAC· ${working} (of \\d+ )?busy$`));
+  await expect(side.locator(".dkn-ss .dkn-s", { hasText: /On main|installs|being tested/ })).toHaveCount(0);
+  // The busy count (on Idle's heading, one machine) is the rows at work.
+  const working = await side.locator(".dkn-ss:not(.one) > .dkn-n > .dkn-d:not(.idle)").count();
+  await expect(side.locator(".dkn-sg .dkn-busy")).toHaveText(new RegExp(`^· ${working} (of \\d+ )?busy$`));
 });
 
 // #1028: a session whose turn is over while its script runs says so in plain words after its item, no pill, and the

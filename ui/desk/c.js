@@ -137,16 +137,13 @@ function deskCMate(project, sid, t, o) {
  *  ones Cue still has), and any other machine one of `sessions` (the lead and the ones shown) is on. Read from what's
  *  picked, not from every session the Desk ever ran, so adding or removing a machine shows at once, and an old or
  *  closed session somewhere doesn't keep a machine counted. */
-/** A session row's machine after its name: its mark and name, whole; on this Mac (`m` ""), "this Mac" only when the
- *  Desk has used more than one machine (`many`, deskCManyMachines: #1668, as Working items say it, #1639), else none. */
-const deskCSessMachHtml = (m, many) => (m || many ? `<span class="dkn-mach">${deskCMachIcon(m)}<span>${esc(m ? machName(m) : "this Mac")}</span></span>` : "");
 function deskCMachines(d, sessions) {
   const picked = d?.machines?.picked || [];
   return [...new Set(["", ...picked, ...sessions.map((s) => s.machine || "")])];
 }
 /** The Desk's sessions at the left, on the green: its name and how many work on how many machines; the lead pinned on top, a thin line under
- *  it; then Working, every session at work on any machine with where it runs, and Idle, a heading per machine ("THIS
- *  MAC · 3 of 4 busy") over its idle sessions, one line each (#1017); each with its crew in play. A click
+ *  it; then Working and Idle, each machine named once over its rows when the Desk uses more than one ("ayla-mac · 3 of
+ *  4 busy" under Idle), each row its name whole over #item · how it stands (#1724); each with its crew in play. A click
  *  opens that session's chat in the middle; the lead's brings its chat back. All N sessions › at the foot opens the
  *  full list (add, remove, close the old ones). In a narrow window the column is a strip of dots (styles/desk-c.css). */
 function deskCSessions(project) {
@@ -179,30 +176,27 @@ function deskCSessions(project) {
   // settings, #711). One holding an item that's landing, or waiting on you, sits idle and isn't counted (#1028). 0 is
   // a machine taking no new items (#1667); null, a number not known.
   const atOnce = (m) => (m ? (d.machines?.machines || []).find((x) => x.name === m || machName(x.name) === machName(m))?.at_once : d.lands?.set?.at_once) ?? null;
-  // A row: its dot and name; `where`, the machine it runs on after the name, quiet (its mark and name, no pill), for
-  // the Working rows that aren't on this Mac; `one`, an idle row on one line, its words at the right (#1017, pick B).
-  const many = deskCManyMachines(d);
-  const row = (s, { where = false, one = false } = {}) => {
+  // A row (#1724, pick B of #1723): its dot and its name, whole, wrapping if it must; under it #item · how it stands,
+  // the number said once. `one`, a cold row on one line, its words at the right, its number after its name.
+  const row = (s, { one = false } = {}) => {
     const sid = s.session_id, shut = cold.includes(s), [dot, line] = shut ? ["idle", deskCColdWords(sid)] : deskCSessWord(d, s), on = lit(sid);
     const team = (sessionOf(sid)?.team || []).filter((t) => deskMateLive(sid, t));
     const crew = team.map((t) => deskCMate(project, sid, t, o)).join("");
-    const mach = where ? deskCSessMachHtml(s.machine || "", many) : "";
-    return `<button class="dkn-ss${one ? " one" : ""}${on ? " on" : ""}${shut ? " cold" : ""}" data-desk-chat-of="${esc(sid)}" aria-label="${esc(deskHolderName(sid))}"><span class="dkn-n"><i class="dkn-d ${dot}" aria-hidden="true"></i><span class="dkn-nm">${esc(deskHolderName(sid))}</span>${itemNoHtml(sid)}${deskCPinHtml(s)}${mach}${on ? '<span class="dkn-chev" aria-hidden="true">›</span>' : ""}</span><span class="dkn-s">${line}</span></button>${crew}`;
+    return `<button class="dkn-ss${one ? " one" : ""}${on ? " on" : ""}${shut ? " cold" : ""}" data-desk-chat-of="${esc(sid)}" aria-label="${esc(deskHolderName(sid))}"><span class="dkn-n"><i class="dkn-d ${dot}" aria-hidden="true"></i><span class="dkn-nm">${esc(deskHolderName(sid))}</span>${one ? itemNoHtml(sid) : ""}${deskCPinHtml(s)}${on ? '<span class="dkn-chev" aria-hidden="true">›</span>' : ""}</span><span class="dkn-s">${line}</span></button>${crew}`;
   };
-  // Pick B of #1000 (#1017): every session at work, on any machine, under one Working heading on top, in their order,
-  // each saying where it runs; then Idle, still by machine, each machine's heading keeping its busy count, its idle
-  // sessions one line each, the one that stopped last first.
+  // Pinned, Working, then Idle, the one that stopped last first. On a Desk using more than one machine, each machine
+  // is named once in each group, on a thin line over its rows (#1724); Idle names only machines with idle sessions,
+  // their busy count on that line. On one machine, no machine lines: Idle's heading carries the busy count.
   const atWork = shown.filter(busy), idle = shown.filter((s) => !busy(s)).sort((a, b) => (b.since_ms || 0) - (a.since_ms || 0));
-  const onMachines = new Set(atWork.map((s) => s.machine || "")).size;
-  const pinRowsHtml = pinned.map((s) => row(s, { where: true })).join("");
-  const pinGroup = pinned.length ? `<div class="dkn-mg dkn-sg"><b>PINNED</b><span>· ${pinned.length}</span></div>${pinRowsHtml}` : "";
-  const workGroup =atWork.length ? `<div class="dkn-mg dkn-sg"><b>WORKING</b><span>· ${atWork.length}${onMachines > 1 ? ` on ${onMachines} machines` : ""}</span></div>${atWork.map((s) => row(s, { where: true })).join("")}` : "";
-  const idleGroup = `<div class="dkn-mg dkn-sg"><b>IDLE</b><span>· ${idle.length}</span></div>` + machines.map((m) => {
-    const list = idle.filter((s) => (s.machine || "") === m);
+  const onMachines = new Set(atWork.map((s) => s.machine || "")).size, lines = machines.length > 1;
+  const busyHtml = (m) => {
     const of = atOnce(m), n = [...atWork, ...pinned.filter(busy)].filter((s) => (s.machine || "") === m).length;
-    const head = `<div class="dkn-mg dkn-msub">${deskCMachIcon(m)}<b>${esc(m ? machName(m).toUpperCase() : "THIS MAC")}</b><span>· ${of ? `${n} of ${of} busy` : `${n} busy${of === 0 ? " · takes no new items" : ""}`}</span></div>`;
-    return head + (list.map((s) => row(s, { one: true })).join("") || `<div class="dkn-none">${[...shown, ...pinned].some((s) => (s.machine || "") === m) ? "No idle session here" : "No sessions here yet."}</div>`);
-  }).join("");
+    return `<span class="dkn-busy">· ${of ? `${n} of ${of} busy` : `${n} busy${of === 0 ? " · takes no new items" : ""}`}</span>`;
+  };
+  const byMachineHtml = (list, extraHtml) => deskCByMachineHtml(lines ? machines : null, list, row, extraHtml);
+  const pinGroup = pinned.length ? `<div class="dkn-mg dkn-sg"><b>PINNED</b><span>· ${pinned.length}</span></div>${byMachineHtml(pinned)}` : "";
+  const workGroup = atWork.length ? `<div class="dkn-mg dkn-sg"><b>WORKING</b><span>· ${atWork.length}${onMachines > 1 ? ` on ${onMachines} machines` : ""}</span></div>${byMachineHtml(atWork)}` : "";
+  const idleGroup = `<div class="dkn-mg dkn-sg"><b>IDLE</b><span>· ${idle.length}</span>${lines ? "" : busyHtml(machines[0])}</div>${byMachineHtml(idle, busyHtml)}`;
   const groups = pinGroup + workGroup + idleGroup;
   const foldsHtml = deskCFoldsHtml(project, d, all, cold, row);
   // How many are at work, and on how many machines; how many sessions in all is on All N sessions at its foot.
@@ -210,6 +204,17 @@ function deskCSessions(project) {
   return `<nav class="dkn-side" aria-label="Sessions"><div class="dkn-head"><div class="dkn-dn">${deskKindIcon("tray")}<b>${esc(deskName(d))}</b><button class="dkn-gear" data-desk-c-gear="${esc(project)}" aria-label="Desk settings for ${esc(deskName(d))}">${DESK_C_GEAR}</button></div><div class="dkn-cnt">${esc(count)}</div></div>${lead}<div class="dkn-rule" aria-hidden="true"></div><div class="dkn-list" data-scroll-key="desk-n-sessions:${esc(project)}">${closeAskHtml()}${groups}${foldsHtml}</div><div class="dkn-foot"><button class="dkn-alls" data-desk2b-sessions aria-label="All ${mine.length + (leadS ? 1 : 0)} sessions">All<span class="dkn-w"> ${mine.length + (leadS ? 1 : 0)} sessions</span> ›</button></div></nav>`;
 }
 
+/** Sessions `list` drawn with `row` (#1724): with `machines` (the Desk uses more than one), under a thin line naming
+ *  each machine once, in the column's order of machines, only those with a row here, `extraHtml(m)` after the name;
+ *  with none, just the rows. */
+function deskCByMachineHtml(machines, list, row, extraHtml = () => "") {
+  const rowsHtml = (l) => l.map((s) => row(s)).join("");
+  if (!machines) return rowsHtml(list);
+  return machines.map((m) => {
+    const here = list.filter((s) => (s.machine || "") === m);
+    return here.length ? `<div class="dkn-ml">${deskCMachIcon(m)}<span class="dkn-mln">${esc(m ? machName(m) : "this Mac")}</span>${extraHtml(m)}</div>${rowsHtml(here)}` : "";
+  }).join("");
+}
 /** Session `s`'s pin in the column (#1640): on its row's hover, always on a pinned one. A span, as the row is a button. */
 const deskCPinHtml = (s) => `<span class="dkn-pin${s.pinned_ms ? " on" : ""}" role="button" tabindex="0" data-desk-pin="${esc(s.session_id)}" aria-label="${s.pinned_ms ? "Unpin" : "Pin"} ${esc(deskHolderName(s.session_id))}" aria-pressed="${!!s.pinned_ms}">${PIN_ICON}</span>`;
 /** The column's foot (#1604): COLD (`cold`, drawn with `row`) and CLOSED, each folded shut till you open it (kept). */

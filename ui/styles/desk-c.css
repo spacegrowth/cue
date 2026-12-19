@@ -102,15 +102,20 @@
 .dkn-cr .dkn-n { gap: 7px; font-weight: 600; }
 .dkn-cr .dkn-d { width: 6px; height: 6px; }
 .dkn-cr .dkn-s { margin-left: 20px; }
-.dkn-none { padding: 4px 10px; color: var(--on-bg-muted); }
-/* Working and Idle (#1017): the two headings over every machine; under Idle, each machine's heading, a little closer. */
-.dkn-mg.dkn-msub { padding: 8px 10px 4px; }
-/* Where a Working row runs, after its name: the machine's mark and name, quiet, no pill (#1017). */
-.dkn-mach { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 4px; font-size: var(--type-label); line-height: var(--type-label-lh); font-weight: 500; letter-spacing: .02em; color: var(--on-bg-muted); white-space: nowrap; overflow: hidden; }
-.dkn-mach > span { overflow: hidden; text-overflow: ellipsis; }
-.dkn-mach svg { flex: none; width: 12px; height: 12px; }
-.dkn-ss.on .dkn-mach { color: var(--on-sel); opacity: .75; }
-/* An idle row on one line: its name, then its words at the right, whole (#1028): a long name gives way first. */
+/* A Desk session's row (#1724): its name whole, wrapping if it must, the dot on its first line; #item · how it stands
+   under it, wrapping too, so nothing is cut. Not the Loops list, which shares the row's classes. */
+.dkn-side:not(.lpv-left) .dkn-ss:not(.one) > .dkn-n { align-items: flex-start; }
+.dkn-side:not(.lpv-left) .dkn-ss:not(.one) > .dkn-n > :is(.dkn-d, .dkn-pin) { margin-top: calc((var(--type-body-lh) - 8px) / 2); }
+.dkn-side:not(.lpv-left) .dkn-ss:not(.one) > .dkn-n > .dkn-pin { margin-top: calc((var(--type-body-lh) - 20px) / 2); }
+.dkn-side:not(.lpv-left) .dkn-ss .dkn-nm { white-space: normal; overflow-wrap: anywhere; line-height: var(--type-body-lh); }
+.dkn-side:not(.lpv-left) .dkn-ss:not(.one) > .dkn-s { white-space: normal; overflow-wrap: anywhere; }
+/* The machine, named once over its rows in each group when the Desk uses more than one (#1724): a thin, quiet line,
+   its mark and name whole; under Idle its busy count after it. */
+.dkn-ml { display: flex; align-items: flex-start; gap: 5px; padding: 8px 10px 2px; font-size: var(--type-label); line-height: var(--type-label-lh); font-weight: 500; color: var(--on-bg-muted); }
+.dkn-ml svg { flex: none; width: 12px; height: 12px; margin-top: calc((var(--type-label-lh) - 12px) / 2); }
+.dkn-mln { min-width: 0; overflow-wrap: anywhere; }
+.dkn-busy { flex: none; opacity: .8; }
+/* A cold row on one line: its name, then its words at the right, whole (#1028). */
 .dkn-ss.one { flex-direction: row; align-items: center; gap: 8px; padding: 6px 10px; }
 .dkn-ss.one > .dkn-n { flex: 1 1 auto; }
 .dkn-ss.one > .dkn-s { margin-left: 0; flex: 0 0 auto; max-width: 70%; }
@@ -121,13 +126,15 @@
 
 /* A laptop's window: a strip of dots, each with the start of its name; what it's on is in the chat when opened. */
 @media (max-width: 1499px) {
-  .dkn-head, .dkn-cr, .dkn-s, .dkn-st, .dkn-ls, .dkn-lo, .dkn-lp, .dkn-chev, .dkn-mg :is(b, span), .dkn-none, .dkn-alls .dkn-w, .dkn-mach, .dkn-pin:not(.on), .dkn-n .item-no { display: none; }
+  .dkn-head, .dkn-cr, .dkn-s, .dkn-st, .dkn-ls, .dkn-lo, .dkn-lp, .dkn-chev, .dkn-mg :is(b, span), .dkn-ml, .dkn-alls .dkn-w, .dkn-pin:not(.on), .dkn-n .item-no { display: none; }
   .dkn-ss.one { flex-direction: column; padding: 8px 2px; }
   .dkn-mg.dkn-sg { padding: 6px 0 0; }
   .dkn-lead, .dkn-ss { align-items: center; padding: 8px 2px; }
   .dkn-n { flex-direction: column; gap: 4px; font-size: var(--type-label); line-height: var(--type-label-lh); width: 100%; }
   .dkn-lead .dkn-n { font-size: var(--type-label); line-height: var(--type-label-lh); }
-  .dkn-nm { max-width: 100%; text-align: center; }
+  .dkn-nm, .dkn-side:not(.lpv-left) .dkn-ss .dkn-nm { max-width: 100%; text-align: center; white-space: nowrap; line-height: inherit; }
+  .dkn-side:not(.lpv-left) .dkn-ss:not(.one) > .dkn-n { align-items: center; }
+  .dkn-side:not(.lpv-left) .dkn-ss:not(.one) > .dkn-n > :is(.dkn-d, .dkn-pin) { margin-top: 0; }
   .dkn-mg { justify-content: center; padding: 12px 0 4px; }
   .dkn-mg.dkn-cg :is(.dkn-fa, b) { display: inline; }
   .dkn-foot { text-align: center; padding: 10px 0 2px; }
