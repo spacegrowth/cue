@@ -288,12 +288,13 @@ function deskCItemPending(i, s, d = deskOf(i.project)) {
 function deskCSessChat(sid, from, d, foot, itemHead = "", item = null) {
   const s = sessionOf(sid);
   if (!s) return null;
-  // Its header is the one header (chat/head.js deskHead, #865): its kind and name, its state, the session's own buttons
-  // as the Board has them; what it's on (else its folder) on the quiet line. On an item's page the item's header stands
-  // in for it.
-  const on = !item && deskSessItems(d, sid)[0], k = deskSessKind(sid, d);
-  const head = item ? "" : deskHead({ kind: k, mark: DESK_MARKS[k], name: esc(deskHolderName(sid)), state: deskHeadWord(s), sid, s,
-    meta: chatMetaLine(sid, on ? `on ${deskItemLink(on)} · ${esc(on.title)}` : ""), side: s?.cwd ? cwdTag(s.cwd) : "" });
+  // Its header is the one header (chat/head.js deskHead, #865): its kind and name, the item it's on as a link, the
+  // session's own buttons as the Board has them; machine, model and context on the quiet line. Nothing said twice
+  // (#1729, picked A on #1726): no "Idle", no item title (its name says it), no folder. On an item's page the item's
+  // header stands in for it.
+  const on = !item && deskSessItems(d, sid)[0], k = deskSessKind(sid, d), word = deskHeadWord(s);
+  const head = item ? "" : deskHead({ kind: k, mark: DESK_MARKS[k], name: esc(deskHolderName(sid)), state: word === "Idle" ? "" : word, sid, s,
+    noHtml: on ? `<button class="item-no dkh-no" data-desk-chk-item="${esc(on.id)}">#${esc(on.id)}</button>` : null, meta: chatMetaLine(sid), cls: "dkh-sess" });
   // No strip under it (#865): the header is all, as the lead's chat; where it stands is the header's state word.
   const track = "";
   // Chat · Activity · Decisions · Agents · Scripts · Files, the one tab row (chat/tabs.js) in the Board's order:

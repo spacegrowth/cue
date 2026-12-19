@@ -87,12 +87,13 @@ test("the lead's chat in the middle, the items at the right; All N sessions puts
   const back = async () => { await page.locator(".dk-right :is(.dk-ph, .dkn-sback) .dk-back").first().click(); await left.waitFor(); };
   await left.locator('[data-desk-chat-of="host"]').click();
   await expect(page.locator('.dk-right [data-desk-chat="host"]')).toHaveCount(1);
-  // A session's chat (#744): back, the one header with its name (a1c241a979, #865); its quiet line what it's on (its
-  // number opening the item), its folder at the right.
+  // A session's chat (#744): back, the one header with its name (a1c241a979, #865) and the number of the item it's on
+  // beside it, opening the item (#1729); no item title or folder on its quiet line.
   const sp = page.locator('.dk-right .dkn-sp[data-desk-page="session"]');
   await expect(sp.locator(".dkn-sback .dk-back")).toHaveText(/^‹ /);
   await expect(sp.locator(".dkh-n")).toHaveText("host-lead");
-  await expect(sp.locator(".dkh-ml")).toHaveText("on #d5 · Hosted sessions can't open the canvas");
+  await expect(sp.locator(".dkh-t .dkh-no")).toHaveText("#d5");
+  await expect(sp.locator(".dkh-m")).not.toContainText("Hosted sessions can't open the canvas");
   await back();
   await expect(left.locator(".dk-srow.on")).toHaveAttribute("data-desk-chat-of", "host");
   // One with nothing on the Desk: back, its name.

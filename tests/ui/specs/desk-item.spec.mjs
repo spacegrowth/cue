@@ -734,10 +734,14 @@ test("the chats' pages: the Dispatcher's NOW (its state, routing, with sessions,
   await expect(sp).toHaveCount(1);
   // The Desk's one header since #865 (a1c241a979); its quiet line starts with model, context and cache (#1007, 50354d9b03).
   await expect(sp.locator(".dkh .dkh-n")).toHaveText("host-lead");
-  await expect(sp.locator(".dkh-m")).toHaveText(/(^|· )on #d5 · /);
+  // Nothing said twice (#1729, picked A on #1726): the item's number once, by the name, no title, folder or "Idle".
+  await expect(sp.locator(".dkh-t .dkh-no")).toHaveText("#d5");
+  await expect(sp.locator(".dkh-m")).not.toContainText("#d5");
+  await expect(sp.locator(".dkh-side, .dkh-m .ap-cwd")).toHaveCount(0);
+  await expect(sp.locator(".dkh-st")).not.toHaveText("Idle");
   if (process.env.SHOT_DIR) for (const c of ["light", "dark"]) { await page.emulateMedia({ colorScheme: c }); await sp.locator(".dkh").screenshot({ path: `${process.env.SHOT_DIR}/cue-desk-sess-held-${c}.png` }); }
   await page.emulateMedia({ colorScheme: "light" });
-  await sp.locator(".dkh-m .dk-sch-t").click();
+  await sp.locator(".dkh-t .dkh-no").click();
   await expect.poll(() => page.evaluate(() => deskOpen && [deskOpen.kind, deskOpen.id])).toEqual(["item", "d5"]);
   await page.locator('.dkn-side [data-desk-chat-of="host"]').click();
   await expect(sp).toHaveCount(1);
@@ -758,12 +762,12 @@ test("on a named Desk, a session's chat names the items it holds on that Desk, n
     deskSelect("nd1");
     deskShow({ kind: "chat", sid: "host" });
   });
-  // The header's quiet line since #865 (a1c241a979), model, context and cache first (#1007, 50354d9b03).
-  const meta = page.locator('.dk-right .dkn-sp[data-desk-page="session"] .dkh-m');
-  await expect(meta).toHaveCount(1);
-  await expect(meta.locator(".dk-sch-t")).toHaveText(["#n1"]);
-  await expect(meta.locator(".dkh-ml")).toHaveText(/(^|· )on #n1 · Only on Feature A$/);   // its folder at the line's end (.dkh-side)
-  await meta.locator(".dk-sch-t").click();
+  // The item's number by the session's name (#1729), not on the quiet line, and no item title there.
+  const head = page.locator('.dk-right .dkn-sp[data-desk-page="session"] .dkh');
+  await expect(head).toHaveCount(1);
+  await expect(head.locator(".dkh-t .dkh-no")).toHaveText(["#n1"]);
+  await expect(head.locator(".dkh-m")).not.toContainText("Only on Feature A");
+  await head.locator(".dkh-t .dkh-no").click();
   await expect.poll(() => page.evaluate(() => deskOpen && [deskOpen.kind, deskOpen.id, deskOpen.project])).toEqual(["item", "n1", "nd1"]);
 });
 

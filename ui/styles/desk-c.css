@@ -586,6 +586,12 @@ body.dk-dragging .dkn-nx:not(.dk-drag):hover { background: none; }
 .dkh-m b, .dkh-m .dk-sch-t, .dkh-m .dk-pwa { color: var(--ink); font-weight: 600; }
 .dkh-m .dk-sch-t .dk-kic { vertical-align: -2px; margin-right: 2px; }
 .dkh-path { font-family: var(--mono); }
+/* A Desk session's header (#1729, picked A on #1726): a size smaller and tighter than the page headers, and the item
+   it's on as a link by its name (it opens the item). */
+.dkh-sess { padding-top: 10px; }
+.dkh-sess .dkh-t { font-size: var(--type-title); line-height: var(--type-title-lh); }
+.dkh-no { all: unset; flex: none; margin-left: 4px; font: var(--type-small)/var(--type-small-lh) var(--mono); color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; cursor: pointer; }
+.dkh-no:hover { text-decoration-color: currentColor; }
 /* A quiet line with words at its right end (#1030, the Board's folder under its buttons): the model and context at the
    left, the side never more than half the line and the first to give way, cut at its right end. */
 .dkh-m2 { display: flex; align-items: baseline; gap: 12px; }
