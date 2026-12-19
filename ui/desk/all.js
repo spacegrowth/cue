@@ -184,9 +184,13 @@ function aiStateOf(r) {
   if (r.state === "new" || r.state === "queued") return "queue";
   if (r.state === "held") return "parked";
   if (r.state === "done") return "done";
+  // Paused, or stopped and waiting for a resume (#1775): the Desk's Paused band, not In progress. Cue's database keeps
+  // them as working, so the Desk's live state says it, then the row's own.
+  const st = live?.state || r.state;
+  if (st === "paused" || st === "needs_resume") return "paused";
   return "work";
 }
-const AI_STATES = [["you", "Waiting on you"], ["work", "In progress"], ["queue", "Queue"], ["parked", "Parked"], ["done", "Done"]];
+const AI_STATES = [["you", "Waiting on you"], ["work", "In progress"], ["paused", "Paused"], ["queue", "Queue"], ["parked", "Parked"], ["done", "Done"]];
 const AI_KINDS = [["feature", "Feature"], ["bug", "Bug"], ["task", "Task"]];
 /** A row's values in filter group `g` (it matches when one of them is picked). */
 function aiVals(g, r) {
