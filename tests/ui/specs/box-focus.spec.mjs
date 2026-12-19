@@ -5,7 +5,7 @@ import { test, expect, openDesk } from "./cue.mjs";
 const SHOTS = process.env.BOX_FOCUS_SHOTS;
 /** The focused box's edge: [box-shadow, border-top-color, the --line-focus colour] of the box around `box`. */
 const edge = (box) => box.evaluate((t) => {
-  const f = t.closest(".field, .dk-box, .m-dk-box"), cs = getComputedStyle(f);
+  const f = t.closest(".field, .dk-box"), cs = getComputedStyle(f);
   const probe = document.createElement("i");
   probe.style.color = "var(--line-focus)";
   f.append(probe);

@@ -1,5 +1,5 @@
 // Answering a question card every way you can (#1554, #1555, #1556): the Board, a Desk item's page, the Desk lead's card,
-// Before you go, the mini window; several questions, pick any, your own words, one answer per card however you press.
+// Before you go; several questions, pick any, your own words, one answer per card however you press.
 import { test, expect, openDesk } from "./cue.mjs";
 
 const Q3 = [
@@ -227,6 +227,47 @@ test("the lead's card: a row of Needs you, its chat box under it; nothing answer
   expect(await cue.calls("respond")).toEqual([]);
 });
 
+// ---------- the notch: a Desk's tab is its lead's chat (#1767), its question card the Board's own ----------
+/** The notch opened on the cue Desk's tab, the lead's own question (`qs`) at the foot of its chat. */
+async function notch(cue, page, qs) {
+  await page.setViewportSize({ width: 588, height: 491 });
+  await page.addInitScript(() => Object.defineProperty(Screen.prototype, "height", { get: () => 982 }));
+  await cue.openMini("desk", "notch", {});
+  await cue.change((st, qs) => { Object.assign(st.items.find((i) => i.id === "n-focus-ask"), { agent_id: "", agent_name: "", tool_input: { questions: qs } }); }, qs);
+  await page.evaluate(() => document.body.dispatchEvent(new MouseEvent("mouseenter")));
+  await page.locator('.m-chat .m-tab.on[data-mopen="lead"]').waitFor();
+  const pg = page.locator(".m-chat .active-pane"), box = pg.locator('textarea[data-text="n-focus-ask"]');
+  return {
+    pg,
+    type: async (text) => {
+      if (!(await box.count())) await pg.locator('[data-act="redirect"][data-id="n-focus-ask"]').click();
+      await box.fill(text);
+      await box.press("Enter");
+    },
+    send: pg.locator('[data-act="submit-answers"]'),
+  };
+}
+
+test("the notch: a card of several questions answers all of them at once; words typed on question 3 answer question 3 only", async ({ cue, page }) => {
+  const c = await notch(cue, page, Q3);
+  await c.pg.locator(".qc-opt", { hasText: "Keep it" }).click();
+  await c.pg.locator(".qc-tab").nth(1).click();
+  await c.pg.locator(".qc-opt", { hasText: "Working" }).click();
+  await c.pg.locator(".qc-tab").nth(2).click();
+  await c.type("only the band's spec");
+  expect(await cue.calls("respond")).toEqual([]);
+  await c.send.click();
+  expect((await decisionOf(cue, "n-focus-ask")).answers).toEqual({ [Q3[0].question]: "Keep it", [Q3[1].question]: "Working", [Q3[2].question]: "only the band's spec" });
+});
+
+test("the notch: a pick-any question it suggests answers for: your words go with the ticks", async ({ cue, page }) => {
+  const c = await notch(cue, page, [{ ...ANY[0], options: [{ label: "Redis (Recommended)" }, { label: "LRU" }] }]);
+  await c.type("and a disk cache");
+  expect(await cue.calls("respond")).toEqual([]);
+  await c.send.click();
+  expect((await decisionOf(cue, "n-focus-ask")).answers).toEqual({ "Which cache?": "Redis (Recommended), and a disk cache" });
+});
+
 // ---------- Before you go (Away) ----------
 test("Before you go: pick any, ticked plus your words, sent once", async ({ cue, page }) => {
   await cue.open("desk");
@@ -253,30 +294,4 @@ test("Before you go: pick any, ticked plus your words, sent once", async ({ cue,
   const sent = await cue.calls("respond");
   expect(sent).toHaveLength(1);
   expect(sent[0].args.decision.answers).toEqual({ "Which cache?": "LRU, and a disk cache" });
-});
-
-// ---------- the mini window's Desk rows ----------
-async function mini(cue, page, qs) {
-  await page.setViewportSize({ width: 588, height: 491 });
-  await page.addInitScript(() => Object.defineProperty(Screen.prototype, "height", { get: () => 982 }));
-  await cue.openMini("desk", "notch", {});
-  await cue.change((st, qs) => { st.items.find((i) => i.id === "n-focus-ask").tool_input.questions = qs; }, qs);
-  await page.evaluate(() => document.body.dispatchEvent(new MouseEvent("mouseenter")));
-  await page.locator(".m-chat .m-dk").waitFor();
-  return page.locator('.m-dk-it[data-mdesk-item="d1"]');
-}
-
-test("mini: a card of several questions has no Answer box, only Choose…, so nothing answers just one of them", async ({ cue, page }) => {
-  const row = await mini(cue, page, Q3);
-  await expect(row.locator(".m-dk-acts button")).toHaveText(["Choose…"]);
-  await expect(row.locator("[data-mdk-answer]")).toHaveCount(0);
-  expect(await cue.calls("respond")).toEqual([]);
-});
-
-test("mini: a pick-any question it suggests answers for: your words go with the ticks", async ({ cue, page }) => {
-  const row = await mini(cue, page, [{ ...ANY[0], options: [{ label: "Redis (Recommended)" }, { label: "LRU" }] }]);
-  await row.locator("[data-mdk-answer]").click();
-  await row.locator("textarea[data-mdk-box]").fill("and a disk cache");
-  await page.keyboard.press("Enter");
-  expect((await decisionOf(cue, "n-focus-ask")).answers).toEqual({ "Which cache?": "Redis (Recommended), and a disk cache" });
 });
