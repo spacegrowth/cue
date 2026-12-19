@@ -99,19 +99,24 @@ fn your_typed_yes_to_its_unpark_question_lets_its_unpark_through() {
 }
 
 #[test]
-fn its_done_when_changes_only_from_your_words_keeps_the_old_text_and_undoes() {
+fn its_done_when_changes_by_the_lead_or_your_words_keeps_the_old_text_and_undoes() {
     let w = World::new();
     let (project, l, id) = desk_with(&w, "Search box");
-    // Not in reply to you: refused, unchanged, the lead told why.
+    // The lead's own call (#1747): changed, the old text kept, listed with Undo.
     ends(&w, &l, &format!("SEE: #{id} | done when: it's there and it's fast"));
-    assert_eq!(item(&w, &project, &id)["done_when"], "it's there");
-    assert!(sent_to(&w, &l).iter().any(|t| t.contains(&format!("Refused: SEE #{id}: its done when stays as it is"))), "{:?}", sent_to(&w, &l));
+    let it = item(&w, &project, &id);
+    assert_eq!((it["done_when"].as_str(), it["done_when_was"].as_str()), (Some("it's there and it's fast"), Some("it's there")), "{it}");
+    let own = steps(&w, &project, &id).into_iter().find(|d| d["act"] == "done_when").unwrap_or_else(|| panic!("{:?}", steps(&w, &project, &id)));
+    assert_eq!(own["text"], format!("Changed #{id}'s done when: now “it's there and it's fast”, was “it's there”"), "{own}");
+    assert_eq!((own["undo"].as_str(), own["call"].as_bool()), (Some("can"), Some(true)), "{own}");
+    w.hub().desk_undo(own["id"].as_str().unwrap()).unwrap();
+    assert_eq!(item(&w, &project, &id)["done_when"], "it's there", "undone: the old text back");
     // You add to it: changed from your words, the old text kept, a call on the Desk with Undo.
     you_write(&w, &project, &l, &format!("#{id} should also search the item titles"));
     ends(&w, &l, &format!("SEE: #{id} | done when: it's there and it searches item titles"));
     let it = item(&w, &project, &id);
     assert_eq!((it["done_when"].as_str(), it["done_when_was"].as_str()), (Some("it's there and it searches item titles"), Some("it's there")), "{it}");
-    let call = steps(&w, &project, &id).into_iter().find(|d| d["act"] == "done_when").unwrap_or_else(|| panic!("{:?}", steps(&w, &project, &id)));
+    let call = steps(&w, &project, &id).into_iter().find(|d| d["act"] == "done_when" && d["text"].as_str().is_some_and(|t| t.contains("on your word"))).unwrap_or_else(|| panic!("{:?}", steps(&w, &project, &id)));
     let text = call["text"].as_str().unwrap();
     assert!(text.contains("should also search the item titles") && text.contains("was “it's there”") && call["undo"] == "can" && call["call"] == true, "{call}");
     // Undo: the old text back, and it can't be undone twice.

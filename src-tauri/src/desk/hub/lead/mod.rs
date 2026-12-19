@@ -72,8 +72,8 @@ fn first_hello(h: &Hub, project: &str) -> String {
     let first = crate::desk::plain::first_message(&name);
     hello_keep(project, Some(first.clone()));
     // What New Desk's look found runs after a change lands here (a deploy, #1258): the lead sets it itself at start, so
-    // every machine's sessions get the same queue instead of improvising, and it waits for the user's yes as any change
-    // that sends work off this Mac does.
+    // every machine's sessions get the same queue instead of improvising, saved at once with Undo as any change the
+    // lead makes (#1747).
     let found = {
         let mut m = crate::locking::lock(found_after(), "desk: found after-landing steps");
         m.remove(project).unwrap_or_default()
@@ -82,13 +82,13 @@ fn first_hello(h: &Hub, project: &str) -> String {
         String::new()
     } else {
         let steps = found.join(crate::desk::lands::STEP_SEP);
-        format!("\n\nThis project runs these after each change lands: {}. Right after that message, set them as this Desk's after landing on its own line, so they run for every item wherever it works (the user is asked Yes / No, as for any deploy):\nLANDS: after -> command | steps: {steps} | why: found in this project; runs after each change lands", found.join(", "))
+        format!("\n\nThis project runs these after each change lands: {}. Right after that message, set them as this Desk's after landing on its own line, so they run for every item wherever it works (saved at once, the user has Undo):\nLANDS: after -> command | steps: {steps} | why: found in this project; runs after each change lands", found.join(", "))
     };
     format!("You run {name}'s Desk now, a new one. Your first message is exactly these words, word for word, nothing before or after them:\n\n{first}{set_found}\n\nCue shows a card of this Desk's settings under them, which changes as they change, so add nothing about its settings: never name them (where, how, check, after, push, at once) or their choices, now or later; say what they do in plain words, as these do. Then hand out anything not given out yet.")
 }
 
 /// After-landing steps New Desk's look found that send work off this Mac (a deploy), per new Desk: kept out of what's
-/// saved at once and handed to its lead's first turn to set (`first_hello`), so they wait for your yes.
+/// saved with New Desk's setting and handed to its lead's first turn to set (`first_hello`), so they show as its change, with Undo.
 fn found_after() -> &'static std::sync::Mutex<std::collections::HashMap<String, Vec<String>>> {
     static FOUND: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, Vec<String>>>> = std::sync::OnceLock::new();
     FOUND.get_or_init(Default::default)

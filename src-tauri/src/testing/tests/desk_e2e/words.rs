@@ -43,7 +43,7 @@ pub(super) fn setting_names() -> Vec<String> {
     keys.extend(parts.split('"').skip(1).step_by(2).map(str::to_string));
     let spaced: Vec<String> = keys.iter().filter(|k| k.contains('_')).map(|k| k.replace('_', " ")).collect();
     keys.extend(spaced);
-    let line = [src, include_str!("../../../desk/lands_lead.rs")].iter().find_map(|f| f.split("How work lands now (LANDS: to propose a change): ").nth(1)).and_then(|r| r.split('"').next()).expect("rig: lead_line's words not in desk/lands.rs or lands_lead.rs");
+    let line = [src, include_str!("../../../desk/lands_lead.rs")].iter().find_map(|f| f.split("How work lands now (yours: LANDS: to change): ").nth(1)).and_then(|r| r.split('"').next()).expect("rig: lead_line's words not in desk/lands.rs or lands_lead.rs");
     keys.extend(line.split(" · ").filter_map(|p| p.split_once(':')).map(|(n, _)| n.trim().to_ascii_lowercase()));
     assert!(include_str!("../../../desk/model_pick.rs").contains("\"New sessions start on: {now}"), "rig: the model's words not in desk/model_pick.rs");
     keys.push("new sessions start on".into());

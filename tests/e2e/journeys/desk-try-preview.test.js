@@ -309,32 +309,41 @@ journey("Try first and Open preview, live in a private Cue", async (world) => {
   };
   await forceBefore("a");
 
-  // (b) The lead proposes it with a LANDS line: No saves nothing, Yes saves it.
-  await path_("b", "The lead's LANDS line: No leaves it, Yes saves it", async (r) => {
+  // (b) The lead changes it with a LANDS line: the lead decides the Desk's settings itself (#1747), so it's saved at
+  // once, no Yes / No card asked of you, and shown in its chat as a Settings row whose Undo puts it back; its line
+  // back puts it back the same way.
+  await path_("b", "The lead's LANDS line: saved at once, no card, its Settings row's Undo puts it back; its line back too", async (r) => {
     await showDesk();
     const was = await checkFirst();
     if ((await ownCf()) !== true) throw new Error(`not "before it lands" to start with: ${was}`);
-    say(lsid, "Shall I change when you check?\nLANDS: check first -> finished");
-    await waitFor(async () => (await answerCard(/(?:)/)).buttons.length, "the lead's question card", { timeout: 20_000, every: 300 });
-    r.shots.push(await shot("b-lead-asks"));
-    const no = await answerCard(/^no$/);
-    r.notes.push(`card buttons: ${no.buttons.join(" / ")}; clicked "${no.clicked}"`);
-    if (!no.clicked) throw new Error("no No on the card");
-    await waitFor(async () => !(await answerCard(/(?:)/)).buttons.length, "the card gone after No", { timeout: 10_000 });
-    const afterNo = await checkFirst();
-    r.shots.push(await shot("b-after-no"));
-    if (afterNo !== was) throw new Error(`No changed it: ${was} -> ${afterNo}`);
-    say(lsid, "Asking again.\nLANDS: check first -> finished");
-    await waitFor(async () => (await answerCard(/(?:)/)).buttons.length, "the card again", { timeout: 20_000, every: 300 });
-    const yes = await answerCard(/^yes$/);
-    r.notes.push(`clicked "${yes.clicked}"`);
-    await waitFor(async () => (await ownCf()) === false, "Yes saved once it's finished (way_check_first=false)", { timeout: 15_000, every: 500 });
-    r.shots.push(await shot("b-after-yes"));
-    // Back to before it lands, the lead's way, Yes.
+    say(lsid, "Changing when you check.\nLANDS: check first -> finished");
+    await waitFor(async () => (await ownCf()) === false, "saved at once once it's finished (way_check_first=false)", { timeout: 20_000, every: 300 });
+    r.shots.push(await shot("b-saved"));
+    // Looked at, nothing clicked: /^$/ matches no option.
+    const asked = await answerCard(/^$/);
+    if (asked.buttons.length) throw new Error(`a card asked of you: ${asked.buttons.join(" / ")}`);
+    r.notes.push(`after: ${await checkFirst()}`);
+    // Shown in the lead's chat as a Settings row with Undo; Undo puts it back as it was, the row then saying Undone.
+    const undo = () => world.ui.run(() => {
+      const rows = [...document.querySelectorAll(".dk-chat .dk-setrow")].filter((x) => x.querySelector(".dk-setrow-undo"));
+      const row = rows[rows.length - 1];
+      if (!row) return "";
+      const t = row.querySelector(".dk-setrow-t")?.textContent.trim() || "?";
+      row.querySelector(".dk-setrow-undo").click();
+      return t;
+    });
+    let row = "";
+    await waitFor(async () => (row = await undo()), "the change's Settings row with Undo in the lead's chat", { timeout: 15_000, every: 300 });
+    r.notes.push(`undid: ${row}`);
+    await waitFor(async () => (await ownCf()) === true, "Undo put it back before it lands (way_check_first=true)", { timeout: 15_000, every: 300 });
+    r.shots.push(await shot("b-undone"));
+    if ((await answerCard(/^$/)).buttons.length) throw new Error("a card asked of you after Undo");
+    // Once more, then back to before it lands the lead's way: saved at once too.
+    say(lsid, "Changing it again.\nLANDS: check first -> finished");
+    await waitFor(async () => (await ownCf()) === false, "saved at once a second time (way_check_first=false)", { timeout: 20_000, every: 300 });
     say(lsid, "And back.\nLANDS: check first -> before");
-    await waitFor(async () => (await answerCard(/(?:)/)).buttons.length, "the card a third time", { timeout: 20_000, every: 300 });
-    await answerCard(/^yes$/);
-    await waitFor(async () => (await ownCf()) === true, "Yes saved before it lands (way_check_first=true)", { timeout: 15_000, every: 500 });
+    await waitFor(async () => (await ownCf()) === true, "saved at once before it lands (way_check_first=true)", { timeout: 20_000, every: 300 });
+    if ((await answerCard(/^$/)).buttons.length) throw new Error("a card asked of you on the way back");
     r.notes.push(`now: ${await checkFirst()}`);
   });
 

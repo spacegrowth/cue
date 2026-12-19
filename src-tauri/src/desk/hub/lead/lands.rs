@@ -1,13 +1,11 @@
-//! The lead changing how work lands (#381), when you ask it in plain words: its `LANDS: <part> -> <choice>` line
-//! (desk/parse.rs). A change that sends work off this Mac where it didn't (to GitHub, or a deploy: desk/plain.rs
-//! sends_off) is asked of you with the change in plain words ("Change how work lands on cue: send it to GitHub → ask me?"),
-//! with how finished work goes now and after it; only your yes saves it (desk/lands.rs save), as the settings screen
-//! would, and a no leaves it. Any other change is saved at once (#1258), the lead told it's done, and its line in the
-//! Desk's Activity (#1286) has Undo, which puts back what was there (`desk_lands_undo`). The lead can't set a push to main to stop
-//! asking (desk/lands.rs propose). A way to land added, removed or made the default (`LANDS: way <name> -> …`,
-//! desk/ways.rs) goes the same way, asked only when the way deploys or when you check it changes (#1483). So do the Desk's other settings (#1227,
-//! desk/settings_ask.rs): the model for new sessions, its machines and how many at once on each, the branch finished
-//! work goes on, and Away, each saved where the settings screen saves it, at once.
+//! The lead changing how work lands (#381) and the Desk's other settings: its `LANDS: <part> -> <choice>` line
+//! (desk/parse.rs). The lead decides them itself (#1747): every change is saved at once, as the settings screen would
+//! (desk/lands.rs save), the lead told it's done, and it shows once in the lead's chat as a Settings row (#1734) and in
+//! the Desk's Activity (#1286), each with Undo, which puts back what was there (`desk_lands_undo`). No Yes / No card.
+//! What stays yours is refused (desk/lands.rs propose): a push to main that stops asking, Ask me before and the
+//! private-words check. A way to land added, removed or made the default (`LANDS: way <name> -> …`, desk/ways.rs) goes
+//! the same way, as do the Desk's other settings (#1227, desk/settings_ask.rs): the model for new sessions, its machines
+//! and how many at once on each, the branch finished work goes on, Away and its limits.
 
 use crate::hub::Hub;
 use crate::desk::hub::core::view::desk_folder;
@@ -34,7 +32,7 @@ pub(crate) struct Proposal {
 }
 
 impl Hub {
-    /// Proposal `p` asked of you (a Yes / No card from the lead), or the lead told why it can't be.
+    /// Proposal `p` saved at once with Undo (#1747), or the lead told why it can't be.
     pub(crate) fn desk_lands_ask(&self, p: Proposal) {
         // Kept per Desk, as its items land by it (#460); named as the Desk is.
         let (project, name, folder) = self.read(|st| (p.desk.clone(), st.desk.name_of(&p.desk).to_string(), desk_folder(st, &p.desk)));
@@ -55,32 +53,13 @@ impl Hub {
             Err(why) => return self.desk_lands_tell(&p.lsid, format!("Not asked: LANDS: {} -> {}: {why}. Nothing changed.", p.part, p.to)),
         };
         // What it changes, so a newer change to the same thing replaces this one and a change to another stays asked.
-        let about = set.get("kind").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| p.part.trim().to_ascii_lowercase());
+        let about = set.get("kind").and_then(Value::as_str).map(str::to_string).or_else(|| crate::desk::lands::limit_about(&p.part)).unwrap_or_else(|| p.part.trim().to_ascii_lowercase());
         let about = if about == "machine_at_once" || about == "machine_add" { format!("{about} {}", set["machine"].as_str().unwrap_or_default()) } else { about };
         let lands = json!({ "project": project, "name": name, "folder": folder, "set": set, "words": words, "why": p.why, "about": about, "tap": p.tap });
-        // Only a change that sends work off this Mac waits for your yes (#1258); any other is saved now, with Undo.
-        let Some((now, after)) = sends_off(&c, &project, place, &set, p.way.as_ref()) else {
-            return self.desk_lands_apply(&p.lsid, &lands);
-        };
-        // A Desk setting that isn't about landing (its `kind`) says so; the rest are how work lands.
-        let question = if set.get("kind").is_some_and(Value::is_string) { format!("Change {name}'s Desk settings: {words}?") } else { format!("Change how work lands on {name}: {words}?") };
-        let Some(id) = self.desk_ask(&p.lsid, &p.desk, &question, &["Yes".into(), "No".into()], None, None) else { return };
-        // How finished work goes now and after it, shown on the card above its Yes and No.
-        let mut lands = lands;
-        lands["now"] = json!(now);
-        lands["after"] = json!(after);
-        // The settings card's rows it changes, as they are and as they'd be (#1314): each shows Yes and No on its row.
-        lands["card"] = json!(card_change(self, &c, &project, place, &lands["set"]));
-        // What was asked, so your yes applies it to the setting as it is then (another change may be saved meanwhile).
-        let way = p.way.as_ref().map(|w| json!({ "name": w.name, "what": w.what, "when": w.when, "before": w.before, "after": w.after, "check_first": w.check_first }));
-        lands["asked"] = json!({ "part": p.part, "to": p.to, "steps": p.steps, "way": way });
-        self.write(|st| {
-            if let Some(it) = st.items.iter_mut().find(|i| i.id == id) {
-                it.tool_input["desk_lands"] = lands;
-            }
-        });
-        // The lead's older change to the same setting still asked is moot now (#880): this newer one replaces it.
-        self.desk_moot_older(&p.lsid, &id, |t| t.get("desk_lands").is_some_and(|l| l.is_object() && l["about"].as_str() == Some(about.as_str())));
+        // Every change is saved now, with Undo (#1747): the lead decides the Desk's settings itself, a send to GitHub or
+        // a deploy too. What stays yours is refused in propose: a push to main that stops asking, the private-words
+        // check, and Looks right / Send back, which no LANDS: reaches.
+        self.desk_lands_apply(&p.lsid, &lands);
     }
 
     /// Your answer to a proposed change (`lands`: its card's `desk_lands`), the lead's session `lsid`: `yes` saves it,
@@ -149,16 +128,23 @@ impl Hub {
         let words = lands["words"].as_str().unwrap_or_default().to_string();
         let what = what_of(lands);
         let key = Kept::of(&lands["set"]);
-        let before = key.look(&project);
+        let whole_before = key.look_whole(&project);
         // The settings card's rows before and after (#1314): the ones it changed say "you said", with Undo.
         let rows_before = self.card_now(&project);
         let tap = lands["tap"].as_bool() == Some(true);
         let said = match self.desk_lands_save(lands) {
             Ok(()) => {
-                let rows = self.card_mark(&project, &rows_before, tap);
+                let mut rows = self.card_mark(&project, &rows_before, tap);
+                // A setting the card has no row for (install, steps, Away, limits, a machine's number…): a Settings row
+                // of its own in the lead's chat (#1747), with the same Undo.
+                if rows.is_empty() && !tap {
+                    rows = self.card_mark_other(&project, lands["about"].as_str().unwrap_or_default(), &words);
+                }
                 self.changed();
                 let id = format!("lands-{}", crate::focus::new_session_id());
-                let after = key.look(&project);
+                let whole_after = key.look_whole(&project);
+                let key = key.narrowed(&whole_before, &whole_after);
+                let (before, after) = (key.pick(whole_before), key.pick(whole_after));
                 let at = crate::clock::now_ms();
                 // A machine the lead added (#1641) is in the Desk's Decisions too, its Undo this one's.
                 if lands["set"]["kind"] == "machine_add" {
@@ -257,6 +243,29 @@ impl Hub {
         rows
     }
 
+    /// A change the lead saved to a setting the card has no row for (#1747): kept as a row of its own, key `x:<about>`,
+    /// named and valued from its words ("items at once on box → 4": "Items at once on box", "4"), what it said before
+    /// when an earlier change to it said it. Its keys, for its Undo.
+    fn card_mark_other(&self, desk: &str, about: &str, words: &str) -> Vec<String> {
+        let key = format!("x:{}", about.trim().to_ascii_lowercase());
+        let (k, v) = other_row(words);
+        let at = crate::clock::now_ms();
+        let saved = crate::config::update_with("project.card_changed", |c| {
+            let mut map = c.pointer("/project/card_changed").cloned().filter(Value::is_object).unwrap_or_else(|| json!({}));
+            if !map[desk].is_object() {
+                map[desk] = json!({});
+            }
+            let was = map[desk][&key]["v"].as_str().unwrap_or_default().to_string();
+            map[desk][&key] = json!({ "at": at, "how": "said", "was": was, "k": k, "v": v });
+            Ok((Some(map), ()))
+        });
+        if let Err(e) = saved {
+            eprintln!("cue: desk: settings row not saved: {e}");
+            return vec![];
+        }
+        vec![key]
+    }
+
     /// One of the Desk's other settings (#1227, desk/settings_ask.rs) saved on your yes, as its screen saves it.
     fn desk_setting_save(&self, desk: &str, kind: &str, set: &Value) -> Result<(), String> {
         match kind {
@@ -340,76 +349,20 @@ impl Hub {
     }
 }
 
+/// A change's words ("items at once on box → 4") as a Settings row's name and value ("Items at once on box", "4");
+/// words with no arrow are the value of a row named "Desk settings".
+fn other_row(words: &str) -> (String, String) {
+    let (k, v) = words.split_once(" → ").map_or(("Desk settings", words), |(k, v)| (k.trim(), v.trim()));
+    let mut ch = k.chars();
+    let k = ch.next().map(|f| format!("{}{}", f.to_uppercase(), ch.as_str())).unwrap_or_default();
+    (k, v.to_string())
+}
+
 /// What a proposed change is about, in words: "cue's Desk settings" or "how work lands on cue".
 fn what_of(lands: &Value) -> String {
     let project = lands["project"].as_str().unwrap_or_default();
     let name = lands["name"].as_str().unwrap_or(project);
     if lands["set"].get("kind").is_some() { format!("{name}'s Desk settings") } else { format!("how work lands on {name}") }
-}
-
-/// Whether change `set` to `project`'s setting in config `c` (its folder in `place`; `way`: a change to its ways)
-/// sends work off this Mac where it didn't (#1258): then how finished work goes now and after it, in plain words
-/// (desk/plain.rs goes_line), for its card. None: it keeps work here, and is saved at once. The Desk's other settings
-/// (model, machines, Away) never send work anywhere new.
-fn sends_off(c: &Value, project: &str, place: crate::desk::lands::Place, set: &Value, way: Option<&crate::desk::ways::Change>) -> Option<(String, String)> {
-    use crate::desk::{lands, plain};
-    if set.get("kind").is_some() {
-        return None;
-    }
-    let before = lands::of_in(c, project, place);
-    let after = crate::desk::plain::of_value(set, place);
-    let off = match way {
-        // A way that deploys, added or made the one items land by.
-        // When you check (#1483), on any way, is asked too: it changes whether work lands before you've looked.
-        Some(ch) => (way_deploys(&after, &ch.name) && !way_deploys(&before, &ch.name)) || (way_deploys(&after, &after.way_default) && !way_deploys(&before, &before.way_default)) || checked_first(&before) != checked_first(&after),
-        // When the steps after landing run (#1264) is asked of you too: it changes when work goes out.
-        None => plain::sends_off(&before, &after) || before.queues_steps() != after.queues_steps() || checked_first(&before) != checked_first(&after),
-    };
-    let onto = lands::stored(c, project).and_then(|s| s.get("onto")).and_then(Value::as_str).unwrap_or("").trim().to_string();
-    let onto_after = set.get("onto").and_then(Value::as_str).map_or(onto.clone(), |o| o.trim().to_string());
-    // A change to when you check says it on both lines (#1507): else they read the same.
-    let when = checked_first(&before) != checked_first(&after);
-    let line = |l: &lands::Lands, onto: &str| if when { format!("{} {}", plain::goes_line(l, onto), check_words(l)) } else { plain::goes_line(l, onto) };
-    off.then(|| (line(&before, &onto), line(&after, &onto_after)))
-}
-
-/// When you check work under setting `l`, in words for its card (#1507): "You check it before it lands.", "You check
-/// it after it lands.", or, its ways differing, which of them you check before it lands.
-fn check_words(l: &crate::desk::lands::Lands) -> String {
-    let ways: Vec<(&str, bool)> = std::iter::once((l.way_name.trim(), l.check_first)).chain(l.ways.iter().map(|w| (w.name.trim(), w.check_first))).collect();
-    let first: Vec<&str> = ways.iter().filter(|w| w.1).map(|w| w.0).collect();
-    match first.len() {
-        0 => "You check it after it lands.".into(),
-        n if n == ways.len() => "You check it before it lands.".into(),
-        _ => format!("You check work on {} before it lands, the rest after.", first.join(", ")),
-    }
-}
-
-/// The settings card's rows change `set` to `project`'s setting (in config `c`, its folder in `place`) would change
-/// (#1314): each { key, was, to }.
-fn card_change(h: &Hub, c: &Value, project: &str, place: crate::desk::lands::Place, set: &Value) -> Vec<Value> {
-    let after = crate::desk::plain::of_value(set, place);
-    let onto = crate::desk::lands::stored(c, project).and_then(|s| s.get("onto")).and_then(Value::as_str).unwrap_or("").trim().to_string();
-    let onto = set.get("onto").and_then(Value::as_str).map_or(onto, |o| o.trim().to_string());
-    let (was, to) = h.read(|st| (crate::desk::hub::core::view::card_rows(st, project, None, None), crate::desk::hub::core::view::card_rows(st, project, Some(&after), Some(&onto))));
-    was.into_iter().zip(to).filter(|((_, _, a), (_, _, b))| a != b).map(|((key, _, a), (_, _, b))| json!({ "key": key, "was": a, "to": b })).collect()
-}
-
-/// The ways of setting `l` you check before they land (#1483), the Desk's own among them, by name (small letters, in
-/// order).
-fn checked_first(l: &crate::desk::lands::Lands) -> Vec<String> {
-    let own = l.check_first.then(|| l.way_name.trim().to_lowercase());
-    let mut all: Vec<String> = own.into_iter().chain(l.ways.iter().filter(|w| w.check_first).map(|w| w.name.trim().to_lowercase())).collect();
-    all.sort();
-    all
-}
-
-/// Whether way `name` of setting `l` deploys after landing (its own way: desk/plain.rs deploys).
-fn way_deploys(l: &crate::desk::lands::Lands, name: &str) -> bool {
-    if name.trim().eq_ignore_ascii_case(l.way_name.trim()) {
-        return crate::desk::plain::deploys(l);
-    }
-    l.ways.iter().filter(|w| w.name.trim().eq_ignore_ascii_case(name.trim())).any(|w| w.after_steps.iter().any(|s| s.to_ascii_lowercase().contains("deploy")))
 }
 
 /// How many of Desk `desk`'s items each place it spreads over (`spread`, its setting `p`) takes at once, as its lead
@@ -437,11 +390,12 @@ fn at_once_lines(desk: &str, folder: &str, spread: &[String], p: &crate::desk::m
 }
 
 /// Where a change saved at once is kept, so its Undo can put back what was there: a Desk's part of a config key.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Kept {
     /// How work lands, its ways and branch (`project.lands`), the model (`project.model`), its machines and how many
-    /// at once on each (`project.machine`): the Desk's whole entry, as saved.
-    Config(&'static str),
+    /// at once on each (`project.machine`): the Desk's entry, as saved; only the parts the change touched when it
+    /// names them (#1747), so a later change to another part of it leaves this one's Undo standing.
+    Config(&'static str, Vec<String>),
     /// Away (`desk.away`): on or off and its spending limit, put back through Away's own switch.
     Away,
 }
@@ -449,18 +403,41 @@ enum Kept {
 impl Kept {
     fn of(set: &Value) -> Kept {
         match set.get("kind").and_then(Value::as_str) {
-            Some("model") => Kept::Config("project.model"),
-            Some("machines" | "machine_at_once" | "machine_add") => Kept::Config("project.machine"),
+            Some("model") => Kept::Config("project.model", vec![]),
+            Some("machines" | "machine_at_once" | "machine_add") => Kept::Config("project.machine", vec![]),
             Some("away") => Kept::Away,
-            _ => Kept::Config("project.lands"),
+            _ => Kept::Config("project.lands", vec![]),
         }
     }
 
-    /// What's kept for Desk `desk` now (null: nothing saved).
-    fn look(&self, desk: &str) -> Value {
+    /// This, kept to the parts of the Desk's entry that differ between `before` and `after` (both whole entries, from
+    /// `look`), when both are objects (none saved counts as an empty one).
+    fn narrowed(self, before: &Value, after: &Value) -> Kept {
+        let obj = |v: &Value| if v.is_null() { Some(serde_json::Map::new()) } else { v.as_object().cloned() };
+        match (self, obj(before), obj(after)) {
+            (Kept::Config(key, _), Some(b), Some(a)) => {
+                let mut parts: Vec<String> = b.keys().chain(a.keys()).filter(|k| b.get(*k) != a.get(*k)).cloned().collect();
+                parts.sort();
+                parts.dedup();
+                Kept::Config(key, parts)
+            }
+            (k, _, _) => k,
+        }
+    }
+
+    /// `whole` (a Desk's whole entry, from `look_whole`) as this keeps it: only its parts, when it names them.
+    fn pick(&self, whole: Value) -> Value {
+        match self {
+            Kept::Config(_, parts) if !parts.is_empty() => Value::Object(parts.iter().map(|k| (k.clone(), whole.get(k).cloned().unwrap_or(Value::Null))).collect()),
+            _ => whole,
+        }
+    }
+
+    /// The Desk `desk`'s whole entry now (null: nothing saved).
+    fn look_whole(&self, desk: &str) -> Value {
         let c = crate::config::load();
         match self {
-            Kept::Config(key) => c.pointer(&format!("/{}", key.replace('.', "/"))).and_then(|m| m.get(desk)).cloned().unwrap_or(Value::Null),
+            Kept::Config(key, _) => c.pointer(&format!("/{}", key.replace('.', "/"))).and_then(|m| m.get(desk)).cloned().unwrap_or(Value::Null),
             Kept::Away => {
                 let a = c.pointer("/desk/away").and_then(|m| m.get(desk));
                 json!({ "on": a.and_then(|a| a.get("on")).and_then(Value::as_bool).unwrap_or(false), "budget": a.and_then(|a| a.get("budget")).cloned().unwrap_or(Value::Null) })
@@ -468,15 +445,29 @@ impl Kept {
         }
     }
 
-    /// `before` (from `look`) put back for Desk `desk`.
+    /// What's kept for Desk `desk` now.
+    fn look(&self, desk: &str) -> Value {
+        self.pick(self.look_whole(desk))
+    }
+
+    /// `before` (from `look`) put back for Desk `desk`: its parts alone when it names them, the rest as they are now.
     fn put_back(&self, h: &Hub, desk: &str, before: &Value) -> Result<(), String> {
         match self {
-            Kept::Config(key) => {
+            Kept::Config(key, parts) => {
                 let pointer = format!("/{}", key.replace('.', "/"));
                 crate::config::update(key, |c| {
                     let mut map = c.pointer(&pointer).cloned().filter(Value::is_object).unwrap_or_else(|| json!({}));
                     let o = map.as_object_mut()?;
-                    if before.is_null() {
+                    if !parts.is_empty() {
+                        let mut entry = o.get(desk).and_then(Value::as_object).cloned().unwrap_or_default();
+                        for k in parts {
+                            match before.get(k).filter(|v| !v.is_null()) {
+                                Some(v) => entry.insert(k.clone(), v.clone()),
+                                None => entry.remove(k),
+                            };
+                        }
+                        o.insert(desk.to_string(), Value::Object(entry));
+                    } else if before.is_null() {
                         o.remove(desk);
                     } else {
                         o.insert(desk.to_string(), before.clone());
@@ -520,7 +511,7 @@ pub(crate) fn undo_rows(desk: &str) -> Vec<(String, Vec<String>)> {
 /// drop, never across the config read.
 pub(crate) fn undo_ids(desk: &str) -> Vec<String> {
     let all = crate::locking::lock(undos(), "desk: lands undos");
-    let mine: Vec<(String, Kept, Value)> = all.iter().filter(|(_, a)| a.desk == desk).map(|(id, a)| (id.clone(), a.key, a.after.clone())).collect();
+    let mine: Vec<(String, Kept, Value)> = all.iter().filter(|(_, a)| a.desk == desk).map(|(id, a)| (id.clone(), a.key.clone(), a.after.clone())).collect();
     drop(all);
     let (live, gone): (Vec<_>, Vec<_>) = mine.into_iter().partition(|(_, key, after)| key.look(desk) == *after);
     if !gone.is_empty() {

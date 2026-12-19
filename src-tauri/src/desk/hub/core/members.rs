@@ -1,6 +1,7 @@
 //! A Desk's own list of sessions: the ones its lead routes to without asking you (and new). You add and remove them
 //! (a session's ⋯ menu, Add to Desk on the left); a session given an item joins, as does a lead. A ROUTE to another
-//! session of the project asks you first, in the lead's name: yes puts it on the Desk and makes the route.
+//! session of the project puts it on the Desk at once (#1747), listed in the Decisions with Undo; a card that asked
+//! you first, from before, still works: yes puts it on the Desk and makes the route.
 
 use crate::desk::hub::core::desk::{route, shown_name, By, Effects};
 use crate::desk::hub::prelude::*;
@@ -39,15 +40,21 @@ pub(crate) fn join(st: &mut Store, project: &str, sid: &str, fx: &mut Effects) {
     }
 }
 
-/// Route `u` asked of you first: once for the same item and session, and only while the item is the lead's to route.
-pub(crate) fn ask_first(st: &Store, u: &UseAsk, fx: &mut Effects) {
-    let open = st.items.iter().any(|c| c.status == "pending" && c.tool_input["desk_use"]["item"] == u.item.as_str() && c.tool_input["desk_use"]["sid"] == u.sid.as_str());
-    if open || !st.desk.item(&u.item).is_some_and(|i| i.project == u.project && i.state != "done") {
-        return;
+/// The lead routed item `id` to holder `h`, a session not on `project`'s Desk (#1747): it joins the Desk now, without
+/// asking you, and the Desk's Decisions list it with Undo (`desk_undo_member`), which takes it back off.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn added_to_desk(st: &mut Store, project: &str, by: &By, id: &str, h: &Holder, why: &str, now: u64, fx: &mut Effects) {
+    let sid = h.to().to_string();
+    let name = st.sessions.get(&sid).map(shown_name).unwrap_or_else(|| h.name.clone());
+    join(st, project, &sid, fx);
+    crate::desk::hub::turn::route::decide(st, project, Some(id.to_string()), by.name, by.sid, &format!("Added {name} to the Desk for #{id}"), why, now, fx);
+    if let Some(d) = st.desk.decisions.last_mut() {
+        (d.call, d.act, d.change) = (true, MEMBER_ACT.into(), sid);
     }
-    let name = st.sessions.get(&u.sid).map(shown_name).unwrap_or_else(|| u.name.clone());
-    fx.uses.push(UseAsk { name, ..u.clone() });
 }
+
+/// A decision's `act` when it's a session the lead added to the Desk (#1747); its `change` is that session.
+const MEMBER_ACT: &str = "member";
 
 /// Session IDs with retained assignments on this Desk, including completed and reassigned items.
 pub(crate) fn work_history(st: &Store, project: &str) -> std::collections::BTreeSet<String> {
@@ -135,6 +142,29 @@ impl Hub {
             Some(no) => format!("The user said yes, but Cue couldn't route #{} to {}. {no}", u.item, u.name),
             None => format!("The user said yes: {} is on the Desk now, and Cue routed #{} to it as you asked.", u.name, u.item),
         }
+    }
+
+    /// Undo on decision `id` when it's a session the lead added to the Desk (#1747): it's taken back off the Desk's list,
+    /// and the lead told. An item it holds stays with it. None for any other decision.
+    pub(crate) fn desk_undo_member(&self, id: &str) -> Option<Result<String, String>> {
+        let (desk, sid, undo, lead, text) = self.read(|st| st.desk.decisions.iter().find(|d| d.id == id && d.act == MEMBER_ACT).map(|d| (d.project.clone(), d.change.clone(), d.undo.clone(), d.sid.clone(), d.text.clone())))?;
+        if undo != "can" {
+            return Some(Err("already undone".into()));
+        }
+        let left = self.write(|st| {
+            st.desk.decisions.iter_mut().filter(|d| d.id == id).for_each(|d| d.undo = "asked".into());
+            st.desk.leave(&desk, &sid)
+        });
+        if left {
+            crate::db::desk_drop_member(&desk, &sid);
+        }
+        self.desk_done(Effects { decisions: vec![id.to_string()], ..Default::default() });
+        self.changed();
+        let words = format!("The user undid: {text}. It's off the Desk's list again: don't route to it unless they ask. An item it holds stays with it; route that elsewhere if it shouldn't.");
+        if let Err(e) = self.tell(&lead, &words, crate::sessions::Kind::Saved) {
+            eprintln!("cue: desk: the lead wasn't told a session was taken back off its Desk: {e}");
+        }
+        Some(Ok("Taken back off the Desk".into()))
     }
 
     /// Routes waiting on your yes, each asked as a card of its lead's (`desk_ask`, with the route kept on it).

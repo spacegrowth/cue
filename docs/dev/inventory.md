@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 394 |
 | Lock-graph edges | 77 |
 | Spawn sites | 110 |
-| External calls: fs / db / process / notify / login / socket | 776 / 556 / 89 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 776 / 557 / 89 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -1304,7 +1304,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::save` | write | 1 |
 | `voice/talk.rs::set` | write | 1 |
 
-### db (556)
+### db (557)
 
 | In | Call | Times |
 |---|---|---|
@@ -1552,6 +1552,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/core/members.rs::Hub::desk_set_member` | db::desk_drop_lead | 1 |
 | `desk/hub/core/members.rs::Hub::desk_set_member` | db::desk_drop_member | 1 |
 | `desk/hub/core/members.rs::Hub::desk_set_member` | db::desk_put_member | 1 |
+| `desk/hub/core/members.rs::Hub::desk_undo_member` | db::desk_drop_member | 1 |
 | `desk/hub/core/spaces.rs::Hub::desk_delete_selected` | db::desk_delete | 1 |
 | `desk/hub/core/spaces.rs::Hub::desk_put_space` | db::desk_put_space | 1 |
 | `desk/hub/core/spaces.rs::Hub::desk_rename` | db::desk_put_space | 1 |
@@ -1941,7 +1942,7 @@ Paths from the repo root; `cargo run -p xtask -- sizes` prints the lengths. Func
 | `src-tauri/src/testing/tests/desk_away.rs::away_mode_turns_on_tells_the_lead_has_no_end_time_and_turns_off` | test |  |
 | `src-tauri/src/testing/tests/desk_away.rs::each_away_stretch_is_kept_with_what_moved_the_calls_and_what_was_held` | test |  |
 | `src-tauri/src/testing/tests/desk_e2e/mod.rs::bug_1242_an_item_after_a_check_only_item_starts_once_that_one_is_done` | test |  |
-| `src-tauri/src/testing/tests/desk_e2e/mod.rs::bug_1258_a_new_desk_starts_calm_a_mac_only_change_applies_with_undo_and_one_that_sends_work_off_waits_for_yes` | test |  |
+| `src-tauri/src/testing/tests/desk_e2e/mod.rs::bug_1258_a_new_desk_starts_calm_and_the_leads_changes_apply_with_undo` | test |  |
 | `src-tauri/src/testing/tests/desk_e2e/mod.rs::bug_1270_an_item_routed_to_another_repository_on_the_machine_follows_its_desks_ask_me_before` | test |  |
 | `src-tauri/src/testing/tests/desk_feed.rs::every_desk_change_names_you_to_the_lead` | test |  |
 | `src-tauri/src/testing/tests/desk_lands.rs::a_new_desk_saves_its_setting_first_and_its_lead_opens_with_how_it_runs` | test |  |

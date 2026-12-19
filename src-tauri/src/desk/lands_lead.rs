@@ -16,7 +16,7 @@ pub fn lead_line(l: &Lands) -> String {
     // Install (#1731) only when it isn't Right away, the default its landing rules describe: the block stays short.
     let install = if l.install == "now" { String::new() } else { format!(" · install: {}", label("install", l.install)) };
     format!(
-        "How work lands now (LANDS: to propose a change): where: {} · how: {how} · check: {}{} · after: {}{} · after when: {} · push: {} · tests: {}{install} · waiting items start: {} · crew split: {} · crew at once: {} · crew work back: {} · crew review: {} · crew rounds: {} · at once: {}\n{ways}",
+        "How work lands now (yours: LANDS: to change): where: {} · how: {how} · check: {}{} · after: {}{} · after when: {} · push: {} · tests: {}{install} · waiting items start: {} · crew split: {} · crew at once: {} · crew work back: {} · crew review: {} · crew rounds: {} · at once: {}\n{ways}",
         label("where", l.at), label("check", l.check), steps(l.check, &l.check_steps), label("after", l.after), steps(l.after, &l.after_steps), label("after_when", l.after_when), label("push", l.push), label("tests", l.tests), label("waits", l.waits),
         label("crew_split", l.crew.split), l.crew.at_once, label("crew_back", l.crew.back), label("crew_review", l.crew.review), l.crew.rounds, l.at_once
     )
@@ -28,15 +28,60 @@ fn part_words(part: &str) -> String {
     PARTS.iter().find(|p| p.key == part).map_or("items at once".into(), |p| said(p.label))
 }
 
+/// The limit a lead's part names (#1747), as `limit <name>` or the name alone: its label in Settings ("a queued item
+/// waits"), its key ("queue wait min") or its key without the unit ("queue wait"). `part`: lower case, `_` and `-` as
+/// spaces.
+fn limit_named(part: &str) -> Option<&'static limits::Limit> {
+    let name = part.strip_prefix("limits ").or_else(|| part.strip_prefix("limit ")).unwrap_or(part).trim();
+    limits::ALL.into_iter().find(|l| {
+        let key = l.key.replace('_', " ");
+        let short = key.rsplit_once(' ').map_or(key.as_str(), |(k, _)| k).to_string();
+        l.label.eq_ignore_ascii_case(name) || key == name || short == name
+    })
+}
+
+/// Limit `l` set to `to` in `set` (#1551, #1747: `LANDS: limit <its name> -> <number>`, saved with how work lands):
+/// the change in words, or why not.
+fn limit_to(l: &limits::Limit, to: &str, set: &mut Value) -> Result<String, String> {
+    let digits: String = to.trim_start().chars().take_while(char::is_ascii_digit).collect();
+    let n = digits.parse::<u32>().ok().filter(|n| (l.min..=l.max).contains(n)).ok_or(format!("{} is a number, {} to {}", l.label.to_lowercase(), l.min, l.max))?;
+    set[l.key] = json!(n);
+    Ok(format!("{} → {}", l.label.to_lowercase(), l.said(n)))
+}
+
+/// What a change to a limit is about (`limit <its key>`), however the lead named it; None when `part` names none.
+pub fn limit_about(part: &str) -> Option<String> {
+    limit_named(&part.trim().to_ascii_lowercase().replace(['_', '-'], " ")).map(|l| format!("limit {}", l.key.replace('_', " ")))
+}
+
+/// Why a part is never the lead's to change (#1747), when it names one: Ask me before (a push, a release, a delete),
+/// the private-words check, and Looks right / Send back on a finished item stay the user's.
+fn yours_only(part: &str) -> Option<String> {
+    let p = part.trim().to_ascii_lowercase().replace(['_', '-'], " ");
+    let named = |ws: &[&str]| ws.iter().any(|w| p.contains(w));
+    if named(&["ask me before", "ask before", "asks you first", "ask first", "one way", "release", "delete"]) {
+        return Some("Ask me before (a push to main, a release, a delete) is only the user's to change, in Settings; Cue keeps asking them".into());
+    }
+    if named(&["private"]) {
+        return Some("the private-words check is only the user's: Cue runs it before anything leaves this Mac".into());
+    }
+    if named(&["looks right", "send back", "sent back"]) {
+        return Some("Looks right and Send back on a finished item are only the user's".into());
+    }
+    None
+}
+
 /// The lead's proposed change to `project`'s setting (`LANDS: <part> -> <choice>`, desk/parse.rs), its folder in
 /// `place`: what would be saved (what you saved, with the change) and the change in plain words ("check before it lands → no, land it").
-/// Nothing is saved here: only your yes saves it (desk/hub/lead/lands.rs). A push after each landing is never the lead's to
-/// pick, nor one once its steps pass (#1457): a push to main keeps asking unless you pick that yourself on the settings screen.
+/// Nothing is saved here: desk/hub/lead/lands.rs saves it, at once (#1747). What stays yours is refused: Ask me before,
+/// the private-words check, Looks right (`yours_only`), and a push after each landing or once its steps pass (#1457):
+/// a push to main keeps asking unless you pick that yourself on the settings screen.
 pub fn propose(c: &Value, project: &str, place: Place, part: &str, to: &str, steps: &[String]) -> Result<(Value, String), String> {
     let part = part.trim().to_ascii_lowercase().replace(['_', '-'], " ");
     let to = to.trim().to_ascii_lowercase();
+    if let Some(no) = yours_only(&part) { return Err(no); }
     let mut set = stored(c, project).cloned().filter(Value::is_object).unwrap_or_else(|| json!({}));
-    let words = if part == "at once" || part == "items at once" {
+    let words = if let Some(l) = limit_named(&part) { limit_to(l, &to, &mut set)? } else if part == "at once" || part == "items at once" {
         let to = if to == "none" || to == "off" { "0".to_string() } else { to };
         let n: u64 = to.parse().map_err(|_| format!("items at once is a number, {} to {}", AT_ONCE.0, AT_ONCE.1))?;
         set["at_once"] = json!(n);
@@ -51,7 +96,7 @@ pub fn propose(c: &Value, project: &str, place: Place, part: &str, to: &str, ste
         return crate::desk::ways::propose(c, project, place, &ch);
     } else {
         let p = PARTS.iter().find(|p| p.key.replace('_', " ") == part)
-            .ok_or(format!("{part} isn't a part: where, how, check, after, after when, push, tests, install, waits, at once, crew split, crew back, crew review, crew at once or crew rounds"))?;
+            .ok_or(format!("{part} isn't a part: where, how, check, after, after when, push, tests, install, waits, at once, crew split, crew back, crew review, crew at once, crew rounds or limit <name>"))?;
         let ch = p.choices.iter().find(|c| c.key == to || c.label.eq_ignore_ascii_case(&to)).ok_or(format!("{to} isn't a choice for {part}"))?;
         // Nor once its steps pass (#1457): that pushes without asking too.
         if p.key == "push" && matches!(ch.key, "after" | "passed") {
