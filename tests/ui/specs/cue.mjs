@@ -16,7 +16,7 @@ class Cue {
     await this.page.locator('#app [data-view="board"]').waitFor();
   }
 
-  /** Opens the mini window (tests/ui/mini.html) on `scenario` as `shape` ("notch" or "rail"), the clock as open()
+  /** Opens the mini window (tests/ui/mini.html) on `scenario` as `shape` ("notch", its only one), the clock as open()
    *  sets it. Resolves once it has drawn its first shape. */
   async openMini(scenario, shape, { flags = "", frozen = false } = {}) {
     if (frozen) await this.page.clock.setFixedTime(NOW);

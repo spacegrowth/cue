@@ -102,8 +102,8 @@ fn from_config(c: &Value) -> Value {
         "history": { "keep": history_keep() },
         "notify": { "finished": b("/notify/finished", true), "decisions": b("/notify/decisions", true), "cold": b("/notify/cold", true), "sound": crate::notify::sounds::choice() },
         "agents": { "show_driven": b("/agents/show_driven", false) },
-        // Settings → Mini window (mini/mod.rs): "off", "rail" or "notch".
-        "mini": { "mode": c.pointer("/mini/mode").and_then(Value::as_str).unwrap_or("off") },
+        // Settings → Mini window (mini/mod.rs): "off" or "notch".
+        "mini": { "mode": mini_mode_of(c) },
         // The voice Cue reads out in: "" the Mac's own, else a natural one ("af_heart"), downloaded in Settings → Voice.
         "voice": { "pick": c.pointer("/voice/pick").and_then(Value::as_str).unwrap_or("") },
         // Insights (ui/insights.js): one switch for all of them, off until you turn it on. `snooze`: hidden until
@@ -182,6 +182,14 @@ fn names(value: &Value) -> Result<Value, String> {
         }
     }
     Ok(Value::Object(out))
+}
+/// Settings → Mini window as saved in `c`: "notch" or "off". The right edge ("rail", taken out in #1755) is the
+/// notch now, so anyone who had it keeps a mini window.
+pub fn mini_mode_of(c: &Value) -> &'static str {
+    match c.pointer("/mini/mode").and_then(Value::as_str) {
+        Some("notch" | "rail") => "notch",
+        _ => "off",
+    }
 }
 pub fn quick_phrases() -> Vec<String> {
     match load().pointer("/quick/phrases").and_then(Value::as_array) {
@@ -409,10 +417,10 @@ fn checked_choice(key: &str, value: &Value) -> Result<Value, String> {
             Some(m @ ("system" | "light" | "dark")) => json!(m),
             _ => return Err("appearance must be system, light or dark".into()),
         },
-        // Settings → Mini window (mini/mod.rs): Cue at the screen's right edge, at the notch, or not at all.
+        // Settings → Mini window (mini/mod.rs): Cue at the notch, or not at all.
         "mini.mode" => match value.as_str() {
-            Some(m @ ("off" | "rail" | "notch")) => json!(m),
-            _ => return Err("the mini window must be off, rail or notch".into()),
+            Some(m @ ("off" | "notch")) => json!(m),
+            _ => return Err("the mini window must be off or notch".into()),
         },
         "notify.sound" => match value.as_str() {
             Some(c) if crate::notify::sounds::CHOICES.contains(&c) => json!(c),

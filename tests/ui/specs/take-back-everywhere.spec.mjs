@@ -18,8 +18,8 @@ const CHATS = {
     return (await page.locator("#app .active-pane [data-chat-for]").getAttribute("data-chat-for")).slice(2);
   } },
   "the mini window's chat": { sid: "lead", box: () => ".m-chat textarea[data-text='s:lead']", chat: ".m-chat", async open(page, cue) {
-    await cue.openMini("world-team", "rail");
-    await page.locator("[data-out]").click();
+    await cue.openMini("world-team", "notch");
+    await page.evaluate(() => document.body.dispatchEvent(new MouseEvent("mouseenter")));
     await page.locator('.m-tab.on[data-mopen="lead"]').waitFor();
   } },
   "the Desk lead's chat": { sid: "lead", box: () => ".dk-right .foot:not(.held) .composer textarea", chat: ".dk-right", async open(page, cue) {

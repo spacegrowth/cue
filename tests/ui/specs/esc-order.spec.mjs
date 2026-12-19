@@ -230,8 +230,8 @@ test("the Board: the live list closes before a sheet's Esc; btw closes before th
 // ---------- the mini window ----------
 
 test("mini: a Desk row's answer box closes on Esc, the Desk tab stays (an Esc with nothing focused doesn't reach the chat)", async ({ page, cue }) => {
-  await cue.openMini("desk", "rail");
-  await page.locator("[data-out]").click();
+  await cue.openMini("desk", "notch");
+  await page.evaluate(() => document.body.dispatchEvent(new MouseEvent("mouseenter")));
   await page.locator(".m-chat .m-dk").waitFor();
   const row = page.locator('.m-dk-it[data-mdesk-item="d1"]');
   await row.locator("[data-mdk-answer]").click();
@@ -245,12 +245,12 @@ test("mini: a Desk row's answer box closes on Esc, the Desk tab stays (an Esc wi
   // From inside the chat (a row's button focused), Esc folds it.
   await page.locator(".m-chat .m-dk button").first().focus();
   await esc(page);
-  await page.locator("#mini .m-tuck").waitFor();
+  await page.locator("#mini .m-island").waitFor();
 });
 
 test("mini: a crew member's menu takes the first Esc, then the chat folds", async ({ page, cue }) => {
-  await cue.openMini("world-team", "rail");
-  await page.locator("[data-out]").click();
+  await cue.openMini("world-team", "notch");
+  await page.evaluate(() => document.body.dispatchEvent(new MouseEvent("mouseenter")));
   await page.locator('.m-tab.on[data-mopen="lead"]').waitFor();
   await page.evaluate(() => { mateMenu = "lead|id-rows"; renderMain(); });
   await expect(page.locator(".m-chat .ag-board .mt-menu")).toHaveCount(1);
@@ -259,5 +259,5 @@ test("mini: a crew member's menu takes the first Esc, then the chat folds", asyn
   expect(await get(page, () => mateMenu)).toBe(null);
   await expect(page.locator(".m-chat")).toHaveCount(1);
   await esc(page);
-  await page.locator("#mini .m-tuck").waitFor();
+  await page.locator("#mini .m-island").waitFor();
 });

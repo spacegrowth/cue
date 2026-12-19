@@ -10,8 +10,7 @@ use objc2::runtime::AnyObject;
 use objc2::msg_send;
 use std::sync::atomic::{AtomicI32, Ordering};
 
-/// Over other windows: the rail floats; the notch's island goes over the menu bar (a pop-up menu's level).
-const FLOATING: isize = 3;
+/// Over other windows: the notch's island goes over the menu bar (a pop-up menu's level).
 const OVER_MENU_BAR: isize = 101;
 /// NSWindowCollectionBehavior: on every Space, stationary in Exposé, out of ⌘`, beside full-screen apps.
 const EVERYWHERE: usize = (1 << 0) | (1 << 4) | (1 << 6) | (1 << 8);
@@ -30,12 +29,12 @@ impl Win {
 static BEFORE: AtomicI32 = AtomicI32::new(0);
 
 /// Settle a new mini window: its level and its Spaces.
-pub(super) fn settle(w: &tauri::WebviewWindow, notch: bool) {
+pub(super) fn settle(w: &tauri::WebviewWindow) {
     let Ok(ns) = w.ns_window() else { return };
     let win = Win(ns as *mut AnyObject);
     let _ = w.run_on_main_thread(move || unsafe {
         let win = &*win.ptr();
-        let _: () = msg_send![win, setLevel: if notch { OVER_MENU_BAR } else { FLOATING }];
+        let _: () = msg_send![win, setLevel: OVER_MENU_BAR];
         let _: () = msg_send![win, setCollectionBehavior: EVERYWHERE];
         let _: () = msg_send![win, setHidesOnDeactivate: false];
     });
@@ -142,17 +141,6 @@ extern "C" {
     fn CGEventCreate(source: *const std::ffi::c_void) -> *mut std::ffi::c_void;
     fn CGEventGetLocation(event: *mut std::ffi::c_void) -> CGPoint;
 }
-#[link(name = "CoreGraphics", kind = "framework")]
-extern "C" {
-    fn CGEventSourceButtonState(state: i32, button: u32) -> bool;
-}
-
-/// The left mouse button is down now (any thread, no permission needed).
-pub(super) fn pressed() -> bool {
-    // kCGEventSourceStateCombinedSessionState, kCGMouseButtonLeft.
-    unsafe { CGEventSourceButtonState(0, 0) }
-}
-
 #[link(name = "CoreFoundation", kind = "framework")]
 extern "C" {
     fn CFRelease(cf: *const std::ffi::c_void);

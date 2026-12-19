@@ -152,14 +152,8 @@ fn asks_before_quitting(app: &tauri::AppHandle) -> bool {
     true
 }
 
-/// Closing the window keeps Cue running (it must stay up to receive requests). The mini window steps aside
-/// while Cue's own window is in front.
+/// Closing the window keeps Cue running (it must stay up to receive requests).
 pub(super) fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
-    if let WindowEvent::Focused(focused) = event {
-        if window.label() == "main" {
-            crate::mini::main_focused(window.app_handle(), *focused);
-        }
-    }
     if let WindowEvent::CloseRequested { api, .. } = event {
         if window.label() != "main" {
             return;

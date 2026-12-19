@@ -15,12 +15,12 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 
 | What | Count |
 |---|---|
-| `#[tauri::command]` | 226 (3 sync) |
-| Lock declarations (static or field) | 162 |
-| Lock acquisitions | 395 |
+| `#[tauri::command]` | 225 (3 sync) |
+| Lock declarations (static or field) | 161 |
+| Lock acquisitions | 393 |
 | Lock-graph edges | 77 |
-| Spawn sites | 111 |
-| External calls: fs / db / process / notify / login / socket | 776 / 557 / 89 / 4 / 1 / 5 |
+| Spawn sites | 110 |
+| External calls: fs / db / process / notify / login / socket | 774 / 557 / 89 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -253,7 +253,6 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `update_check` | async | `ipc/updates.rs::update_check` | — |
 | `update_install` | async | `ipc/updates.rs::update_install` | — |
 | `mini_shape` | async | `mini/mod.rs::mini_shape` | — |
-| `mini_drag` | async | `mini/mod.rs::mini_drag` | async_runtime::spawn_blocking |
 | `mini_key` | async | `mini/mod.rs::mini_key` | — |
 | `mini_reading` | async | `mini/mod.rs::mini_reading` | — |
 | `mini_open_in_cue` | async | `mini/mod.rs::mini_open_in_cue` | — |
@@ -399,7 +398,6 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `machines/mod.rs::Drain.got` | `std::sync::Arc<std::sync::Mutex<Vec<u8>>>` | "machine call output" (2 sites) |
 | `machines/mod.rs::C` | `std::sync::OnceLock<std::sync::Mutex<Caches>>` | — |
 | `mini/mod.rs::SLOTS` | `Mutex<Option<HashMap<String,Slot>>>` | "mini windows" (1 sites) |
-| `mini/mod.rs::PLACES` | `Mutex<Option<HashMap<String,Place>>>` | "mini places" (2 sites) |
 | `notify/mod.rs::QUIET` | `std::sync::Mutex<Vec<String>>` | "quiet sessions" (2 sites) |
 | `notify/mod.rs::READING` | `std::sync::Mutex<Vec<(String,String,bool)>>` | "chats open" (2 sites) |
 | `notify/mod.rs::JOBS` | `std::sync::OnceLock<std::sync::mpsc::Sender<Job>>` | — |
@@ -584,7 +582,6 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `machines/mod.rs::Drain::of` | thread::spawn | 1 |
 | `machines/mod.rs::wait_capped` | thread::spawn | 1 |
 | `mini/mod.rs::apply` | Builder::spawn | 1 |
-| `mini/mod.rs::mini_drag` | async_runtime::spawn_blocking | 1 |
 | `notify/mod.rs::compact` | thread::spawn | 1 |
 | `notify/mod.rs::later` | Builder::spawn | 1 |
 | `notify/mod.rs::send` | thread::spawn | 1 |
@@ -629,7 +626,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (776)
+### fs (774)
 
 | In | Call | Times |
 |---|---|---|
@@ -1240,8 +1237,6 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `machines/log_mirror.rs::stop_copy` | read_to_string | 1 |
 | `machines/log_mirror.rs::task_paths` | metadata | 1 |
 | `machines/log_mirror.rs::written_there` | read_to_string | 1 |
-| `mini/mod.rs::place_of` | read | 1 |
-| `mini/mod.rs::set_place` | write | 1 |
 | `notify/sounds.rs::install_in` | create_dir_all | 1 |
 | `notify/sounds.rs::install_in` | read | 1 |
 | `notify/sounds.rs::install_in` | read_dir | 1 |

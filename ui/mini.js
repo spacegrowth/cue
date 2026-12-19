@@ -1,7 +1,5 @@
-// Cue mini window — Cue at the edge of your screen while you work in another app (Settings → Mini window).
-// One page, two shapes: the rail on the right edge (#rail: picture in picture, as Cue's floating terminal was, a
-// small dark tab tucked into a side edge wherever you dragged it, that springs out into a panel) and the dark
-// island at the notch (#notch). Both show
+// Cue mini window — Cue at the notch while you work in another app (Settings → Mini window): a dark island at the
+// notch that drops the chat (the right edge's rail was taken out, #1755). It shows
 // what needs you in the Waiting column's order (in conversation first, then newest first), five at most, and
 // open any of them into its whole chat with a box to answer it. The window's size follows what it shows
 // (mini_shape); it takes the keyboard only once you click into its box (mini_key), and gives it back after.
@@ -14,24 +12,19 @@
 // its draw (app/render.js windowDraw): what Cue's chat code calls to redraw (renderMain, render) is this window's paint.
 "use strict";
 {
-  const NOTCH = location.hash === "#notch";
   const MAX = 5;                      // rows at most; the rest are counted, and open in Cue
-  // The open chat's height at most, as a share of the screen's: at the notch, enough on a 14" laptop for the chat to
-  // show a few lines over the crew's line and Cue's box (with its quick phrases).
-  const CAP = NOTCH ? 0.5 : 0.45;
-  const WIDTH = NOTCH ? { chat: 560 } : { quiet: 36, chat: 420 };   // the rail: its tab, then its panel
+  // The open chat's height at most, as a share of the screen's: enough on a 14" laptop for the chat to show a few
+  // lines over the crew's line and Cue's box.
+  const CAP = 0.5;
+  const CHAT_W = 560;
   // The notch: the one the island grows out of (Cue measures it; a display without one gets Cue's own, as tall as
   // its menu bar), how far it widens either side when something needs you, and its shoulders' curve.
   const notch = { w: 185, h: 32, real: false };
   const PEEK = 68, SHOULDER = 14;
-  const TAB_H = 76;                   // the rail's tab, tucked away
   const HOVER_MS = 600, LEAVE_MS = 450;
   const root = document.getElementById("mini");
   // shape: quiet | chat. open: the session whose chat is open. keyed: it has the keyboard (you clicked in).
-  // The side edge Cue put this display's tab on (where you dragged it; Cue keeps that for each display and
-  // says which side with each mini_shape): the arrow and the panel's side follow it.
-  const pos = { left: false };
-  const m = { shape: "quiet", open: null, keyed: false, over: false, timer: 0, sized: "" };
+  const m ={ shape: "quiet", open: null, keyed: false, over: false, timer: 0, sized: "" };
 
   // ---------- what needs you, in the Waiting column's order ----------
   /** Back within a few minutes of your last message to it, and not sat there longer than that (board/board.js talking). */
@@ -56,7 +49,7 @@
   }
   /** Your last message to it, sent but not yet taken (the chat in Cue rings it): it counts as at work. */
   const onItsWay = (s) => { const you = (s?.thread || []).filter((e) => e.role === "you").pop(); return !!you?.pending && now() - you.at_ms <= TALK_MS; };
-  /** Sessions at work (or about to be: a message of yours on its way; or a lead waiting on its own agents, "agent") with nothing waiting on you, newest to start first (the rail's dots: five at most). A message to one is
+  /** Sessions at work (or about to be: a message of yours on its way; or a lead waiting on its own agents, "agent") with nothing waiting on you, newest to start first. A message to one is
    *  queued (it reads it when it finishes its current step). */
   function working() {
     const waiting = new Set(state.items.map((i) => i.session_id));
@@ -134,13 +127,6 @@
   // ---------- drawing ----------
   const dot = (it, extra = "") => `<i class="m-dot ${dotCls(it)} ${extra}"></i>`;
 
-  /** The rail tucked away: a small tab at the edge, ‹ over a live dot, the dot red while a session asks, amber
-   *  while one waits for your turn, breathing while sessions only work. */
-  function tuckHtml() {
-    const { shown } = needs(Infinity);
-    const cls = shown.find(asks) || deskWaitN() ? "ask" : shown.length ? "turn" : working().length || desks().length ? "work" : "idle";
-    return `<button class="m-panel m-tuck ${cls} ${m.over ? "over" : ""}" data-out aria-label="Bring Cue out"><span aria-hidden="true">${pos.left ? "›" : "‹"}</span><i class="m-live"></i></button>`;
-  }
   /** The tabs across the chat's top: first a tab for each Desk with something waiting or at work (its tray, its name,
    *  how many wait on you), then the sessions' in tabList's order, five in all. A session's dot blinks while it works,
    *  is full while it's your turn in conversation, striped while it's your turn otherwise (mini.css); a session on a
@@ -171,12 +157,10 @@
   }
 
   // ---------- the chat: the frame's head, then Cue's own chat (chat/pane.js) ----------
-  /** The head: at the notch the tabs, then the open session's state, ⤢ In Cue and ×; on the rail one bar (dragged
-   *  by it) with the tabs, ⤢ and ⇥. */
+  /** The head: the tabs, then the open session's state, ⤢ In Cue and ×. */
   function headHtml(sid) {
     if (deskOpenId(sid) !== null) return deskHeadHtml(deskOpenId(sid));
     const it = itemFor(sid), s = sessionOf(sid);
-    if (!NOTCH) return `<div class="m-bar" data-bar><div class="m-tabs">${tabsHtml()}</div><button class="m-pipbtn" data-cue="${esc(sid)}" aria-label="Open in Cue">⤢</button><button class="m-pipbtn" data-close aria-label="Tuck it away">⇥</button></div>`;
     const tag = it ? `<span class="m-tag ${dotCls(it)}">${asks(it) ? "ASKING" : "YOUR TURN"}</span>` : s?.state === "working" ? `<span class="m-tag work">WORKING</span>` : "";
     return `<div class="m-tabs">${tabsHtml()}</div><div class="m-chat-head">${tag}<span class="g"></span><button class="m-link" data-cue="${esc(sid)}">⤢ In Cue</button><button class="m-link" data-close aria-label="Close">×</button></div>`;
   }
@@ -184,18 +168,16 @@
   const panelHtml = () => `<div class="m-panel m-chat${deskOpenId() !== null ? " m-dkp" : ""}"><div class="m-head" data-head>${headHtml(m.open)}</div><div class="${deskOpenId() !== null ? "m-dk" : "active-pane"}" data-pane></div></div>`;
 
   // ---------- a Desk's tab: what waits on you there, answered in its row; what's in progress ----------
-  /** The Desk's head: how many wait on you, are at work, are queued; ⤢ Open Desk and × (on the rail, ⤢ and ⇥ in its bar). */
+  /** The Desk's head: how many wait on you, are at work, are queued; ⤢ Open Desk and ×. */
   function deskHeadHtml(id) {
     const g = deskGroups(id), q = g.queued.length + g.resume.length + g.paused.length;
-    if (!NOTCH) return `<div class="m-bar" data-bar><div class="m-tabs">${tabsHtml()}</div><button class="m-pipbtn" data-mdesk="${esc(id)}" aria-label="Open the Desk in Cue">⤢</button><button class="m-pipbtn" data-close aria-label="Tuck it away">⇥</button></div>${deskCountsHtml(g, q)}`;
-    return `<div class="m-tabs">${tabsHtml()}</div><div class="m-chat-head">${deskCountsHtml(g, q, true)}<span class="g"></span><button class="m-link" data-mdesk="${esc(id)}">⤢ Open Desk</button><button class="m-link" data-close aria-label="Close">×</button></div>`;
+    return `<div class="m-tabs">${tabsHtml()}</div><div class="m-chat-head">${deskCountsHtml(g, q)}<span class="g"></span><button class="m-link" data-mdesk="${esc(id)}">⤢ Open Desk</button><button class="m-link" data-close aria-label="Close">×</button></div>`;
   }
   /** Red dot N waiting, the accent dot N at work, the clock N queued (each only when there are any). */
-  function deskCountsHtml(g, q, inHead = false) {
-    const c = [g.waiting.length ? `<span class="m-cnt">${dot({ kind: "ask" })}${g.waiting.length}</span>` : "",
+  function deskCountsHtml(g, q) {
+    return [g.waiting.length ? `<span class="m-cnt">${dot({ kind: "ask" })}${g.waiting.length}</span>` : "",
       g.working.length ? `<span class="m-cnt"><i class="m-dot acc"></i>${g.working.length}</span>` : "",
       q ? `<span class="m-cnt">${deskStateIcon({ state: "queued" })}${q}</span>` : ""].join("");
-    return inHead ? c : `<div class="m-dk-cnts">${c}</div>`;
   }
   /** Who holds it: the lead's mark and name, → its crew member's; or the session's. */
   function deskWhoHtml(i) {
@@ -266,9 +248,10 @@
   /** What Cue's window shows in its pane for the open session (chat/pane.js openPane), but its head, tabs and
    *  terminal: the light along the top while it works, the chat (its steps, Cue's bubbles, a crew's reviews folded
    *  into them, what it's doing now, your held and queued messages), the reply being read out, the crew's tray and
-   *  the box (its quick phrases, its "/" menu) or the ask's card; a picture opened full size over it. */
+   *  the box (its "/" menu) or the ask's card; a picture opened full size over it. The box has no row over it
+   *  (#1755): no quick phrases, no Move to Cue or Open in its terminal. */
   function paneHtml(cur) {
-    const a = paneArgs(cur);
+    const a = paneArgs({ ...cur, quick: false });
     const { full } = fullView(a.sid, a.it, a.s, a.harness);
     return `${sweep(a.sid, a.s)}${activeChat(a, full)}${paneFoot(a, full)}${lightboxHtml()}`;
   }
@@ -315,23 +298,22 @@
     const p = root.querySelector(".m-panel");
     const cap = Math.round(screen.height * CAP);
     document.documentElement.style.setProperty("--cap", `${cap}px`);
-    document.documentElement.style.setProperty("--chat-w", `${WIDTH.chat}px`);
+    document.documentElement.style.setProperty("--chat-w", `${CHAT_W}px`);
     // The notch's island: the notch's own size with nothing to show (black on its black), wider with its shoulders
-    // when something needs you; what drops from it is as wide as WIDTH says, its shoulders either side.
+    // when something needs you; what drops from it is CHAT_W wide, its shoulders either side.
     // Each wing as wide as its counts need (the Desk's tray and count make the left one longer), PEEK at least.
     const wings = [...root.querySelectorAll(".m-island.peek .m-wing")].map((x) => x.getBoundingClientRect().width);
     const peek = Math.max(PEEK, Math.ceil(Math.max(0, ...wings)) + 12 + 10);
     document.documentElement.style.setProperty("--peek", `${peek}px`);
-    const w = !NOTCH ? WIDTH[m.shape] || WIDTH.quiet
-      : m.shape === "chat" ? WIDTH[m.shape] + 2 * SHOULDER
+    const w = m.shape === "chat" ? CHAT_W + 2 * SHOULDER
       : root.querySelector(".m-island.peek") ? notch.w + 2 * (peek + SHOULDER) : notch.w;
     // The chat is always its full height (it scrolls inside), so new text while a session works never resizes it.
-    const h = m.shape === "chat" ? cap : !NOTCH ? TAB_H : p ? Math.ceil(p.getBoundingClientRect().height) : 30;
+    const h = m.shape === "chat" ? cap : p ? Math.ceil(p.getBoundingClientRect().height) : 30;
     const args = { w, h, show: true };
     const key = JSON.stringify(args);
     if (key === m.sized) return opened();   // the same size and place: nothing to move
     m.sized = key;
-    invoke("mini_shape", args).then((r) => { side(r); measured(r?.notch); repaint(); opened(); }, () => { m.sized = ""; opened(); });
+    invoke("mini_shape", args).then((r) => { measured(r?.notch); repaint(); opened(); }, () => { m.sized = ""; opened(); });
   }
   /** The notch's chat, drawn shut, opens now that its window is its full size: it grows out of the notch
    *  (mini.css .m-shut), on the next frames so the shut shape is painted first. */
@@ -341,7 +323,7 @@
   }
   /** The notch Cue measured on this display: the island takes its size (drawn again when it changed). */
   function measured(n) {
-    if (!NOTCH || !n || (n.w === notch.w && n.h === notch.h && n.real === notch.real)) return;
+    if (!n || (n.w === notch.w && n.h === notch.h && n.real === notch.real)) return;
     Object.assign(notch, { w: Math.round(n.w), h: Math.round(n.h), real: !!n.real });
     const s = document.documentElement.style;
     s.setProperty("--nw", `${notch.w}px`);
@@ -367,17 +349,9 @@
       requestAnimationFrame(() => { if (atEnd) boxStickToEnd(t, false); else t.scrollTop = y; });
     });
   }
-  /** The side Cue says the tab is on: drawn again when that changed (its arrow, the panel's side). */
-  function side(r) {
-    const left = !NOTCH && !!r?.left;
-    if (left === pos.left) return;
-    pos.left = left;
-    drawn.delete(root);
-    paint();
-  }
   function shapeHtml() {
     if (m.shape === "chat" && m.open) return panelHtml();
-    return NOTCH ? islandHtml() : tuckHtml();
+    return islandHtml();
   }
   /** Draw what the shape shows. The same session's chat, drawn again: its head (only when that changed) and its pane
    *  (drawPane: the chat's element and the box's cursor live on). */
@@ -393,21 +367,14 @@
       if (!m.open) m.shape = "quiet";
       memo = {};   // worked out for the Desk that went
     }
-    // A new shape slides in (mini.css .m-enter); a redraw of the same one doesn't move.
-    // The notch's opens out of the notch instead: drawn shut (the notch's size), opened once the window has its
-    // new size (fit: opened), so the shape grows in a window already big enough rather than jumping with it.
-    if (m.shape !== m.drawnShape && m.shape !== "quiet") {
-      if (NOTCH) m.shut = m.shut || !m.drawnShape || m.drawnShape === "quiet";
-      else {
-        m.entering = true;
-        clearTimeout(m.enterT);
-        m.enterT = setTimeout(() => { m.entering = false; document.body.classList.remove("m-enter"); }, 300);
-      }
-    }
+    // A new shape opens out of the notch: drawn shut (the notch's size), opened once the window has its new size
+    // (fit: opened), so the shape grows in a window already big enough rather than jumping with it; a redraw of
+    // the same one doesn't move.
+    if (m.shape !== m.drawnShape && m.shape !== "quiet") m.shut = m.shut || !m.drawnShape || m.drawnShape === "quiet";
     m.drawnShape = m.shape;
     const drawnOpen = m.drawnOpen;
     m.drawnOpen = m.open;
-    document.body.className = `mini ${NOTCH ? "notch" : "rail"}${pos.left ? " side-left" : ""} s-${m.shape}${m.entering ? " m-enter" : ""}${m.shut ? " m-shut" : ""}${m.leaving ? " m-leave" : ""}${m.dragging ? " m-drag" : ""}`;
+    document.body.className = `mini notch s-${m.shape}${m.shut ? " m-shut" : ""}${m.leaving ? " m-leave" : ""}`;
     if (m.shape === "chat" && root.querySelector(".m-chat") && m.open === drawnOpen) {
       put(root.querySelector("[data-head]"), headHtml(m.open));
       drawPane();
@@ -434,12 +401,12 @@
     const end = () => boxStickToEnd(root.querySelector("[data-chat]"), false);
     end();
     requestAnimationFrame(() => { end(); requestAnimationFrame(end); });
-    setTimeout(end, 250);   // opened from the tab: the window grows to the panel's height a moment later
+    setTimeout(end, 250);   // opened from the island: the window grows to the chat's height a moment later
   }
   const go = (shape) => { if (m.shape !== shape) { m.shape = shape; paint(); } };
 
   // ---------- what you do ----------
-  /** The session the rail opens on: the one you wrote to last, if that was in the last few minutes (from here or
+  /** The session the notch opens on: the one you wrote to last, if that was in the last few minutes (from here or
    *  from Cue), else one that asks, else the first in Waiting's order, else the newest at work. */
   function first() {
     const tabs = tabList();
@@ -470,19 +437,18 @@
     loadSteps(sid);   // now, not on the next tick
     invoke("mini_key", { on: true }).then(() => { m.keyed = true; focusComposer(); }, () => {});
   }
-  /** Fold the chat back to the notch or the rail; `giveBack`: hand the keyboard back too (not needed when it
+  /** Fold the chat back into the notch; `giveBack`: hand the keyboard back too (not needed when it
    *  already went, by a click outside). What you typed is kept (the session's draft, as in Cue's chat). */
   function closeChat(giveBack = true) {
     if (m.shape !== "chat" || m.leaving) return;
     if (giveBack && m.keyed) invoke("mini_key", { on: false }).catch(() => {});
     m.keyed = false;
     const fold = () => { m.leaving = false; m.shut = false; document.body.classList.remove("m-leave", "m-shut"); m.open = null; active = null; invoke("mini_reading", { sessionId: null }).catch(() => {}); go("quiet"); };
-    // It goes back first (the rail's panel into the edge, the notch's chat into the notch); then the window is the
-    // tab or the island again.
+    // It goes back into the notch first; then the window is the island again.
     m.leaving = true;
-    if (NOTCH) m.shut = true;
-    document.body.classList.add("m-leave", ...(NOTCH ? ["m-shut"] : []));
-    setTimeout(fold, NOTCH ? 220 : 160);
+    m.shut = true;
+    document.body.classList.add("m-leave", "m-shut");
+    setTimeout(fold, 220);
   }
   /** Esc: a background agent's view or a reply in the reader goes back to the chat; else the chat folds. */
   function escKey() {
@@ -491,36 +457,6 @@
     // A message Cue kept for it comes back into its box, as in every chat (#1349), before the chat folds away.
     if (sessionOf(m.open)?.held && escSession(m.open)) return;
     closeChat();
-  }
-  /** The rail dragged anywhere, the tab or the panel by its bar (the window itself moves, mini_drag): let go, it
-   *  takes the nearer side edge of the display it's over, at that height, and stays there from then on. A drag is
-   *  never a click: the tab doesn't open under it. */
-  function drag(e, tab) {
-    if (e.button !== 0 || (!tab && e.target.closest("button"))) return;
-    clearTimeout(m.timer);   // pressed on the tab: not a hover that opens it
-    const x0 = e.screenX, y0 = e.screenY;
-    const move = (ev) => {
-      if (Math.hypot(ev.screenX - x0, ev.screenY - y0) < 4) return;
-      // A drag, not a click: Cue moves the window with the pointer from here until you let go (mini_drag).
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      m.dragging = true;
-      document.body.classList.add("m-drag");
-      const eat = (c) => { c.stopPropagation(); c.preventDefault(); };
-      window.addEventListener("click", eat, { capture: true, once: true });
-      invoke("mini_drag").then((p) => {
-        side(p);
-      }, () => {}).finally(() => {
-        m.dragging = false;
-        m.sized = "";
-        drawn.delete(root);   // its arrow and side follow the edge it took
-        paint();
-        setTimeout(() => window.removeEventListener("click", eat, { capture: true }), 300);
-      });
-    };
-    const up = () => window.removeEventListener("pointermove", move);
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up, { once: true });
   }
   const inCue = (sid, doc) => invoke("mini_open_in_cue", { sessionId: sid || null, ...(doc ? { doc } : {}) }).catch(() => {});
   /** The Desk in Cue's window, on item `item` when one is named. */
@@ -578,10 +514,9 @@
     if (path && local && (sid || /^[/~]/.test(path))) return inCue(sid, path);
     invoke("open_link", { url: href || path }).catch(() => {});
   }
-  /** The frame's own buttons (the rail's tab, a tab, ⤢ In Cue, ×), a link, and a terminal's button (the terminal is in
-   *  Cue's window); then the chat's, as in Cue's window. */
+  /** The frame's own buttons (a tab, ⤢ In Cue, ×), a link, and a terminal's button (the terminal is in Cue's window);
+   *  then the chat's, as in Cue's window. */
   const CLICKS_HERE = [
-    rule("[data-out]", () => { clearTimeout(m.timer); const sid = first(); if (sid) openChat(sid); }),
     rule("[data-mopen]", (t) => openChat(t.dataset.mopen)),
     // A Desk's tab: ⤢ Open Desk, the buttons in its rows (Desk's own: desk.js deskAct and DESK_CLICKS; a question's
     // choices are Cue's pick, in CHAT_CLICKS), a row itself opening its item on the Desk in Cue.
@@ -618,22 +553,19 @@
     // picker (📎 in the box, chat/patch.js pickImages): the pictures land in the box that opened it.
     window.addEventListener("blur", () => { if (!picking) closeChat(false); });
     root.addEventListener("keydown", keyHere);
-    // Hover opens the first session's chat after a short pause (a pointer passing by doesn't); the dots switch.
+    // Hovering the island opens the first session's chat after a short pause (a pointer passing by doesn't).
     // Leaving folds it back, unless you've clicked into it (then a click outside or Esc does).
-    // Where there are no dots to point at (the notch's island), hovering opens the first session's chat.
     // The pointer comes from two places: the page's own events (Cue in front) and Cue itself, which watches it over
     // this window (mini-pointer: WebKit tells a window of an app that isn't in front nothing about the pointer).
     document.body.addEventListener("mouseenter", () => pointerIn());
     document.body.addEventListener("mouseleave", () => pointerOut());
     root.addEventListener("mousemove", () => pointerIn());
-    root.addEventListener("pointerdown", (e) => { if (e.target.closest("[data-out]")) drag(e, true); else if (e.target.closest("[data-bar]")) drag(e, false); });
   }
-  /** The pointer came over the mini window (the rail's dot, the notch's island): after a short pause the chat
-   *  opens, on the session a new card nodded for, else the first in Waiting's order, the cursor in its box. */
+  /** The pointer came over the notch's island: after a short pause the chat opens, on the session a new card nodded
+   *  for, else the first in Waiting's order, the cursor in its box. */
   function pointerIn() {
     if (m.over) return;
     m.over = true;
-    root.querySelector(".m-tuck")?.classList.add("over");
     clearTimeout(m.timer);
     if (m.shape === "quiet") m.timer = setTimeout(() => { const sid = first(); if (sid) openChat(sid); }, HOVER_MS);
   }
@@ -642,19 +574,16 @@
   /** It left: an open chat with nothing typed in it folds, the keyboard back to the app you were in. With
    *  something typed it stays (Send, Esc or a click outside). */
   function pointerOut() {
-    if (!m.over || m.dragging) return;
+    if (!m.over) return;
     m.over = false;
-    root.querySelector(".m-tuck")?.classList.remove("over");
     clearTimeout(m.timer);
     if (m.shape === "chat" && !typing()) m.timer = setTimeout(() => { if (!typing()) closeChat(true); }, LEAVE_MS);
   }
   function theme() {
     // The notch is always Cue's dark theme (in your Color), light mode or not: it hangs from the notch.
-    const mode = NOTCH ? "dark" : state.settings?.appearance?.mode ?? "system";
-    if (mode === "system") document.documentElement.removeAttribute("data-theme");
-    else document.documentElement.dataset.theme = mode;
+    document.documentElement.dataset.theme = "dark";
     // Cue's window's Color, as All projects wears it (core/colors.js projTheme), not a project picked in Cue's window:
-    // the rail sits over every app, for every project.
+    // the notch sits over every app, for every project.
     projFilter = "";
     projTheme();
   }
@@ -691,8 +620,8 @@
     setInterval(() => { if (m.shape !== "chat") paint(); else put(root.querySelector("[data-head]"), headHtml(m.open)); }, 60000);
     setInterval(() => { if (m.shape === "chat") followSteps(); }, 500);
     setInterval(() => { if (m.shape === "chat") tickAges(); }, 1000);
-    // Cue's window came forward or went back, maybe on another display: placed again, on that one.
-    // These two are this window's own (a tab on each display): T.event.listen would hear every window's.
+    // A display came or went: placed again, on that one.
+    // These are this window's own (one on each display): T.event.listen would hear every window's.
     const own = T.webviewWindow?.getCurrentWebviewWindow?.() || T.event;
     await own.listen("mini-place", () => { m.sized = ""; fit(); });
     // Another display's mini window opened a chat: this one folds its own (only one open at a time).

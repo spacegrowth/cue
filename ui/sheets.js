@@ -604,7 +604,7 @@ function setGeneralPane(st) {
     ${setRow("Permission prompts", "A session waiting on your yes to a tool call: the only thing the Mac notifies you of. Finished turns and everything else stay here in Cue (Tell me on a turn still notifies you when it's done).", toggle("notify.decisions", st.notify?.decisions ?? true))}
     ${setRow("Sound", "What every notification plays. Click one to hear it.", seg("notify.sound", st.notify?.sound ?? "pluck", SOUNDS))}
     <div class="set-group">Mac</div>
-    ${setRow("Mini window", "Cue at the edge of your screen while you work in another app: what needs you, newest first, and its whole chat with a box to answer it. It steps aside while this window is in front.", seg("mini.mode", st.mini?.mode ?? "off", [["off", "Off"], ["rail", "Right edge"], ["notch", "Notch"]]))}
+    ${setRow("Mini window", "Cue at the notch while you work in another app: what needs you, newest first, and its whole chat with a box to answer it.", seg("mini.mode", st.mini?.mode ?? "off", [["off", "Off"], ["notch", "Notch"]]))}
     ${setRow("Open at login", "Start Cue when you log in to your Mac. It's listed under System Settings → General → Login Items.", toggle("login.open", st.login?.open ?? false))}
     <div class="set-group">Projects</div>
     ${projResetRows()}

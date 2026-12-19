@@ -104,28 +104,21 @@ for (const [screen, { scenario, look }] of Object.entries(SCREENS)) {
   }
 }
 
-// The mini window: a crew lead's chat (world-team) at the notch and on the rail, on a 13-inch screen and a 16-inch one.
-// Its size is a share of the screen's (mini.js CAP), its width the chat's (WIDTH, and the notch's shoulders).
+// The mini window: a crew lead's chat (world-team) at the notch, on a 13-inch screen and a 16-inch one.
+// Its size is a share of the screen's (mini.js CAP), its width the chat's (CHAT_W, and the notch's shoulders).
 const SCREENS_MINI = [["a 13-inch screen", { width: 1280, height: 800 }], ["a 16-inch screen", { width: 1728, height: 1117 }]];
-const MINI = (shape, screen) => (shape === "notch" ? { width: 560 + 2 * 14, height: Math.round(screen.height * 0.5) } : { width: 420, height: Math.round(screen.height * 0.45) });
-for (const shape of ["notch", "rail"]) {
-  {
-    for (const [scr, screen] of SCREENS_MINI) {
-      test(`the mini window at the ${shape}, ${scr}, light and dark: every word fits`, async ({ cue, page }) => {
-        await page.setViewportSize(MINI(shape, screen));
-        await page.addInitScript((h) => Object.defineProperty(Screen.prototype, "height", { get: () => h }), screen.height);
-        const out = [];
-        for (const mode of ["light", "dark"]) {
-          await cue.openMini("world-team", shape, { frozen: true });
-          await cue.change((st, mode) => { st.settings.appearance = { ...st.settings.appearance, mode }; }, mode);
-          if (shape === "notch") await page.evaluate(() => document.body.dispatchEvent(new MouseEvent("mouseenter")));
-          // The rail keeps itself out once brought out (the second load finds it so).
-          else if (await page.locator("[data-out]").count()) await page.locator("[data-out]").click();
-          await page.locator('.m-tab.on[data-mopen="lead"]').waitFor();
-          out.push(...(await check(page, mode, "body")));
-        }
-        expect(out).toEqual([]);
-      });
+for (const [scr, screen] of SCREENS_MINI) {
+  test(`the mini window at the notch, ${scr}, light and dark: every word fits`, async ({ cue, page }) => {
+    await page.setViewportSize({ width: 560 + 2 * 14, height: Math.round(screen.height * 0.5) });
+    await page.addInitScript((h) => Object.defineProperty(Screen.prototype, "height", { get: () => h }), screen.height);
+    const out = [];
+    for (const mode of ["light", "dark"]) {
+      await cue.openMini("world-team", "notch", { frozen: true });
+      await cue.change((st, mode) => { st.settings.appearance = { ...st.settings.appearance, mode }; }, mode);
+      await page.evaluate(() => document.body.dispatchEvent(new MouseEvent("mouseenter")));
+      await page.locator('.m-tab.on[data-mopen="lead"]').waitFor();
+      out.push(...(await check(page, mode, "body")));
     }
-  }
+    expect(out).toEqual([]);
+  });
 }

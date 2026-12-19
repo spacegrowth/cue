@@ -149,8 +149,8 @@ test("Go back on ticked decisions: the box takes the cursor; composing Enter nev
 
 
 test("mini: a Desk row's answer box takes the cursor; composing Enter never sends, ⇧↵ a new line, ↵ answers", async ({ page, cue }) => {
-  await cue.openMini("desk", "rail");
-  await page.locator("[data-out]").click();
+  await cue.openMini("desk", "notch");
+  await page.evaluate(() => document.body.dispatchEvent(new MouseEvent("mouseenter")));
   await page.locator(".m-chat .m-dk").waitFor();
   const row = page.locator('.m-dk-it[data-mdesk-item="d1"]');
   await row.locator("[data-mdk-answer]").click();
@@ -160,8 +160,8 @@ test("mini: a Desk row's answer box takes the cursor; composing Enter never send
 });
 
 test("mini: Send back's box in a Desk row: composing Enter never sends, ⇧↵ a new line, ↵ sends it back", async ({ page, cue }) => {
-  await cue.openMini("desk", "rail");
-  await page.locator("[data-out]").click();
+  await cue.openMini("desk", "notch");
+  await page.evaluate(() => document.body.dispatchEvent(new MouseEvent("mouseenter")));
   await page.locator(".m-chat .m-dk").waitFor();
   const row = page.locator('.m-dk-it[data-mdesk-item="d2"]');
   await row.locator('[data-desk-act="send_back"]').click();
@@ -171,8 +171,8 @@ test("mini: Send back's box in a Desk row: composing Enter never sends, ⇧↵ a
 });
 
 test("mini: a session's chat opens with the cursor in its box; composing Enter never sends, ↵ sends", async ({ page, cue }) => {
-  await cue.openMini("world-team", "rail");
-  await page.locator("[data-out]").click();
+  await cue.openMini("world-team", "notch");
+  await page.evaluate(() => document.body.dispatchEvent(new MouseEvent("mouseenter")));
   const box = page.locator('.m-chat textarea[data-text="s:lead"]');
   await expect(box).toBeFocused();
   // Its crew member's ask answered first (the lead's box sends nothing while it waits on you).

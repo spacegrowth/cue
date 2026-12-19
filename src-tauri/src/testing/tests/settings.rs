@@ -17,7 +17,7 @@ fn round_trips() -> Vec<(&'static str, Value, Value)> {
         same("notify.sound", json!("glass")),
         same("pi.gate", json!("all")),
         same("appearance.mode", json!("dark")),
-        same("mini.mode", json!("rail")),
+        same("mini.mode", json!("notch")),
         same("appearance.zoom", json!(1.15)),
         ("context.keep", json!(99), json!(50)),
         same("hosted.rest_min", json!(15)),
@@ -102,7 +102,7 @@ fn a_wrong_value_is_refused_and_nothing_is_written() {
     config_file(&w, r#"{"mine": {"kept": true}}"#);
     let before = std::fs::read_to_string(w.home().join("config.json")).unwrap();
     for (key, bad) in [
-        ("history.keep", json!("lots")), ("pi.gate", json!("sometimes")), ("appearance.mode", json!(1)), ("mini.mode", json!("left")),
+        ("history.keep", json!("lots")), ("pi.gate", json!("sometimes")), ("appearance.mode", json!(1)), ("mini.mode", json!("left")), ("mini.mode", json!("rail")),
         ("appearance.zoom", json!(2.0)), ("notify.sound", json!("klaxon")), ("context.keep", json!(-1)),
         ("quick.phrases", json!(["a", "b", "c", "d", "e"])), ("project.colors", json!({"web": 3})), ("appearance.project", json!(true)),
         ("project.hue", json!({"h": 400, "k": 0.5})), ("project.folders", json!({"relative/dir": "x"})),
@@ -241,5 +241,18 @@ fn the_mini_window_setting_reaches_the_window() {
     assert_eq!(crate::config::effective()["mini"]["mode"], json!("off"));
     crate::config::set("mini.mode", json!("notch")).unwrap();
     assert_eq!(crate::config::effective()["mini"]["mode"], json!("notch"));
+    assert_eq!(crate::mini::mode(), crate::mini::Mode::Notch);
+    drop(w);
+}
+
+/// The right edge was taken out (#1755): whoever had it saved gets the notch, in Settings and as the window.
+#[test]
+fn a_saved_right_edge_is_the_notch() {
+    let w = World::new();
+    config_file(&w, r#"{"mini": {"mode": "rail"}}"#);
+    assert_eq!(crate::config::effective()["mini"]["mode"], json!("notch"));
+    assert_eq!(crate::mini::mode(), crate::mini::Mode::Notch);
+    config_file(&w, r#"{"mini": {"mode": "left"}}"#);
+    assert_eq!(crate::config::effective()["mini"]["mode"], json!("off"), "anything else unknown is off");
     drop(w);
 }
