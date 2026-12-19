@@ -72,7 +72,11 @@ test("the lead's box, Listen and Read sit where a session's chat on the Board ha
   await deskShowStrip(page);
   await deskCard(page).locator("[data-listen]").first().waitFor();
   const desk = await layout(deskCard(page));
-  expect(desk).toEqual(board);
+  // The lead's box is taller by its "To the Desk lead" line (#1789), and only by that; the rest sits as on the Board.
+  const line = await deskCard(page).locator(".foot .field-lead").evaluate((el) => Math.round(el.getBoundingClientRect().height));
+  expect(line).toBeGreaterThan(0);
+  expect(desk.footH - board.footH).toBe(line);
+  expect({ ...desk, footH: 0 }).toEqual({ ...board, footH: 0 });
 });
 
 test("Listen on a lead's reply shows the Listening line over its box; Read opens the Board's reader (#688)", async ({ page, cue }) => {

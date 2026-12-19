@@ -262,6 +262,13 @@ const isDeskLead = (sid) => !!sid && (state.desk?.projects || []).some((d) => d.
 /** The lead's name: one you just gave it (before the hub's next update has it), else what the hub named it, else its
  *  session's. */
 const deskLeadName = (d) => { const l = deskLead(d); return l ? deskHolderName(l.sid, renamedNow.get(l.sid)?.name || l.name) : ""; };
+/** The name of the Desk lead session `sid` is (isDeskLead's sides of a hand-off too), for the "To the Desk lead" line
+ *  over its box (#1789); null when it leads no Desk. */
+function deskLeadNameOf(sid) {
+  if (!isDeskLead(sid)) return null;
+  const d = (state.desk?.projects || []).find((p) => p.lead?.sid === sid) || (state.desk?.projects || []).find((p) => p.lead?.handoff?.from === sid || p.lead?.handoff?.to === sid);
+  return (d && deskLeadName(d)) || "";
+}
 /** Whether the lead has ended (its session is gone for good). */
 const deskLeadEnded = (d) => deskLead(d)?.state === "ended";
 /** The lead's session for its chat: a live one, else a parked one's kept messages, else, on a closed Desk (#1144),

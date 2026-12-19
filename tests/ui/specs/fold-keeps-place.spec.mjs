@@ -34,9 +34,14 @@ async function keepsPlace(page, chat, last) {
   if (last) await chat.evaluate((c) => { c.scrollTop = c.scrollHeight; });
   // Scrolled up as a person does (#1771): a wheel in the chat first, so it knows you're reading there. Scrolled by code
   // alone, the Desk's lead chat still counted as at its newest, and a draw meanwhile put it back at its end.
-  else await msg.evaluate((m) => { const c = m.closest("[data-chat], .dk-chat"); c.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, bubbles: true })); c.scrollTop += m.getBoundingClientRect().top - c.getBoundingClientRect().top - c.clientHeight / 3; });
+  // Its short lines near the chat's top: the Desk lead's chat is short at this window size (its box says who it goes to,
+  // #1789), and a third of the way down put Full reply under the sticky Listen/Read row of the reply (chat.css .cv-acts),
+  // so the click scrolled the chat to reach it before anything opened.
+  else await msg.evaluate((m) => { const c = m.closest("[data-chat], .dk-chat"); c.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, bubbles: true })); c.scrollTop += m.getBoundingClientRect().top - c.getBoundingClientRect().top - 12; });
   await settle(page);
   await expect(msg.locator(".rf-btn"), "where it was put before the click").toBeInViewport();
+  // Nothing over it: the click lands on the button itself, with no scroll to reach it.
+  expect(await msg.locator(".rf-btn").evaluate((b) => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }), "Full reply uncovered").toBe(true);
   const before = await shortTop(msg);
   await msg.locator(".rf-btn").click();
   await expect(msg.locator(".rf-full")).toBeVisible();

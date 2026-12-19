@@ -582,6 +582,9 @@ function chatSendBox(o) {
   // row, so the box spans the full width (as the terminal dock does).
   return boxHtml({
     key, look: "composer", rows: o.rows || 2, placeholder: o.placeholder, pre: o.pre, drop: images, held,
+    // The Desk lead's own box, on the Desk and in the notch: "To the Desk lead · <name>" inside its top edge, with an
+    // accent border (#1789, option C). Not a Desk box that only goes through it (an item, a crew member).
+    lead: typeof deskLeadNameOf === "function" && (o.send === "lead" || (!desk && key === `s:${sid}`)) ? deskLeadNameOf(sid) : null,
     sug: "sug" in o ? o.sug : images ? suggestionFor(sid) : "", sugSid: "sugSid" in o ? o.sugSid : key.startsWith("s:") ? "" : sid,
     bang: bangTyped(d.text),
     cmd: sid ? `<div class="cmd-slot">${cmdMenu(key)}</div>` : "",

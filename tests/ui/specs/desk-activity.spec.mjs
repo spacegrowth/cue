@@ -37,10 +37,11 @@ for (const scheme of ["light", "dark"]) {
     await push(page, "lead", { role: "agent", text: "USER VERIFY: open the header and look at the logo" });
     await expect(chat.locator('.dk-sg[data-sg="user-verify"]')).toHaveCount(1);
     await expect(chat).toContainText("For you to try:");
-    // No hover text, no capitals: every card tag and heading as written.
+    // No hover text, no capitals: every card tag and heading as written. The one exception: the lead's box's
+    // "TO THE DESK LEAD" line, in capitals as option C on #1786 drew it (#1789).
     await expect(page.locator(".dk-board [title]")).toHaveCount(0);
     const caps = await page.evaluate(() => [...document.querySelectorAll(".dk-board *")].filter((el) => el.offsetParent && getComputedStyle(el).textTransform === "uppercase").map((el) => el.className));
-    expect(caps).toEqual([]);
+    expect(caps).toEqual(["field-lead"]);
     // Only your messages have a fill in the chat (code blocks aside). The chat's own surface (a sticky footer's mask) and
     // status dots are not fills.
     const filled = await page.evaluate(() => {
