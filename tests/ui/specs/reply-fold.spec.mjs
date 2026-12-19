@@ -1,7 +1,7 @@
 // How they write (Settings → Chat, reply.style): Short, Short + full (the default) or Full. With Short + full an agent
 // writes its short lines, a line holding only <!-- full reply -->, then its full reply: the chats draw the short lines
 // with "Full reply · N lines" under them, which opens the rest under a hairline. That line never shows anywhere; Copy
-// and Send to… take the whole reply, Listen only the short lines.
+// and Send to… take the whole reply, Listen what's shown (the short lines, the full reply too once open: listen-fold.spec).
 import { test, expect, openDesk } from "./cue.mjs";
 
 const SHORT = "Fixed the header: it centres on its own box now.\nTests pass.";
@@ -101,7 +101,7 @@ test("a reply that has reached its marker but nothing after it yet: its short li
   await expect(msg).not.toContainText("full reply");
 });
 
-test("Copy and Send to… take the whole reply, the marker out; Read shows it whole; Listen hears the short lines", async ({ page, cue }) => {
+test("Copy and Send to… take the whole reply, the marker out; Read shows it whole, and Listen there hears it whole", async ({ page, cue }) => {
   const pane = await boardChat(page, cue, "site", FOLDED);
   const msg = pane.locator(".cv-agent", { hasText: "Fixed the header" });
   const key = await msg.getAttribute("data-fwd-msg");
@@ -111,8 +111,8 @@ test("Copy and Send to… take the whole reply, the marker out; Read shows it wh
   await expect(rd).toContainText("Tests pass.");
   await expect(rd.locator(".rf-full")).toContainText("Nothing else moved.");
   await expect(rd).not.toContainText("<!--");
-  // What Listen reads (listen.js listenRoot): the short lines alone.
-  expect(await page.evaluate((k) => listenRoot(k).textContent, key)).not.toContain("Nothing else moved.");
+  // What Listen reads in the reader (listen.js listenRoots): what it shows, the full reply too (#1791).
+  expect(await page.evaluate((k) => listenRoots(k).map((r) => r.textContent).join(" "), key)).toContain("Nothing else moved.");
   await page.locator("[data-reader-copy]").click();
   await cue.called("copy_text", { text: WHOLE });
 });

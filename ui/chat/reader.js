@@ -91,7 +91,7 @@ function copyReader() {
   if (rv) invoke("copy_text", { text: replyWhole(rv.all[rv.at].text) }).then(() => toast("Copied"), () => toast("Couldn't copy"));
 }
 /** A reply in the reader, whole: with a fold (How they write's Short + full), its short lines, then the full reply under a
- *  hairline. Listen reads the first .msg (listen.js listenRoot): only the short lines when there's a fold. */
+ *  hairline. Listen reads both, as both are shown here (listen.js listenRoots). */
 function readerReplyHtml(text) {
   const f = replyFold(addOn.plain(text));
   if (!f.full) return `<div class="msg">${md(addOn.plain(text))}</div>`;

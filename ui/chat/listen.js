@@ -47,33 +47,47 @@ function listenPlainFlip() {
   renderMain();
 }
 const LISTEN_BLOCKS = "p, li, h1, h2, h3, h4, h5, h6, pre, tr, blockquote";
-/** The reply `key` as shown: in the reader when it's open on it, else its bubble in the chat. */
-function listenRoot(key) {
-  return [...document.querySelectorAll(".rd[data-rdkey] .msg")].find((m) => m.closest(".rd").dataset.rdkey === key)
-    || [...document.querySelectorAll("[data-listen]")].find((b) => b.dataset.listen === key)?.closest(".cv-agent")?.querySelector(".msg") || null;
+/** The reply `key` as shown, the parts of it that are read: in the reader when it's open on it (a fold's short lines
+ *  and its full reply, both shown there), else its bubble in the chat: its short lines, and its Full reply only while
+ *  that's open (#1791), so Play reads what you see. Opened while it reads, the full reply comes after the short lines
+ *  (each sentence is found again from here). The fold's marker line is never in them: it's taken out before drawing. */
+function listenRoots(key) {
+  const rd = [...document.querySelectorAll(".rd[data-rdkey]")].find((r) => r.dataset.rdkey === key);
+  if (rd) return [...rd.querySelectorAll(".msg")].filter((m) => !m.hidden && !m.parentElement.closest(".msg"));
+  const agent = [...document.querySelectorAll("[data-listen]")].find((b) => b.dataset.listen === key)?.closest(".cv-agent");
+  return agent ? [...agent.querySelectorAll(":scope > .msg, :scope > .rf > .rf-full:not([hidden])")] : [];
 }
-/** What it reads from: the reply on screen, else (its session not open) a copy of it as it was last shown. */
+/** The reply's first part as shown (where it scrolls). */
+const listenRoot = (key) => listenRoots(key)[0] || null;
+/** What it reads from: the reply on screen (its parts), else (its session not open) a copy of it as it was last shown. */
 function listenSource(l) {
-  const root = listenRoot(l.key);
-  if (root) { l.html = root.innerHTML; return root; }
+  const roots = listenRoots(l.key);
+  if (roots.length) { l.html = roots.map((r) => r.innerHTML).join(""); return roots; }
   if (l.html == null) return null;
   const el = document.createElement("div");
   el.innerHTML = l.html;
-  return el;
+  return [el];
 }
-/** A reply's sentences as shown, in reading order: each its text (what's said), and a Range over it when it's
- *  marked (not a table row or a code block: those keep their element, for following them). */
+/** A reply's sentences as shown, in reading order, over its parts (`root`: one element or a list): each its text
+ *  (what's said), and a Range over it when it's marked (not a table row or a code block: those keep their element, for
+ *  following them). */
 function listenSents(root) {
   const out = [];
-  const els = [...root.querySelectorAll(LISTEN_BLOCKS)].filter((el) => !(el.matches("blockquote") && el.querySelector(LISTEN_BLOCKS)));
-  for (const el of els.length ? els : [root]) {
+  const els = [].concat(root).flatMap((r) => {
+    const e = [...r.querySelectorAll(LISTEN_BLOCKS)].filter((el) => !(el.matches("blockquote") && el.querySelector(LISTEN_BLOCKS)));
+    return e.length ? e : [r];
+  });
+  for (const el of els) {
     if (el.matches("pre")) { if (!listenPlain && !el.parentElement.closest("pre")) out.push({ say: "Code block.", el }); continue; }
     if (el.matches("tr") && listenPlain) continue;
     if (el.matches("tr")) { const say = [...el.cells].map((c) => c.textContent.trim()).filter(Boolean).join(", "); if (/\w/.test(say)) out.push({ say, el }); continue; }
     // This block's own text (not a nested list's or a code block's), as one string over its text nodes.
-    const nodes = [], walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement.closest(LISTEN_BLOCKS) === el ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+    // A line break in it (<br>: short lines one under another) ends a sentence as a new line does, so "…now." and
+    // "Tests pass." on the next line aren't one run-on sentence (#1791).
+    const mine = (n) => n.parentElement.closest(LISTEN_BLOCKS) === el;
+    const nodes = [], walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, { acceptNode: (n) => (n.nodeType === 1 ? (n.tagName === "BR" && mine(n) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) : mine(n) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
     let text = "";
-    for (let n; (n = walk.nextNode());) { nodes.push({ n, at: text.length }); text += n.data; }
+    for (let n; (n = walk.nextNode());) { if (n.nodeType === 1) text += "\n"; else { nodes.push({ n, at: text.length }); text += n.data; } }
     const keep = listenPlain ? listenPlainOf(el, text, nodes) : null;
     const pos = (i) => { let k = nodes.length - 1; while (k > 0 && nodes[k].at > i) k--; return [nodes[k].n, Math.min(i - nodes[k].at, nodes[k].n.data.length)]; };
     // A heading is said whole ("1. What and why", not "1." and then the rest).
@@ -145,9 +159,10 @@ function listenScrolled(chat) {
 /** The reply being read as shown, with its sentences, worked out again only when asked (`fresh`: after a redraw)
  *  or when the reply on screen is another element: the word marks move many times a second. */
 function listenView(l, fresh = false) {
-  const root = listenRoot(l.key);
-  if (!root) return (l.view = null);
-  if (fresh || l.view?.root !== root) l.view = { root, sents: listenSents(root) };
+  const roots = listenRoots(l.key);
+  if (!roots.length) return (l.view = null);
+  const same = l.view?.roots?.length === roots.length && roots.every((r, k) => l.view.roots[k] === r);
+  if (fresh || !same) l.view = { root: roots[0], roots, sents: listenSents(roots) };
   return l.view;
 }
 /** The marks where it is: the sentence `l.i` and the word in it (`l.w`, [at, length] in its words), if shown. */
@@ -157,14 +172,14 @@ function listenMarkNow(l, fresh = false) {
 }
 /** Say the sentence it's on, then the next, to the end (and then the reader's next reply, when that's on). */
 function listenSay() {
-  const l = listening, root = l && listenSource(l);
-  if (!root) return listenStop();
-  const sents = listenSents(root), shown = root.isConnected;
+  const l = listening, roots = l && listenSource(l);
+  if (!roots) return listenStop();
+  const sents = listenSents(roots), shown = roots[0].isConnected;
   l.n = sents.length;
   if (l.i >= sents.length) return listenNext();
   const x = sents[l.i], run = ++listenRun;
   l.w = null;
-  if (shown) { l.view = { root, sents }; listenMark(sents, l.i, null); listenFollow(l); } else listenUnmark();
+  if (shown) { l.view = { root: roots[0], roots, sents }; listenMark(sents, l.i, null); listenFollow(l); } else listenUnmark();
   if (kokoroOn() && l.mac !== l.i) return kokoroSay(x, sents[l.i + 1], run);
   const u = new SpeechSynthesisUtterance(x.say);
   u.rate = LISTEN_SPEEDS[listenSpeed];
@@ -400,9 +415,10 @@ function listenThenNext() {
 /** A click in the reply being read, on a sentence (not a selection): it reads from there. */
 function listenFrom(ev) {
   const l = listening, root = l && ev.target.closest(".msg");
-  if (!root || root !== listenRoot(l.key) || !document.getSelection()?.isCollapsed) return false;
+  const roots = root ? listenRoots(l.key) : [];
+  if (!roots.includes(root) || !document.getSelection()?.isCollapsed) return false;
   const at = document.caretRangeFromPoint?.(ev.clientX, ev.clientY);
-  const i = at ? listenSents(root).findIndex((x) => x.range?.isPointInRange(at.startContainer, at.startOffset)) : -1;
+  const i = at ? listenSents(roots).findIndex((x) => x.range?.isPointInRange(at.startContainer, at.startOffset)) : -1;
   if (i < 0) return false;
   l.i = i;
   l.follow = true;
@@ -414,6 +430,8 @@ function listenFrom(ev) {
 function listenKeep(sid) {
   if (!listening || listening.sid !== sid) return;
   listenMarkNow(listening, true);
+  // Its Full reply opened or closed: "n of m" counts what's shown now.
+  if (listening.view) listening.n = listening.view.sents.length;
   listenTell();
 }
 const PLAY_ICON = `<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg>`;
