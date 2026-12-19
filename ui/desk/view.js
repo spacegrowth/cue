@@ -253,11 +253,14 @@ function deskRightChat(d, taskApprovals) {
   const activity = deskPanelActivity(deskActivity(d), d);
   // At its header's right, a session chat's own buttons (#1200): ⋯ with its menu, btw, Stop while it works, Close when it
   // can; none for a closed or ended lead.
-  const acts = ls ? chatHeadActs(ls.session_id, ls, svClosable({ sid: ls.session_id, st: ls.state || "idle" })) : "";
+  // The gear before them opens the Desk's Settings (#1734, option A1 of #1733).
+  const acts = ls ? deskSetGearBtn(d) + chatHeadActs(ls.session_id, ls, svClosable({ sid: ls.session_id, st: ls.state || "idle" })) : "";
+  // "Getting ready" on a new Desk, on the line under the tabs (#1734).
+  const readyHtml = ended || d.closed ? "" : deskReadyLine(d, ls);
   // ✎ by its name renames it, as a session's page does (#1495): while its session is live and the Desk open.
   const renSid = !d.closed && sessionOf(deskLead(d)?.sid) ? deskLead(d).sid : null;
   return `<div class="${card}">${deskPage({ page: "dispatcher", kind: "desk", activity, back: "", mark: "Dispatcher · ", title: esc(deskLeadName(d)), meta: chatMetaLine(deskLead(d)?.sid), side: esc(meta), ...deskLeadHeadState(d),
-    now: strip ? deskB2Strip(d, waits, working, ask, taskApprovals) : deskLeadNow(d, waits, working, ask), panel: "", acts, main: `${tabs.row}${whereHtml}${main}`, foot, renSid, coverHtml: ls ? restartCoverOf(ls.session_id, deskLeadName(d)) : "" })}</div>`;
+    now: strip ? deskB2Strip(d, waits, working, ask, taskApprovals) : deskLeadNow(d, waits, working, ask), panel: "", acts, main: `${tabs.row}${readyHtml}${whereHtml}${main}`, foot, renSid, coverHtml: ls ? restartCoverOf(ls.session_id, deskLeadName(d)) : "" })}</div>`;
 }
 /** What's at work for Desk `d`: [{ sid, name, on }], `on` the item each is on (list.js deskAtWork, #1444, so the strip,
  *  the header and Items' Working agree). Not a session whose turn is over with only its background work left: its row

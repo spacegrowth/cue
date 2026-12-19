@@ -168,7 +168,7 @@ impl Hub {
                 all.insert(id.clone(), Applied { desk: project, lsid: lsid.to_string(), words: words.clone(), key, before, after, rows, at });
                 drop(all);
                 if tap {
-                    format!("The user changed it themselves, on the settings card at the top of this chat: {words}. Saved and shown there; nothing for you to do (change {id}).")
+                    format!("The user changed it themselves, in the Desk's Settings: {words}. Saved and shown there; nothing for you to do (change {id}).")
                 } else {
                     format!("Done: {words}. Saved at once, as the user asked, and shown on the settings screen; they can undo it in the Desk's Activity (change {id}).")
                 }
@@ -232,7 +232,10 @@ impl Hub {
     /// The settings card's rows that changed since `before` (#1320): each kept with when and how ("set" on its
     /// buttons, else "said" to the lead), so the card says it however long after. Their keys.
     fn card_mark(&self, desk: &str, before: &[(&'static str, &'static str, String)], tap: bool) -> Vec<String> {
-        let rows: Vec<String> = self.card_now(desk).into_iter().filter(|(k, _, v)| !before.iter().any(|(k0, _, v0)| k0 == k && v0 == v)).map(|(k, _, _)| k.to_string()).collect();
+        // Each changed row with what it said before (#1734: the chat's Settings row strikes it through).
+        let was = |k: &str| before.iter().find(|(k0, _, _)| *k0 == k).map(|(_, _, v)| v.clone()).unwrap_or_default();
+        let changed: Vec<(String, String)> = self.card_now(desk).into_iter().filter(|(k, _, v)| !before.iter().any(|(k0, _, v0)| k0 == k && v0 == v)).map(|(k, _, _)| (k.to_string(), was(k))).collect();
+        let rows: Vec<String> = changed.iter().map(|(k, _)| k.clone()).collect();
         if rows.is_empty() {
             return rows;
         }
@@ -243,8 +246,8 @@ impl Hub {
             if !map[desk].is_object() {
                 map[desk] = json!({});
             }
-            for r in &rows {
-                map[desk][r] = json!({ "at": at, "how": how });
+            for (r, was) in &changed {
+                map[desk][r] = json!({ "at": at, "how": how, "was": was });
             }
             Ok((Some(map), ()))
         });

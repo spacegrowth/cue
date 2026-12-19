@@ -441,16 +441,6 @@ deskClicks({
   deskCrew: (el) => deskOwnMember(el.dataset.lead, el.dataset.deskCrew) ? deskOpenChat(deskOwnMember(el.dataset.lead, el.dataset.deskCrew)) : deskShow({ kind: "crew", lead: el.dataset.lead, agent: el.dataset.deskCrew, ...(deskOpen?.kind === "sessions" ? { from: { kind: "sessions", crew: [el.dataset.lead, el.dataset.deskCrew] } } : {}) }),
   deskBack: (el) => deskShow(el.dataset.deskBack ? { kind: "holder", sid: el.dataset.deskBack } : null),
   deskLandsUndo: (el) => deskLandsUndo(el.dataset.deskLandsUndo),
-  // Yes or No on a new Desk's settings card row (#1314): the lead's card for that change, answered.
-  deskCardAns: (el) => {
-    const it = findItem(el.dataset.id), q = it && questions(it)[0];
-    if (q) respond(it, { behavior: "allow", answers: { [q.question]: el.dataset.deskCardAns === "yes" ? "Yes" : "No" } });
-  },
-  // The Desk's settings block (#1320): a button sets its row (saved at once, or asked on its row); the icon opens it.
-  deskCardSet: async (el) => {
-    try { await invoke("desk_card_set", { desk: el.dataset.desk, key: el.dataset.key, to: el.dataset.deskCardSet }); } catch (e) { toast(String(e)); }
-  },
-  deskCardFold: (el) => { deskCardOpen.set(el.dataset.desk, el.dataset.deskCardFold === "open"); renderMain(); },
   deskTab: (el) => { deskTab = el.dataset.deskTab; helperView = null; deskChatEnd = true; renderMain(); },
   // The lead chat's Show earlier and Hand-off note (#792, desk/earlier.js).
   deskEarlier: (el) => deskEarlierShow(el.closest("[data-desk-chat]")?.dataset.deskChat || deskSelection(), el.dataset.deskEarlier),

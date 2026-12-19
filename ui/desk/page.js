@@ -228,9 +228,10 @@ function deskChat(d) {
   const band = s && deskHandoffBand(d, s);
   const top = deskEarlierTop(d, s, !!band);
   const helloHtml = deskHelloRowHtml(d, s);
-  // The Desk's settings (#1320, option L of #1316): pinned at the top of its chat, however long it gets.
-  const cardHtml = deskCardHtml(d, s);
-  const rows = top + (s ? deskChatRows(s, { extra: [...deskActRows(d, s), ...deskAwcRows(d), ...deskAwayReplyRows(d, s)], you: deskLeadNote, pending: mine, noOlder: !!top, band })
+  // The Desk's settings (#1734, option A1 of #1733): not pinned. The hello ends with them (under the lead's first
+  // reply once it's gone), and a setting the lead changes is a Settings row with Undo, once, at its time.
+  const extra = [...deskActRows(d, s), ...deskAwcRows(d), ...deskAwayReplyRows(d, s), ...deskSetRows(d), ...deskHelloSetRows(d, s, !!helloHtml)];
+  const rows = top + (s ? deskChatRows(s, { extra, you: deskLeadNote, pending: mine, noOlder: !!top, band })
     : mine.map((o) => outboxRow(o, null, o.key)).join(""));
   // Where the lead is now (working on what, its latest step, stuck, compacting), as under any session's chat. Not while
   // a message of yours is on its way: "Waiting on you for your reply" under it would be wrong (#587).
@@ -246,11 +247,12 @@ function deskChat(d) {
   // Desk, whose box has no agents list. An open one's box lists it (desk/view.js agentsOnBox, agents.js boardAgents),
   // and both drew it as two identical rows (#1301).
   const tray = s && d.closed ? cueInstallTray(s.session_id) : "";
-  return `${s ? btwPanel(s.session_id) : ""}<div class="dk-chat" data-desk-chat="${esc(d.project)}">${cardHtml}${top}${empty}${helloHtml}${rows.slice(top.length)}${where ? keyed(where, "where") : ""}${tray}</div>`;
+  return `${s ? btwPanel(s.session_id) : ""}<div class="dk-chat" data-desk-chat="${esc(d.project)}">${top}${empty}${helloHtml}${rows.slice(top.length)}${where ? keyed(where, "where") : ""}${tray}</div>`;
 }
 /** A new Desk's hello (#1263, option A of #1262): how it handles each item, in its lead's chat the moment the Desk
- *  opens, as the lead's, with "Getting ready · you can type now" under it. Gone once the lead's own first reply (the
- *  same words, desk/plain.rs first_message) is in its chat; the hub forgets it when another lead takes the Desk on. */
+ *  opens, as the lead's, ending with the Desk's Settings (#1734, deskHelloSetHtml); "Getting ready" is on the line
+ *  under the tabs (deskReadyLine). Gone once the lead's own first reply (the same words, desk/plain.rs first_message)
+ *  is in its chat, the Settings then under that reply; the hub forgets it when another lead takes the Desk on. */
 function deskHelloRowHtml(d, s) {
   if (!d?.hello) return "";
   const said = (e) => e.role === "agent";
@@ -258,7 +260,7 @@ function deskHelloRowHtml(d, s) {
   // As the lead's own replies are headed (chat/render.js mgAgentHead: its words escaped there).
   const headHtml = mgAgentHead(s?.harness || "claude", s?.machine, s?.since_ms || Date.now(), DESK_LEAD_WHO);
   return `<div class="cv-agent mg-agent last dk-hello" data-key="hello"><div class="mg-h">${headHtml}</div>
-    <div class="msg mg-text cv-text">${md(d.hello, { refs: deskRefs })}</div></div>`;
+    <div class="msg mg-text cv-text">${md(d.hello, { refs: deskRefs })}</div>${deskHelloSetHtml(d)}</div>`;
 }
 /** The lead's first reply in chat `s` (its thread or what's loaded before it), or undefined. */
 function deskFirstSaid(s) {
@@ -266,63 +268,47 @@ function deskFirstSaid(s) {
   const all = [...(s?.thread || []), ...((s && older.get(s.session_id)?.msgs) || [])].filter(said);
   return all.sort((a, b) => a.at_ms - b.at_ms)[0];
 }
-/** Whether each Desk's settings block is open (#1320), as you left it; none yet: open till the Desk has an item. */
-const deskCardOpen = new Map();
-/** The newest settings change you've seen on each Desk (ms): one newer puts a dot on the closed block's icon. */
-const deskCardSeen = new Map();
-/** A change opens the closed block this long, its row lit, then it closes again. */
-const DESK_CARD_FLASH = 5000;
-let deskCardTimer = 0;
-/** A Desk's settings (#1314, option E of #1313; pinned since #1320, option L of #1316): at the top of its lead's chat,
- *  each setting in a few words (desk/plain.rs card), the ones its buttons set as buttons. "Getting ready" till the
- *  lead's first turn is over, then "Ready". A row you changed says how and when ("you said 10:42", "you set Mon
- *  10:42"), lit with Undo while Cue can put it back; a change that would send work off this Mac waits on its row,
- *  was and to, for your Yes or No (the lead's card for it, answered from here). Once the Desk has items it closes to
- *  a small icon at the top right, a dot on it when something changed since you looked; a change opens it a moment,
- *  its row lit. "" when the Desk has no card. */
-function deskCardHtml(d, s) {
-  const rows = d?.card?.rows;
-  if (!rows?.length) return "";
-  const ready = !!deskFirstSaid(s) && s?.state !== "working";
-  // Asked of you, by the row each changes.
-  const asked = new Map();
-  for (const it of state.items || []) {
-    const dl = it.desk && it.tool_input?.desk_id === d.project && it.tool_input?.desk_lands;
-    for (const c of (dl && dl.card) || []) asked.set(c.key, { it, c });
-  }
-  const newest = Math.max(0, ...rows.map((r) => r.at || 0));
-  if (!deskCardSeen.has(d.project)) deskCardSeen.set(d.project, newest);
-  const fresh = newest > deskCardSeen.get(d.project) && Date.now() - newest < DESK_CARD_FLASH;
-  if (fresh && !deskCardTimer) deskCardTimer = setTimeout(() => { deskCardTimer = 0; renderMain(); }, newest + DESK_CARD_FLASH - Date.now() + 50);
-  const open = deskCardOpen.get(d.project) ?? !(d.items || []).length;
-  const unseen = newest > deskCardSeen.get(d.project);
-  const gearHtml = `<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
-  const downHtml = `<svg width="10" height="10" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  if (!open && !fresh && !asked.size) {
-    return `<div class="dk-setpin shut" data-key="card"><button class="dk-setpin-btn" data-desk-card-fold="open" data-desk="${esc(d.project)}" aria-label="${unseen ? "Desk settings, changed" : "Desk settings"}">${downHtml}${unseen ? `<span class="dk-setpin-dot"></span>` : ""}</button></div>`;
-  }
-  if (open) deskCardSeen.set(d.project, Math.max(newest, deskCardSeen.get(d.project)));
-  const tickHtml = `<svg class="dk-setcard-tick" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  const foldHtml = open ? `<button class="dk-setcard-fold" data-desk-card-fold="shut" data-desk="${esc(d.project)}" aria-label="Close the settings">${gearHtml}<svg width="10" height="10" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : "";
-  const headHtml = `<div class="dk-setcard-h">${esc(d.name || d.project)}'s Desk<span class="dk-setcard-st">${ready ? `${tickHtml}Ready` : `<span class="dk-setcard-spin" aria-hidden="true"></span>Getting ready`}</span>${foldHtml}</div>`;
-  const rowHtml = (r) => {
-    const a = asked.get(r.key);
-    if (a) {
-      return `<div class="dk-setcard-r hl" data-card-row="${esc(r.key)}"><span class="dk-setcard-k">${esc(r.k)}</span><span class="dk-setcard-v"><span class="dk-setcard-was">${esc(a.c.was)}</span> → ${esc(a.c.to)}
-        <span class="dk-setcard-yn"><button class="btn primary" data-desk-card-ans="yes" data-id="${esc(a.it.id)}">Yes</button><button class="btn" data-desk-card-ans="no" data-id="${esc(a.it.id)}">No</button></span></span></div>`;
-    }
-    const undo = r.said && (d.lands_undo || []).includes(r.said) && !deskLandsUndone.has(r.said);
-    const lit = undo || (fresh && r.at === newest);
-    const whenHtml = r.at ? `<span class="dk-setcard-when">${r.how === "set" ? "you set" : "you said"} ${esc(bgClock(r.at))}</span>` : "";
-    const undoHtml = undo ? `<button class="dk-setcard-undo" data-desk-lands-undo="${esc(r.said)}">Undo</button>` : "";
-    const valHtml = r.pick ? `<span class="dk-setcard-seg" role="group" aria-label="${esc(r.k)}">${r.pick.of.map(([v, label]) => `<button class="${v === r.pick.on ? "on" : ""}" aria-pressed="${v === r.pick.on ? "true" : "false"}" data-desk-card-set="${esc(v)}" data-key="${esc(r.key)}" data-desk="${esc(d.project)}">${esc(label)}</button>`).join("")}</span>` : esc(r.v);
-    // Only the rows lit while it's closed: the block opens a moment with just what changed.
-    if (!open && !lit) return "";
-    return `<div class="dk-setcard-r${lit ? " hl" : ""}" data-card-row="${esc(r.key)}"><span class="dk-setcard-k">${esc(r.k)}</span><span class="dk-setcard-v">${valHtml}</span>${whenHtml || undoHtml ? `<span class="dk-setcard-m">${whenHtml}${undoHtml}</span>` : ""}</div>`;
-  };
-  const rowsHtml = rows.map(rowHtml).join("");
-  return `<div class="dk-setpin" data-key="card"><div class="dk-setcard">${headHtml}${rowsHtml}</div></div>`;
+/** The gear that stands for the Desk's settings (#1734): on the Dispatcher's header and its chat's Settings rows. */
+const deskSetGearHtml = (px = 14) => `<svg width="${esc(String(px))}" height="${esc(String(px))}" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+/** The gear on the Dispatcher's header, beside ⋯ (#1734, option A1 of #1733): opens Settings for its Desk. "" for a
+ *  Desk without settings. */
+const deskSetGearBtn = (d) => (d?.lands ? `<button class="btn dk-hgear" data-lands-change="${esc(d.id || d.project)}" aria-label="Desk settings">${deskSetGearHtml(16)}</button>` : "");
+/** What a new Desk's hello ends with (#1734, option A1 of #1733): Settings' seven questions, each with its answer in a
+ *  few words as Settings' side list says it (lands.js landsAnswer), a click opening Settings at it, and Open Settings.
+ *  A message, not pinned: it scrolls up as the chat goes on. "" for a Desk without settings. */
+function deskHelloSetHtml(d) {
+  if (!d?.lands || typeof landsRead !== "function") return "";
+  const desk = d.id || d.project;
+  let a;
+  try { a = { desk, ...landsRead(d) }; } catch (e) { console.error(e); return ""; }
+  const qHtml = ([k, t]) => `<button type="button" class="dk-hset-q" data-lands-change="${esc(desk)}" data-lands-q="${esc(k)}"><b>${esc(t)}</b><span>${esc(landsAnswer(a, k) || "As usual")}</span></button>`;
+  return `<div class="dk-hset"><div class="dk-hset-h">${deskSetGearHtml()}<span class="dk-hset-t">Settings for ${esc(d.name || d.project)}</span><button type="button" class="dk-hset-open" data-lands-change="${esc(desk)}">Open Settings</button></div>`
+    + `<div class="dk-hset-qs">${LD_QS.map(qHtml).join("")}</div></div>`
+    + `<p class="dk-hset-foot">Tell me what to change, or open Settings. You can find them again with ⚙ at the top.</p>`;
 }
+/** A new Desk's settings after its lead's first reply, once the hello (which carried them) has gone: right under that
+ *  reply, as a row of its chat (chat/render.js chatHtml `extra`). None while the hello shows, nor on a Desk the hub
+ *  has forgotten the hello of. */
+function deskHelloSetRows(d, s, helloShown) {
+  const first = !helloShown && d?.hello && deskFirstSaid(s);
+  const html = first ? deskHelloSetHtml(d) : "";
+  return html ? [{ at: first.at_ms + 0.5, html: keyed(`<div class="dk-hset-row">${html}</div>`, "hello-set") }] : [];
+}
+/** "Getting ready · you can type now" on the line under a new Desk's tabs (#1734, option A1 of #1733), till its lead's
+ *  first turn is over. "" otherwise. */
+function deskReadyLine(d, s) {
+  if (!d?.hello || !s || (deskFirstSaid(s) && s.state !== "working")) return "";
+  return `<div class="dk-ready"><i class="dk-ready-ring" aria-hidden="true"></i><span>Getting ready · you can type now</span></div>`;
+}
+/** A setting the lead changed (#1734, option A1 of #1733): once, in its chat at when it saved it, a Settings row (the
+ *  setting, what it was struck through, what it is now) with Undo while Cue can still put it back; Undone after. Each
+ *  setting's latest change (desk_view's card rows, `how` "said"). */
+const deskSetRows = (d) => (d?.card?.rows || []).filter((r) => r.how === "said" && r.at).map((r) => {
+  const can = r.said && (d.lands_undo || []).includes(r.said);
+  const undoHtml = r.said && deskLandsUndone.has(r.said) ? `<span class="dk-setrow-done">Undone</span>` : can ? `<button class="btn small dk-setrow-undo" data-desk-lands-undo="${esc(r.said)}">Undo</button>` : "";
+  const wasHtml = r.was && r.was !== r.v ? `<span class="dk-setrow-was">${esc(r.was)}</span> → ` : "";
+  return { at: r.at, html: keyed(`<div class="dk-setrow">${deskSetGearHtml()}<span class="dk-setrow-t"><b>Settings</b> · ${esc(r.k)}: ${wasHtml}${esc(r.v)}</span><span class="dk-setrow-m"><span class="mg-age">${esc(bgClock(r.at))}</span>${undoHtml}</span></div>`, `set:${r.key}:${r.at}`) };
+});
 /** How long the chat holds its box for a hand-off before it opens again (#841). */
 const DESK_HANDOFF_WAIT = 3 * 60000;
 let deskHandingTimer = 0;

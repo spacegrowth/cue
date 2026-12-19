@@ -899,7 +899,8 @@ document.addEventListener("click", (e) => {
   const c = e.target.closest?.("[data-lands-change]");
   if (!c) return;
   e.stopPropagation();
-  landsChange(c.dataset.landsChange);
+  // At its question when it names one (a new Desk's hello, #1734).
+  landsChange(c.dataset.landsChange, c.dataset.landsQ);
 }, true);
 /** A click on a question down the side, kept for next time as Settings keeps its tab: opened, true. */
 function landsQClick(e) {

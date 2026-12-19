@@ -583,7 +583,7 @@ pub(crate) fn card_rows(st: &Store, desk: &str, lands: Option<&crate::desk::land
 
 /// Desk `desk`'s settings card for the window (#1314; pinned at the top of its lead's chat since #1320, option L of
 /// #1316). Each row: key, name, value, the change of yours that set it while it can still be undone (`said`), when
-/// and how it last changed (`at` ms, `how` "said" to the lead or "set" on its buttons), and for the rows its buttons
+/// and how it last changed (`at` ms, `how` "said" to the lead or "set" on its buttons, `was` what it said before), and for the rows its buttons
 /// set, `pick`: the choice on now and each choice as [value, label].
 fn card_view(st: &Store, desk: &str) -> Value {
     let said = crate::desk::hub::lead::lands::undo_rows(desk);
@@ -614,7 +614,7 @@ fn card_view(st: &Store, desk: &str) -> Value {
         .into_iter()
         .map(|(key, k, v)| {
             let ch = &changed[key];
-            json!({ "key": key, "k": k, "v": v, "said": said.iter().find(|(_, rows)| rows.iter().any(|r| r == key)).map(|(id, _)| id), "at": ch["at"], "how": ch["how"], "pick": pick(key) })
+            json!({ "key": key, "k": k, "v": v, "said": said.iter().find(|(_, rows)| rows.iter().any(|r| r == key)).map(|(id, _)| id), "at": ch["at"], "how": ch["how"], "was": ch["was"], "pick": pick(key) })
         })
         .collect();
     json!({ "rows": rows })
