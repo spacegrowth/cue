@@ -8,6 +8,7 @@ impl Hub {
     /// Each open session still under its old Desk name, renamed for its item's work (`desk_session_name`), as a rename
     /// of yours would (its agent told too). Cheap when there are none: called on the activity tick.
     pub(crate) fn desk_name_old_sessions(&self) {
+        self.desk_holders_follow();
         for (sid, project, id) in self.read(old_named) {
             // Its number first: from here on it's never looked at again, whatever happens to the rename.
             self.write(|st| st.sessions.set_item_no(&sid, &id));
@@ -17,6 +18,57 @@ impl Hub {
             }
         }
     }
+}
+
+impl Hub {
+    /// Session `sid` renamed (by you, or `desk_name_old_sessions`): every item it holds, held or is next for says its
+    /// new name, so once it closes the Desk and its block still call it that, not the name it had when it took the item.
+    /// The name cleared: the one it goes by now (Claude's, else its folder's).
+    pub(crate) fn desk_holder_renamed(&self, sid: &str) {
+        let fx = self.write(|st| {
+            let mut fx = crate::desk::hub::core::desk::Effects::default();
+            let Some(s) = st.sessions.get(sid) else { return fx };
+            let (name, no) = (crate::desk::hub::core::desk::shown_name(s), s.item_no.clone());
+            fx.items = holder_named(&mut st.desk.items, sid, &name, &no);
+            fx
+        });
+        self.desk_done(fx);
+    }
+
+    /// Every open holder's name and item number on the items it holds or is next for, as it goes by now: a rename
+    /// made some other way (its agent's own, one made before #1722's fix) is followed too. Cheap when all agree.
+    pub(crate) fn desk_holders_follow(&self) {
+        let stale: Vec<String> = self.read(|st| {
+            let mut sids: Vec<String> = st.desk.items.iter().flat_map(|it| [it.holder.as_ref(), it.next_for.as_ref()]).flatten()
+                .filter(|h| h.kind != "crew" && st.sessions.get(&h.sid).is_some_and(|s| h.name != crate::desk::hub::core::desk::shown_name(s) || h.item_no != s.item_no))
+                .map(|h| h.sid.clone()).collect();
+            sids.dedup();
+            sids
+        });
+        for sid in stale {
+            self.desk_holder_renamed(&sid);
+        }
+    }
+}
+
+/// Every item of `items` held (or next) by session `sid` under another name or number, given `name` and `no`: their
+/// ids.
+pub(crate) fn holder_named(items: &mut [crate::desk::DeskItem], sid: &str, name: &str, no: &str) -> Vec<String> {
+    let mut ids = Vec::new();
+    for it in items.iter_mut() {
+        let mut changed = false;
+        for h in [it.holder.as_mut(), it.next_for.as_mut()].into_iter().flatten() {
+            if h.sid == sid && h.kind != "crew" && (h.name != name || h.item_no != no) {
+                h.name = name.to_string();
+                h.item_no = no.to_string();
+                changed = true;
+            }
+        }
+        if changed {
+            ids.push(it.id.clone());
+        }
+    }
+    ids
 }
 
 /// (session, Desk, item) of each open session going by the name Cue gave it for a Desk item before #1722

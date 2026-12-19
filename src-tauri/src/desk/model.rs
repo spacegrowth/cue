@@ -36,6 +36,10 @@ pub struct Holder {
     /// once that session has closed (#1255). Saved.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub machine: String,
+    /// The Desk item its session was started for (#1722, `Session::item_no`), kept so a route back to it once it has
+    /// closed still finds it by its old "<desk>-<n>". Saved.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub item_no: String,
 }
 
 impl Holder {

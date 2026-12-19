@@ -314,13 +314,14 @@ fn waits_instead(st: &mut Store, project: &str, by: &By, id: &str, h: &Holder, a
     None
 }
 
-/// Item `id`'s holder, when `to` names it (by name, or the start of its id: six characters or more) and no session on
-/// the Desk's routes list goes by `to` (#784): the lead can still send it back to the session that did it.
+/// Item `id`'s holder, when `to` names it (as `goes_by` does, #1722, or by its id's first 6+ characters) and no session
+/// on the Desk's routes list goes by `to` (#784): the lead can still send it back to the session that did it.
 fn saved_holder(st: &Store, id: &str, to: &str) -> Option<Holder> {
     let want = to.trim().trim_start_matches('@').to_lowercase();
     let sid = want.strip_prefix("sid:").unwrap_or(&want).trim();
-    let h = st.desk.item(id)?.holder.clone()?;
-    (h.name.to_lowercase() == want || (sid.len() >= 6 && h.sid.to_lowercase().starts_with(sid))).then_some(h)
+    let (it, h) = st.desk.item(id).and_then(|it| Some((it, it.holder.clone()?)))?;
+    let by = |d: &str| crate::desk::session_name::names(d, &h.name, &h.item_no, &want);
+    ((sid.len() >= 6 && h.sid.to_lowercase().starts_with(sid)) || by(st.desk.name_of(&it.project)) || by(st.desk.project_of(&it.project))).then_some(h)
 }
 
 /// Item `id`'s holder when it's with you to check (#784), it has no copy of its own here, its session is gone (closed,

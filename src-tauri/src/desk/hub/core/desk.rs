@@ -154,7 +154,7 @@ pub(crate) fn reach_lead(st: &Store, scope: &str) -> String {
 
 /// Live session `sid` as a holder: a lead when it has a crew.
 pub(crate) fn holder_of(st: &Store, sid: &str) -> Option<Holder> {
-    st.sessions.get(sid).map(|s| Holder { kind: if s.team.is_empty() { "session".into() } else { "lead".into() }, sid: sid.to_string(), name: shown_name(s), lead_sid: String::new(), machine: s.origin.machine.clone() })
+    st.sessions.get(sid).map(|s| Holder { kind: if s.team.is_empty() { "session".into() } else { "lead".into() }, sid: sid.to_string(), name: shown_name(s), lead_sid: String::new(), machine: s.origin.machine.clone(), item_no: s.item_no.clone() })
 }
 
 /// The session of `project` a ROUTE names (`to`): by name (yours or Claude's), by "sid:<start of its id>" or the
@@ -182,7 +182,7 @@ pub(crate) fn resolve(st: &Store, project: &str, to: &str) -> Option<Holder> {
     all.iter().find_map(|s| {
         let t = s.team.iter().find(|t| t.name.to_lowercase() == want)?;
         let agent = if t.agent_id.is_empty() { &t.call } else { &t.agent_id };
-        Some(Holder { kind: "crew".into(), sid: agent.clone(), name: t.name.clone(), lead_sid: s.origin.session_id.clone(), machine: s.origin.machine.clone() })
+        Some(Holder { kind: "crew".into(), sid: agent.clone(), name: t.name.clone(), lead_sid: s.origin.session_id.clone(), machine: s.origin.machine.clone(), item_no: String::new() })
     })
 }
 

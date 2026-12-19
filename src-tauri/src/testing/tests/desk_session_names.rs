@@ -71,6 +71,54 @@ fn a_route_by_the_old_name_or_the_new_reaches_the_session() {
     assert_eq!(w.snapshot().session(&sid)["name"], "Typo footer", "taking another item, it keeps its name");
 }
 
+/// A holder renamed, then closed: its item still says its new name (the Desk and its block), and a route back to it
+/// by its new name or its old "<project>-<n>" finds it, not "has left".
+#[test]
+fn a_renamed_holder_that_closes_keeps_its_new_name_on_its_item_and_both_names_route_back() {
+    for by in ["new", "old"] {
+        let w = World::new();
+        let (_, project) = holder(&w);
+        let l = new_lead(&w, &project);
+        ends(&w, &l, "ITEM: Typo in the footer\nROUTE: #new -> new | why: nobody's near it");
+        w.settle();
+        let (sid, _, no) = held(&w, &project, "Typo in the footer");
+        ends(&w, &sid, &format!("DONE: #{no}"));
+        w.settle();
+        w.hub().rename(&sid, "Footer fixes").unwrap();
+        w.hub().forget(&sid);
+        w.settle();
+        assert!(w.hub().read(|st| st.sessions.get(&sid).is_none()), "closed");
+        let it = item(&desk(&w, &project), "Typo in the footer").clone();
+        assert_eq!(it["holder"]["name"], "Footer fixes", "{by}: {it}");
+        let block = w.hub().desk_summary(&project, &l, false).0;
+        assert!(!block.contains("Typo footer"), "{by}: never its name from before: {block}");
+        let to = if by == "new" { "Footer fixes".to_string() } else { format!("{project}-{no}") };
+        let at = super::desk::sent_to(&w, &l).len();
+        ends(&w, &l, &format!("ROUTE: #{no} -> {to} | why: the shadow is gone too"));
+        w.settle();
+        let told = super::desk::sent_to(&w, &l)[at..].join("\n");
+        assert!(!told.contains("Refused"), "{by}: {told}");
+        assert_eq!(item(&desk(&w, &project), "Typo in the footer")["state"], "working", "{by}: {told}");
+    }
+}
+
+/// A holder renamed before this was followed (or by its agent itself): the next tick puts its name and number on its
+/// items, so they're right before it closes.
+#[test]
+fn an_item_still_saying_its_holders_earlier_name_is_brought_up_to_date() {
+    let w = World::new();
+    let (_, project) = holder(&w);
+    let l = new_lead(&w, &project);
+    ends(&w, &l, "ITEM: Typo in the footer\nROUTE: #new -> new | why: nobody's near it");
+    w.settle();
+    let (sid, _, no) = held(&w, &project, "Typo in the footer");
+    w.hub().write(|st| st.sessions.get_mut(&sid).unwrap().name = "Footer fixes".into());
+    w.hub().write(|st| st.desk.items.iter_mut().filter_map(|i| i.holder.as_mut()).for_each(|h| h.item_no.clear()));
+    w.hub().desk_name_old_sessions();
+    let saved = w.hub().read(|st| st.desk.item(&no).and_then(|i| i.holder.clone())).unwrap();
+    assert_eq!((saved.name.as_str(), saved.item_no.as_str()), ("Footer fixes", no.as_str()));
+}
+
 #[test]
 fn an_open_session_under_its_old_name_is_renamed_once_and_yours_is_kept() {
     let w = World::new();
