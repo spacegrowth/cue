@@ -319,7 +319,7 @@ impl Hub {
         // A new process: teammates of the one before ended with it, however that one went.
         self.write(|st| {
             st.sessions.set_pid(sid, woken.agent_pid);
-            st.sessions.team_process_ended(sid, crate::clock::now_ms());
+            st.sessions.process_ended(sid, crate::clock::now_ms());
         });
         self.changed();
         // A Pi renamed while paused gets its name now it runs, before your message's reply (pi_commands.rs).
@@ -841,7 +841,7 @@ impl Hub {
                 super::peer_sends::peer_wake_failed(st, &sid, &w, &format!("It was resting: Cue started it again, but Claude Code exited ({code}) before taking it."));
             }
             st.sessions.set_pid(&sid, None);
-            st.sessions.team_process_ended(&sid, crate::clock::now_ms());
+            st.sessions.process_ended(&sid, crate::clock::now_ms());
             if again {
                 let code = code.map_or("a signal".to_string(), |c| format!("code {c}"));
                 st.sessions.step_all(&sid, "starting", &format!("Claude Code exited ({code}) before reading it: Cue starts it again, the message kept"));

@@ -109,8 +109,8 @@ impl Hub {
         // prompt, but its answer isn't in yet; Claude Code wakes it when they report. So it waits on
         // them, not on you, and the chat shows them at work. (A message you send goes straight in.)
         let (helpers, background, scripts) = if driven_by.is_empty() && origin.harness == "claude" && !origin.transcript_path.is_empty() {
-            let p = &origin.transcript_path;
-            (crate::steps::running_helpers(p).len() as u64, crate::steps::running_background(p) as u64, crate::steps::running_scripts(p))
+            let (background, scripts) = self.background_left(&origin);
+            (crate::steps::running_helpers(&origin.transcript_path).len() as u64, background, scripts)
         } else {
             (0, 0, Vec::new())
         };

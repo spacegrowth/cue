@@ -211,9 +211,8 @@ impl Hub {
         let with_helpers = self.read(|st| st.sessions.with_helpers());
         for o in with_helpers {
             let left = crate::steps::running_helpers(&o.transcript_path).len() as u64;
-            let background = crate::steps::running_background(&o.transcript_path) as u64;
+            let (background, scripts) = self.background_left(&o);
             let sid = o.session_id.clone();
-            let scripts = crate::steps::running_scripts(&o.transcript_path);
             let changed = self.write(|st| st.sessions.set_helpers(&sid, left) | st.sessions.set_background(&sid, background) | st.sessions.set_running(&sid, &scripts));
             if changed || left == 0 {
                 self.changed();
@@ -239,13 +238,26 @@ impl Hub {
     fn watch_scripts(&self) {
         let with = self.read(|st| st.sessions.with_scripts());
         for o in with {
-            let p = &o.transcript_path;
-            let (background, scripts) = (crate::steps::running_background(p) as u64, crate::steps::running_scripts(p));
+            let (background, scripts) = self.background_left(&o);
             let sid = o.session_id.clone();
             if self.write(|st| st.sessions.set_background(&sid, background) | st.sessions.set_running(&sid, &scripts)) {
                 self.changed();
             }
         }
+    }
+
+    /// How many background tasks of a Claude Code session still run, and its shell commands among them, as its log
+    /// says, less what can't be running any more though no notice of its end came (#1732): nothing at all of a session
+    /// Cue hosts whose process has gone (closed, put to rest, ended with Cue), and no command an earlier process of its
+    /// started (Claude Code started again on the same conversation: its log never says those ended).
+    pub(crate) fn background_left(&self, o: &Origin) -> (u64, Vec<String>) {
+        let sid = o.session_id.as_str();
+        if o.hosted && !self.hosted_for(sid).running(sid) {
+            return (0, Vec::new());
+        }
+        let ended = self.read(|st| st.sessions.agent_ended_ms(sid));
+        let (n, scripts) = crate::steps::background_since(&o.transcript_path, ended);
+        (n as u64, scripts)
     }
 
     /// A background task that failed after running a while (noted by its session's steps feed): on the

@@ -71,6 +71,10 @@ pub struct Session {
     /// its item on the Desk shows it, still in progress, not stopped (#435). "" when none runs.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub running: String,
+    /// When its agent's process last ended as Cue saw it (closed, put to rest, started again; 0 = never seen): a
+    /// background command started before then ended with that process, though no notice of it ever came (#1732).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub agent_ended_ms: u64,
     /// Its agents (background agents and teammates, any state) in the list its chat shows (steps::agent_count): its
     /// cards count these, so a card and its chat say the same "N agents".
     #[serde(default)]

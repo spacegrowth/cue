@@ -4,6 +4,7 @@ mod ask_before;
 mod asks;
 mod asks_closing;
 mod asks_edges;
+mod background_gone;
 mod bars;
 mod caches;
 mod db_faults;

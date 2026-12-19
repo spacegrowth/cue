@@ -68,7 +68,7 @@ impl Hub {
         self.close_agent(sid);
         self.write(|st| {
             st.sessions.set_pid(sid, None);
-            st.sessions.team_process_ended(sid, now_ms());
+            st.sessions.process_ended(sid, now_ms());
         });
         eprintln!("cue: {sid} was idle: its agent is ended, and its next message starts it again");
         self.changed();

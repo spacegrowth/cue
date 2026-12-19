@@ -184,6 +184,20 @@ impl Sessions {
         changed
     }
 
+    /// Its agent's process ended at `now` (closed, put to rest, or a new one started in its place): its teammates in
+    /// that process stopped with it, and so did its background commands (`agent_ended_ms`).
+    pub fn process_ended(&mut self, session_id: &str, now: u64) {
+        if let Some(s) = self.0.get_mut(session_id) {
+            s.agent_ended_ms = now;
+        }
+        self.team_process_ended(session_id, now);
+    }
+
+    /// When its agent's process last ended (see `agent_ended_ms`); 0 when never, or no such session.
+    pub fn agent_ended_ms(&self, session_id: &str) -> u64 {
+        self.0.get(session_id).map_or(0, |s| s.agent_ended_ms)
+    }
+
     /// Sessions at their prompt (not at work, not waiting on their background agents) with background tasks still
     /// running as their turn ended: their counts are followed till those end.
     pub fn with_scripts(&self) -> Vec<Origin> {

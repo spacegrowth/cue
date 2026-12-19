@@ -46,6 +46,7 @@ impl Feed {
         }
         match e.get("type").and_then(Value::as_str) {
             Some("attachment") => self.take_attachment(e, at),
+            Some("queue-operation") => self.take_queued(e, at),
             Some("user") => self.take_user(e, at),
             Some("assistant") if crate::logs::transcript::placeholder_reply(e) => false,
             Some("assistant") => self.take_assistant(e, at),
@@ -67,6 +68,17 @@ impl Feed {
             return true;
         }
         false
+    }
+
+    /// A task notice put in the session's queue (#1732): Claude Code queues one as the task ends, and may never hand
+    /// it to the session as a message (its turn was cut off, or the notice was let go unread), so the queued one is
+    /// the only word of that end in its log. Read again later as a message, it changes nothing (a task ends once).
+    fn take_queued(&mut self, e: &Value, at: u64) -> bool {
+        let text = e.get("content").and_then(Value::as_str).unwrap_or("");
+        if e.get("operation").and_then(Value::as_str) != Some("enqueue") || !text.contains("<task-notification>") {
+            return false;
+        }
+        self.helpers_finished(text, at)
     }
 
     /// A user entry: tool results, a Stop hook's follow-up, or a new prompt (yours, or a wake-up).

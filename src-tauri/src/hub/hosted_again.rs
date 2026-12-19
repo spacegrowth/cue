@@ -18,7 +18,7 @@ impl Hub {
         self.write(|st| {
             st.hosted_waking.remove(sid);
             st.sessions.set_pid(sid, None);
-            st.sessions.team_process_ended(sid, crate::clock::now_ms());
+            st.sessions.process_ended(sid, crate::clock::now_ms());
             st.sessions.unsend_pending(sid, "you stopped it before it read this");
             st.sessions.set_queued(sid, None);
         });
@@ -106,7 +106,7 @@ impl Hub {
         let pending = self.write(|st| {
             st.hosted_waking.remove(sid);
             st.sessions.set_pid(sid, None);
-            st.sessions.team_process_ended(sid, crate::clock::now_ms());
+            st.sessions.process_ended(sid, crate::clock::now_ms());
             st.sessions.step_all(sid, "starting", what);
             st.sessions.all_pending(sid)
         });

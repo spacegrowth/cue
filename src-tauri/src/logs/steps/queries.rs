@@ -162,10 +162,14 @@ pub fn background_heard_ms(path: &str) -> u64 {
     caught_up(path, |feed, _| feed.helpers.iter().filter(|h| h.running()).map(|h| h.heard_ms()).max().unwrap_or(0))
 }
 
-/// Its background shell commands still running (not its agents): each one's description, else its command.
-pub fn running_scripts(path: &str) -> Vec<String> {
+/// `running_background`, and its background shell commands still running among them (each one's description, else
+/// its command), with those started before `ended_ms` left out: they ran in a process of its that has ended since
+/// (#1732), so they ended with it, though no notice came.
+pub fn background_since(path: &str, ended_ms: u64) -> (usize, Vec<String>) {
     caught_up(path, |feed, _| {
-        feed.helpers.iter().filter(|h| h.script && h.running()).map(|h| if h.desc.trim().is_empty() { h.command.clone() } else { h.desc.clone() }).collect()
+        let live: Vec<&Helper> = feed.helpers.iter().filter(|h| h.running() && !(h.script && h.started_ms < ended_ms)).collect();
+        let scripts = live.iter().filter(|h| h.script).map(|h| if h.desc.trim().is_empty() { h.command.clone() } else { h.desc.clone() }).collect();
+        (live.len(), scripts)
     })
 }
 
