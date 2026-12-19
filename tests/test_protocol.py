@@ -95,6 +95,19 @@ def finish(proc):
     return json.loads(out)["hookSpecificOutput"]["decision"] if out.strip() else None
 
 
+def finish_prompt(proc):
+    """A prompt hook's reply is no decision: it's the words only the agent reads (hook/mod.rs). On Claude Code, how
+    the session writes (reply_style.rs) goes on every prompt; this private Cue's setting was never set, so it's
+    Short + full (#1741). Before, these tests read it with finish() and found no "decision" (#1768)."""
+    out = proc.stdout.read()
+    proc.wait(5)
+    o = json.loads(out)["hookSpecificOutput"]
+    assert o["hookEventName"] == "UserPromptSubmit", o
+    assert o["additionalContext"].startswith("How you write (Cue's setting, Short + full)"), o
+    assert "decision" not in o, "a prompt is never answered as a permission"
+    return o["additionalContext"]
+
+
 # ---------------------------------------------------------------- tests
 
 def test_probe_answers_with_how_cue_is_holding_up():
@@ -206,7 +219,7 @@ def test_waiting_lifecycle():
     finish(start_hook("stop", p))  # a second Stop replaces, never duplicates
     time.sleep(0.3)
     assert len(pending_for(sid, "waiting")) == 1
-    finish(start_hook("prompt", {"session_id": sid, "cwd": "/tmp/cue-wait"}))  # you replied in the terminal
+    finish_prompt(start_hook("prompt",{"session_id": sid, "cwd": "/tmp/cue-wait"}))  # you replied in the terminal
     wait_for(lambda: not pending_for(sid, "waiting"), "waiting card to clear")
 
 
@@ -602,7 +615,7 @@ def session_state(sid):
 
 def test_a_usage_limit_pauses_the_session_without_a_card():
     sid = SID + "-limit"
-    finish(start_hook("prompt", {"session_id": sid, "cwd": "/tmp/cue-limit", "prompt": "ok do all"}))
+    finish_prompt(start_hook("prompt",{"session_id": sid, "cwd": "/tmp/cue-limit", "prompt": "ok do all"}))
     wait_for(lambda: (session_state(sid) or {}).get("state") == "working", "working")
     finish(start_hook("failure", {"session_id": sid, "cwd": "/tmp/cue-limit", "hook_event_name": "StopFailure", "error_type": "rate_limit",
                                   "error_details": "You've hit your session limit · resets 4:10am (America/Los_Angeles)"}))
@@ -616,7 +629,7 @@ def test_a_usage_limit_pauses_the_session_without_a_card():
     finish(start_hook("stop", {"session_id": other, "cwd": "/tmp/cue-limit2", "transcript_path": "", "last_assistant_message": "done"}))
     wait_for(lambda: session_state(sid)["limit"]["resets_ms"] <= time.time() * 1000 + 1000, "limit lifted")
     assert session_state(sid)["state"] == "limited", "still paused until you resend"
-    finish(start_hook("prompt", {"session_id": sid, "cwd": "/tmp/cue-limit", "prompt": "ok do all"}))
+    finish_prompt(start_hook("prompt",{"session_id": sid, "cwd": "/tmp/cue-limit", "prompt": "ok do all"}))
     s = wait_for(lambda: (lambda x: x if x["state"] == "working" else None)(session_state(sid)), "working again")
     assert "limit" not in s
 
@@ -650,7 +663,7 @@ def test_a_turn_that_died_without_a_hook_is_caught_from_its_transcript():
     t = tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False)
     t.write(json.dumps({"type": "user", "message": {"role": "user", "content": "ok do all"}}) + "\n")
     t.close()
-    finish(start_hook("prompt", {"session_id": sid, "cwd": "/tmp/cue-silent", "prompt": "ok do all", "transcript_path": t.name}))
+    finish_prompt(start_hook("prompt",{"session_id": sid, "cwd": "/tmp/cue-silent", "prompt": "ok do all", "transcript_path": t.name}))
     wait_for(lambda: (session_state(sid) or {}).get("state") == "working", "working")
     # The API refused the turn: Claude Code writes its synthetic reply, and no Stop hook runs.
     with open(t.name, "a") as f:
