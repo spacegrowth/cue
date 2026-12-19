@@ -5,6 +5,7 @@
 // compared with their baselines (shots.mjs).
 import { test, expect, openDesk } from "./cue.mjs";
 import { compareShot } from "./shots.mjs";
+import { PNG } from "pngjs";
 
 const SCREEN = { width: 1512, height: 982 };
 const NOTCH = { width: 560 + 2 * 14, height: Math.round(SCREEN.height * 0.5) };
@@ -29,6 +30,35 @@ async function expectAbove(field) {
   expect(at.gap).toBeGreaterThanOrEqual(0);
   expect(at.gap).toBeLessThan(10);
   expect(Math.abs(at.left)).toBeLessThan(2);
+}
+
+/** #1812: the line sits centred in the band over the box. Read from its drawn pixels (the ink, not the line box, whose
+ *  leading isn't even): the space over the ink and under it within 1px, and the icon's, the capitals' and the name's
+ *  centres within 1px of each other. Run at 2x (a Retina screen), so half pixels count. */
+async function expectCentred(page, field) {
+  const box = await field.evaluate((f) => {
+    const foot = f.closest(".foot"), l = foot.querySelector(".composer > .field-lead"), fr = foot.getBoundingClientRect();
+    const span = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.right]; };
+    return { top: fr.top + parseFloat(getComputedStyle(foot).borderTopWidth), bottom: f.getBoundingClientRect().top, left: fr.left, width: fr.width,
+      icon: span(l.querySelector("svg")), name: span(l.querySelector("span")) };
+  });
+  const png = PNG.sync.read(await page.screenshot({ clip: { x: box.left, y: box.top, width: box.width, height: box.bottom - box.top }, scale: "device" }));
+  const s = png.width / box.width, px = (x, y) => png.data.subarray((y * png.width + x) * 4, (y * png.width + x) * 4 + 3);
+  const bg = px(png.width - 4, png.height >> 1);
+  /** Top, bottom and centre (CSS px from the band's top) of what's drawn between x0 and x1. */
+  const ink = (x0, x1) => {
+    let top = null, bot = null;
+    for (let y = 0; y < png.height; y++) for (let x = Math.max(0, Math.round((x0 - box.left) * s)); x < Math.min(png.width, Math.round((x1 - box.left) * s)); x++) {
+      const p = px(x, y);
+      if (Math.abs(p[0] - bg[0]) + Math.abs(p[1] - bg[1]) + Math.abs(p[2] - bg[2]) > 60) { if (top == null) top = y; bot = y; }
+    }
+    return { top: top / s, bottom: (bot + 1) / s, centre: (top + bot + 1) / 2 / s };
+  };
+  const all = ink(box.left, box.left + box.width);
+  const at = { over: all.top, under: box.bottom - box.top - all.bottom };
+  expect(Math.abs(at.over - at.under), JSON.stringify(at)).toBeLessThanOrEqual(1);
+  const c = [ink(...box.icon).centre, ink(box.icon[1] + 1, box.name[0] - 14).centre, ink(box.name[0] + 12, box.name[1]).centre];
+  expect(Math.max(...c) - Math.min(...c), JSON.stringify(c)).toBeLessThanOrEqual(1);
 }
 
 /** Settled for a screenshot: no focus, fonts in, two frames drawn. */
@@ -126,4 +156,30 @@ test("notch: a crew lead that runs no Desk keeps the plain box", async ({ cue, p
   await expect(page.locator('.m-chat textarea[data-text="s:lead"]')).toHaveCount(1);
   await expect(page.locator(".m-chat .field-lead")).toHaveCount(0);
   await expect(page.locator(".m-chat .field.to-lead")).toHaveCount(0);
+});
+
+// #1812: "This text is actually not centered." The line sat 12px under the band's top and 5px over the box.
+test.describe("the line is centred in the band over the lead's box (2x)", () => {
+  test.use({ deviceScaleFactor: 2 });
+  for (const scheme of ["light", "dark"]) {
+    test(`main window (${scheme})`, async ({ page, cue }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await cue.open("desk", { frozen: true });
+      await openDesk(page);
+      await settle(page);
+      await expectCentred(page, page.locator('.dk-right [data-desk-page="dispatcher"] .foot .field'));
+    });
+    test(`notch (${scheme})`, async ({ cue, page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.setViewportSize(NOTCH);
+      await page.addInitScript((h) => Object.defineProperty(Screen.prototype, "height", { get: () => h }), SCREEN.height);
+      await cue.openMini("desk", "notch", { frozen: true });
+      await page.evaluate(() => document.body.dispatchEvent(new MouseEvent("mouseenter")));
+      await page.locator('.m-tab.on[data-mopen="lead"]').waitFor();
+      await page.waitForTimeout(300);
+      await settle(page);
+      await expectCentred(page, page.locator(".m-chat .foot .field"));
+    });
+  }
 });

@@ -64,6 +64,8 @@ test("the lead's box, Listen and Read sit where a session's chat on the Board ha
   await page.locator('.working[data-session="eng"]').first().click();
   await boardCard(page).locator("[data-listen]").first().waitFor();
   const board = await layout(boardCard(page));
+  const padTop = (card) => card.locator(".foot").first().evaluate((f) => parseFloat(getComputedStyle(f).paddingTop));
+  const boardPad = await padTop(boardCard(page));
   await cue.open("desk");
   await cue.change(reply, { sid: "lead", LONG });
   await cue.change(working, "lead");
@@ -72,11 +74,13 @@ test("the lead's box, Listen and Read sit where a session's chat on the Board ha
   await deskShowStrip(page);
   await deskCard(page).locator("[data-listen]").first().waitFor();
   const desk = await layout(deskCard(page));
-  // The lead's foot is taller by its "To the Desk lead" line above the box and the gap under it (#1789), and only by
-  // that; the rest sits as on the Board.
+  // The lead's foot is taller by its "To the Desk lead" line above the box and the gap under it (#1789), less the band's
+  // top padding it gives up so the line sits centred in the band (#1812), and only by that; the rest sits as on the Board.
   const line = await deskCard(page).locator(".foot .composer > .field-lead").evaluate((el) => Math.round(el.nextElementSibling.getBoundingClientRect().top - el.getBoundingClientRect().top));
   expect(line).toBeGreaterThan(0);
-  expect(desk.footH - board.footH).toBe(line);
+  const deskPad = await padTop(deskCard(page));
+  expect(boardPad - deskPad).toBeGreaterThan(0);
+  expect(desk.footH - board.footH).toBe(line - (boardPad - deskPad));
   expect({ ...desk, footH: 0 }).toEqual({ ...board, footH: 0 });
 });
 
