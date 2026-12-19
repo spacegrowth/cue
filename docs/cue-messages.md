@@ -56,7 +56,11 @@ teammate's "not done" after a failed finish is the same line as above.
 | Lead's note | The lead's NOTE: (an item on any Desk; another Desk's lead is named), or a ROUTE back with a why while finishing | desk_route.rs | Told X · #id the lead's note: “…” |
 | Moved | The item went to another session | desk_route.rs `moved_words` | Told X · #id moved to Y: stop work on it |
 | Parked | PARK on a queued item | desk_unstick.rs | Told X · #id parked: off its list |
-| Paused | The lead's PAUSE | desk_unstick.rs `pause_words` | Asked X · #id paused (why): stop at a clean point |
+| Parked mid-work | PARK on an item at work (#1727) | desk_pause_park.rs | Asked X · #id parked (why): stop at a clean point |
+| Paused before it started | PAUSE on a queued item (#1727) | park.rs `shelve` | Told X · #id paused: don't start it |
+| Back on its list | Start or Resume on a queued item it was queued for (#1727) | park.rs `restore` | Told X · #id back on its list |
+| Unparked | Start on an item parked at work (#1727) | desk_pause_park.rs | Told X · #id unparked: carry on |
+| Paused | The lead's PAUSE | desk_unstick.rs, park.rs `stop_words` | Asked X · #id paused (why): stop at a clean point |
 | Resumed | The lead's RESUME | desk_unstick.rs | Told X · #id resumed: carry on |
 | Copy taken back | The lead's TAKE COPY | desk_unstick.rs | Told X · #id copy taken back: stop work on it |
 | Closed | CLOSE: its work is already on a branch | desk_unstick.rs | Told X · #id closed: already on main |

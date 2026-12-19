@@ -351,17 +351,21 @@ async function deskAct(id, act, el = null) {
   try {
     const it = await invoke("desk_item_act", { id, act, text: el?.dataset.on || el?.dataset.path || "" });
     if (act === "drop") deskOpen = null;
-    // Pause / Resume (#982): its new state drawn now, so it moves to or from Paused without waiting for the Desk's next update.
-    if ((act === "pause" || act === "resume") && it?.state) {
-      const had = (state.desk?.projects || []).flatMap((p) => p.items || []).find((x) => x.id === id);
-      if (had) Object.assign(had, it);
-    }
+    if (["pause", "resume", "park", "start_now"].includes(act) && it?.state) deskActDrawn(id, it);
     // A plain retry that stopped once more: what stopped it this time, in git's own words when it said any.
     if (act === "rerun" && it?.finish?.question) toast(`Stopped again. ${it.finish.question}`, 8000);
     if (act === "clear_land" && it?.finish?.question) toast(`Cleared, and it stopped again. ${it.finish.question}`, 8000);
   }
   catch (e) { toast(String(e), 5000); }
   renderMain();
+}
+/** Pause / Resume (#982), Park and Start (#1727) on item `id`: its new state `it` drawn now, so it moves to or from
+ *  Paused or Parked without waiting for the Desk's next update. A mark the answer leaves out is gone. */
+function deskActDrawn(id, it) {
+  const had = (state.desk?.projects || []).flatMap((p) => p.items || []).find((x) => x.id === id);
+  if (!had) return;
+  for (const k of ["paused", "park_due", "parked_from", "held"]) if (!(k in it)) delete had[k];
+  Object.assign(had, it);
 }
 /** Start now's warning (#712): where the item waits already has as many of the Desk's items at work as its number
  *  there. Raise it by one and start now (Enter), or keep waiting (Esc); at the most it can take, only keep waiting. */

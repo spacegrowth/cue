@@ -933,11 +933,11 @@ test("an item's page has no row of Start and Park buttons, only a ⋯ that opens
   await expect(more.locator("svg")).toHaveCount(1);
   await expect(more).toHaveAttribute("aria-label", "More");
   await expect(side.locator('[data-desk-act="start_now"], [data-desk-act="park"]')).toHaveCount(0);
-  // Open: Start now and Park, as a menu, whole inside the window.
+  // Open: Start now, Pause and Park, as a menu, whole inside the window.
   await more.click();
   const menu = side.locator(".dk-moremenu");
   await expect(menu).toHaveAttribute("role", "menu");
-  await expect(menu.locator('[role="menuitem"]')).toHaveText(["Start now", "Park", "Drop this item"]);   // no session on it: Drop this item in its ⋯ too (#1147)
+  await expect(menu.locator('[role="menuitem"]')).toHaveText(["Start now", "Pause", "Park", "Drop this item"]);   // no session on it: Drop this item in its ⋯ too (#1147); Pause on it too (#1727)
   const box = await menu.boundingBox(), vp = page.viewportSize();
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.y + box.height).toBeLessThanOrEqual(vp.height);

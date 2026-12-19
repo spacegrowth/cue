@@ -180,8 +180,10 @@ function deskFinStep(i) {
   // Its Desk's own check or after-landing step under way on it (#783): which one, from the line over the Desk.
   const live = deskNowLineFor(i);
   const since = f.at ? ` · since ${clockAt(f.at)}` : "";
-  // Its Desk is paused (#969): it lands once you press Resume.
-  if (deskPauseHeld(i)) return `Held till you press Resume · the Desk is paused${since}`;
+  // Its Desk, or it (#1727), is paused (#969): it lands once you press Resume.
+  // Being parked (#1727): its landing stops at its next safe point, then it's parked.
+  if (deskParking(i)) return `Parking · its landing stops at its next safe point${since}`;
+  if (deskPauseHeld(i)) return `Held till you press Resume · ${i.paused ? "paused" : "the Desk is paused"}${since}`;
   // Waiting for the next install: when it goes in, or what holds it, whatever else is under way on main (#999).
   if (f.step === "queued" && !f.now && (!f.wait || f.wait === DESK_FULL_RUN_WAIT)) return deskQueuedLine(i, live);
   if (live) return live;

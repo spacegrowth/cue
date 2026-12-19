@@ -72,7 +72,7 @@ fn extra(m: &Moment) -> Vec<(&'static str, &'static str)> {
     add(m.after_landing, "run_again", "RUN AGAIN: #<id>      (an item on main whose steps after landing or install never ran or stopped: run them now; more in desk:landing)");
     add(m.landing_line, "land_first", "LAND FIRST: #<id> | why: <reason>      (move an item waiting in the landing line up, so it lands next)");
     add(m.paused, "resume", "RESUME: #<id> | why: <reason>      (a paused item carries on; RESUME: why: … with no #<id> picks a paused Desk back up; more in desk:pause-park)");
-    add(m.parked, "unpark", "UNPARK: #<id> — why: “<their words>”      (only when the owner asks in the message you're answering, quoting the words that ask for it: a parked item is new again, to route)");
+    add(m.parked, "unpark", "UNPARK: #<id> — why: “<their words>”      (only when the owner asks in the message you're answering, quoting the words that ask for it: a parked item goes back where it was; one that was new you route)");
     add(m.picks, "picked", "PICKED: #<id> | <option> | add: <anything more they asked for>      (the owner picked an option of an item in words, in your chat; more in desk:picks)");
     add(m.other_desks, "hold", "HOLD: #<id> | area: <files or globs> | till: <it lands, or a time> | why: <reason>      (an item will move or rewrite that part of the code another Desk on this repository may touch; UNHOLD: #<id> lifts it; more in desk:other-desks)");
     add(m.other_desks, "tell_desk", "TELL DESK: <Desk's name> | <words>      (to another Desk's lead, on any repository; TELL DESKS: <words> to all on this one)");
@@ -105,7 +105,7 @@ pub(crate) fn moment(st: &Store, project: &str, items: &[DeskItem], desk_paused:
         copy_wait: items.iter().any(|i| crate::desk::hub::landing::trees::in_line(i)),
         landing_line: finishing >= 2,
         waiting_after: items.iter().any(|i| i.after.is_some() && i.holder.is_none()),
-        paused: desk_paused || items.iter().any(|i| i.state == "paused"),
+        paused: desk_paused || items.iter().any(|i| i.state == "paused" || i.paused.is_some()),
         parked: items.iter().any(|i| i.state == "held"),
         picks: items.iter().any(|i| !i.next.is_empty() && i.picked.is_empty()),
         other_desks: st.desk.spaces.keys().any(|d| d != project && crate::desk::holds::repo_key(st, d) == repo),

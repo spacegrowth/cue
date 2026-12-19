@@ -84,11 +84,11 @@ pub(crate) fn release_landed(st: &mut Store, id: &str, now: u64, fx: &mut Effect
     }
 }
 
-/// Item `id` leaves the queue without being done (dropped, parked), and it waited on `ahead`: what was queued after
+/// Item `id` leaves the queue without being done (dropped), and it waited on `ahead`: what was queued after
 /// it waits on `ahead` in its place while that one is still to be done (the queue keeps them off the same files, as
-/// MERGE and Put before hand a wait on), else starts now (`release`).
+/// MERGE and Put before hand a wait on; a parked `ahead` still counts, #1727), else starts now (`release`).
 pub(crate) fn hand_on(st: &mut Store, id: &str, ahead: Option<&str>, now: u64, fx: &mut Effects) {
-    let open = ahead.filter(|a| *a != id).filter(|a| st.desk.item(a).is_some_and(|w| !matches!(w.state.as_str(), "done" | "held")));
+    let open = ahead.filter(|a| *a != id).filter(|a| st.desk.item(a).is_some_and(|w| w.state != "done"));
     if let Some(a) = open {
         for it in st.desk.items.iter_mut().filter(|i| i.after.as_deref() == Some(id) && i.state == "queued") {
             it.after = Some(a.to_string());

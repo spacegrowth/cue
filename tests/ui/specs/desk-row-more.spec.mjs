@@ -25,12 +25,12 @@ async function open(page, cue, size = LAPTOP) {
   await expect(row(page, "p1")).toHaveCount(1);
 }
 
-test("a row's ⋯ holds only Start now, Park and Drop, and opening it doesn't open the item; its page keeps its own menu", async ({ page, cue }) => {
+test("a row's ⋯ holds only Start now, Pause, Park and Drop, and opening it doesn't open the item; its page keeps its own menu", async ({ page, cue }) => {
   await open(page, cue);
   // Up next: d4 waits on d3 and has a session. No Put it before… here: that stays on its page.
   await dots(page, "d4").click();
   await expect(menu(page)).toHaveAttribute("role", "menu");
-  await expect(menu(page).locator('[role="menuitem"]')).toHaveText(["Start now", "Park", "Drop this item"]);
+  await expect(menu(page).locator('[role="menuitem"]')).toHaveText(["Start now", "Pause", "Park", "Drop this item"]);
   // Nothing opened: no row lit, the lead's chat still in the middle.
   await expect(page.locator(".dkn-items .on[data-desk-item]")).toHaveCount(0);
   await expect(page.locator(".dk-right .dkn-ib")).toHaveCount(0);
@@ -41,21 +41,21 @@ test("a row's ⋯ holds only Start now, Park and Drop, and opening it doesn't op
   await expect(row(page, "d4")).toHaveClass(/\bon\b/);
   const side = page.locator(".dk-right");
   await openMore(side);
-  await expect(side.locator(".dk-moremenu [role='menuitem']")).toHaveText(["Start now", "Put it before Search stays centred", "Park"]);
+  await expect(side.locator(".dk-moremenu [role='menuitem']")).toHaveText(["Start now", "Put it before Search stays centred", "Pause", "Park"]);
   // One menu at a time: the row's ⋯ shuts the page's.
   await dots(page, "d4").click();
   await expect(page.locator(".dk-moremenu")).toHaveCount(1);
   await expect(menu(page)).toHaveCount(1);
 });
 
-test("Waiting on you, Working, Up next and Parked: Start now and Park wherever nothing is at work yet, Drop on all but done", async ({ page, cue }) => {
+test("Waiting on you, Working, Up next and Parked: Start now wherever nothing is at work yet, Pause and Park on all but parked or done (#1727), Drop on all but done", async ({ page, cue }) => {
   await open(page, cue);
   const cases = [
-    ["d1", ["Start now", "Drop this item"]],   // asks you, its session stopped: Start now wakes it
-    ["d3", ["Start now", "Drop this item"]],   // working, stopped
-    ["d5", ["Pause", "Drop this item"]],       // at work: nothing to start or park; Pause stops it (#982)
-    ["d2", ["Drop this item"]],                // ready to check
-    ["d6", ["Start now", "Park", "Drop this item"]],   // new, couldn't be given out
+    ["d1", ["Start now", "Pause", "Park", "Drop this item"]],   // asks you, its session stopped: Start now wakes it
+    ["d3", ["Start now", "Pause", "Park", "Drop this item"]],   // working, stopped
+    ["d5", ["Pause", "Park", "Drop this item"]],       // at work: Pause stops it (#982), Park takes it off (#1727)
+    ["d2", ["Pause", "Park", "Drop this item"]],       // ready to check (#1727)
+    ["d6", ["Start now", "Pause", "Park", "Drop this item"]],   // new, couldn't be given out
   ];
   for (const [id, want] of cases) {
     await dots(page, id).click();

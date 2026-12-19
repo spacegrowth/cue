@@ -24,6 +24,7 @@ mod desk_check_line;
 mod desk_held;
 mod desk_yes_by_lead;
 mod desk_pause;
+mod desk_pause_park;
 mod desk_delivery;
 mod kept_cue_whose;
 mod desk_sending_restart;

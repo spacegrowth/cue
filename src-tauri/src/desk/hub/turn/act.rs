@@ -69,8 +69,7 @@ fn acted_on(st: &mut Store, id: &str, act: &str, text: &str, now: u64) -> Result
     if act == "retry" {
         return crate::desk::hub::turn::resend::retry(st, id, text, now);
     }
-    // Parked (#385, #391): Park puts an item nobody is at work on there; Start on a held one makes it new again,
-    // for the lead to route as any new item.
+    // Parked (#385, #391, #1727): Park puts an item in any state there; Start on a held one puts it back where it was.
     let held = st.desk.item(id).is_some_and(|i| i.state == "held");
     // "park" (#391); "hold", its first name, still works.
     let act = if act == "park" { "hold" } else { act };
@@ -164,15 +163,16 @@ fn pause_or_resume(st: &mut Store, id: &str, act: &str, now: u64, fx: &mut Effec
 /// Why an item you paused from its ⋯ menu is paused (#982; ui/desk/away.js DESK_YOU_PAUSED_WHY).
 pub(crate) const YOU_PAUSED_WHY: &str = "you paused it";
 
-/// Park (`hold`) item `id`, or Start on a parked one: new again, for the lead to route.
+/// Park (`hold`) item `id`, in any state (#1727), or Start on a parked one: back where it was as it was parked.
 fn park(st: &mut Store, id: &str, act: &str, text: &str, now: u64, fx: &mut Effects) -> Result<(), String> {
     let project = st.desk.item(id).ok_or("no such item")?.project.clone();
     let (words, whom) = if act == "hold" {
-        crate::desk::hub::stall::unstick::hold(st, "You", id, text, now, fx).map_err(|e| e.split_once(": ").map_or(e.clone(), |(_, w)| w.to_string()))?;
-        ("Parked it", "nothing starts it till you press Start")
+        let done = crate::desk::hub::stall::park::hold(st, "You", id, text, now, fx).map_err(|e| e.split_once(": ").map_or(e.clone(), |(_, w)| w.to_string()))?;
+        if done.starts_with("Parking") { ("Park", "its landing stops at its next safe point, then it's parked") } else { ("Parked it", "nothing starts it till you press Start") }
     } else {
-        crate::desk::hub::stall::unstick::unhold(st, id, now, fx)?;
-        ("Start", "no longer parked: queued as a new item")
+        let back = st.desk.item(id).map_or("", crate::desk::hub::stall::park::back_words);
+        crate::desk::hub::stall::park::unhold(st, id, now, fx)?;
+        ("Start", if back.starts_with("it's new") { "no longer parked: queued as a new item" } else { back })
     };
     you_wrote(st, &project, id, words, whom, now, fx);
     Ok(())

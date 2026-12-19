@@ -438,6 +438,9 @@ function deskCShort(i) {
   const amber = (t) => [t, "amber"];
   if (i.state !== "done" && deskCircleOf(i)) return amber("Stuck in a circle");
   if (deskFeat(i) && ["work", "q"].includes(deskFeatState(i)) && !deskToCheck(i)) return [deskFeatBar(i), ""];
+  // Paused while it's with you to check, or being parked mid-landing (#1727).
+  if (deskToCheck(i) && i.paused) return ["Paused · ready to check", ""];
+  if (deskParking(i)) return ["Parking at a safe point", ""];
   if (deskToCheck(i)) return [deskTrying(i) ? "Ready to try" : deskInstallWait(i) ? "Waiting for install" : "Not on main yet", ""];
   if (i.state === "done") return [deskB2Status(i)[0], ""];
   if (i.state === "held") return ["Parked", ""];
@@ -529,7 +532,7 @@ function deskCRow(i, working = false) {
   const whereHtml = where ? `<span class="dkn-where">${machHtml}</span>` : "";
   return `<div class="dk-it dkn-row${on ? " on" : ""}${i.state === "needs_you" ? " ask" : ""}${deskCQuietIds.has(i.id) ? " quiet" : ""}${(deskToCheck(i) && deskLooksSoon.has(i.id)) || deskCStays(i) ? " soon" : ""}${deskLeaveStyle(i.id)}" role="button" tabindex="0" data-desk-item="${esc(i.id)}"><div class="dkn-t"><span class="dkn-tt">${esc(i.title)}</span>${deskCLine(i)}<span class="dkn-sub">${subHtml}</span>${whereHtml}</div><div class="dkn-pl">${deskCStrip(i)}</div>${deskCOk(i)}${deskCRowMore(i)}${deskWaitedHtml(i)}</div>`;
 }
-/** A row's ⋯ (#839): Start now, Park, Pause or Resume (#982) and Drop (page.js deskRowMoreItems), without opening the item. Shown as you point
+/** A row's ⋯ (#839): Start now, Park, Pause or Resume (#982; any state, #1727) and Drop (page.js deskRowMoreItems), without opening the item. Shown as you point
  *  at the row and on the open one (desk-c.css .dkn-rwrap); "" when nothing fits. */
 const deskCRowMore = (i) => deskMore(i, deskRowMoreItems(i), "rmore");
 /** A row in Up next or Done today, on the green: #id and title (a grip on the ones you can drag), and a line under it. */

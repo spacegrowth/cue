@@ -261,9 +261,9 @@ fn stopped_turn_ends(w: &World, h: &str) {
     w.settle();
 }
 
-/// Only an item at work can be paused; the lead is told why not.
+/// The lead pauses an item not started yet too (#1727): it's taken off the queue and shown paused, not refused.
 #[test]
-fn the_lead_cant_pause_an_item_that_isnt_at_work() {
+fn the_lead_pauses_an_item_that_isnt_at_work_yet() {
     let w = World::new();
     let (_, project, _, _) = routed_with(&w, |_, _, _| {}, |_, _, _| {});
     let l = lead_of(&w, &project);
@@ -273,7 +273,9 @@ fn the_lead_cant_pause_an_item_that_isnt_at_work() {
     ends(&w, &l, &format!("PAUSE: #{f} | why: later"));
     w.advance(1000);
     w.settle();
-    assert!(sent_to(&w, &l).iter().any(|t| t.contains(&format!("#{f} not paused: only an item at work can be paused (it's new)"))), "{:?}", sent_to(&w, &l));
+    assert!(!sent_to(&w, &l).iter().any(|t| t.contains(&format!("#{f} not paused"))), "{:?}", sent_to(&w, &l));
+    let it = item(&w, &project, "Footer");
+    assert_eq!((it["state"].as_str(), it["paused"][1].as_str()), (Some("paused"), Some("later")), "{it}");
 }
 
 fn lead_summary(w: &World, project: &str, l: &str) -> String {
@@ -317,7 +319,7 @@ fn a_held_item_waits_on_its_shelf_until_you_start_it() {
     let it = item(&w, &project, "Dark sidebar");
     assert!(it["state"] == "new" && it["held"].is_null(), "{it}");
     assert!(sent_to(&w, &l).iter().any(|t| t.contains(&format!("New item #{id}"))), "{:?}", sent_to(&w, &l));
-    // The lead parks one as you asked; one at work can't be parked; HOLD still works.
+    // The lead parks one as you asked, one at work too (#1727); HOLD still works.
     ends(&w, &l, "ITEM: task | Tidy the README | done when: it reads well\nPARK: #new | why: the owner wants it later");
     w.advance(1000);
     w.settle();
@@ -327,7 +329,7 @@ fn a_held_item_waits_on_its_shelf_until_you_start_it() {
     ends(&w, &l, &format!("HOLD: #{busy} | why: later"));
     w.advance(1000);
     w.settle();
-    assert!(sent_to(&w, &l).iter().any(|t| t.contains(&format!("#{busy} not parked: only an item nobody is at work on"))), "{:?}", sent_to(&w, &l));
+    assert_eq!(item(&w, &project, "Header jumps")["state"], "held", "one at work is parked too");
     ends(&w, &l, "ITEM: task | Trim the logs | done when: they're short\nHOLD: #new | why: later");
     w.advance(1000);
     w.settle();

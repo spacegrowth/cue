@@ -638,17 +638,25 @@ const deskPausedWithDesk = (i) => i?.state === "paused" && i.paused?.[1] === DES
 const DESK_YOU_PAUSED_WHY = "you paused it";
 /** Whether item `i` is paused by your Pause in its ⋯ menu, not by its lead or the Desk's Pause. */
 const deskPausedByYou = (i) => i?.state === "paused" && i.paused?.[1] === DESK_YOU_PAUSED_WHY;
-/** Item `i`'s Pause or Resume for its ⋯ menu (#982), as menu choice `m(act, label)`: Pause on one at work (its holder
- *  on it, not stopped), Resume on a paused one; "" for any other, and Resume waits for the Desk's own Resume while
- *  the Desk is paused (what it would send is held till then). */
+/** Item `i`'s Pause or Resume for its ⋯ menu (#982, #1727), as menu choice `m(act, label)`: Pause on one in any state
+ *  but done or parked (at work, queued, finishing, to check), Resume on a paused one; Resume waits for the Desk's own
+ *  Resume while the Desk is paused (what it would send is held till then). */
 function deskPauseMi(i, m) {
-  if (i.state === "working" && i.holder && !i.stopped && !deskFinishing(i)) return m("pause", "Pause");
-  if (i.state === "paused" && !deskOf(i.project)?.paused?.on) return m("resume", "Resume");
-  return "";
+  if (i.paused || i.state === "paused") return deskOf(i.project)?.paused?.on ? "" : m("resume", "Resume");
+  return ["done", "dropped", "held"].includes(i.state) ? "" : m("pause", "Pause");
 }
-/** Whether finishing item `i` waits for its Desk's Resume to land (#969, pause.rs landing_held): its Desk paused and
- *  nothing of its landing begun yet. One already landing or installing finishes. */
-const deskPauseHeld = (i) => !!deskOf(i?.project)?.paused?.on && deskFinishing(i) && !i.finish?.question && ["commit", "line", "queued"].includes(i.finish?.step);
+/** Item `i`'s Park for its ⋯ menu (#1727): on one in any state but done or parked already, or being parked. */
+const deskParkMi = (i, m) => (["done", "dropped", "held"].includes(i.state) || i.park_due ? "" : m("park", "Park"));
+/** Pause (or Resume) and Park, as one item's ⋯ menu choices (#1727). */
+function deskPauseParkMi(i) {
+  const m = (act, label) => `<button role="menuitem" data-desk-act="${esc(act)}" data-id="${esc(i.id)}"><span>${esc(label)}</span></button>`;
+  return deskPauseMi(i, m) + deskParkMi(i, m);
+}
+/** Whether item `i` is being parked (#1727): its landing stops at its next safe point, then it's parked. */
+const deskParking = (i) => !!i?.park_due && deskFinishing(i);
+/** Whether finishing item `i` waits for a Resume to land (#969, pause.rs landing_held): its Desk or itself (#1727)
+ *  paused and nothing of its landing begun yet. One already landing or installing finishes. */
+const deskPauseHeld = (i) => (!!deskOf(i?.project)?.paused?.on || !!i?.paused) && deskFinishing(i) && !i.finish?.question && ["commit", "line", "queued"].includes(i.finish?.step);
 /** The line under the Items head while the Desk is paused (#969): "Paused 12m · 2 items stopped · 1 landing held ·
  *  1 waiting to start · 3 messages held", the parts with nothing left out. */
 function deskPausedLine(d) {

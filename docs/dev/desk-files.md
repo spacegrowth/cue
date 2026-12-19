@@ -96,7 +96,8 @@ in `ui/`.
 | `core/spaces.rs` | A Desk's identity and workspace |
 | `stall/stall.rs` | A turn that ended on an item with no DONE: it waits on you, and the holder is asked once |
 | `stall/stuck.rs` | A holder stuck mid-turn (silent, or on an unanswered prompt): its lead is told once per spell |
-| `stall/unstick.rs` | The lead unsticking its Desk: CLOSE, TAKE COPY, LAND FIRST, START, and PAUSE / RESUME of one item |
+| `stall/unstick.rs` | The lead unsticking its Desk: CLOSE, TAKE COPY, LAND FIRST, START; its PAUSE / RESUME / PARK lines call `stall/park.rs` |
+| `stall/park.rs` | Pause and Park of one item in any state (#1727): what each keeps, a landing stopped at a safe point, Resume / Start back where it was |
 | `away/pause.rs` | Pausing a whole Desk: every session stops at a safe point, queued items wait, Resume picks it all up |
 | `lead/stop_lead.rs` | A landing that stops goes to the lead in one plain line, not to you; edits in the way named with who made them |
 | `core/waits.rs` | The list of who waits on whom, and circles of items waiting on each other |

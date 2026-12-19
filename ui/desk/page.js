@@ -877,14 +877,15 @@ function deskItemActs(i, bare = false) {
   const wo = deskWaitsOn(i);
   // A stopped landing's bar (#1142) sits at the foot of its chat; only an item without one shows it here.
   if (wo && !bare && wo.includes("dk-landbar")) return "";
-  if (wo) return wo + (drop ? deskMore(i, drop) : "");
+  // Pause and Park whatever it waits on (#1727).
+  if (wo) return wo + deskMore(i, (deskClosed(i.project) ? "" : deskPauseParkMi(i)) + drop);
   // Waiting for install: nothing to try yet, so no Looks right (Send back stays: what it says can be wrong already).
   // On show: what answers its check (Send back) or reopens it. In its ⋯ menu: starting, parking, installing.
   const acts = deskInstallWait(i) ? (deskToCheck(i) ? b("send_back", "Send back") : "") : deskToCheck(i) ? (deskLooksSoon.has(i.id) ? "" : b("send_back", "Send back"))
     // Done by your pick on its mocks (#281): its build item says where it went (deskBuiltLink), nothing to undo here.
     // Reopen (#577): your words back to the session that did it, or a fresh one when it's closed or on other work.
     : i.state === "done" && !i.picked ? `<div class="dk-chk-after">${deskCommitLine(i)}</div>${i.holder ? b("reopen_closed", "Reopen") : ""}` : "";
-  const give = !i.holder && i.state !== "done" && i.state !== "held" ? deskGive(i, "pane") : "";
+  const give = !i.holder && !["done", "held", "paused"].includes(i.state) ? deskGive(i, "pane") : "";
   // Parked (#847): Start out as its main button, Drop this item in its ⋯ (its page's only: a row's has both).
   const start = i.state === "held" ? b("start_now", "Start", "primary") : "";
   const dots = deskMore(i, i.state === "held" ? drop : deskMoreItems(i) + drop);
@@ -899,32 +900,35 @@ function deskMoreItems(i) {
   const m = (act, label) => `<button role="menuitem" data-desk-act="${act}" data-id="${esc(i.id)}"><span>${esc(label)}</span></button>`;
   const mi = (html) => html.replace("<button ", '<button role="menuitem" ');
   const first = i.after && deskItem(i.project, i.after);
-  return deskToCheck(i) || i.state === "done" ? ""
-    : (i.state === "new" || i.state === "queued") && !i.holder && i.start_failed ? m("start_now", "Retry")
-    // Parked (#385): Start queues it as a new item, for the lead to give out; or drop it (#847).
+  // Pause (or Resume) and Park on every item not done or parked, whatever its state (#1727).
+  const pp = deskPauseParkMi(i);
+  return i.state === "done" ? ""
+    : deskToCheck(i) ? pp
+    : (i.state === "new" || i.state === "queued") && !i.holder && i.start_failed ? m("start_now", "Retry") + pp
+    // Parked (#385): Start puts it back where it was (#1727); or drop it (#847).
     : i.state === "held" ? m("start_now", "Start") + deskDropMi(i)
     // Waiting for a free working folder (#401): its session starts on it now, without one.
-    : deskCopyWaits(i) ? m("start_now", "Start now") + m("park", "Park")
-    : i.state === "queued" ? m("start_now", "Start now") + (first ? m("put_before", `Put it before ${deskShort(first.title)}`) : "") + m("park", "Park")
-    : i.state === "new" ? m("start_now", "Start now") + m("park", "Park")
+    : deskCopyWaits(i) ? m("start_now", "Start now") + pp
+    : i.state === "queued" ? m("start_now", "Start now") + (first ? m("put_before", `Put it before ${deskShort(first.title)}`) : "") + pp
+    : i.state === "new" ? m("start_now", "Start now") + pp
     // Its holder's turn cut off (a crash, a quit) leaves it "working" with nobody on it: Resume wakes that same
     // session where it left off (#375).
-    : deskCanRestart(i) ? m("start_now", "Resume")
+    : deskCanRestart(i) && !i.paused ? m("start_now", "Resume") + pp
+    : deskFinishing(i) && !i.paused && !i.park_due ? mi(deskInstallNow(i, "")) + mi(deskSkipInstall(i, "")) + pp
     // At work: Pause; paused: Resume (#982), as the lead's PAUSE: / RESUME: on it.
-    : deskPauseMi(i, m) ? deskPauseMi(i, m)
-    : deskFinishing(i) ? mi(deskInstallNow(i, "")) + mi(deskSkipInstall(i, "")) : "";
+    : pp;
 }
-/** A row's ⋯ in the item list (#839, as asked): only Start now and Park, Start on a parked one, and Drop; the
- *  page's other choices (Put it before…, the install ones) stay on its page. Start now and Park on every item nobody
- *  is at work on yet (new or queued, whatever it waits for); Start now also wakes one whose session stopped mid-turn;
- *  Pause on one at work, Resume on a paused one (#982); Drop on any item not done. "" for a done one. */
+/** A row's ⋯ in the item list (#839, as asked): only Start now, Pause or Resume, Park, Start on a parked one, and
+ *  Drop; the page's other choices (Put it before…, the install ones) stay on its page. Start now on every item nobody
+ *  is at work on yet (new or queued, whatever it waits for), and to wake one whose session stopped mid-turn; Pause and
+ *  Park on every item not done or parked, whatever its state (#982, #1727); Drop on any item not done. "" for a done one. */
 function deskRowMoreItems(i) {
   if (i.state === "done" || i.state === "dropped") return "";
   const m = (act, label) => `<button role="menuitem" data-desk-act="${act}" data-id="${esc(i.id)}"><span>${esc(label)}</span></button>`;
   const start = i.state === "held" ? m("start_now", "Start")
-    : i.state === "new" || i.state === "queued" ? m("start_now", "Start now") + m("park", "Park")
-    : deskCanRestart(i) ? m("start_now", "Start now") : deskPauseMi(i, m);
-  return start + deskDropMi(i);
+    : i.state === "new" || i.state === "queued" ? m("start_now", "Start now")
+    : deskCanRestart(i) && !i.paused ? m("start_now", "Start now") : "";
+  return start + deskPauseParkMi(i) + deskDropMi(i);
 }
 /** Drop this item as a choice in an item's ⋯ (#847): two presses, as the button was; the first arms it ("Drop it",
  *  in red) and leaves the menu open (act.js deskAct). */

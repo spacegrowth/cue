@@ -43,6 +43,10 @@ pub(crate) fn shown(st: &Store, it: &DeskItem) -> DeskItem {
     }
     // The machine its holder is on (#500), and how long one with its work has been quiet.
     crate::desk::hub::landing::remote_item::shown_machine(st, &mut out);
+    // Paused before it started (#1727): off the queue, held, and shown paused.
+    if it.state == "held" && it.held.is_none() && it.paused.is_some() {
+        out.state = "paused".into();
+    }
     let Some(h) = it.holder.as_ref() else { return out };
     let mut h = h.clone();
     holder_view(st, it, &mut h, &mut out);

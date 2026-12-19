@@ -349,12 +349,31 @@ CueBridge.area("desk", (w) => {
         w.changed();
         return it;
       }
-      // Pause / Resume in its ⋯ (#982), as the lead's PAUSE: / RESUME: (desk/hub/stall/unstick.rs): an item at work stops
-      // with its holder keeping it; a paused one carries on.
+      // Pause / Resume in its ⋯ (#982, #1727), as the lead's PAUSE: / RESUME: (desk/hub/stall/park.rs): any item not done
+      // or parked stops where it is: at work its holder keeps it; not started, it's off the queue (shown paused, where it
+      // was kept); finishing or to check, only marked. A paused one carries on from where it was.
       if (act === "pause" || act === "resume") {
-        if (act === "pause" && (it.state !== "working" || !it.holder)) throw `only an item at work can be paused (it's ${it.state})`;
-        if (act === "resume" && it.state !== "paused") throw `it isn't paused (it's ${it.state})`;
-        Object.assign(it, act === "pause" ? { state: "paused", paused: [t, "you paused it"], stopped: false, waiting: "" } : { state: "working", paused: null, updated: t });
+        if (act === "pause" && ["done", "dropped", "held"].includes(it.state)) throw `it's ${it.state === "held" ? "parked: only your Start brings it back" : "done already"}`;
+        if (act === "pause" && it.paused) throw "it's paused already";
+        if (act === "resume" && !it.paused && it.state !== "paused") throw `it isn't paused (it's ${it.state})`;
+        if (act === "pause" && ["new", "queued"].includes(it.state)) Object.assign(it, { parked_from: { state: it.state, holder: it.holder, after: it.after }, state: "paused", holder: null, after: null, paused: [t, "you paused it"] });
+        else if (act === "pause") Object.assign(it, { paused: [t, "you paused it"] }, it.state === "working" ? { state: "paused", stopped: false, waiting: "" } : {});
+        else if (it.parked_from) { const f = it.parked_from; Object.assign(it, { state: f.state, holder: f.holder || null, after: f.after || null, paused: null, parked_from: null, updated: t }); }
+        else Object.assign(it, it.state === "paused" ? { state: "working" } : {}, { paused: null, updated: t });
+        w.changed();
+        return it;
+      }
+      // Park in its ⋯ (#385, #1727), any item not done: off the queue, where it was kept; Start puts it back there.
+      if (act === "park") {
+        if (["done", "dropped", "held"].includes(it.state)) throw `it's ${it.state === "held" ? "parked already" : "done already"}`;
+        const was = it.parked_from || { state: it.state === "paused" ? "working" : it.state, holder: it.holder, after: it.after, paused: it.state === "paused" ? it.paused : null };
+        Object.assign(it, { parked_from: was, state: "held", holder: null, after: null, paused: null, held: [t, "You", text || ""], updated: t });
+        w.changed();
+        return it;
+      }
+      if (act === "start_now" && it.state === "held") {
+        const f = it.parked_from || { state: "new" };
+        Object.assign(it, { state: f.paused ? "paused" : f.state, holder: f.holder || null, after: f.after || null, paused: f.paused || null, parked_from: null, held: null, updated: t });
         w.changed();
         return it;
       }

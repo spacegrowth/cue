@@ -18,6 +18,8 @@ mod asked;
 pub use asked::Asked;
 mod decision;
 pub use decision::{DeskDecision, DeskDelivery};
+mod parked;
+pub use parked::ParkedFrom;
 
 pub use super::copies::{CopyOn, InRepo, ItemTree, KeptTree, OnMachine, RemoteWork, StartFull};
 
@@ -490,13 +492,21 @@ pub struct DeskItem {
     pub giving_out: bool,
     /// The Desk lead paused it (#365, PAUSE:): when (secs) and why. Its holder keeps it and its place, stopped at a
     /// clean point; it isn't asked "Done?" and the lead isn't told it stopped, until RESUME: (or a new route, or its
-    /// DONE) clears it. Shown as "paused" while it's at work (desk/hub/core/desk.rs `shown`). Saved.
+    /// DONE) clears it. Shown as "paused" while it's at work (desk/hub/core/desk.rs `shown`). Since #1727 any state:
+    /// finishing, its landing stops at its next safe point; to check, only marked; not started yet, it's "held" with
+    /// `parked_from` (nothing starts it) and shown paused. Saved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paused: Option<(u64, String)>,
     /// Put on the held shelf (#385): when (secs), by whom ("You", or the lead's name as you asked it), and why. Set
     /// while it's "held"; cleared by Start.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub held: Option<(u64, String, String)>,
+    /// Where it was as it was parked or paused before it started (#1727): Start / Unpark / Resume put it back. Saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parked_from: Option<ParkedFrom>,
+    /// Parked while its landing was under way (#1727): (secs, by, why), parked at its next safe point. Saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub park_due: Option<(u64, String, String)>,
     /// Your last Restart of it (#291): where it went, or why it couldn't ("couldn't reach cue-251: …"). Saved.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub restart: String,

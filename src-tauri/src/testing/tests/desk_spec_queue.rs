@@ -96,27 +96,31 @@ fn dropping_the_middle_of_a_chain_leaves_the_last_waiting_on_the_first() {
     assert!(handed(&w, &t, &c));
 }
 
-/// Parked (#385): a parked item is never started by Cue, so nothing may be left waiting on it. The item queued after a
-/// parked one waits on what that one waited on, and starts once that's done.
+/// Parked (#385, #1727): a parked item comes back where it was, so what waits on it keeps waiting. The item queued
+/// after a parked one doesn't start when the first is done; it starts once the parked one is back and done.
 #[test]
-fn parking_the_middle_of_a_chain_leaves_the_last_waiting_on_the_first() {
+fn parking_the_middle_of_a_chain_keeps_the_last_waiting_on_it() {
     let w = World::new();
     let (h, project, _, a, b, c, t) = chain(&w);
     w.hub().desk_item_act(&b, "park", "").unwrap();
     w.settle();
     assert_eq!(item(&desk(&w, &project), "Footer")["state"], "held");
     let it = item(&desk(&w, &project), "Logo").clone();
-    assert_eq!((it["state"].as_str(), it["after"].as_str()), (Some("queued"), Some(a.as_str())), "{it}");
+    assert_eq!((it["state"].as_str(), it["after"].as_str()), (Some("queued"), Some(b.as_str())), "{it}");
     done_and_checked(&w, &h, &a);
-    assert_eq!(item(&desk(&w, &project), "Logo")["state"], "working", "it doesn't wait on the parked one");
-    assert!(handed(&w, &t, &c));
+    assert_eq!(item(&desk(&w, &project), "Logo")["state"], "queued", "it still waits on the parked one");
+    assert!(!handed(&w, &t, &c));
     assert_eq!(item(&desk(&w, &project), "Footer")["state"], "held", "the parked one stays parked");
+    // Started again: what it waited on is done, so it goes to work; Logo waits for it as before.
+    w.hub().desk_item_act(&b, "start_now", "").unwrap();
+    w.settle();
+    assert_eq!(item(&desk(&w, &project), "Footer")["state"], "working");
+    assert_eq!(item(&desk(&w, &project), "Logo")["after"], b.as_str());
 }
 
-/// Parked (#385) with nothing ahead of it: a parked item never starts, so what was queued after it starts now, as for
-/// a dropped item.
+/// Parked (#385, #1727) with nothing ahead of it: what was queued after it keeps waiting for it, not started by the park.
 #[test]
-fn parking_the_item_ahead_starts_what_waited_on_it() {
+fn parking_the_item_ahead_keeps_what_waited_on_it_waiting() {
     let w = World::new();
     let (h, project) = holder(&w);
     let l = new_lead(&w, &project);
@@ -129,8 +133,8 @@ fn parking_the_item_ahead_starts_what_waited_on_it() {
     w.hub().desk_item_act(&m, "park", "").unwrap();
     w.settle();
     let it = item(&desk(&w, &project), "Footer").clone();
-    assert_eq!((it["state"].as_str(), it["after"].as_str()), (Some("working"), None), "{it}");
-    assert!(handed(&w, &h, &b), "{:?}", sent_to(&w, &h));
+    assert_eq!((it["state"].as_str(), it["after"].as_str()), (Some("queued"), Some(m.as_str())), "{it}");
+    assert!(!handed(&w, &h, &b), "{:?}", sent_to(&w, &h));
 }
 
 /// Start now (#401, #476: "Start now where the item offers it"; desk_item_act: "not waiting on another any more"): an

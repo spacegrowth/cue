@@ -5,6 +5,23 @@ use crate::desk::hub::prelude::*;
 use crate::desk::DeskItem;
 use super::run::NEW_SESSION;
 
+/// Item `it` paused or parked in any state (#1727), for its line: the pause and why (finishing or to check keep their
+/// state, with the pause after it), a park waiting for a safe point, and what a parked one comes back as and who had it.
+fn pause_park_words(it: &DeskItem) -> String {
+    let mut out = String::new();
+    if let Some((_, why)) = it.paused.as_ref().filter(|_| it.park_due.is_none()) {
+        out.push_str(&if why.is_empty() { " | RESUME it when it should go on".to_string() } else { format!(" | paused: {why}") });
+    }
+    if it.park_due.is_some() {
+        out.push_str(" | being parked: its landing stops at its next safe point");
+    }
+    if let Some(f) = it.parked_from.as_ref().filter(|_| it.state == "held" || it.state == "paused") {
+        let who = f.holder.as_ref().map(|h| format!(", held by {}", h.name)).unwrap_or_default();
+        out.push_str(&format!(" | comes back as {}{who}", f.state.replace('_', " ")));
+    }
+    out
+}
+
 /// Item `it`'s line in the Desk's block: in full (`full`: with when it's done, what you'll see and its files), else
 /// short (#818). With the routes it couldn't make (into `failed`) and what the lead is told of them (into `told`).
 pub(super) fn item_lines(st: &Store, it: &DeskItem, full: bool, failed: &mut Vec<(String, String)>, told: &mut Vec<String>) -> String {
@@ -47,9 +64,7 @@ pub(super) fn item_lines(st: &Store, it: &DeskItem, full: bool, failed: &mut Vec
     }
     out.push_str(&after_and_branch(it));
     out.push_str(&crate::desk::hub::turn::features::feature_words(st, it));
-    if let Some((_, why)) = it.paused.as_ref().filter(|_| it.state == "paused") {
-        out.push_str(&if why.is_empty() { " | RESUME it when it should go on".to_string() } else { format!(" | paused: {why}") });
-    }
+    out.push_str(&pause_park_words(it));
     item_wait(st, it, &mut out);
     out.push_str(&main_behind_words(st, it));
     item_question(st, it, full, &mut out);

@@ -858,6 +858,8 @@ impl Hub {
         // Items to check a follow-up fix landed for since, not in the app yet: back to waiting for the install (#1160).
         self.follow_ups_tick();
         self.finish_tick();
+        // Items parked mid-landing (#1727): parked now if that landing is at a safe point.
+        self.desk_park_due_tick();
         // Pull requests open for review: read once a minute (desk/hub/landing/pr.rs).
         self.desk_pr_tick();
         // Folders left on an item's branch with nobody at work on it put back first, so one waiting may start there.

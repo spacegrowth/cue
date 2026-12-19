@@ -65,10 +65,10 @@ pub enum Line {
     /// work is already on main; `commit` when said), "take_copy" (`TAKE COPY: #<id> | why: …`: its copy back from a
     /// stuck or finished item), "land_first" (`LAND FIRST: #<id> | why: …`: up in the landing line), "copy_first"
     /// (`COPY FIRST: #<id> | why: …`: to the front of the line for a free copy, #572) or "start"
-    /// (`START: #<id> | why: …`: a waiting item, now), "pause" (`PAUSE: #<id> | why: …`: an item at work stops at a
-    /// clean point and keeps its place, #365), "resume" (`RESUME: #<id> | why: …`: a paused one carries on) or
-    /// "hold" (`PARK: #<id> | why: …`, or the old `HOLD:`: parked, as the user asked, #385/#391; "#new": the reply's last ITEM)
-    /// or "unpark" (`UNPARK: #<id> — why: …`: back to be routed, only when the user asked for it in the message the
+    /// (`START: #<id> | why: …`: a waiting item, now), "pause" (`PAUSE: #<id> | why: …`: an item in any state stops at a
+    /// safe point and keeps its place, #365, #1727), "resume" (`RESUME: #<id> | why: …`: a paused one carries on) or
+    /// "hold" (`PARK: #<id> | why: …`, or the old `HOLD:`: parked from any state, as the user asked, #385/#391/#1727; "#new":
+    /// the reply's last ITEM) or "unpark" (`UNPARK: #<id> — why: …`: back where it was, only when the user asked for it in the message the
     /// turn answers, #499) or "drop" (`DROP: #<id> | why: …`: gone in any state, as its Drop does, #544) or
     /// "looks_right" (`LOOKS RIGHT: #<id> | why: …`: one with the user to check closed on their word, #957).
     Unstick { what: String, id: String, commit: String, why: String },

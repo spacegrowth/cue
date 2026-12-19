@@ -275,6 +275,9 @@ fn start(st: &mut Store, project: &str, by: &By, id: &str, why: &str, now: u64, 
     let lead = st.desk.lead.get(project).cloned();
     let was = shown_state(st, id);
     let it = st.desk.item_mut(id).ok_or_else(|| format!("#{id} not started: this Desk has no item #{id}"))?;
+    if it.state == "held" && it.held.is_none() && it.paused.is_some() {
+        return Err(format!("#{id} not started: it's paused. RESUME: #{id} | why: … puts it back where it was"));
+    }
     if it.state == "held" {
         return Err(format!("#{id} not started: the user parked it. Only they start it (its Start button); you can ask them (ASK: #{id} | …)"));
     }
@@ -313,112 +316,19 @@ fn start(st: &mut Store, project: &str, by: &By, id: &str, why: &str, now: u64, 
     Ok(())
 }
 
-/// PAUSE (#365): an item at work stops at a clean point and keeps its place, e.g. to save tokens for an urgent one.
-/// Its holder keeps it (and its copy), and is told to stop once the step it's in leaves the files sound, note where
-/// it is, and end its turn; one not at work now isn't sent anything (a message would wake it). While it's paused its
-/// holder isn't asked "Done?" and the lead isn't told it stopped.
+/// PAUSE (#365, #1727): item `id` stops where it is, in any state but done or parked (desk/hub/stall/park.rs).
 fn pause(st: &mut Store, project: &str, by: &By, id: &str, why: &str, now: u64, fx: &mut Effects) -> Result<(), String> {
-    let was = shown_state(st, id);
-    let it = st.desk.item(id).ok_or_else(|| format!("#{id} not paused: this Desk has no item #{id}"))?;
-    if it.state != "working" || it.holder.is_none() {
-        return Err(format!("#{id} not paused: only an item at work can be paused (it's {was})"));
-    }
-    if it.paused.is_some() {
-        return Err(format!("#{id} not paused: it's paused already. RESUME: #{id} | why: … starts it again"));
-    }
-    let h = it.holder.clone().ok_or("no holder")?;
-    let busy = at_work(st, &h);
-    let it = st.desk.item_mut(id).ok_or("gone")?;
-    it.paused = Some((secs(now), why.trim().to_string()));
-    it.updated = secs(now);
-    if busy {
-        // Now, not after its turn: a direct holder reads it at once; a teammate's lead gets it when its turn ends.
-        if h.kind != "crew" {
-            fx.now.push(h.to().to_string());
-        }
-        fx.sends.push(crate::desk::hub::core::desk::kinded((h.to().to_string(), pause_words(id, &h, why, by.sid.is_empty())), crate::sessions::Kind::Route));
-    }
-    st.desk.run.nudged.remove(id);
-    fx.items.push(id.to_string());
+    crate::desk::hub::stall::park::pause(st, id, why, by.sid.is_empty(), now, fx)?;
     step(st, project, by, "pause", id, &format!("Paused #{id}"), why, now, fx);
     Ok(())
 }
 
-/// What a holder at work on item `id` is told as the lead pauses it, or as you do from its ⋯ menu (`yours`, #982).
-pub(crate) fn pause_words(id: &str, h: &crate::desk::Holder, why: &str, yours: bool) -> String {
-    let why = if yours { String::new() } else if why.trim().is_empty() { String::new() } else { format!(" ({})", why.trim().trim_end_matches('.')) };
-    let by = if yours { "from the Desk" } else { "by the Desk lead" };
-    let who = if h.kind == "crew" { format!("For your teammate {}: ", h.name) } else { String::new() };
-    format!(
-        "{who}Desk item #{id} is paused {by}{why}. Stop at the next clean point: finish or undo the edit you're in so the files make sense, don't start anything new on it, write in a few lines where you are and what's next, and end your turn. Keep it: Cue tells you when to resume."
-    )
-}
+pub(crate) use crate::desk::hub::stall::park::{hold, unhold};
 
-/// RESUME (#365): a paused item carries on. Its holder is told to pick up where it stopped.
+/// RESUME (#365, #1727): a paused item carries on from where it was (desk/hub/stall/park.rs).
 fn resume(st: &mut Store, project: &str, by: &By, id: &str, why: &str, now: u64, fx: &mut Effects) -> Result<(), String> {
-    let was = shown_state(st, id);
-    let it = st.desk.item_mut(id).ok_or_else(|| format!("#{id} not resumed: this Desk has no item #{id}"))?;
-    if it.paused.is_none() || it.state != "working" {
-        return Err(format!("#{id} not resumed: it isn't paused (it's {was})"));
-    }
-    it.paused = None;
-    it.updated = secs(now);
-    if let Some(h) = it.holder.clone() {
-        let why = if why.trim().is_empty() { String::new() } else { format!(" ({})", why.trim().trim_end_matches('.')) };
-        let who = if h.kind == "crew" { format!("For your teammate {}: ", h.name) } else { String::new() };
-        fx.sends.push(crate::desk::hub::core::desk::kinded((h.to().to_string(), format!("{who}Desk item #{id} is resumed{why}: carry on from where you stopped. Say DONE: #{id} on a line of its own when it's done.\n{}", crate::desk::check_words(id))), crate::sessions::Kind::Route));
-    }
-    fx.items.push(id.to_string());
+    crate::desk::hub::stall::park::resume(st, id, why, now, fx)?;
     step(st, project, by, "resume", id, &format!("Resumed #{id}"), why, now, fx);
-    Ok(())
-}
-
-/// PARK (#385, #391), by you or by the lead as you asked: item `id`, not at work, is parked: nobody holds it,
-/// it waits on nothing, and neither Cue nor the lead starts it till you press Start (`unhold`). A session it was
-/// queued for is told it's off its list. Ok: its Step's words.
-pub(crate) fn hold(st: &mut Store, by: &str, id: &str, why: &str, now: u64, fx: &mut Effects) -> Result<String, String> {
-    let was = shown_state(st, id);
-    let it = st.desk.item_mut(id).ok_or_else(|| format!("#{id} not parked: there's no item #{id}"))?;
-    match it.state.as_str() {
-        "held" => return Err(format!("#{id} not parked: it's parked already")),
-        "new" | "queued" => {}
-        _ => return Err(format!("#{id} not parked: only an item nobody is at work on can be parked (it's {was}). PAUSE: #{id} stops one at work")),
-    }
-    if let Some(h) = it.holder.clone() {
-        let who = if h.kind == "crew" { format!("For your teammate {}: ", h.name) } else { String::new() };
-        fx.sends.push(crate::desk::hub::core::desk::kinded((h.to().to_string(), format!("{who}Desk item #{id} ({}) is parked: it's off your list. Don't start it; Cue tells you if it comes back.", it.title)), crate::sessions::Kind::Route));
-        it.remember_holder();
-    }
-    let ahead = it.after.take();
-    (it.state, it.holder, it.moved_from) = ("held".into(), None, None);
-    (it.next_for, it.queued_at) = (None, 0);
-    (it.tree_wait, it.no_copy_wait) = (false, false);
-    it.tree_wait_repo.clear();
-    it.after_why.clear();
-    it.crew.clear();
-    it.start_failed.clear();
-    it.route_failed.clear();
-    it.held = Some((secs(now), by.to_string(), why.trim().to_string()));
-    it.updated = secs(now);
-    st.desk.run.nudged.remove(id);
-    fx.items.push(id.to_string());
-    // Never started by Cue (#385), so nothing waits on it: what did waits on what it waited on, or starts now.
-    crate::desk::hub::turn::route::hand_on(st, id, ahead.as_deref(), now, fx);
-    Ok(format!("Parked #{id}"))
-}
-
-/// Start on a parked item (#385, yours only): no longer parked, new, its lead told of it to route as any new item.
-pub(crate) fn unhold(st: &mut Store, id: &str, now: u64, fx: &mut Effects) -> Result<(), String> {
-    let has_lead = st.desk.item(id).is_some_and(|i| st.desk.lead_sid(&i.project).is_some());
-    let it = st.desk.item_mut(id).ok_or("no such item")?;
-    if it.state != "held" {
-        return Err("it isn't parked".into());
-    }
-    (it.state, it.held, it.updated) = ("new".into(), None, secs(now));
-    if has_lead {
-        fx.news.push((it.project.clone(), id.to_string()));
-    }
-    fx.items.push(id.to_string());
     Ok(())
 }
 
@@ -426,11 +336,12 @@ pub(crate) fn unhold(st: &mut Store, id: &str, now: u64, fx: &mut Effects) -> Re
 /// yours (sent from the Desk) and asks for it back, in your own words (desk/unpark_said.rs, #853). Parking stays yours: the lead never unparks one on its own.
 fn unpark(st: &mut Store, project: &str, by: &By, id: &str, why: &str, now: u64, fx: &mut Effects) -> Result<(), String> {
     let was = shown_state(st, id);
-    if st.desk.item(id).is_none_or(|i| i.state != "held") {
+    if st.desk.item(id).is_none_or(|i| i.state != "held" || i.held.is_none() && i.paused.is_some()) {
         return Err(format!("#{id} not unparked: it isn't parked (it's {was})"));
     }
+    let back = st.desk.item(id).map_or("", crate::desk::hub::stall::park::back_words);
     let text = if you_asked(st, by.sid, id) {
-        format!("Unparked #{id}, as you asked: it's new again, to route")
+        format!("Unparked #{id}, as you asked: {back}")
     } else {
         // Your words quoted in its line (#1552): "put them back in queue, finish all 6" covers every parked step.
         let title = st.desk.item(id).map(|i| i.title.clone()).unwrap_or_default();
@@ -439,7 +350,7 @@ fn unpark(st: &mut Store, project: &str, by: &By, id: &str, why: &str, now: u64,
             None => Err("it answers Cue's words, not a message of theirs".into()),
         };
         match read {
-            Ok(q) => format!("Unparked #{id} on your words {}: it's new again, to route", quoted(&q)),
+            Ok(q) => format!("Unparked #{id} on your words {}: {back}", quoted(&q)),
             Err(e) => return Err(format!(
                 "#{id} not unparked: the user didn't ask for it in the message you're answering ({e}). Only they unpark an item: they press its Start, or ask you to in their message. When they did, quote their words that ask for it: UNPARK: #{id} | why: “<their words>”. If you think they want it back but didn't say so, ask them: ASK: #{id} | Unpark #{id}? (their yes brings it back)"
             )),
@@ -566,7 +477,7 @@ pub(crate) fn shown_state(st: &Store, id: &str) -> String {
         "to_check" => "with the user to check".into(),
         _ if crate::desk::hub::landing::try_first::waits_to_try(i) => crate::desk::hub::landing::try_first::lead_words(i),
         "finishing" => i.finish.as_ref().map_or("finishing".into(), |f| format!("finishing: {}", f.step)),
-        "working" if i.paused.is_some() => "paused".into(),
+        "working" | "held" if i.paused.is_some() && i.held.is_none() => "paused".into(),
         "held" => "parked".into(),
         s => s.into(),
     })
@@ -591,7 +502,11 @@ impl Hub {
         }
         let Some((id, fx)) = self.write(|st| unpark_on_your_yes(st, lsid, question, now_ms())) else { return String::new() };
         self.desk_done(fx);
-        format!("\nCue unparked #{id} on that yes: it's new again, so route it as any new item.")
+        // Back where it was as it was parked (#1727): only one that was new is the lead's to route.
+        match self.read(|st| st.desk.item(&id).map(|i| i.state.clone())).as_deref() {
+            Some("new") | None => format!("\nCue unparked #{id} on that yes: it's new again, so route it as any new item."),
+            Some(s) => format!("\nCue unparked #{id} on that yes: it's back where it was when it was parked ({s})."),
+        }
     }
 
     /// CLOSE's item closed once its commit is on the main line, as Looks right closes one; its copy goes (kept when

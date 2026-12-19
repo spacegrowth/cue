@@ -31,7 +31,7 @@ test("a paused item with no session: its header, Resume in its ⋯, the six tabs
   // Drop this item and Resume in its ⋯, not big buttons beside the title.
   await expect(right.locator('.dkh-acts > .dk-acts > [data-desk-act="drop"]')).toHaveCount(0);
   await openMore(right);
-  await expect(right.locator(".dk-moremenu [role='menuitem']")).toHaveText(["Resume", "Drop this item"]);
+  await expect(right.locator(".dk-moremenu [role='menuitem']")).toHaveText(["Resume", "Park", "Drop this item"]);
   await page.keyboard.press("Escape");
   const chat = right.locator(".dk-chat");
   await expect(chat).toContainText("Second session half done.");

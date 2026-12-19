@@ -24,9 +24,9 @@ pub(crate) const DESK_PAUSED_WHY: &str = "the Desk is paused";
 
 /// Whether finishing item `it` holds its landing for its Desk's Resume (#969): its Desk is paused and nothing of its
 /// landing is under way yet (its commit not made, in the landing line, or waiting for an install that hasn't begun).
-/// One already landing or installing finishes.
+/// One already landing or installing finishes. The same for an item paused on its own, or being parked (#1727).
 pub(crate) fn landing_held(it: &crate::desk::DeskItem) -> bool {
-    it.state == "finishing" && it.finish.as_ref().is_some_and(|f| f.question.is_empty() && matches!(f.step.as_str(), "commit" | "line" | "queued")) && is_paused(&it.project)
+    it.state == "finishing" && it.finish.as_ref().is_some_and(|f| f.question.is_empty() && matches!(f.step.as_str(), "commit" | "line" | "queued")) && (it.paused.is_some() || is_paused(&it.project))
 }
 
 /// Desk `desk`'s saved pause (Null when it isn't paused).
