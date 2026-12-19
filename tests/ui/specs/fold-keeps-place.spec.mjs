@@ -27,6 +27,10 @@ const settle = (page) => page.waitForTimeout(900);
 async function keepsPlace(page, chat, last) {
   const msg = chat.locator(".cv-agent", { hasText: "Fixed the header" });
   await expect(msg.locator(".rf-btn")).toBeVisible();
+  // Its steps loaded first (chat/thread.js loadSteps redraws once they come): a redraw landing in the same moment as
+  // the scroll below, which is no person's (no wheel or key, desk/view.js #782), put the chat back at its end.
+  await expect.poll(() => page.evaluate(() => [...stepFeeds.keys()].length > 0)).toBe(true);
+  await settle(page);
   if (last) await chat.evaluate((c) => { c.scrollTop = c.scrollHeight; });
   // Scrolled up as a person does (#1771): a wheel in the chat first, so it knows you're reading there. Scrolled by code
   // alone, the Desk's lead chat still counted as at its newest, and a draw meanwhile put it back at its end.

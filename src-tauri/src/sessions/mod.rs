@@ -20,6 +20,7 @@ pub mod peers;
 pub mod quiet;
 pub mod team;
 mod thread;
+pub(crate) use thread::EXCHANGE_CHARS;
 pub(crate) mod turn;
 // Moved to logs/ (refactor step 1b); Loops (hub/loops/loop_outside.rs) still names it here.
 pub(crate) use crate::logs::shell_writes;

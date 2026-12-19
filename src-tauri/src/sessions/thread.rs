@@ -3,8 +3,10 @@
 use super::{Session, Sessions};
 use crate::model::{now_ms, Exchange};
 
-/// Longest text kept per agent message: enough for a full one.
-const EXCHANGE_CHARS: usize = 6000;
+/// Longest text kept per agent message (#1762): a reply is kept whole, as your messages are. Cut at 6,000 before, a
+/// long reply (a Desk lead's Short + full one, its full part long) ended in "…" in its chat once its turn ended, the
+/// rest gone from the chat, Cue's log and the window's copy of it.
+pub(crate) const EXCHANGE_CHARS: usize = 200_000;
 /// Your own messages are kept whole (up to this): a copy cut short can't be matched with what the
 /// agent got, so a long paste used to show twice.
 const YOURS_CHARS: usize = 200_000;
@@ -72,6 +74,11 @@ impl Sessions {
                     // Keep the first copy; Cue's own copy carries the images, so they move onto it.
                     if last.images.is_empty() && !images.is_empty() {
                         last.images = images.to_vec();
+                    }
+                    // The agent's same reply reported again, longer (#1762: its first report was cut, or came
+                    // before it finished): the longer one, so a reply never shrinks to its shorter copy.
+                    if role == "agent" && text.chars().count() > last.text.trim_end_matches('…').chars().count() {
+                        last.text = text.to_string();
                     }
                     return;
                 }

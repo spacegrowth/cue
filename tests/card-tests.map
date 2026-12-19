@@ -290,6 +290,9 @@ src-tauri/src/hub/said_yes.rs                  rust ask_before desk_yes_by_lead 
 src-tauri/src/hub/guard.rs                     rust ask_before desk_yes_by_lead desk_held desk_other_repo desk_tests_guard pi_gate @copies
 
 # ---- other Rust
+# A message in a chat kept whole (#1762): the thread, and the transcript's copy Earlier messages reads
+src-tauri/src/sessions/thread.rs               rust sessions lead_chat_whole idle_cap sessions::tests::
+src-tauri/src/logs/transcript/conversation.rs  rust lead_chat_whole parity_chat_read logs::transcript::
 src-tauri/src/sessions/answers.rs              rust sessions desk_checking_reply desk_yours_asked
 src-tauri/src/sessions/cue_said.rs             rust sessions desk_checking_reply send_rules
 src-tauri/src/terminal/**                    rust typing typing_edges typing_failures redraw

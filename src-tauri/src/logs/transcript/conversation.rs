@@ -116,7 +116,7 @@ fn hook_note(e: &Value) -> Option<(&'static str, Value)> {
 
 /// One message of the conversation as the chat shows it.
 fn chat_message(at: u64, role: &str, text: &str) -> Value {
-    serde_json::json!({ "at_ms": at, "role": role, "text": cut(text.trim(), 6000), "images": [] })
+    serde_json::json!({ "at_ms": at, "role": role, "text": cut(text.trim(), crate::sessions::EXCHANGE_CHARS), "images": [] })
 }
 
 /// The conversation as `conversation_before` reads it, oldest first.

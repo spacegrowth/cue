@@ -135,7 +135,15 @@ function dkStampedReply(s, ex, n, page) {
   if (!turn.length) return null;
   if (turn.some((k) => dkFromDesk(s.session_id, ex[k]))) return null;
   if (page?.band && turn.some((k) => page.band(ex[k]))) return null;
+  if (dkHelloReply(s, e)) return null;
   return { turn, stays: false, only: true };
+}
+/** Whether reply `e` is a new Desk's first lead's first reply (#1762): the hello its chat showed till it came (desk/page.js
+ *  deskHelloRowHtml) gives way to it, so it's the chat's like a new lead's answer to its hand-off, though its turn took
+ *  only Cue's start message (the hub stamps it as answering Cue). In Activity, the hello went with nothing in its place. */
+function dkHelloReply(s, e) {
+  const d = (state.desk?.projects || []).find((x) => x.lead?.sid === s?.session_id);
+  return !!d?.hello && typeof deskFirstSaid === "function" && deskFirstSaid(s)?.at_ms === e.at_ms;
 }
 /** Cue's kinds that only keep a session's work on its item going (#1644): a "Done?" or carry-on nudge, a DONE or CHECK
  *  line to write again, a Desk change, a hand-off note to write. Its hand-off, the lead's notes (your answers ride on
@@ -358,7 +366,14 @@ function dkTurnLeft(sid, ex, rows, t, lead) {
   // reply's own turn, or what it takes next. A reply the hub stamped (#1439, any session's since #1644): what its turn
   // took in, as stamped.
   const first = replies[0] ?? ex.length;
-  const from = lead ? (replies.length ? chatTook(ex, first) || chatLeadTurns(ex).at.get(first)?.turn || [] : chatLeadTurns(ex).next) : (replies.length && chatTook(ex, first)) || chatTurnOf(ex, first);
   const left = (n) => !rows[n] || dkRow(rows[n]);
+  // The lead at work on nothing new (its background work, a crew member's report, woke it): its reply goes as the reply
+  // before went (#1762, as the hub stamps it, sessions/answers.rs), so its steps and words go there now, not drawn in
+  // the chat and then moved to Activity as its reply comes in.
+  if (lead && !replies.length && !chatLeadTurns(ex).next.length) {
+    const prev = ex.findLastIndex((e) => e.role === "agent" && e.at_ms < start);
+    return prev >= 0 && ex[prev].answers === "cue" && left(prev);
+  }
+  const from = lead ?(replies.length ? chatTook(ex, first) || chatLeadTurns(ex).at.get(first)?.turn || [] : chatLeadTurns(ex).next) : (replies.length && chatTook(ex, first)) || chatTurnOf(ex, first);
   return from.length > 0 && from.every(left) && replies.every(left);
 }

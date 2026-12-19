@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE INDEX IF NOT EXISTS sessions_live ON sessions(ended_ms, updated_ms);
 CREATE INDEX IF NOT EXISTS sessions_driver ON sessions(driven_by);
 
--- SHORTCUT: exchanges grows forever (each row capped at 6,000 chars); fine for years of normal use.
+-- SHORTCUT: exchanges grows forever (each row capped at 200,000 chars, #1762); fine for years of normal use.
 -- Upgrade path: a retention setting that prunes ended sessions' logs older than N days.
 CREATE TABLE IF NOT EXISTS exchanges (
   session_id  TEXT NOT NULL,

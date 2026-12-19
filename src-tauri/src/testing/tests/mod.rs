@@ -204,6 +204,7 @@ mod close_cold;
 mod idle_cap;
 mod reply_saves;
 mod reply_style;
+mod lead_chat_whole;
 mod sessions;
 mod sessions_edges;
 mod sessions_rows;

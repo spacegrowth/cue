@@ -595,6 +595,38 @@ const REPLY_FOLD_CHEVRON = `<svg class="rf-ch" width="12" height="12" viewBox="0
 /** A reply's full part under its short lines (How they write's Short + full): "▸ Full reply · N lines" (N its lines with
  *  words), which opens `html` (`full` drawn) under a hairline. `key` says it's open (openAsks, as a voice note's +), so it
  *  stays open across redraws. Closed, it's in the page but hidden: a Desk line it took out still goes with the reply. */
+/** The key a reply's Full reply fold is open by (#1762): its session and its short lines (written first, whole before the
+ *  fold line), so the words it's writing (a step's) and the reply its turn ends with share it: opened while it wrote,
+ *  it stays open once the turn ends. With no short lines, the start of its full part. */
+function replyFoldKey(sid, fold) {
+  const t = fold.short || String(fold.full || "").slice(0, 200);
+  let h = 0;
+  for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0;
+  return `${sid}:full:${(h >>> 0).toString(36)}`;
+}
+/** The page the chat being drawn now belongs to, while its steps are drawn (chatHtml): what its words being written
+ *  are drawn with (stepSayHtml). Null outside a draw. */
+let chatSayPage = null;
+/** Words the agent is writing (a turn's step, `text`; `say` the page's take on them), drawn as its reply will be once the
+ *  turn ends (#1762), so nothing shrinks or vanishes then: the lead's chat takes its Desk lines out as its replies do
+ *  (Activity has them), and a Short + full reply shows its short lines with the same Full reply fold, open by the same
+ *  key. Elsewhere, as the chat draws any words. */
+function stepSayHtml(sid, text, say = null) {
+  const t = say ? say(text) : text, p = chatSayPage;
+  const takes = !!p?.lines && typeof dkReplyTake === "function";
+  const draw = (x) => {
+    const run = (r) => md(x, { runIn: sid, lines: p?.lines, refs: p?.refs, run: r });
+    // Its taken lines are Activity's once the reply is in: not drawn here meanwhile.
+    return takes ? dkReplyTake(run).html.replace(/<template class="dk-taken">[\s\S]*?<\/template>/g, "") : run(null);
+  };
+  const fold = replyFold(t);
+  if (!fold.full || !replyShortSays(fold.short, p)) return draw(fold.full ? replyWhole(t) : t);
+  return draw(fold.short) + replyFoldHtml(replyFoldKey(sid, fold), fold.full, draw(fold.full));
+}
+/** Whether a reply's short lines `short` say anything once a page's Desk lines are out (`page.lines`: the lead's chat):
+ *  with none (#1762: the fold line first, or only Desk lines above it), the reply shows whole, never just a Full reply
+ *  button. */
+const replyShortSays = (short, page) => !!String(short || "").trim() && (!page?.lines || typeof dkPlainWords !== "function" || !!dkPlainWords(short));
 function replyFoldHtml(key, full, html) {
   const open = openAsks.has(key), n = String(full).split("\n").filter((l) => l.trim()).length, lines = n === 1 ? "1 line" : n + " lines";
   return `<div class="rf${open ? " open" : ""}"><button class="rf-btn" data-ask-open="${esc(key)}" aria-expanded="${open ? "true" : "false"}">${REPLY_FOLD_CHEVRON}Full reply<span class="rf-n">· ${esc(lines)}</span></button>`

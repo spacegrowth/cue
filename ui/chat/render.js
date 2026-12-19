@@ -39,7 +39,7 @@ function stepsBlock(sid, turn, live, latest, part = { from: -Infinity, to: Infin
     flush();
     // New words unroll top to bottom, quicker for short ones.
     const ms = Math.min(REVEAL_MS, 250 + x.text.length * 2);
-    body += `<div class="stx-say msg" data-key="${esc(itemKey(turn, x, i))}" style="--rv:${ms}ms">${md(say ? say(x.text) : x.text)}</div>`;
+    body += `<div class="stx-say msg" data-key="${esc(itemKey(turn, x, i))}" style="--rv:${ms}ms">${stepSayHtml(sid, x.text, say)}</div>`;
   });
   flush();
   if (!first) return body || fold ? `<div class="stx" data-key="${esc(bk)}">${body}${fold}</div>` : "";
@@ -94,7 +94,7 @@ function bulletsBlock(sid, turn, { live, open, all, key, bk, items, steps, first
     for (const [x, i] of items) {
       if (x.t !== "say") { if (!run.length) runKey = x.id; run.push(stepLine(sid, x, all, plain)); continue; }
       flush();
-      body += `<div class="stx-say msg" data-key="${esc(itemKey(turn, x, i))}">${md(say ? say(x.text) : x.text)}</div>`;
+      body += `<div class="stx-say msg" data-key="${esc(itemKey(turn, x, i))}">${stepSayHtml(sid, x.text, say)}</div>`;
     }
     flush();
     return top || body || fold ? `<div class="stx bul"${liveMark} data-key="${esc(bk)}">${top}${body}${fold}</div>` : "";
@@ -110,7 +110,7 @@ function bulletsBlock(sid, turn, { live, open, all, key, bk, items, steps, first
     const gbad = g.steps.filter((x) => x.bad).length;
     const running = isNow ? g.steps.findLast((x) => !x.done) : null;
     const time = isNow ? `<span class="bul-t" data-clock="${turn.at_ms}">${clockText(now() - turn.at_ms)}</span>` : `<span class="bul-t">${clockText(start - turn.at_ms)}</span>`;
-    const text = g.say ? md(say ? say(g.say[0].text) : g.say[0].text) : `<span class="dim">${first ? "First steps" : "After your message"}</span>`;
+    const text = g.say ? stepSayHtml(sid, g.say[0].text, say) : `<span class="dim">${first ? "First steps" : "After your message"}</span>`;
     const count = g.steps.length ? `<button class="bul-n" data-bul="${esc(gk)}" data-open="${opened ? 1 : 0}" aria-expanded="${opened}">${gbad ? `<span class="bul-bad">${gbad} failed · </span>` : ""}${many(g.steps.length, "step")} ${opened ? "⌄" : "›"}</button>` : "";
     const run = running && !opened ? `<div class="bul-run"><span class="dot-live"></span><span class="bul-cmd">${esc(running.verb)}${running.subject ? ` <span class="${running.mono ? "mono" : ""}">${esc(running.subject)}</span>` : ""}</span><span class="dim">· <span data-ago="${running.at_ms}">${ago(running.at_ms)}</span></span></div>` : "";
     const rowsHtml = opened && g.steps.length ? `<div class="stx-steps">${g.steps.map((x) => stepLine(sid, x, false, plain)).join("")}</div>` : "";
@@ -267,7 +267,8 @@ function chatHtml(it, s, harness, paged = false, page = null) {
   // its messages (#914).
   const dkChat = (page?.lines || page?.dkOut) && typeof dkFoldRows === "function";
   const hides = !dkChat ? fold?.hides : (at, t) => !!fold?.hides?.(at) || (!!t && dkTurnLeft(sid, ex, msgRows, t, !!page?.lines));
-  const drawn = withSteps(stepsOf, s, ex, msgRows, chose.concat(ran, restarts, page?.extra || [], fold?.rows || [], chatWaitRows(s, page, K)), hides, page?.say);
+  chatSayPage = page;   // its steps' words drawn as its replies are (chat/helpers.js stepSayHtml, #1762)
+  let drawn; try { drawn = withSteps(stepsOf, s, ex, msgRows, chose.concat(ran, restarts, page?.extra || [], fold?.rows || [], chatWaitRows(s, page, K)), hides, page?.say); } finally { chatSayPage = null; }
   const folded = dkChat ? dkFoldRows(drawn) : drawn;
   // The Desk lead's chat (#1338): its replies with nothing of yours between them under one head, which says "Desk lead"
   // (#1461), whichever session runs it now (after a compaction, a hand-off, an earlier lead's messages).
@@ -526,14 +527,17 @@ function chatAgentHtml(c, e, n) {
   // A Desk chat (#688): its Desk lines taken out for the count line around it; a reply of nothing but those leaves whole.
   // The lead's NOTEs and ROUTEs to its sessions are Activity's lines (#1199), never bands in its chat.
   // How they write's Short + full (Settings → Chat): its short lines here, the full reply folded under them.
-  const fold = replyFold(said.text), folded = !!fold.full; // a marker with nothing after it yet (still coming in): no fold
+  // A marker with nothing after it yet (still coming in): no fold. No short lines to show (#1762: the fold line first, or
+  // only Desk lines above it): the whole reply, never just a Full reply button.
+  const parts = replyFold(said.text), folded = !!parts.full && replyShortSays(parts.short, page);
+  const fold = folded || !parts.full ? parts : { short: replyWhole(said.text), full: null };
   const drawOf = (text) => (run) => md(text, { runIn: s?.session_id, at: e.at_ms, lines: page?.lines, refs: page?.refs, run });
   const takes = !!page?.lines && typeof dkReplyTake === "function";
   const draw = drawOf(folded ? fold.short : said.text);
   const talk = takes ? dkReplyTake(draw) : null;
   const fullTalk = folded && takes ? dkReplyTake(drawOf(fold.full)) : null;
   // A full part that was only Desk lines: nothing to open, its lines go with the reply as ever.
-  const foldHtml = !folded ? "" : fullTalk?.all ? fullTalk.html : replyFoldHtml(`${key}:full`, fold.full, fullTalk ? fullTalk.html : drawOf(fold.full)(null));
+  const foldHtml = !folded ? "" : fullTalk?.all ? fullTalk.html : replyFoldHtml(replyFoldKey(sid || key, fold), fold.full, fullTalk ? fullTalk.html : drawOf(fold.full)(null));
   const body = talk ? talk.html : draw(null);
   const picsHtml = thumbs(e.images) + localImages(e.text);
   const bare = talk?.all && (!folded || fullTalk?.all) && !split?.after && !said.after && !e.images?.length;
