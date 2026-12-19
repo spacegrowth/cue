@@ -367,7 +367,9 @@ fn notch_of(app: &AppHandle, window: &tauri::WebviewWindow, display: Rect) -> Va
 /// The island's size for `notch`: the notch's own, else Cue's own as tall as the menu bar.
 fn island_size(notch: Notch, menu_bar: f64) -> Value {
     match notch {
-        Notch::Real { w, h } => serde_json::json!({ "w": w, "h": h, "real": true, "above": false }),
+        // The menu bar can stop a point below the camera's strip (a 16-inch Pro: strip 38, menu bar 39): the island
+        // reaches the menu bar's bottom edge, so no sliver of menu bar shows under it (#1784).
+        Notch::Real { w, h } => serde_json::json!({ "w": w, "h": h.max(menu_bar), "real": true, "above": false }),
         Notch::BelowCamera => serde_json::json!({ "w": OWN_NOTCH_W, "h": menu_bar, "real": false, "above": true }),
         Notch::None => serde_json::json!({ "w": OWN_NOTCH_W, "h": menu_bar, "real": false, "above": false }),
     }
@@ -495,16 +497,33 @@ mod tests {
     /// height, wherever it is and however big the screen is set.
     #[test]
     fn a_notch_on_the_screen_is_the_gap_between_the_menu_bar_halves() {
-        // Screens the size of a 13-inch MacBook Air's at 1470×956 and a 14-inch MacBook Pro's at 1512×982 (their
-        // usual settings), each with a notch in the strip (example halves, not measured on those Macs).
-        let air = top((1470.0, 956.0), 32.0, (0.0, 642.0), (828.0, 642.0), Some((2560.0, 1664.0)));
-        assert_eq!(notch_from(&air), Notch::Real { w: 186.0, h: 32.0 });
-        let pro = top((1512.0, 982.0), 32.0, (0.0, 663.0), (848.0, 664.0), Some((3024.0, 1964.0)));
-        assert_eq!(notch_from(&pro), Notch::Real { w: 185.0, h: 32.0 });
-        // A bigger setting: the same camera is fewer points, the strip a different height.
-        let more = top((1710.0, 1112.0), 37.0, (0.0, 765.0), (945.0, 765.0), Some((2560.0, 1664.0)));
-        assert_eq!(notch_from(&more), Notch::Real { w: 180.0, h: 37.0 });
-        assert_eq!(island_size(notch_from(&air), 32.0), serde_json::json!({ "w": 186.0, "h": 32.0, "real": true, "above": false }));
+        // Apple publishes no notch sizes. Heights: a 13-inch MacBook Air (M4, panel 2560×1664) measured with its
+        // strip 38 points tall at 1470×956 (its usual setting), 32 at 1280×832, 44 at 1710×1112; a 16-inch Pro at
+        // 2056×1329 measured 220×38 with 918-point halves. Widths of the Air's halves aren't published: examples.
+        let air = top((1470.0, 956.0), 38.0, (0.0, 642.0), (828.0, 642.0), Some((2560.0, 1664.0)));
+        assert_eq!(notch_from(&air), Notch::Real { w: 186.0, h: 38.0 });
+        let smaller = top((1280.0, 832.0), 32.0, (0.0, 547.0), (733.0, 547.0), Some((2560.0, 1664.0)));
+        assert_eq!(notch_from(&smaller), Notch::Real { w: 186.0, h: 32.0 });
+        let more = top((1710.0, 1112.0), 44.0, (0.0, 765.0), (945.0, 765.0), Some((2560.0, 1664.0)));
+        assert_eq!(notch_from(&more), Notch::Real { w: 180.0, h: 44.0 });
+        // A 15-inch Air (panel 2880×1864) at 1710×1107: nothing published or measured for its strip; an example.
+        let air15 = top((1710.0, 1107.0), 38.0, (0.0, 762.0), (948.0, 762.0), Some((2880.0, 1864.0)));
+        assert_eq!(notch_from(&air15), Notch::Real { w: 186.0, h: 38.0 });
+        let pro16 = top((2056.0, 1329.0), 38.0, (0.0, 918.0), (1138.0, 918.0), Some((3456.0, 2234.0)));
+        assert_eq!(notch_from(&pro16), Notch::Real { w: 220.0, h: 38.0 });
+        assert_eq!(island_size(notch_from(&air), 38.0), serde_json::json!({ "w": 186.0, "h": 38.0, "real": true, "above": false }));
+    }
+
+    /// #1784: the 16-inch Pro measured its menu bar at 39 points under a 38-point strip. The island reaches the menu
+    /// bar's bottom edge (at backing scale 2, 78 pixels, not 76), so no sliver of menu bar shows under it.
+    #[test]
+    fn the_island_reaches_the_menu_bars_bottom_edge() {
+        let pro16 = top((2056.0, 1329.0), 38.0, (0.0, 918.0), (1138.0, 918.0), Some((3456.0, 2234.0)));
+        let size = island_size(notch_from(&pro16), 39.0);
+        assert_eq!(size, serde_json::json!({ "w": 220.0, "h": 39.0, "real": true, "above": false }));
+        assert_eq!(size["h"].as_f64().unwrap() * pro16.scale, 78.0);
+        // A menu bar no taller than the strip leaves the strip's height.
+        assert_eq!(island_size(Notch::Real { w: 186.0, h: 38.0 }, 38.0)["h"], 38.0);
     }
 
     /// #1759, measured on a 14-inch MacBook Pro (Mac16,8) set to 1800×1125: no notch area (inset 0, no menu bar
