@@ -133,11 +133,9 @@ fn a_stopped_install_is_tried_once_more_before_the_lead_hears_of_it() {
     let isnt_done = |w: &World| sent_to(w, &h).iter().filter(|t| t.contains("isn't done")).count();
     assert_eq!((shown["finish"]["retried"].as_bool(), isnt_done(&w)), (Some(true), 0), "nobody told yet: {shown}");
     assert!(sent_to(&w, &lead).iter().all(|t| !t.contains("The build failed")));
-    // Half a minute on it's queued again, and installs with the next batch.
+    // Half a minute on it's tried again at once: its batch was due already.
     w.advance(31_000);
-    assert_eq!(step(&w, &project), "queued", "{}", item(&w, &project, "Header jumps"));
-    w.hub().desk_item_act(&id, "install_now", "").unwrap();
-    w.settle();
+    assert_eq!(step(&w, &project), "building", "{}", item(&w, &project, "Header jumps"));
     assert_eq!(fake.started().len(), 2, "tried again");
     // It fails again: now the lead and its holder hear of it, as before.
     fake.goes("failed", "error: no space left on device\n");

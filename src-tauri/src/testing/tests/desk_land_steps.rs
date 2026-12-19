@@ -66,6 +66,14 @@ fn a_step_failing_after_the_commit_says_which_and_a_retry_carries_on_from_it() {
     let (first, ok) = (scratch(&w, "first-ran"), scratch(&w, "deploy-ok"));
     let after = json!([format!("[First] echo one >> {first}"), format!("[Deploy] echo 'error: the deploy broke' >&2; test -e {ok}")]);
     let (dir, project, id) = landed_with_after(&w, after);
+    // Its first stop is tried once more by itself (#1731, retry.rs): still finishing, nobody told yet.
+    let it = item(&w, &project, "Header jumps");
+    assert_eq!(it["state"], "finishing", "{it}");
+    assert_ne!(it["stopped"], true, "{it}");
+    assert!(it["latest"].as_str().unwrap_or_default().ends_with("Trying once more."), "{it}");
+    assert!(w.hosted.sent().iter().all(|(_, t)| !t.contains("Failed at after \"Deploy\"")), "the lead isn't told yet");
+    // It stops again: as before.
+    w.advance(31_000);
     let it = item(&w, &project, "Header jumps");
     assert_eq!(git(&dir, &["log", "-1", "--format=%s"]).trim(), format!("Header jumps (#{id})"), "landed: {it}");
     assert_eq!((it["state"].as_str(), it["finish"]["step"].as_str()), (Some("finishing"), Some("after_failed")), "{it}");

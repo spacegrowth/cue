@@ -8,6 +8,10 @@
 use crate::desk::hub::landing::install::stopped_install;
 use crate::desk::hub::prelude::*;
 
+/// What an item waits for while its retry is due (its finish's `wait`): it stays finishing, not stopped and not
+/// waiting on you (desk/hub/core/view.rs), till that retry runs.
+pub(crate) const RETRYING: &str = "trying once more";
+
 /// How long after a stop it's tried again.
 pub(crate) const RETRY_AFTER_MS: u64 = 30_000;
 
@@ -27,12 +31,17 @@ impl Hub {
         let Some(project) = due.filter(|p| crate::desk::lands::installs_right_away(p)) else { return false };
         // Stopped as it would be (Run again takes a stopped item), with nobody told, and marked as tried once.
         self.finish_question(id, step, question, log);
-        self.finish_fin(id, |f| f.retried = true);
+        self.finish_fin(id, |f| (f.retried, f.wait) = (true, RETRYING.into()));
         eprintln!("cue: desk: #{id} ({project}) stopped at {step}; trying once more in {}s", RETRY_AFTER_MS / 1000);
         let id = id.to_string();
         self.later(RETRY_AFTER_MS, move |h| {
             if let Err(e) = h.desk_rerun_landing(&id) {
                 eprintln!("cue: desk: #{id} couldn't be tried again: {e}");
+                return;
+            }
+            // Its batch was due already: back in it, it runs at once, not after the Desk's wait again.
+            if h.read(|st| st.desk.item(&id).and_then(|i| i.finish.as_ref()).is_some_and(|f| f.step == "queued")) {
+                let _ = h.desk_item_act(&id, "install_now", "");
             }
         });
         true

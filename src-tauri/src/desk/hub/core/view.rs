@@ -190,7 +190,10 @@ fn stops_view(st: &Store, it: &DeskItem, h: &Holder, out: &mut DeskItem) {
     // (#483), else it needs you; the lead's ASK about it waits on you whatever.
     if let Some(f) = it.finish.as_ref().filter(|f| it.state == "finishing" && !f.question.is_empty()) {
         out.latest = f.question.clone();
-        if f.lead && crate::desk::hub::stall::stall::lead_live(st, &it.project) && out.ask.is_none() {
+        // Tried once more by itself in a moment (#1731, retry.rs): still finishing, nobody's to settle yet.
+        if f.wait == crate::desk::hub::landing::retry::RETRYING {
+            out.latest = format!("{} Trying once more.", f.question.trim_end_matches('.'));
+        } else if f.lead && crate::desk::hub::stall::stall::lead_live(st, &it.project) && out.ask.is_none() {
             out.stopped = true;
         } else if out.ask.is_none() {
             out.state = "needs_you".into();

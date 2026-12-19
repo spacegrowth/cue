@@ -134,6 +134,9 @@ fn a_failed_step_on_install_now_stops_the_item_on_a_question_saying_which() {
     w.hub().desk_item_act(&id, "install_now", "").unwrap();
     w.settle();
     w.advance(1000);
+    // Tried once more by itself first (#1731, retry.rs), then it stops for good.
+    assert_eq!(item(&w, &project, "Header jumps")["finish"]["wait"], crate::desk::hub::landing::retry::RETRYING);
+    w.advance(31_000);
     let it = item(&w, &project, "Header jumps");
     assert_eq!((it["finish"]["step"].as_str(), it["state"].as_str()), (Some("after_failed"), Some("finishing")), "{it}");
     assert!(it["finish"]["question"].as_str().unwrap_or("").contains("\"Deploy\""), "says which step: {it}");

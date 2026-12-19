@@ -440,7 +440,12 @@ fn settings_the_lead_and_the_header_name_every_choice_the_same() {
                 k => k.replace('_', " "),
             };
             let said_there = format!("{key_words}: {}", said(&window));
-            assert!(lead.contains(&said_there), "{}/{}: Settings says {window:?}, the lead reads: {lead}", p.key, c.key);
+            // Install's default (Right away) goes unsaid in the block, as its landing rules say (#1731).
+            if (p.key, c.key) == ("install", "now") {
+                assert!(!lead.contains("install:"), "{lead}");
+            } else {
+                assert!(lead.contains(&said_there), "{}/{}: Settings says {window:?}, the lead reads: {lead}", p.key, c.key);
+            }
             // A change the lead proposes says the part's name and the choice as Settings does.
             // Never the lead's to pick (#1457 too): tested in lands_lead's refusal.
             if p.key == "push" && matches!(c.key, "after" | "passed") {

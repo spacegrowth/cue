@@ -13,9 +13,11 @@ pub fn lead_line(l: &Lands) -> String {
         Some(c) if by_pr(l.how) => format!("{} ({})", label("how", l.how), c.help),
         _ => label("how", l.how),
     };
+    // Install (#1731) only when it isn't Right away, the default its landing rules describe: the block stays short.
+    let install = if l.install == "now" { String::new() } else { format!(" · install: {}", label("install", l.install)) };
     format!(
-        "How work lands now (LANDS: to propose a change): where: {} · how: {how} · check: {}{} · after: {}{} · after when: {} · push: {} · tests: {} · install: {} · waiting items start: {} · crew split: {} · crew at once: {} · crew work back: {} · crew review: {} · crew rounds: {} · at once: {}\n{ways}",
-        label("where", l.at), label("check", l.check), steps(l.check, &l.check_steps), label("after", l.after), steps(l.after, &l.after_steps), label("after_when", l.after_when), label("push", l.push), label("tests", l.tests), label("install", l.install), label("waits", l.waits),
+        "How work lands now (LANDS: to propose a change): where: {} · how: {how} · check: {}{} · after: {}{} · after when: {} · push: {} · tests: {}{install} · waiting items start: {} · crew split: {} · crew at once: {} · crew work back: {} · crew review: {} · crew rounds: {} · at once: {}\n{ways}",
+        label("where", l.at), label("check", l.check), steps(l.check, &l.check_steps), label("after", l.after), steps(l.after, &l.after_steps), label("after_when", l.after_when), label("push", l.push), label("tests", l.tests), label("waits", l.waits),
         label("crew_split", l.crew.split), l.crew.at_once, label("crew_back", l.crew.back), label("crew_review", l.crew.review), l.crew.rounds, l.at_once
     )
 }
