@@ -148,6 +148,28 @@ test("Go back on ticked decisions: the box takes the cursor; composing Enter nev
 // ---------- the mini window ----------
 
 
+test("mini: a Desk row's answer box takes the cursor; composing Enter never sends, ⇧↵ a new line, ↵ answers", async ({ page, cue }) => {
+  await cue.openMini("desk", "notch");
+  await page.evaluate(() => document.body.dispatchEvent(new MouseEvent("mouseenter")));
+  await page.locator(".m-chat .m-dk").waitFor();
+  const row = page.locator('.m-dk-it[data-mdesk-item="d1"]');
+  await row.locator("[data-mdk-answer]").click();
+  const box = row.locator("textarea[data-mdk-box]");
+  await expect(box).toBeFocused();
+  await enterKeys(page, cue, box, "respond", {});
+});
+
+test("mini: Send back's box in a Desk row: composing Enter never sends, ⇧↵ a new line, ↵ sends it back", async ({ page, cue }) => {
+  await cue.openMini("desk", "notch");
+  await page.evaluate(() => document.body.dispatchEvent(new MouseEvent("mouseenter")));
+  await page.locator(".m-chat .m-dk").waitFor();
+  const row = page.locator('.m-dk-it[data-mdesk-item="d2"]');
+  await row.locator('[data-desk-act="send_back"]').click();
+  const box = row.locator('textarea[data-text="back:d2"]');
+  await expect(box).toBeFocused();
+  await enterKeys(page, cue, box, "desk_item_act", { id: "d2", act: "send_back", text: "keep the old one" });
+});
+
 test("mini: a session's chat opens with the cursor in its box; composing Enter never sends, ↵ sends", async ({ page, cue }) => {
   await cue.openMini("world-team", "notch");
   await page.evaluate(() => document.body.dispatchEvent(new MouseEvent("mouseenter")));

@@ -96,9 +96,50 @@ body.mini { overflow: hidden; font-size: var(--type-body); }
 .m-tab:hover { color: var(--ink); }
 .m-tab.on { color: var(--ink); font-weight: 600; background: var(--panel-2); }
 
-/* ---------- a Desk's tab (mini.js tabsHtml): its tray, name and how many wait on you; it opens its lead's chat ---------- */
+/* ---------- a Desk (mini.js deskHeadHtml, deskBodyHtml): its tab first, its list under the head ---------- */
 /* The Desk's marks in the frame are the ink's, not the accent the Desk page gives them. */
-.mini .m-tab .dk-kic, .m-island .dk-kic { color: inherit; margin-right: 0; }
+.mini .m-tab .dk-kic, .m-island .dk-kic, .m-dk-who .dk-kic { color: inherit; margin-right: 0; }
 .m-island .m-dk-n { gap: 6px; }
+.m-dot.acc { background: var(--accent); }
 .m-tn { font: 600 var(--type-label)/var(--type-label-lh) var(--sans); color: var(--muted); font-variant-numeric: tabular-nums; }
 .m-tab.on .m-tn { color: var(--ink); }
+.m-cnt { display: inline-flex; align-items: center; gap: 5px; font: 600 var(--type-label)/var(--type-label-lh) var(--sans); color: var(--ink); font-variant-numeric: tabular-nums; }
+.m-cnt .dk-si { margin: 0; }
+.m-chat-head .m-cnt + .m-cnt { margin-left: 4px; }
+/* The list scrolls inside the panel's height, as the chat does. */
+.m-dk { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 0 12px; }
+.m-dk-g { display: flex; align-items: baseline; gap: 6px; padding: 12px 16px 4px; font-size: var(--type-label); line-height: var(--type-label-lh); font-weight: 600; color: var(--muted); }
+.m-dk-gn { font: 600 var(--type-label)/var(--type-label-lh) var(--sans); font-variant-numeric: tabular-nums; }
+.m-dk-none { padding: 16px; color: var(--muted); font-size: var(--type-body); }
+.m-dk-it { display: flex; flex-direction: column; gap: 3px; margin: 2px 8px; padding: 8px; border-radius: var(--radius-tray); cursor: pointer; }
+.m-dk-it:hover { background: var(--panel-2); }
+.m-dk-1, .m-dk-2 { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.m-dk-1 .dk-si { margin: 0; flex: none; }
+.m-dk-t { flex: 1; min-width: 0; font-size: var(--type-body); font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-dk-age { flex: none; font: var(--type-label)/var(--type-label-lh) var(--sans); color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Under the title, lined up with it (past the state icon): the kind and number, who holds it. */
+.m-dk-2 { padding-left: 21px; font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
+.m-dk-2 .dk-kic { margin: 0; color: inherit; }
+.m-dk-id { font: var(--type-small)/var(--type-small-lh) var(--mono); flex: none; }
+/* How long it has waited on you (#1543): quiet, at the right end of its number's line, under the item's age. */
+.m-dk-2 .dk-waited { flex: none; margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.m-dk-who { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; white-space: nowrap; margin-left: 4px; }
+.m-dk-who > span { overflow: hidden; text-overflow: ellipsis; }
+.m-dk-to { flex: none; }
+.m-dk-ask { display: flex; flex-direction: column; gap: 6px; padding: 4px 0 2px 21px; cursor: default; }
+/* What it asks, as the message family's plain line (#501) at the row's size; the ask itself reads in ink. */
+.m-dk-q { font-size: var(--type-body); line-height: 1.4; }
+.m-dk-q.mg-plain { color: var(--ink); }
+.m-dk-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.m-dk-acts .dk-soon { margin: 0; }
+/* "✓ You answered: …": the message family's foot status (.mg-f .mg-st), under the title. */
+.m-dk-said { padding: 4px 0 0 21px; }
+.m-dk-box { display: flex; align-items: flex-end; gap: 6px; padding: 4px 4px 4px 10px; border: 1px solid var(--line); border-radius: var(--radius-tray); background: var(--panel); }
+.m-dk-box textarea { flex: 1; min-height: 26px; max-height: 72px; padding: 4px 0; border: 0; outline: none; resize: none; background: none; color: var(--ink); font: var(--type-body)/1.4 var(--sans); field-sizing: content; }
+.m-dk-ask .dk-sb { margin-top: 0; }
+.m-dk-ask .dk-box.dk-sb-box { padding: 6px 6px 6px 10px; }
+.m-dk-rest { display: flex; gap: 14px; padding: 8px 16px 0; }
+.m-dk-rest .m-cnt { color: var(--muted); font-family: var(--sans); font-weight: 500; font-size: var(--type-small); line-height: var(--type-small-lh); }
+/* At the notch the buttons are the dark theme's, on its black (the main one keeps its own color). */
+.notch .m-dk .btn:not(.primary) { background: var(--panel-2); border-color: var(--line); }
+.notch .m-dk-box, .notch .m-dk .dk-box { background: var(--shade); }

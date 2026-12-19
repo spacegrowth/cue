@@ -116,9 +116,9 @@ test("mini: a picker that closes without a word doesn't keep the chat open", asy
   await page.locator("#mini .m-island").waitFor();
 });
 
-// ---------- the Desk at the notch (#239, #1767) ----------
+// ---------- the Desk at the notch (#239) ----------
 // desk.json's Desks, made fuller: the cue Desk named, a permission a session's item waits on, and on the website Desk
-// a question its holder ended its turn on and a lead of its own; plus a session on no Desk, at work.
+// a question its holder ended its turn on; plus a session on no Desk, at work.
 function deskWorld(s) {
   const cue = s.desk.projects.find((p) => p.project === "cue"), web = s.desk.projects.find((p) => p.project === "website");
   cue.name = "Cue Desk";
@@ -129,9 +129,6 @@ function deskWorld(s) {
   web.items.push({ ...web.items.find((i) => i.id === "w1"), id: "w3", state: "needs_you", title: "Logo on the launch page", created: at - 900000, updated: at - 120000 });
   const site = s.sessions.find((x) => x.session_id === "site");
   site.thread.push({ role: "agent", text: "Should the launch page keep the old logo until the new one is ready?", at_ms: at - 120000 });
-  // The website Desk's lead, idle, its last reply in its chat.
-  s.sessions.push({ ...site, session_id: "web-desk", name: "website-lead", project: "website", state: "idle", thread: [{ role: "agent", text: "Both website items are with site; w3 waits on your logo answer.", at_ms: at - 100000 }] });
-  web.lead = { sid: "web-desk", name: "website-lead", state: "live" };
   s.sessions.push({ ...site, session_id: "notes", name: "release-notes", project: "notes", state: "working", since_ms: at - 240000, thread: [] });
 }
 // Not cue.mjs's openDesk: this opens the mini window at the notch on the Desk world, not the main window's Desk.
@@ -141,60 +138,94 @@ async function openDesk(cue, page, { frozen = false } = {}) {
   await cue.openMini("desk", "notch", { frozen });
   await cue.change(deskWorld);
 }
-/** The pointer over the notch: it opens on the lead of the Desk with the most waiting. */
+/** The pointer over the notch: it opens on the Desk with the most waiting. */
 async function openDeskTab(page) {
   await page.evaluate(() => document.body.dispatchEvent(new MouseEvent("mouseenter")));
-  await page.locator(".m-chat .m-tabs .m-tab.on").waitFor();
+  await page.locator(".m-chat .m-dk").waitFor();
 }
 
-test("mini: a Desk's tab opens its lead's chat; the other tabs are the Board's chats at work", async ({ cue, page }) => {
+test("mini: the notch's island counts the Desk's items once, its tab first", async ({ cue, page }) => {
   await openDesk(cue, page);
   // Three wait on you across the Desks (d1, d11 on Cue Desk; w3 on website). The reviews stay out. Their sessions'
   // own cards (n-focus-ask, n-perm) aren't counted again beside it.
   const left = page.locator(".m-island .m-wing").first();
   await expect(left.locator(".m-dk-n")).toHaveText("3");
   await expect(left.locator(".m-n")).toHaveCount(1);
-  // Hover opens on the lead of the Desk with the most waiting: its tab first, the website's lead next, then the
-  // one Board session at work. The Desk's own sessions (host holds d11 and is at work) have no tab.
+  await expect(left.locator(".m-dk-n .dk-kic")).toHaveCount(1);
+  // The wing fits in the island: nothing runs past its edge.
+  const box = await page.locator(".m-island").boundingBox(), wing = await left.boundingBox();
+  expect(wing.x).toBeGreaterThanOrEqual(box.x);
+  // Hover opens on the Desk with the most waiting, its tab before the website's and the sessions'.
   await openDeskTab(page);
   const tabs = page.locator(".m-tabs .m-tab");
-  await expect(tabs).toHaveCount(3);
-  await expect(tabs.nth(0)).toHaveAttribute("data-mopen", "lead");
+  await expect(tabs.nth(0)).toHaveAttribute("data-mopen", "desk:cue");
   await expect(tabs.nth(0)).toHaveClass(/\bon\b/);
   await expect(tabs.nth(0)).toHaveText("Cue Desk2");
-  await expect(tabs.nth(1)).toHaveAttribute("data-mopen", "web-desk");
-  await expect(tabs.nth(1)).toHaveText("website1");
-  await expect(tabs.nth(2)).toHaveAttribute("data-mopen", "notes");
-  await expect(page.locator('.m-tab[data-mopen="host"], .m-tab[data-mopen="site"]')).toHaveCount(0);
-  // The lead's chat, as any session's: no item list, no counts, no Looks right or Send back.
-  await expect(page.locator(".m-chat .active-pane [data-chat]")).toHaveCount(1);
-  await expect(page.locator(".m-chat .active-pane [data-chat]")).toContainText("Reply box loses focus went to focus-fix now");
-  await expect(page.locator(".m-dk-it, .m-dk-g, .m-cnt")).toHaveCount(0);
-  await expect(page.locator('[data-desk-act="looks_right"], [data-desk-act="send_back"]')).toHaveCount(0);
-  // ⤢ Open Desk: the whole Desk in Cue's window.
-  await expect(page.locator(".m-chat-head [data-cue]")).toHaveCount(0);
+  await expect(tabs.nth(1)).toHaveAttribute("data-mopen", "desk:website");
+  // A session on no Desk has a tab of its own, with no Desk mark.
+  await expect(page.locator('.m-tab[data-mopen="notes"]')).toHaveCount(1);
+  await expect(page.locator('.m-tab[data-mopen="notes"] .dk-kic')).toHaveCount(0);
+  await expect(page.locator(".m-chat-head .m-cnt")).toHaveText(["2", "2", "2"]);
+  // ⤢ Open Desk: the Desk in Cue's window.
   await page.locator(".m-chat-head [data-mdesk]").click();
   await cue.called("mini_open_in_cue", { desk: "cue" });
 });
 
-test("mini: the other Desk's tab and a Board chat's tab open their chats", async ({ cue, page }) => {
+test("mini: a Desk's rows answer in place", async ({ cue, page }) => {
   await openDesk(cue, page);
   await openDeskTab(page);
-  await page.locator('.m-tab[data-mopen="web-desk"]').click();
-  await expect(page.locator('.m-tab.on[data-mopen="web-desk"]')).toHaveCount(1);
-  await expect(page.locator(".m-chat [data-chat]")).toContainText("w3 waits on your logo answer");
-  await expect(page.locator(".m-chat-head [data-mdesk]")).toHaveText("⤢ Open Desk");
-  await page.locator(".m-chat-head [data-mdesk]").click();
-  await cue.called("mini_open_in_cue", { desk: "website" });
-  // A Board session's chat: ⤢ In Cue, no Open Desk.
-  await page.locator('.m-tab[data-mopen="notes"]').click();
-  await expect(page.locator('.m-tab.on[data-mopen="notes"]')).toHaveCount(1);
-  await expect(page.locator(".m-chat [data-chat]")).toHaveCount(1);
-  await expect(page.locator(".m-chat-head [data-mdesk]")).toHaveCount(0);
-  await expect(page.locator(".m-chat-head [data-cue]")).toHaveText("⤢ In Cue");
+  const row = (id) => page.locator(`.m-dk-it[data-mdesk-item="${id}"]`);
+  await expect(page.locator(".m-dk-g")).toHaveText(["Waiting on you2", "Ready to check1", "In progress2"]);
+  // Its holder: the lead → its crew member.
+  await expect(row("d1").locator(".m-dk-who")).toHaveText("web-lead→focus-fix");
+  await expect(row("d1").locator(".m-dk-who .dk-kic")).toHaveCount(2);
+  // In progress: its rows, no ask under them; the queued one counted under them.
+  await expect(row("d3").locator(".m-dk-ask")).toHaveCount(0);
+  await expect(row("d5")).toHaveCount(1);
+  await expect(page.locator(".m-dk-rest")).toHaveText("2 queued");
+  // A question's own answer, typed: Answer opens a box in the row, Enter sends it as the card's answer.
+  // A question with nothing suggested: Choose… (opens it in Cue) and Answer (#383).
+  await expect(row("d1").locator(".m-dk-acts button")).toHaveText(["Choose…", "Answer"]);
+  await row("d1").locator("[data-mdk-answer]").click();
+  await row("d1").locator("textarea[data-mdk-box]").fill("Keep it, and select the text");
+  await page.keyboard.press("Enter");
+  await cue.called("respond", { id: "n-focus-ask", decision: { behavior: "allow", answers: { "Keep focus in the box, or move to the next item?": "Keep it, and select the text" } } });
+  await expect(row("d1").locator(".m-dk-said")).toHaveText("✓ You answered: Keep it, and select the text");
+  // A permission: Allow in the row.
+  await row("d11").locator('[data-desk-decision="allow"]').click();
+  await cue.called("respond", { id: "n-perm", decision: { behavior: "allow" } });
+  // Ready to check: Looks right in the row, "Done · Undo" for a moment, then it goes.
+  await row("d2").locator('[data-desk-act="looks_right"]').click();
+  await expect(row("d2").locator(".dk-soon")).toHaveCount(1);
+  await page.clock.runFor(3200);
+  await cue.called("desk_looks_right", { id: "d2" });
+  // A row opens its item on the Desk in Cue.
+  await row("d3").locator(".m-dk-t").click();
+  await cue.called("mini_open_in_cue", { desk: "cue", item: "d3" });
 });
 
-test("mini: the tabs are five at most, the Desks' leads first", async ({ cue, page }) => {
+test("mini: a question its holder ended on, answered from the row", async ({ cue, page }) => {
+  await openDesk(cue, page);
+  await openDeskTab(page);
+  await page.locator('.m-tab[data-mopen="desk:website"]').click();
+  const row = page.locator('.m-dk-it[data-mdesk-item="w3"]');
+  await expect(row.locator(".m-dk-q")).toHaveText("Should the launch page keep the old logo until the new one is ready?");
+  // No choices: Answer only, then the box; Send sends to its session about the item, as from its page on the Desk.
+  await expect(row.locator(".m-dk-acts button")).toHaveText(["Answer"]);
+  await row.locator("[data-mdk-answer]").click();
+  await row.locator("textarea[data-mdk-box]").fill("Keep the old one for now");
+  await row.locator("[data-mdk-send]").click();
+  await cue.called("desk_item_act", { id: "w3", act: "note", text: "Keep the old one for now" });
+  await expect(row.locator(".m-dk-said")).toHaveText("✓ You answered: Keep the old one for now");
+  // Send back on the one to check: its own box in the row, Enter sends it back.
+  const w1 = page.locator('.m-dk-it[data-mdesk-item="w1"]');
+  await w1.locator('[data-desk-act="send_back"]').click();
+  await w1.locator('textarea[data-text="back:w1"]').fill("The header is cut off");
+  await page.keyboard.press("Enter");
+  await cue.called("desk_item_act", { id: "w1", act: "send_back", text: "The header is cut off" });
+});
+
+test("mini: the tabs are five at most, the Desks' first", async ({ cue, page }) => {
   await openDesk(cue, page);
   // Four more sessions at work, on no Desk: with the two Desks' tabs, more than five would want a tab.
   await cue.change((s) => {
@@ -204,16 +235,30 @@ test("mini: the tabs are five at most, the Desks' leads first", async ({ cue, pa
   await openDeskTab(page);
   const tabs = page.locator(".m-tabs .m-tab");
   await expect(tabs).toHaveCount(5);
-  await expect(tabs.nth(0)).toHaveAttribute("data-mopen", "lead");
-  await expect(tabs.nth(1)).toHaveAttribute("data-mopen", "web-desk");
+  await expect(tabs.nth(0)).toHaveAttribute("data-mopen", "desk:cue");
+  await expect(tabs.nth(1)).toHaveAttribute("data-mopen", "desk:website");
 });
 
-test("mini: a Desk whose lead isn't running has no tab", async ({ cue, page }) => {
+test("mini: a Desk with nothing waiting or at work has no tab; hover opens on a session", async ({ cue, page }) => {
   await openDesk(cue, page);
-  await cue.change((s) => { s.sessions = s.sessions.filter((x) => x.session_id !== "web-desk"); });
+  // Every item on both Desks done: nothing there for the notch.
+  await cue.change((s) => { for (const p of s.desk.projects) for (const i of p.items) { i.state = "done"; delete i.ask; } });
+  await expect(page.locator(".m-island .m-dk-n")).toHaveCount(0);
+  await page.evaluate(() => document.body.dispatchEvent(new MouseEvent("mouseenter")));
+  await page.locator(".m-chat .m-tabs .m-tab.on").waitFor();
+  await expect(page.locator(".m-tabs .m-dtab")).toHaveCount(0);
+  await expect(page.locator(".m-tabs .m-tab.on")).not.toHaveAttribute("data-mopen", /^desk:/);
+  await expect(page.locator(".m-chat .m-dk")).toHaveCount(0);
+});
+
+test("mini: an open Desk tab that empties keeps its tab; one that goes away gives way to another", async ({ cue, page }) => {
+  await openDesk(cue, page);
   await openDeskTab(page);
-  await expect(page.locator(".m-tabs .m-dtab")).toHaveCount(1);
-  await expect(page.locator('.m-tab[data-mopen="web-desk"]')).toHaveCount(0);
-  // Its sessions still have none: the website Desk's items are its, not the notch's.
-  await expect(page.locator('.m-tab[data-mopen="site"]')).toHaveCount(0);
+  await page.locator('.m-tab[data-mopen="desk:website"]').click();
+  await cue.change((s) => { for (const i of s.desk.projects.find((p) => p.project === "website").items) { i.state = "done"; delete i.ask; } });
+  await expect(page.locator('.m-tab.on[data-mopen="desk:website"]')).toHaveCount(1);
+  await expect(page.locator(".m-dk-it")).toHaveCount(0);
+  await cue.change((s) => { s.desk.projects = s.desk.projects.filter((p) => p.project !== "website"); });
+  await expect(page.locator('.m-tab[data-mopen="desk:website"]')).toHaveCount(0);
+  await expect(page.locator(".m-tabs .m-tab.on")).toHaveCount(1);
 });

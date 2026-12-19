@@ -50,7 +50,7 @@ function cmoBoxFor(row) {
   // Drawn again since (another place for the same box): the one on screen now.
   if (!ta.isConnected) ta = document.querySelector(`textarea[data-text="${CSS.escape(ta.dataset.text || "")}"]`);
   if (!ta) return null;
-  const box = ta.closest(".field, .dk-box") || ta;
+  const box = ta.closest(".field, .dk-box, .m-dk-box") || ta;
   const r = box.getBoundingClientRect();
   return r.width && r.height ? r : null;
 }

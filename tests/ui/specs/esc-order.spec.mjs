@@ -229,6 +229,24 @@ test("the Board: the live list closes before a sheet's Esc; btw closes before th
 
 // ---------- the mini window ----------
 
+test("mini: a Desk row's answer box closes on Esc, the Desk tab stays (an Esc with nothing focused doesn't reach the chat)", async ({ page, cue }) => {
+  await cue.openMini("desk", "notch");
+  await page.evaluate(() => document.body.dispatchEvent(new MouseEvent("mouseenter")));
+  await page.locator(".m-chat .m-dk").waitFor();
+  const row = page.locator('.m-dk-it[data-mdesk-item="d1"]');
+  await row.locator("[data-mdk-answer]").click();
+  await row.locator("textarea[data-mdk-box]").focus();
+  await esc(page);
+  await expect(row.locator("textarea[data-mdk-box]")).toHaveCount(0);
+  await expect(page.locator(".m-chat .m-dk")).toHaveCount(1);
+  expect(await get(page, () => document.activeElement === document.body)).toBe(true);
+  await esc(page);
+  await expect(page.locator(".m-chat .m-dk")).toHaveCount(1);
+  // From inside the chat (a row's button focused), Esc folds it.
+  await page.locator(".m-chat .m-dk button").first().focus();
+  await esc(page);
+  await page.locator("#mini .m-island").waitFor();
+});
 
 test("mini: a crew member's menu takes the first Esc, then the chat folds", async ({ page, cue }) => {
   await cue.openMini("world-team", "notch");
