@@ -2,7 +2,7 @@
 // to 12 letters, whose name is longer, shows whole on the Desk's rows, with Name it on the first row showing it only;
 // Name it opens a box filled with the name's first word, 12 letters at most, and Save shows the new name on every row.
 // Adding a machine fills its Name in from the address, counts its 12 letters, and says how the Desk will show it.
-// On a Desk that has used more than one machine, this Mac's sessions say "this Mac" too.
+// On a Desk that has used more than one machine, this Mac's sessions say "This Mac" too.
 import { test, expect, openDesk } from "./cue.mjs";
 
 const working = (page, id) => page.locator(`.dkn-b-working .dkn-row[data-desk-item="${id}"]`);
@@ -99,6 +99,8 @@ test("sessions on two machines: each machine named once per group over its rows;
   // The heads in column order: group headings and machine lines.
   const order = () => side.locator(".dkn-sg, .dkn-ml").evaluateAll((els) => els.map((e) => (e.classList.contains("dkn-sg") ? e.querySelector("b").textContent : e.querySelector(".dkn-mln").textContent)));
   await expect.poll(order).toContain("box");
+  // This Mac's heading starts with a capital, as a label does (#1787).
+  await expect.poll(order).toContain("This Mac");
   const seq = await order();
   for (const g of ["WORKING", "IDLE"]) {
     const from = seq.indexOf(g), to = seq.findIndex((x, i) => i > from && /^[A-Z]+$/.test(x));
@@ -106,9 +108,9 @@ test("sessions on two machines: each machine named once per group over its rows;
     expect(new Set(names).size).toBe(names.length);
   }
   // box has idle sessions only: named once, under Idle, its busy count with it; its rows say no machine of their own.
-  await expect(lines.filter({ hasText: "box" }).filter({ hasNotText: "this Mac" })).toHaveCount(1);
+  await expect(lines.filter({ hasText: "box" }).filter({ hasNotText: "This Mac" })).toHaveCount(1);
   await expect(lines.filter({ hasText: /^box/ }).locator(".dkn-busy")).toHaveText(/^· \d+ (of \d+ )?busy$/);
-  await expect(lines.filter({ hasText: "this Mac" }).first().locator("svg")).toHaveCount(1);
+  await expect(lines.filter({ hasText: "This Mac" }).first().locator("svg")).toHaveCount(1);
   // The long name is whole, on two lines, and its line under it is #item-less "idle Nm".
   const long = side.locator('[data-desk-chat-of="s-box1"]');
   const nm = long.locator(".dkn-nm");

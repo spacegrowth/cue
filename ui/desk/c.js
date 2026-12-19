@@ -214,7 +214,7 @@ function deskCByMachineHtml(machines, list, row, extraHtml = () => "") {
   if (!machines) return rowsHtml(list);
   return machines.map((m) => {
     const here = list.filter((s) => (s.machine || "") === m);
-    return here.length ? `<div class="dkn-ml">${deskCMachIcon(m)}<span class="dkn-mln">${esc(m ? machName(m) : "this Mac")}</span>${extraHtml(m)}</div>${rowsHtml(here)}` : "";
+    return here.length ? `<div class="dkn-ml">${deskCMachIcon(m)}<span class="dkn-mln">${esc(m ? machName(m) : "This Mac")}</span>${extraHtml(m)}</div>${rowsHtml(here)}` : "";
   }).join("");
 }
 /** The IDLE group (#1780): its heading, `n` sessions with `busyHtml` after, folding on a click as COLD does and kept as
@@ -356,7 +356,7 @@ const deskCWorksIn = (i) => { const p = i?.tree?.path || i?.in_repo?.repo || "";
 /** Where it runs, only when that isn't this Mac (most items run here, and the sessions column says This Mac once). */
 const deskCMach = (i) => (i?.machine === "This Mac" ? "" : deskMachTag(i));
 /** The Desk `d` has used more than one machine (#1639): one picked in Desk settings, a session of its own on another,
- *  or any item, done ones too, run on another. Then a Working row says where it runs, "this Mac" too. */
+ *  or any item, done ones too, run on another. Then a Working row says where it runs, "This Mac" too. */
 function deskCManyMachines(d) {
   if (!d) return false;
   if ((d.machines?.picked || []).length) return true;
@@ -536,10 +536,10 @@ function deskCOk(i) {
 function deskCRow(i, working = false) {
   // Lit while its page is open, or its holder's chat (that session's chat is the item's chat).
   const o = deskOpen, on = (o?.kind === "item" && deskIdIs(i, o.id)) || ((o?.kind === "chat" || o?.kind === "holder") && !!o.sid && deskHolderSid(i) === o.sid);
-  // A Working row on a Desk that has used more than one machine (#1639): where it runs, "this Mac" too, on a line of
+  // A Working row on a Desk that has used more than one machine (#1639): where it runs, "This Mac" too, on a line of
   // its own under the number and holder, as Done today's machine (#1637). `working` is true only from Working's band.
   const where = working === true && deskCManyMachines(deskOf(i.project));
-  const machHtml = where ? deskCMachLineHtml(i) || machWords("this Mac") : "", subHtml = deskCSub(i, where);
+  const machHtml = where ? deskCMachLineHtml(i) || machWords("This Mac") : "", subHtml = deskCSub(i, where);
   const whereHtml = where ? `<span class="dkn-where">${machHtml}</span>` : "";
   return `<div class="dk-it dkn-row${on ? " on" : ""}${i.state === "needs_you" ? " ask" : ""}${deskCQuietIds.has(i.id) ? " quiet" : ""}${(deskToCheck(i) && deskLooksSoon.has(i.id)) || deskCStays(i) ? " soon" : ""}${deskLeaveStyle(i.id)}" role="button" tabindex="0" data-desk-item="${esc(i.id)}"><div class="dkn-t"><span class="dkn-tt">${deskRowBellHtml(i)}${esc(i.title)}</span>${deskCLine(i)}<span class="dkn-sub">${subHtml}</span>${whereHtml}</div><div class="dkn-pl">${deskTlRowHtml(i)}${deskCStrip(i)}</div>${deskCOk(i)}${deskCRowMore(i)}${deskWaitedHtml(i)}</div>`;
 }

@@ -14,7 +14,7 @@ test("a Desk on more than one machine: each Working row says where it runs, this
   });
   await openDesk(page);
   await expect(working(page, "d3").locator(".dkn-where")).toHaveText("build-vm");
-  await expect(working(page, "d5").locator(".dkn-where")).toHaveText("this Mac");
+  await expect(working(page, "d5").locator(".dkn-where")).toHaveText("This Mac");
   // Plain words with the machine's icon, on a line under the number and holder, which no longer carries it.
   await expect(working(page, "d5").locator(".dkn-where .mach.mi-mach")).toHaveCount(1);
   await expect(working(page, "d3").locator(".dkn-sub .mach")).toHaveCount(0);
@@ -41,5 +41,5 @@ test("a machine picked in Desk settings counts, before any item ran there", asyn
     st.desk.projects.find((d) => d.project === "cue").machines = { picked: ["build-vm"], machines: [] };
   });
   await openDesk(page);
-  await expect(working(page, "d3").locator(".dkn-where")).toHaveText("this Mac");
+  await expect(working(page, "d3").locator(".dkn-where")).toHaveText("This Mac");
 });
