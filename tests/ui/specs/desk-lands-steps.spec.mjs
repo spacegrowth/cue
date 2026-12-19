@@ -35,7 +35,7 @@ test("a landing change's steps each sit in a code block under the plain question
   };
   await look();
   await push(page, [{ role: "you", text: "answered: Yes", decision: true }]);
-  await expect(card.locator(".mg-st")).toHaveText(/Answered: Yes/);
+  await expect(card.locator(".ask-ans")).toHaveText(/^Yes/);
   await look();
 });
 

@@ -200,8 +200,8 @@ test("an answered question wraps as text with its answer under it, inside the pa
   for (const width of [720, 1500]) {
     await page.setViewportSize({ width, height: 900 });
     const ask = chat.locator(".cv-ask");
-    await expect(ask.locator(".mg-st")).toContainText("Keep it apart");
-    const [box, qb, ab] = await Promise.all([ask.boundingBox(), ask.locator(".ask-q").boundingBox(), ask.locator(".mg-st").boundingBox()]);
+    await expect(ask.locator(".ask-ans")).toContainText("Keep it apart");
+    const [box, qb, ab] = await Promise.all([ask.boundingBox(), ask.locator(".ask-q").boundingBox(), ask.locator(".ask-ans").boundingBox()]);
     // The question as text, not a letter a line; the answer under it; both inside the ask's own width.
     expect(qb.width).toBeGreaterThan(box.width / 2);
     expect(ab.y).toBeGreaterThanOrEqual(qb.y + qb.height - 1);
@@ -253,7 +253,7 @@ test("a Codex form says what it asks once: the card under the chat while it wait
   // The one answered: its question and "Allowed"; the one waiting is the card under the chat only.
   await expect(chat.locator(".cv-ask")).toHaveCount(1);
   await expect(chat.locator(".cv-ask .ask-q")).toHaveText(q);
-  await expect(chat.locator(".cv-ask .mg-st")).toContainText("Allowed");
+  await expect(chat.locator(".cv-ask .ask-ans")).toContainText("Allowed");
   await expect(chat.locator(".cv-agent")).toHaveCount(0);
   await expect(chat).not.toContainText("node_repl: node_repl");
   await expect(page.locator(".act-card")).toContainText(q);
@@ -267,7 +267,8 @@ test("a Codex form says what it asks once: the card under the chat while it wait
   });
   await expect(chat.locator(".cv-ask")).toHaveCount(2);
   await expect(chat.locator(".cv-ask").nth(1).locator(".ask-q")).toHaveText(q);
-  await expect(chat.locator(".cv-ask").nth(1).locator(".mg-st")).toContainText("Denied");
+  await expect(chat.locator(".cv-ask").nth(1).locator(".ask-ans")).toContainText("Denied");
+  await expect(chat.locator(".cv-ask").nth(1).locator(".ask-g.no")).toHaveText("✕");
   await expect(chat).not.toContainText("Answered:");
 });
 
@@ -290,7 +291,7 @@ test("an answered question keeps its answer, who and when, even with Cue's messa
   const card = chat.locator(".cv-ask");
   await expect(card).toHaveCount(1);
   await expect(card.locator(".ask-q")).toHaveText(q);
-  await expect(card.locator(".mg-st")).toContainText("Answered in your words: the compact one");
+  await expect(card.locator(".ask-ans")).toContainText("Answered in your words: the compact one");
   await expect(card.locator(".ask-by")).toHaveText("You · 9m ago");
   await expect(chat.locator(".mg-you")).not.toContainText("the compact one");
 });

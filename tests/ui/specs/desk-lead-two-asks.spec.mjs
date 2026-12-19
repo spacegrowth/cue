@@ -44,29 +44,31 @@ test("each of two asks shows its own answer, a typed one as a picked one is, wra
   await expect(chat.locator(".cv-agent").last()).toContainText("That's the cause");
   await expect(asks).toHaveCount(2);
   await expect(asks.nth(0).locator(".ask-q")).toHaveText(Q1);
-  await expect(asks.nth(0).locator(".mg-st")).toHaveText(/Answered: Its own screen$/);
+  await expect(asks.nth(0).locator(".ask-ans")).toHaveText(/^Its own screen/);
   await expect(asks.nth(1).locator(".ask-q")).toHaveText(Q2);
-  await expect(asks.nth(1).locator(".mg-st")).toContainText(TYPED);
+  await expect(asks.nth(1).locator(".ask-ans")).toContainText(TYPED);
   // Neither answer is a line of its own, nor Cue's word of it to the lead.
   await expect(chat.locator(".cv-result.ask-done")).toHaveCount(0);
   await expect(chat).not.toContainText("Your ASK");
   // The typed answer: the picked one's size and weight, its words wrapped inside the chat, not cut off at its edge.
-  const [picked, typed] = [asks.nth(0).locator(".mg-st"), asks.nth(1).locator(".mg-st")];
+  const [picked, typed] = [asks.nth(0).locator(".ask-ans"), asks.nth(1).locator(".ask-ans")];
   for (const p of ["font-size", "font-weight", "font-family", "color"]) await expect(typed).toHaveCSS(p, await picked.evaluate((e, p) => getComputedStyle(e).getPropertyValue(p), p));
   const fit = await typed.evaluate((e) => { const c = e.closest(".dk-chat").getBoundingClientRect(), r = e.getBoundingClientRect(); return { lines: Math.round(r.height / parseFloat(getComputedStyle(e).lineHeight)), inside: r.right <= c.right + 0.5 }; });
   expect(fit.lines).toBeGreaterThan(1);
   expect(fit.inside).toBe(true);
-  // Both tags in the head's own type.
-  await expect(asks.nth(0).locator(".mg-tag")).toHaveCSS("text-transform", "none");
-  await expect(asks.nth(0).locator(".mg-tag")).toHaveCSS("font-family", await asks.nth(0).locator(".mg-age").evaluate((e) => getComputedStyle(e).fontFamily));
+  // Answered, said once (#1754): no tag on either.
+  await expect(asks.locator(".mg-tag")).toHaveCount(0);
 });
 
 test("answered only the first ask: it shows under the first, the second still asks (#1475)", async ({ page, cue }) => {
   const chat = await replay(page, cue, 6, "waiting");
   const asks = chat.locator(".cv-ask.mg.ask");
-  await expect(asks.nth(0).locator(".mg-st")).toHaveText(/Answered: Its own screen$/);
-  await expect(asks.nth(1).locator(".mg-st")).toHaveCount(0);
+  await expect(asks.nth(0).locator(".ask-ans")).toHaveText(/^Its own screen/);
+  await expect(asks.nth(1).locator(".ask-ans")).toHaveCount(0);
   await expect(asks.nth(1).locator(".mg-tag")).toHaveText("Asks you");
+  // Its tag in the head's own type.
+  await expect(asks.nth(1).locator(".mg-tag")).toHaveCSS("text-transform", "none");
+  await expect(asks.nth(1).locator(".mg-tag")).toHaveCSS("font-family", await asks.nth(1).locator(".mg-age").evaluate((e) => getComputedStyle(e).fontFamily));
 });
 
 test("just after your answer reaches the lead, the line under its chat says it's replying (#1475)", async ({ page, cue }) => {

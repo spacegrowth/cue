@@ -879,14 +879,12 @@ function chatAskHtml(key, e, { ask, answer }, harness, machine, who = "") {
     const said = answer ? answer.text : "Not answered here";
     return `<div class="cv-ask cv-result ask-done${answer?.no ? " no" : ""}${answer ? "" : " none"}">${mark}<span class="ask-said">${esc(said)}</span><span class="ask-head">${esc(ask.head)}</span>${line ? `<code class="ask-line">${esc(line)}</code>` : ""}<span class="grow"></span><span class="dim nowrap">${ago((answer || e).at_ms)} ago</span></div>`;
   }
-  const what = ` ${askQHtml(ask.what)}`;
-  const st = answer ? askAnsweredFoot(answer.text, answer.no, answer.at_ms) : "";
-  return `<div class="cv-ask mg ask${answer ? " answered" : ""}"><div class="mg-h">${mgAgentHead(harness, machine, e.at_ms, who).replace(/ · (.*)$/, `<span class="mg-tag">${answer ? "Asked you" : "Asks you"}</span><span class="mg-age">$1</span>`)}</div>
-    <div class="mg-t whole"><b class="ask-head">${esc(ask.head)}:</b>${what}</div>${st ? `<div class="mg-f">${st}</div>` : ""}</div>`;
+  const headHtml = mgAgentHead(harness, machine, e.at_ms, who);
+  if (answer) return askPairHtml(headHtml, askQHtml(ask.what), answer.text, answer.no, answer.at_ms);
+  const askingHtml = headHtml.replace(/ · (.*)$/, `<span class="mg-tag">Asks you</span><span class="mg-age">$1</span>`);
+  return `<div class="cv-ask mg ask"><div class="mg-h">${askingHtml}</div>
+    <div class="mg-t whole"><b class="ask-head">${esc(ask.head)}:</b> ${askQHtml(ask.what)}</div></div>`;
 }
-/** An answered question's foot (#1124): what was answered ("✓ Compact", "✕ Denied"), then by whom and when. */
-const askAnsweredFoot = (text, no, at, by = "You") => `<span class="mg-st ask-ans${no ? " failed no" : ""}"><span class="mg-mark" aria-hidden="true">${no ? "✕" : "✓"}</span> ${esc(text)}</span>`
-  + `<span class="ask-by dim">${esc(by)}${at ? ` · ${ago(at)} ago` : ""}</span>`;
 /** After a decision: what you chose. Replies need no line, they're already in the chat. */
 function resultLine(it) {
   if (!it || isPending(it) || !it.resolved_ms || it.kind === "waiting") return "";

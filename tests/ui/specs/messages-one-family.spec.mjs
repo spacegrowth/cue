@@ -133,7 +133,7 @@ for (const scheme of ["light", "dark"]) {
       await expect(chat.locator(".dk-cnt")).toHaveCount(0);
       await expect(chat.locator('[data-mg="note"]')).toHaveCount(0);
       await expect(chat.locator('[data-mg="check"]')).toHaveCount(0);
-      await expect(chat.locator(".mg.ask .mg-st")).toContainText("Left");
+      await expect(chat.locator(".mg.ask .ask-ans")).toContainText("Left");
       await expect(chat.locator(".mg-status", { hasText: "Compacted" })).toHaveCount(1);
       await expect(chat.locator(".mg-btn:is([data-listen], [data-read])").first()).toBeVisible();
       // Whatever is said: one size.

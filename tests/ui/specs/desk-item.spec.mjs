@@ -997,8 +997,14 @@ test("the lead's question about an item, once answered, stays in the item's chat
   await expect(card.locator(".mg-who")).toHaveCSS("font-weight", "400");
   const muted = await card.evaluate((el) => { const s = document.createElement("span"); s.style.color = "var(--muted)"; el.append(s); const c = getComputedStyle(s).color; s.remove(); return c; });
   await expect(card.locator(".mg-who")).toHaveCSS("color", muted);
-  await expect(card.locator(".mg-tag")).toHaveText("Asked you");
-  await expect(card.locator(".mg-st")).toContainText("Yes");
+  // Said once (#1754): no tag and no "Asked:"/"Answered:", a ? beside the question and ✓ beside the answer in one column.
+  await expect(card.locator(".mg-tag")).toHaveCount(0);
+  await expect(card).not.toContainText("Asked");
+  await expect(card).not.toContainText("Answered");
+  await expect(card.locator(".ask-g")).toHaveText(["?", "✓"]);
+  const [gq, ga] = await card.locator(".ask-g").evaluateAll((els) => els.map((el) => el.getBoundingClientRect().left));
+  expect(Math.abs(gq - ga)).toBeLessThan(1);
+  await expect(card.locator(".ask-ans")).toContainText("Yes");
   await expect(card.locator(".ask-by")).toHaveText(/^You · /);
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/cue-desk-item-answered-ask.png` });
   // Much later: the lead's last few messages no longer hold it, and nothing of this window's remembers it. Cue's log

@@ -315,6 +315,15 @@ function askQHtml(q) {
   };
   return `<span class="ask-q">Change the ${esc(what)} to:</span><div class="ask-steps">${steps.map(stepHtml).join("")}</div>`;
 }
+/** An answered question (#1754, #1749's B): said once, no "Asked you" tag, "Asked:" or "Answered:". The head is who asked
+ *  and when, as its other messages; then a small ? beside the question and ✓ (✕ for a no) beside your answer, lined up
+ *  in one column, the answer in ink with You · when after it. `headHtml`: the head, already escaped; `qHtml` the
+ *  question's, already escaped (askQHtml); `mg` its data-mg mark, if any ("lead-ask"). The chat (chatAskHtml) and the
+ *  lead's chat on the Desk (desk/page.js) both draw it. */
+const askPairHtml = (headHtml, qHtml, text, no, at, mg = "", by = "You") => `<div class="cv-ask mg ask answered"${mg ? ` data-mg="${esc(mg)}"` : ""}><div class="mg-h">${headHtml}</div>`
+  + `<div class="ask-pair"><span class="ask-g" role="img" aria-label="Asked">?</span><div class="mg-t whole">${qHtml}</div>`
+  + `<span class="ask-g ${no ? "no" : "ok"}" role="img" aria-label="${no ? "Declined" : "Answered"}">${no ? "✕" : "✓"}</span>`
+  + `<span class="ask-ans${no ? " no" : ""}">${esc(String(text || "").replace(/^Answered:\s*/i, ""))}<span class="ask-by">${esc(by)}${at ? ` · ${ago(at)} ago` : ""}</span></span></div></div>`;
 /** An agent entry that's its own words, not an ask line the hub noted. */
 const askLnSaid = (e) => e?.role === "agent" && !askLnOf(e);
 /** How the hub words an answer, whole (asks.rs describe; inbound.rs ask_ended): a message you typed
