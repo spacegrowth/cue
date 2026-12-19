@@ -16,7 +16,13 @@ use crate::ext;
 /// install.sh does, for an app downloaded on its own.
 #[tauri::command]
 pub(crate) async fn connect_agent(app: tauri::AppHandle, hub: State<'_, Arc<Hub>>, harness: String) -> Result<String, String> {
-    let pi_ext = app.path().resource_dir().map_err(|e| e.to_string())?.join("pi/cue.ts");
+    // Only Pi's extension is a file of the app's: Claude Code and Codex connect even where the app's folder can't be
+    // told (a build whose target folder is a link: Tauri then answers "unknown path").
+    let pi_ext = match app.path().resource_dir() {
+        Ok(dir) => dir.join("pi/cue.ts"),
+        Err(e) if harness == "pi" => return Err(e.to_string()),
+        Err(_) => std::path::PathBuf::new(),
+    };
     with_hub(&hub, move |h| {
         let done = config::connect(&harness, &pi_ext);
         h.redraw(); // Settings shows it connected

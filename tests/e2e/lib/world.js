@@ -127,7 +127,17 @@ export class World {
     this.tmux.killServer();
     if (!keep) {
       this.dropWebStore();
-      fs.rmSync(this.root, { recursive: true, force: true });
+      // A real Codex's app-server ends by itself once its Cue is gone, and can still be writing in its home here
+      // (its plugins download): tried again for up to 15 s, as run.sh does for the run's folder.
+      for (let i = 0; ; i++) {
+        try {
+          fs.rmSync(this.root, { recursive: true, force: true });
+          break;
+        } catch (e) {
+          if (i >= 60 || !["ENOTEMPTY", "EBUSY", "EPERM"].includes(e.code)) throw e;
+          await new Promise((r) => setTimeout(r, 250));
+        }
+      }
     }
   }
 

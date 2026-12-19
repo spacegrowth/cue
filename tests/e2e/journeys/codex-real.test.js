@@ -10,6 +10,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { journey } from "../lib/journey.js";
 import { waitFor } from "../lib/poll.js";
+import { isNote } from "../lib/standin-models.js";
 
 const CODEX = process.env.CUE_E2E_CODEX;
 
@@ -40,7 +41,8 @@ function model() {
       };
       const say = (t) => ({ type: "message", role: "assistant", id: `msg_${n}`, content: [{ type: "output_text", text: t }] });
       if (last.type === "function_call_output") return out([say("done: " + String(last.output).slice(-200))]);
-      const text = last.role === "user" ? (last.content || []).map((c) => c.text || "").join("") : "";
+      // Cue's How you write note is a part of its own after the message: the message is the rest.
+      const text = last.role === "user" ? (last.content || []).map((c) => c.text || "").filter((p) => !isNote(p)).join("") : "";
       const run = text.match(/RUN: (.*)/);
       if (run) {
         const name = tools.includes("exec_command") ? "exec_command" : "shell";

@@ -206,6 +206,12 @@ function steps(world, agent, m, cwd, held) {
       await ui.runDirect((agent, cwd) => invoke("new_session", { agent, cwd, message: `hello ${agent}`, name: `${agent} live`, perm: "ask", hosted: true }), agent, cwd);
       await ui.waitText(`echo: hello ${agent}`, 90_000);
       assert.ok(await sid(), "the session is in the window's state");
+      if (agent === "codex") {
+        // The message reaches Codex's model exactly as typed, Cue's How you write note as a part of its own after it.
+        const first = m.seen.find((r) => typeof r.last === "string" && r.last.includes(`hello ${agent}`));
+        assert.equal(first?.last, `hello ${agent}`, "the message as typed, nothing joined to it");
+        assert.ok(first.note, "Cue's How you write note came with it, apart");
+      }
       await idle("the first turn's end");
     },
     async ask() {

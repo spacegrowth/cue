@@ -6,6 +6,8 @@
 import http from "node:http";
 
 const REPLY_LINE = /^(DONE|DECIDED|INBOX|ATTACH|ITEM|CHECK|PREVIEW):/;
+/** Cue's How you write note to a Codex (reply_style.rs `note`): a part of its own after the message's words. */
+export const isNote = (part) => part.startsWith("(How you write (Cue's setting, ");
 
 /** What the model says to `text`, the last thing it was sent: a call of one of `tools`, or words. */
 function decide(text, tools) {
@@ -172,7 +174,12 @@ export function responses() {
       r.last = `tool: ${o}`;
       return out([say("done: " + o.slice(-200))]);
     }
-    const text = last.role === "user" ? (last.content || []).map((c) => c.text || "").join("") : "";
+    // Cue's How you write note comes as a part of its own after the message (hosted/codex.rs), as Claude Code's comes
+    // in a system reminder: kept apart, so `last` is the message as typed and `note` what came with it.
+    const parts = last.role === "user" ? (last.content || []).map((c) => c.text || "") : [];
+    const note = parts.filter(isNote);
+    if (note.length) r.note = note.join("");
+    const text = parts.filter((p) => !isNote(p)).join("");
     r.last = text;
     const d = decide(text, tools);
     if (d.run) {
