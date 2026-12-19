@@ -450,8 +450,8 @@ const cancelUnsentBtn = (attrsHtml) => ` · <button class="q-now" ${attrsHtml}>C
 const noWakeActs = (sid, text) => sid ? `${sendAgainBtn(`data-act="resend" data-sid="${esc(sid)}" data-resend="${esc(text)}"`).replace(">Send again<", ">Try again<")} <button class="q-now" data-act="fresh-send" data-sid="${esc(sid)}" data-text="${esc(text)}">Send to a fresh session</button>` : "";
 /** Your message `e` on its way to session `sid`: where it is, from what Cue and the session's host said (#1345),
  *  not a guess: waiting its turn to start, starting, received, delivered (all of it in the session's input), or queued
- *  (handed to it mid-turn: it reads it at its next step). Read is it being taken. Cue keeps waiting and closes nothing,
- *  and offers nothing to press meanwhile: Send again is only for a session that has really ended (the message then
+ *  (handed to it mid-turn: it reads it at its next step). Read is it being taken. Cue keeps waiting and closes nothing;
+ *  you can Cancel it (withCancel, #1790). Send again is only for a session that has really ended (the message then
  *  says it didn't go, or that the session didn't wake). Its line, as msgLine takes it; null when nothing has said where
  *  it is. Not reading: its host says it isn't taking its input in, and Cue starts it again itself once it's idle a few
  *  seconds (#1361). A session compacting says so first (thread.js typedQueued). */
@@ -498,7 +498,7 @@ function chatYouHtml(c, e, n) {
   // Cue started it again for this, and it ended or never took it (#857): said plainly, the message kept.
   const m = e.unsent && e.no_wake ? { st: "failed", head: `${esc(msgTo(s) || "It")} didn't wake`, why: [noWakeWhy(e), "your message is kept here"].filter(Boolean).map(esc).join(" · "), acts: noWakeActs(sid, original[n].text) }
     : e.unsent ? { st: "failed", why: esc(unsentWhy(e)), acts: resend }
-    : e.pending ? busyElsewhereLine(s, e, ex, chat, chatLeadWho(page) || msgTo(s)) || typedQueued(s) || slowSending(sid, e) || { st: "sending", note: Date.now() - e.at_ms > 30_000 ? "Sending… · Cue hasn't seen it take this yet" : "" }
+    : e.pending ? withCancel(busyElsewhereLine(s, e, ex, chat, chatLeadWho(page) || msgTo(s)) || typedQueued(s) || slowSending(sid, e) || { st: "sending", note: Date.now() - e.at_ms > 30_000 ? "Sending… · Cue hasn't seen it take this yet" : "" }, sid, original[n].text, e.at_ms)
     // Queued by how it went out, until Cue has seen it taken (mid-turn too, #990): then sent, while the turn goes on.
     : { st: queued && !(e.delivery || []).some((d) => /^taken: /.test(d.what || "")) && typedQueued(s) ? "queued" : "delivered", at: msgTaken(e) };
   // Sent now right after the one above, before it answered: the agent got both as one (sessions.rs note_with).
@@ -628,7 +628,7 @@ function outboxRow(o, s, key, page = null) {
   const inner = `${words || hd ? `<div class="cv-you-text mg-text">${hd?.html || ""}${esc(words || "").replace(/\n/g, "<br>")}</div>` : ""}${pics}`, attrs = ` data-key="${esc(key)}"`;
   // A "/model" line: Cue set the model, nothing went to the agent.
   if (!o.m && /^not sent: Model set to /.test(o.via || "")) return `<div class="cv-you mg-you"${attrs}>${inner}<div class="mg-f"><span class="mg-st">${esc(o.via.slice(10))}</span></div></div>`;
-  const m = o.m ? o.m : !o.via ? { st: "sending", note: esc(sendingMeta(o.sid)) } : /^kept in Cue/.test(o.via) ? { st: "held" }
+  const m = o.m ? o.m : !o.via ? withCancel({ st: "sending", note: esc(sendingMeta(o.sid)) }, o.sid, o.text, o.at) : /^kept in Cue/.test(o.via) ? { st: "held" }
     : /^not sent: /.test(o.via) ? { st: "failed", why: esc(o.via.slice(10)), extra: runHereBtn(o.via, s) }
     : /^queued/.test(o.via) ? { st: "queued" } : { st: "delivered", at: o.at, extra: ` · via ${esc(o.via)}` };
   return msgRow({ to: msgTo(s), sid: o.sid, ...m }, inner, "", attrs);

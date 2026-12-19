@@ -198,10 +198,15 @@ impl Hub {
             mid_turn = woke.is_none() && self.hosted_for(sid).in_turn(sid);
             // On a machine, its images copied there first, so the paths in the message open there.
             let there = crate::uploads::on_machine(&o.machine, saved, &|_, _| {})?;
+            // Cancelled while it started its session or copied its pictures (#1790): never handed over.
+            self.not_cancelled(sid, text)?;
             self.hand_hosted(&o, &crate::uploads::with_paths(typed, &there), saved)
         });
         if handed.is_ok() {
             crate::send_timing::step(sid, "handed");
+        }
+        if self.dropped_if_cancelled(sid, text, &handed) {
+            return Err(super::cancel_send::CANCELLED.into());
         }
         self.handed_over(sid, text, &handed, woke, wake_failed);
         // Handed to it mid-turn: queued (#1345).

@@ -395,6 +395,14 @@ fn read_in(o: &mut Open, sid: &str, text: &str, t: u64) -> bool {
     again
 }
 
+/// A line of its own, with the time: something about a connection that isn't one send's step (#1790: a host that
+/// said nothing to a request, its connection made again).
+pub fn note(what: &str) {
+    if on() {
+        write(&format!("{} {what}", stamp(now())));
+    }
+}
+
 /// The connection to the cue-host `to` names ("this Mac", or a machine's) dropped (`why`): one line, whether or not a
 /// send is under way. `ConnectionDown::back` writes when it's made again.
 pub fn connection_lost(to: &str, why: &str) -> ConnectionDown {

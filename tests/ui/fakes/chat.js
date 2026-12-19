@@ -85,6 +85,15 @@ CueBridge.area("chat", (w) => {
       w.changed();
       return now ? "stopped via tmux pane %1" : "via tmux pane %1";
     },
+    // Cancel on a message still on its way (#1790, hub/cancel_send.rs): out of its chat.
+    cancel_send: ({ sessionId, text }) => {
+      const s = w.session(sessionId), th = s?.thread || [];
+      const i = th.findLastIndex((e) => e.role === "you" && e.pending && e.text.trim() === String(text).trim());
+      if (i < 0) return "nothing was on its way";
+      th.splice(i, 1);
+      w.changed();
+      return "cancelled: it won't be sent";
+    },
     send_queued_now: ({ sessionId }) => { const s = w.session(sessionId); if (s) delete s.queued; w.changed(); return "sent now"; },
     slow_send: ({ sessionId, again }) => { const s = w.session(sessionId); for (const e of (s?.thread || []).filter((x) => x.role === "you" && x.pending)) { delete e.step; if (!again) { e.pending = false; e.unsent = true; e.delivery = [...(e.delivery || []), { at_ms: w.now(), what: "not taken: you stopped it before it read this" }]; } } w.changed(); return null; },
     interrupt_session: ({ sessionId }) => { const s = w.session(sessionId); if (s) { s.state = "waiting"; s.since_ms = w.now(); } w.changed(); return "Pressed Esc in its terminal"; },

@@ -236,6 +236,24 @@ function msgLine(m) {
   // The foot of the message (#501, messages.css): how it went at the left (.mg-st), its actions at the right (.mg-acts).
   return `<div class="mg-f msg-line ml-${m.st}"${m.sid ? ` data-sid="${esc(m.sid)}"` : ""}><span class="mg-st${m.st === "failed" ? " failed" : ""}">${mark ? `<span class="mg-mark ml-mark" aria-hidden="true">${mark}</span> ` : ""}${from}<span class="ml-words">${words}</span>${m.acts ? "" : m.extra || ""}</span>${m.acts ? `<span class="mg-acts ml-acts"><span class="ml-sep" aria-hidden="true"> · </span>${m.acts}${m.extra || ""}</span>` : ""}</div>`;
 }
+/** How long a message says Sending… before Cancel shows beside it (#1790): a send that goes takes a moment, one past
+ *  this may be stuck. */
+const CANCEL_AFTER_MS = 5000;
+const cancelTimers = new Set();   // the sends a redraw is due for, when their Cancel shows
+/** Line `m` (msgLine's) of your message on its way to session `sid` (`text`, sent at `at`), with Cancel once it has
+ *  said Sending… for CANCEL_AFTER_MS (#1790): Cue stops trying, the message leaves the chat, and its words go back in
+ *  the box (chat/send.js cancelSend). Not on Queued: handed to it mid-turn, it reads it at its next step. Before then,
+ *  a redraw is set for when it shows. */
+function withCancel(m, sid, text, at) {
+  if (!sid || m.st !== "sending" || m.acts) return m;
+  const wait = at + CANCEL_AFTER_MS - Date.now();
+  if (wait > 0) {
+    const k = `${sid}:${at}`;
+    if (!cancelTimers.has(k)) { cancelTimers.add(k); setTimeout(() => { cancelTimers.delete(k); renderMain(); }, wait + 50); }
+    return m;
+  }
+  return { ...m, acts: `<button class="q-now" data-act="cancel-send" data-sid="${esc(sid)}" data-text="${esc(text)}" title="Stop sending it, and put it back in the box">Cancel</button>` };
+}
 /** Your message typed into session `s`'s box while it's mid-turn (#531): its agent takes it in when it's free, so it
  *  says Queued, not Sending (that's for one still on its way to the box). Its line, as msgLine takes it; null when
  *  `s` isn't busy. */

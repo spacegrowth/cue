@@ -195,6 +195,13 @@ pub(crate) async fn focus_session(hub: State<'_, Arc<Hub>>, id: String) -> Resul
     with_hub(&hub, move |h| focus::focus(&h.get(&id).ok_or("no such item")?.origin)).await?
 }
 
+/// Cancel on your message still on its way to session `session_id` (#1790): Cue stops trying and it leaves the chat;
+/// the window has put its words back in the box.
+#[tauri::command]
+pub(crate) async fn cancel_send(hub: State<'_, Arc<Hub>>, session_id: String, text: String) -> Result<String, String> {
+    with_hub(&hub, move |h| h.cancel_send(&session_id, &text)).await?
+}
+
 #[tauri::command]
 pub(crate) async fn send_to_session(hub: State<'_, Arc<Hub>>, session_id: String, text: String, images: Option<Vec<model::Upload>>, now: Option<bool>, kind: Option<String>, pressed_ms: Option<u64>) -> Result<String, String> {
     // When Send was pressed, for timing sends on a Mac that turned it on (send_timing.rs).

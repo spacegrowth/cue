@@ -57,6 +57,8 @@ mod control_tests;
 #[cfg(test)]
 mod hosts_tests;
 #[cfg(test)]
+mod no_answer_tests;
+#[cfg(test)]
 mod machine_tests;
 #[cfg(test)]
 mod pi_tests;

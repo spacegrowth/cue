@@ -90,7 +90,7 @@ test("A message the session didn't wake for says so and offers Try again and Sen
   expect((await cue.called("handoff_fresh", { sessionId: "relay" })).args).toMatchObject({ message: text });
 });
 
-test("A message on its way says where it is, with nothing to press and no stray separator", async ({ cue, page }) => {
+test("A message on its way says where it is, with only Cancel to press and no stray separator", async ({ cue, page }) => {
   await openCard(page, "n1");
   await markLastYours(cue, "relay", { pending: true, step: "starting" });
   const row = page.locator(".active-pane .cv-you.pending").last();
@@ -99,9 +99,9 @@ test("A message on its way says where it is, with nothing to press and no stray 
   for (const [step, words] of [["received", "Received · on its way into the session"], ["delivered", "Delivered · waiting for it to read it"]]) {
     await markLastYours(cue, "relay", { pending: true, step });
     await expect(row).toContainText(words);
-    // Send again is only for a session that has really ended: nothing to press while it's on its way, and no "·" after.
-    await expect(row.locator("button")).toHaveCount(0);
-    await expect(row.locator(".ml-sep")).toHaveCount(0);
+    // Send again is only for a session that has really ended: while it's on its way only Cancel (#1790, once it has
+    // been on its way a few seconds), and no "·" after.
+    await expect(row.locator('button:not([data-act="cancel-send"])')).toHaveCount(0);
     await expect(row.locator(".ml-mark")).toHaveCount(0);
     expect((await row.locator(".msg-line").innerText()).trim().endsWith("·")).toBe(false);
   }
@@ -115,7 +115,7 @@ test("A message all in a session that is being started again says Starting it, n
   await expect(row).toContainText("Starting it · your message goes in once it's up");
   await expect(row).not.toContainText("Delivered");
   await expect(row).not.toContainText("waiting for it to read it");
-  await expect(row.locator("button")).toHaveCount(0);
+  await expect(row.locator('button:not([data-act="cancel-send"])')).toHaveCount(0);
 });
 
 test("A message handed to a busy session says Queued and never offers Send again", async ({ cue, page }) => {
@@ -128,12 +128,12 @@ test("A message handed to a busy session says Queued and never offers Send again
   await expect(row.locator(".ml-sep")).toHaveCount(0);
 });
 
-test("A message to a session that isn't reading says Cue starts it again, with nothing to press (#1361)", async ({ cue, page }) => {
+test("A message to a session that isn't reading says Cue starts it again, with only Cancel to press (#1361, #1790)", async ({ cue, page }) => {
   await openCard(page, "n1");
   await markLastYours(cue, "relay", { pending: true, step: "not_reading" });
   const row = page.locator(".active-pane .cv-you.pending").last();
   await expect(row).toContainText("Not reading · Cue starts it again if it stays idle");
-  await expect(row.locator("button")).toHaveCount(0);
+  await expect(row.locator('button:not([data-act="cancel-send"])')).toHaveCount(0);
 });
 
 test("A message to a session compacting says Compacting · reads it after, and never offers Send again (#1361)", async ({ cue, page }) => {

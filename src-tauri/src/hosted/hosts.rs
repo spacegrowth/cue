@@ -557,6 +557,10 @@ impl Hosted for Hosts {
         self.remote(session_id).is_some_and(|r| r.holding())
     }
 
+    fn cancel_held(&self, session_id: &str, text: &str) -> bool {
+        self.remote(session_id).is_some_and(|r| r.cancel(text))
+    }
+
     /// Whether its agent runs. While the host can't be reached that isn't known: it's taken as running, so
     /// nothing starts a second one beside it (a message to it is refused, saying why, until the host is back).
     fn running(&self, session_id: &str) -> bool {

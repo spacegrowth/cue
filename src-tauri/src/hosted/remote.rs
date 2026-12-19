@@ -195,6 +195,19 @@ impl Remote {
         !crate::locking::lock(&self.outbox, "hosts: a session's outbox").is_empty()
     }
 
+    /// Your message `text`, held for the connection, taken out so it's never sent again (#1790: you cancelled it).
+    /// True when it was held. One whose write got no answer may have reached the host after all: that one Cue can't
+    /// take back, only stop sending.
+    pub(super) fn cancel(&self, text: &str) -> bool {
+        // As the hub handed it: its pictures' paths after the words.
+        let (text, after) = (text.trim(), format!("{} /", text.trim()));
+        let is_it = |p: &Pending| p.text.as_deref().map(str::trim).is_some_and(|t| t == text || t.starts_with(&after));
+        let mut out = crate::locking::lock(&self.outbox, "hosts: a session's outbox");
+        let n = out.len();
+        out.retain(|p| !is_it(p));
+        out.len() < n
+    }
+
     /// Messages of yours now with the host, said so with the outbox let go.
     fn received(&self, texts: impl IntoIterator<Item = String>) {
         for t in texts {

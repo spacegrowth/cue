@@ -27,12 +27,18 @@ impl Drop for Place {
 }
 
 pub(super) fn host(name: &str) -> Place {
+    let p = place(name);
+    serve_at(&p.home);
+    p
+}
+
+/// The same place, with nothing serving in it yet (the test serves it its own way).
+pub(super) fn place(name: &str) -> Place {
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let root = PathBuf::from(format!("/tmp/ch-{name}-{}-{n}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let home = root.join("b-now");
-    serve_at(&home);
     Place { seen: root.join("seen"), root, home }
 }
 
@@ -42,7 +48,7 @@ fn serve_at(dir: &Path) {
 }
 
 /// A host keeping its sessions in `dir`, listening on `sock`.
-fn serve_on(dir: &Path, sock: &Path) {
+pub(super) fn serve_on(dir: &Path, sock: &Path) {
     std::fs::create_dir_all(dir).unwrap();
     let listener = UnixListener::bind(sock).unwrap();
     let h = cue_host::server::Host::new(dir, cue_host::log::LIMIT);
@@ -72,7 +78,7 @@ pub(super) fn until_logged(p: &Place, sid: &str, needle: &str) {
     until(&format!("{needle} in {}", log.display()), || std::fs::read_to_string(&log).is_ok_and(|l| l.contains(needle)));
 }
 
-fn spec(fake: &FakeClaude, start: Start) -> Spec {
+pub(super) fn spec(fake: &FakeClaude, start: Start) -> Spec {
     Spec { agent: Agent::Claude, cwd: std::env::temp_dir(), start, permissions: String::new(), model: None, args: vec![], program: Program::At(fake.program()), machine: String::new() }
 }
 
@@ -498,7 +504,7 @@ fn restarting_the_host_ends_every_agent_saying_so_and_the_next_session_starts_on
 }
 
 /// How many times `fake` was sent `text` as a message.
-fn heard_times(fake: &FakeClaude, text: &str) -> usize {
+pub(super) fn heard_times(fake: &FakeClaude, text: &str) -> usize {
     fake.heard().iter().filter(|v| v["message"]["content"] == text).count()
 }
 

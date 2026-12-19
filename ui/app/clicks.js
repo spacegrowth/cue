@@ -43,6 +43,8 @@ const ACTS = {
   // or started afresh with it.
   "slow-stop": (el) => invoke("slow_send", { sessionId: el.dataset.sid, again: false }).then(() => toast("Stopped it: your message is kept, Send again when you want"), (x) => toast(`Couldn't stop it: ${x}`)),
   "slow-again": (el) => invoke("slow_send", { sessionId: el.dataset.sid, again: true }).then(() => toast("Started it again with your message"), (x) => toast(`Couldn't send it again: ${x}`)),
+  // A message still on its way (#1790, chat/render.js withCancel): Cue stops trying, its words back in the box.
+  "cancel-send": (el) => cancelSend(el.dataset.sid, el.dataset.text),
   resend: (el) => invoke("send_to_session", { sessionId: el.dataset.sid, text: el.dataset.resend, images: [], now: false }).then((r) => toast(`Sent ${r}`)).catch((x) => toast(`Couldn't send: ${x}`)),
   "ran-again": (el) => ranAct(el, (who, r) => runLine(who, r.line, r.cwd, r.machine)),
   // The line and what it printed, as the card shows them.

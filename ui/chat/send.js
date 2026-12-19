@@ -75,13 +75,24 @@ function deliver(sid, key, call, guard = false) {
     pending: (text, images) => { const entry = { sid, text, images, at: now(), via: null }; outbox.push(entry); return entry; },
     draw: drawAtChatEnd,
     sent: (r, entry) => {
+      if (entry.cancelled) return;   // Cancel took it out already (cancelSend)
       entry.via = String(r || "sent").replace(/^sent via /, "");
       sent(sid, entry.text, entry.images.length, r);
       renderMain();
     },
     // Out of the chat; boxSend puts the words back in the box (ahead of anything typed since) and says why.
-    failed: (e, entry) => { outbox.splice(outbox.indexOf(entry), 1); return false; },
+    // Cancelled: its words are back in the box already, and it says nothing more.
+    failed: (e, entry) => { if (entry.cancelled) return true; outbox.splice(outbox.indexOf(entry), 1); return false; },
   });
+}
+/** Cancel on your message `text` still on its way to session `sid` (#1790, chat/render.js withCancel): out of the chat,
+ *  its words (and pictures, while the window still has them) back in the box, and Cue told to stop trying wherever it
+ *  is: waiting its turn, held for its machine's connection, or handed over and not read yet. */
+function cancelSend(sid, text) {
+  const o = outbox.find((x) => x.sid === sid && x.text === text && !x.cancelled);
+  if (o) { o.cancelled = true; outbox.splice(outbox.indexOf(o), 1); }
+  chatPutBack(sid, text, o?.images || []);
+  invoke("cancel_send", { sessionId: sid, text }).catch((x) => toast(`Couldn't cancel it: ${x}`));
 }
 /** Has the session's own thread (or queue) caught up with this outbox entry? Once Cue says it's sent
  *  (`via`), Cue has noted it: a message of yours since you pressed send is this one, whatever became of

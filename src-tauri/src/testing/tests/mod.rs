@@ -169,6 +169,7 @@ mod insights;
 mod kept_race;
 mod launching;
 mod send_at;
+mod send_cancel;
 mod send_rules;
 mod machine_stream;
 mod machine_trust;

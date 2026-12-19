@@ -410,8 +410,13 @@ impl Hub {
         });
         // One message at a time into a session: another being typed into it goes first (see Hub::typing).
         let gate = self.typing_gate(session_id);
+        // Yours can be cancelled while it waits its turn (#1790): it never goes then.
+        let flight = matches!(said, Said::You).then(|| self.flights.start(session_id, typed));
         // Yours goes ahead of Cue's waiting (#1344).
         let sent = wait_turn(&gate, matches!(said, Said::You)).and_then(|_typing| {
+            if flight.as_ref().is_some_and(|f| f.cancelled()) {
+                return Err(super::cancel_send::CANCELLED.to_string());
+            }
             crate::send_timing::step(session_id, "gate");
             // Cue's notice to a resting session doesn't start it: it reads it when it next starts (#1344).
             if let Some(held) = match said { Said::Cue(kind) if !now => self.hold_notice(session_id, typed, kind), _ => None } {

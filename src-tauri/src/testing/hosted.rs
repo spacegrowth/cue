@@ -260,6 +260,16 @@ impl Hosted for FakeHosted {
         self.held.load(std::sync::atomic::Ordering::SeqCst)
     }
 
+    /// Held while the connection is down: taken back out of what was sent, as `Hosts` takes it out of what it holds.
+    fn cancel_held(&self, session_id: &str, text: &str) -> bool {
+        if !self.held.load(std::sync::atomic::Ordering::SeqCst) {
+            return false;
+        }
+        let mut sent = crate::locking::lock(&self.sent, "fake hosted sends");
+        let at = sent.iter().rposition(|(s, t)| s == session_id && t.trim() == text.trim());
+        at.map(|i| sent.remove(i)).is_some()
+    }
+
     fn took(&self, session_id: &str, text: Option<&str>) {
         crate::locking::lock(&self.took, "fake hosted took").push((session_id.into(), text.map(str::to_string)));
     }

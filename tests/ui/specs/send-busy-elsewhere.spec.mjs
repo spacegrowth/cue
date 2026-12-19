@@ -25,7 +25,8 @@ test("the lead's chat: Delivered · Desk lead is busy with something else while 
   const row = page.locator(".dk-chat .cv-you", { hasText: "and the next one after that?" });
   await expect(row).toContainText("Delivered · Desk lead is busy with something else");
   await expect(row).not.toContainText("waiting for it to read it");
-  await expect(row.locator("button")).toHaveCount(0);
+  // On its way: only Cancel (#1790).
+  await expect(row.locator('button:not([data-act="cancel-send"])')).toHaveCount(0);
   await expect(page.locator(".dk-chat")).not.toContainText("#d2 landed on main");
   // That turn over: as before, waiting for it to read it.
   await lay(page, "lead", { notice: true, step: "delivered", turn: "waiting" });

@@ -19,6 +19,7 @@ digraph locks {
   "desk saves" -> "config in memory";
   "desk saves" -> "folder facts";
   "desk saves" -> "the hub's store";
+  "hosts: a session's outbox" -> "cue-host link: end";
   "hosts: a session's outbox" -> "cue-host link: out";
   "hosts: a session's outbox" -> "cue-host link: waiting";
   "hosts: a session's outbox" -> "hosts: messages sent";
@@ -71,6 +72,7 @@ digraph locks {
   "typing gate" -> "quiet sessions";
   "typing gate" -> "redraw wanted";
   "typing gate" -> "send timing";
+  "typing gate" -> "sends under way";
   "typing gate" -> "shown snapshot";
   "typing gate" -> "state drawn";
   "typing gate" -> "state sent";

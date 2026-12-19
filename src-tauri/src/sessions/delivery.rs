@@ -59,6 +59,16 @@ impl Sessions {
         false
     }
 
+    /// Your message `text` to it, still on its way, cancelled (#1790): out of its chat, so nothing hands it again or
+    /// waits for it (a restart for not reading, a wake, Send again all go by what's still on its way). The newest one
+    /// on its way with those words. True when there was one.
+    pub fn cancel_pending(&mut self, session_id: &str, text: &str) -> bool {
+        let Some(s) = self.0.get_mut(session_id) else { return false };
+        let Some(i) = s.thread.iter().rposition(|e| e.role == "you" && e.pending && is_yours(e, text)) else { return false };
+        s.thread.remove(i);
+        true
+    }
+
     /// Every message of yours it hadn't taken yet, marked not sent (`why`): its agent is gone (a hosted session's
     /// Claude exited), so none of them will be. Each bubble then offers Send again.
     pub fn unsend_pending(&mut self, session_id: &str, why: &str) {

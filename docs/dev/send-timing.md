@@ -49,7 +49,8 @@ ended before reading):
 - `SLOW: stalled at <step> (<ms>)`: the send took over 3 s; the step named is the one that took longest.
   `SLOW: stalled before <step>`: it never reached that step.
 
-- `(didn't wake: …)`, `(not sent: …)`, `(you stopped it before it read this)`: it ended without being taken, and why.
+- `(didn't wake: …)`, `(not sent: …)`, `(you stopped it before it read this)`, `(you cancelled it)`: it ended without
+  being taken, and why. Cancel (#1790) shows beside a message still on its way after 5 s.
 
 `grep SLOW ~/Library/Logs/Cue/sends.log` lists the stuck ones.
 
@@ -63,6 +64,16 @@ Every connection to a cue-host that drops (unless Cue let it go itself) is a lin
 ```
 
 `grep connection ~/Library/Logs/Cue/sends.log` lists them; a send's `connection=` step sits between the two.
+
+A request the host says nothing at all to in 20 s (no answer, no record) while its connection looks up is a line too,
+and the connection is then made again (#1790): before, a message whose write went unanswered was held for a connection
+that never dropped, and said "Waiting for the connection" for good.
+
+```
+2026-12-05 10:11:12.345 no answer: cue-host on a machine (/home/x/.cue-host) said nothing for 20000 ms, so its connection is made again
+```
+
+A `connection=` step with no `connection lost` line around it is a message held that way.
 
 ## The host's notes, and a message read twice (#1411)
 

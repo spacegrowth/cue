@@ -54,6 +54,16 @@ to = "time_left"
 reason = "a redraw (snapshot → build_snapshot → time_left::refresh, #1756) can run under a send's typing gate; time_left is a leaf, held only to see whether the history is due to be read again and mark it read, the read itself on its own thread"
 
 [[lock_order]]
+from = "hosts: a session's outbox"
+to = "cue-host link: end"
+reason = "hosted/host_link.rs unanswered (#1790): a held line's write that the host said nothing to ends its stuck connection, under the outbox flush_locked holds; cue-host link: end is held only to call the connection's own shutdown, which takes no lock (the reader thread that sees it end takes its own, after)"
+
+[[lock_order]]
+from = "typing gate"
+to = "sends under way"
+reason = "hub/cancel_send.rs (#1790): a send under its typing gate looks whether you cancelled it before it's handed over; sends under way is a leaf, held only to look up, add, mark or drop one entry"
+
+[[lock_order]]
 from = "typing gate"
 to = "Mac stay-awake"
 reason = "a redraw (draw → desk_keep_awake, #1547) can run under a send's typing gate; Mac stay-awake is a leaf, held only to note who wants the Mac awake and start or end its caffeinate, no other lock taken under it"

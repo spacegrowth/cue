@@ -101,6 +101,11 @@ pub trait Hosted: Send + Sync {
     fn holding(&self, _session_id: &str) -> bool {
         false
     }
+    /// Your message `text` to it, held for the connection, taken out: it's never sent (#1790, Cancel). True when it was
+    /// held. Nothing for a session nothing is held for.
+    fn cancel_held(&self, _session_id: &str, _text: &str) -> bool {
+        false
+    }
     /// Close every one (Cue quitting).
     fn close_all(&self);
     /// The processes hosted sessions ran as under a Cue that's gone, ended if they still run on their own (that

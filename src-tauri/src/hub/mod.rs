@@ -12,6 +12,9 @@ use tokio::sync::oneshot;
 pub(crate) mod activity;
 pub(crate) mod asks;
 pub(crate) mod cache_tick;
+mod cancel_send;
+#[cfg(test)]
+pub(crate) use cancel_send::CANCELLED;
 mod close_cold;
 pub(crate) mod idle_cap;
 pub(crate) mod crew_log;
@@ -337,6 +340,8 @@ pub struct Hub {
     /// (or not), so two sent at once never mix in its box (pasted A, pasted B, Enter, Enter → one prompt "AB"); several
     /// waiting go in the order they came (send.rs `Gate`).
     typing: Mutex<HashMap<String, std::sync::Arc<send::Gate>>>,
+    /// Your sends under way, for Cancel (cancel_send.rs).
+    flights: cancel_send::Flights,
     /// The window's state as last built, handed out without building it again (shown.rs).
     shown: shown::Shown,
     /// The terminals it types into and where its follow-up work runs (ports.rs).
@@ -378,7 +383,7 @@ impl Hub {
         st.review_queue = crate::db::review_queue().into_iter().map(|(exec, lead, text, at_ms)| QueuedReview { exec, lead, text, at_ms }).collect();
         // Ids keep counting from the clock so they never collide with ids in saved history.
         st.next = now_ms();
-        Self { store: store_access::StoreCell::new(st), app, typing: Mutex::new(HashMap::new()), shown: shown::Shown::default(), ports, saves: saves::SaveLocks::default(), redraws: Arc::default(), picking_up: Default::default(), about_seen: Default::default(), started: std::time::SystemTime::now() }
+        Self { store: store_access::StoreCell::new(st), app, typing: Mutex::new(HashMap::new()), flights: Default::default(), shown: shown::Shown::default(), ports, saves: saves::SaveLocks::default(), redraws: Arc::default(), picking_up: Default::default(), about_seen: Default::default(), started: std::time::SystemTime::now() }
     }
 
     /// The session terminals, to type into and look at.

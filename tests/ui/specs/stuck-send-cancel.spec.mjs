@@ -1,7 +1,8 @@
 // Cancel beside Send again (#1657) only while Cue still holds the message: a Desk send that couldn't go, in the lead's
 // chat or an item's. Cancel takes it out of the chat and sends nothing. Once handed to a session or the lead (it didn't
-// go in there, is on its way, or queued in it), no Cancel: Cue can't take it back. (Kept in Cue for a busy session has
-// its own Edit · Send now · Cancel, typing-edges.spec.mjs.)
+// go in there, or is queued in it), no Cancel: Cue can't take it back. One still on its way has a Cancel of its own
+// after a few seconds (#1790, send-cancel.spec.mjs): Cue stops trying. (Kept in Cue for a busy session has its own
+// Edit · Send now · Cancel, typing-edges.spec.mjs.)
 import { test, expect, openDesk } from "./cue.mjs";
 
 const openCard = (page, id) => page.locator(`.nrow[data-big="${id}"]`).click();
@@ -10,7 +11,7 @@ const markLastYours = (cue, sid, fields) => cue.change((st, [sid, fields]) => {
   Object.assign(s.thread.filter((e) => e.role === "you").pop(), fields);
 }, [sid, fields]);
 
-test("a message already handed to a session shows no Cancel: didn't go, didn't wake, on its way or queued in it", async ({ cue, page }) => {
+test("a message already handed to a session shows no Cancel: didn't go, didn't wake, just handed over or queued in it", async ({ cue, page }) => {
   await cue.open("board-waiting");
   await openCard(page, "n1");
   const chat = page.locator(".active-pane");

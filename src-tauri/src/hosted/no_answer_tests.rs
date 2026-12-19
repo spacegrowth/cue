@@ -1,0 +1,75 @@
+//! A host that never answers while its connection stays up (#1790): a message Cue writes then got no answer and was
+//! held "for the connection" for good, as only a dropped connection sent what was held again, and this one never
+//! dropped. Now a request the host says nothing to ends the connection, it's made again, and what was held goes.
+//! A real host (in this process) behind a relay of the test's own that can swallow what Cue writes, and the stand-in
+//! Claude (testing::FakeClaude).
+
+use super::host_link::set_answer_within;
+use super::hosts_tests::{cue_coming_back, echo, heard_times, init, place, report, result, serve_on, spec};
+use super::running::Hosted;
+use super::Start;
+use crate::testing::{until, FakeClaude};
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+/// A relay at `at` to the host on `to`: each connection's lines go on to the host, but while `swallow` is set what Cue
+/// writes is dropped (the host never sees it, so never answers), with the connection left up.
+fn relay(at: &Path, to: &Path, swallow: Arc<AtomicBool>) {
+    let listener = UnixListener::bind(at).unwrap();
+    let to = to.to_path_buf();
+    std::thread::spawn(move || {
+        for cue in listener.incoming().flatten() {
+            let Ok(host) = UnixStream::connect(&to) else { continue };
+            let (mut to_host, mut back, mut to_cue) = (host.try_clone().unwrap(), host, cue.try_clone().unwrap());
+            let swallow = swallow.clone();
+            std::thread::spawn(move || {
+                let mut lines = BufReader::new(cue);
+                let mut line = String::new();
+                while lines.read_line(&mut line).is_ok_and(|n| n > 0) {
+                    if !swallow.load(Ordering::SeqCst) && to_host.write_all(line.as_bytes()).is_err() {
+                        break;
+                    }
+                    line.clear();
+                }
+                let _ = to_host.shutdown(std::net::Shutdown::Both);
+            });
+            std::thread::spawn(move || {
+                let _ = std::io::copy(&mut back, &mut to_cue);
+                let _ = to_cue.shutdown(std::net::Shutdown::Both);
+            });
+        }
+    });
+}
+
+#[test]
+fn a_message_the_host_never_answers_gets_there_once_its_connection_is_made_again() {
+    let p = place("mute");
+    std::fs::create_dir_all(&p.home).unwrap();
+    let real = p.home.join("real.sock");
+    serve_on(&p.home, &real);
+    let swallow = Arc::new(AtomicBool::new(false));
+    relay(&p.home.join("host.sock"), &real, swallow.clone());
+    let start = Start::fresh();
+    let sid = start.session_id().to_string();
+    let fake = FakeClaude::new().wait_for("go").say(init(&sid)).say(echo("go")).say(result("done"));
+    let hosts = cue_coming_back(&p);
+    let (r, _rx) = report();
+    hosts.start(&spec(&fake, start), r).unwrap();
+    // The host goes quiet with the connection up: the message's write is never answered.
+    set_answer_within(500);
+    swallow.store(true, Ordering::SeqCst);
+    hosts.send(&sid, "go").expect("held, not refused");
+    assert!(hosts.holding(&sid), "held: no answer came");
+    assert_eq!(heard_times(&fake, "go"), 0, "not there");
+    swallow.store(false, Ordering::SeqCst);
+    // Made again on its own, and what was held goes, once.
+    until("the held message gets there", || heard_times(&fake, "go") == 1);
+    until("nothing held now", || !hosts.holding(&sid));
+    assert!(hosts.connected(), "connected again");
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    assert_eq!(heard_times(&fake, "go"), 1, "once");
+    hosts.close(&sid);
+}
