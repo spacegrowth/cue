@@ -3,7 +3,7 @@
 
 use crate::desk::hub::prelude::*;
 use crate::desk::{DeskDecision, DeskItem, Holder, OnMachine};
-use crate::desk::hub::core::members::{ask_first, join, may_route, UseAsk};
+use crate::desk::hub::core::members::{added_to_desk, join, may_route};
 use crate::desk::hub::core::desk::{Effects, NewStart, ask_of, at_work, holder_of, resolve, rule_of, secs};
 
 /// When items waiting on item `it` start (#808): "landed" or "checked", by its Desk's setting (desk/lands.rs "waits").
@@ -211,10 +211,9 @@ pub(crate) fn route_placed(st: &mut Store, project: &str, by: &By, id: &str, to:
     if let Some(no) = route_under_way(st, project, by, id, holder.as_ref(), why, now, fx) {
         return Some(no);
     }
-    // A session not on the Desk: you're asked first, and the item stays.
+    // A session not on the Desk (#1747): the lead adds it itself, listed in the Decisions with Undo, and the route goes on.
     if let Some(h) = holder.as_ref().filter(|h| !to_new && !may_route(st, project, h, id)) {
-        ask_first(st, &UseAsk { lead: by.sid.into(), project: project.into(), sid: h.to().into(), name: h.name.clone(), item: id.into(), to: to.into(), after, why: why.into() }, fx);
-        return Some(format!("Asked: #{id} goes to {0} once the user says yes ({0} isn't on the Desk).", h.name));
+        added_to_desk(st, project, by, id, h, why, now, fx);
     }
     // With you to check, its session gone (#784): a send can't wake it, so a new session takes it with its work.
     if let Some(h) = left_holder(st, id, holder.as_ref(), to.eq_ignore_ascii_case("new")) {

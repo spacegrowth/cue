@@ -140,7 +140,7 @@ fn the_lead_reads_the_ways_and_names_one_as_it_is_spelled() {
     c["project"]["lands"]["p"]["way_default"] = json!("Full");
     let l = of_in(&c, "p", Place::Repo);
     let line = lands::lead_line(&l);
-    assert!(line.starts_with("How work lands now (LANDS: to propose a change): "), "{line}");
+    assert!(line.starts_with("How work lands now (yours: LANDS: to change): "), "{line}");
     assert!(line.contains(" · at once: 3\nWays to land ("), "{line}");
     assert!(line.contains("\n- Standard: the check and after landing above\n"), "{line}");
     assert!(line.contains("\n- Quick: when: docs and notes only · before: nothing · after: nothing\n"), "{line}");
