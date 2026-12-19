@@ -224,7 +224,7 @@ pub(crate) fn start_full_words(f: &crate::desk::StartFull) -> String {
 /// Err when session `to` is on a machine, in a folder another open item's work is in (#679): both would commit in one
 /// folder, and one's work would land under the other's name.
 fn folder_free(st: &Store, id: &str, to: &str) -> Result<(), String> {
-    if let Some((m, cwd)) = st.sessions.iter().find(|s| crate::desk::hub::core::desk::shown_name(s).eq_ignore_ascii_case(to)).map(|s| (s.origin.machine.clone(), s.origin.cwd.clone())).filter(|(m, _)| !m.is_empty()) {
+    if let Some((m, cwd)) = st.sessions.iter().find(|s| crate::desk::hub::core::desk::goes_by(st, s, to)).map(|s| (s.origin.machine.clone(), s.origin.cwd.clone())).filter(|(m, _)| !m.is_empty()) {
         let other = st.desk.items.iter().find(|i| i.id != id && matches!(i.state.as_str(), "working" | "finishing") && i.remote.as_ref().is_some_and(|r| r.machine == m && r.folder == cwd));
         if let Some(o) = other {
             return Err(format!(
@@ -256,7 +256,7 @@ pub(crate) fn route_on(st: &Store, project: &str, id: &str, to: &str, on: Option
     let Some(on) = on else {
         // To a session already at work: it has to be where you chose.
         if let (false, Some(p)) = (fresh, pick) {
-            let there = st.sessions.iter().find(|s| crate::desk::hub::core::desk::shown_name(s).eq_ignore_ascii_case(to)).map(|s| s.origin.machine.clone());
+            let there = st.sessions.iter().find(|s| crate::desk::hub::core::desk::goes_by(st, s, to)).map(|s| s.origin.machine.clone());
             if there.is_some_and(|m| m != p) {
                 return Err(format!("Refused: the user chose to start #{id} on {}, and {to} isn't there, so #{id} wasn't routed. Route it to a session there, or to new.", pick_shown(p)));
             }

@@ -187,7 +187,7 @@ function deskCSessions(project) {
     const team = (sessionOf(sid)?.team || []).filter((t) => deskMateLive(sid, t));
     const crew = team.map((t) => deskCMate(project, sid, t, o)).join("");
     const mach = where ? deskCSessMachHtml(s.machine || "", many) : "";
-    return `<button class="dkn-ss${one ? " one" : ""}${on ? " on" : ""}${shut ? " cold" : ""}" data-desk-chat-of="${esc(sid)}" aria-label="${esc(deskHolderName(sid))}"><span class="dkn-n"><i class="dkn-d ${dot}" aria-hidden="true"></i><span class="dkn-nm">${esc(deskHolderName(sid))}</span>${deskCPinHtml(s)}${mach}${on ? '<span class="dkn-chev" aria-hidden="true">›</span>' : ""}</span><span class="dkn-s">${line}</span></button>${crew}`;
+    return `<button class="dkn-ss${one ? " one" : ""}${on ? " on" : ""}${shut ? " cold" : ""}" data-desk-chat-of="${esc(sid)}" aria-label="${esc(deskHolderName(sid))}"><span class="dkn-n"><i class="dkn-d ${dot}" aria-hidden="true"></i><span class="dkn-nm">${esc(deskHolderName(sid))}</span>${itemNoHtml(sid)}${deskCPinHtml(s)}${mach}${on ? '<span class="dkn-chev" aria-hidden="true">›</span>' : ""}</span><span class="dkn-s">${line}</span></button>${crew}`;
   };
   // Pick B of #1000 (#1017): every session at work, on any machine, under one Working heading on top, in their order,
   // each saying where it runs; then Idle, still by machine, each machine's heading keeping its busy count, its idle
@@ -240,7 +240,7 @@ function deskCColdWords(sid) {
 /** A session of this Desk that really ended, under Closed: its name and when; a click opens its chat (Resume). */
 function deskCClosedRowHtml(c) {
   const name = c.name || baseName(c.cwd) || c.project || "session";
-  return `<button class="dkn-ss one closed" data-session="${esc(c.session_id)}" aria-label="${esc(name)}"><span class="dkn-n"><i class="dkn-d idle" aria-hidden="true"></i><span class="dkn-nm">${esc(name)}</span></span><span class="dkn-s">closed ${ago(c.ended_ms)} ago</span></button>`;
+  return `<button class="dkn-ss one closed" data-session="${esc(c.session_id)}" aria-label="${esc(name)}"><span class="dkn-n"><i class="dkn-d idle" aria-hidden="true"></i><span class="dkn-nm">${esc(name)}</span>${itemNoHtml(c.session_id, c)}</span><span class="dkn-s">closed ${ago(c.ended_ms)} ago</span></button>`;
 }
 
 // ---------- Items: one white card, then Up next and Done today on the green ----------

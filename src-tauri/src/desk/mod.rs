@@ -27,6 +27,7 @@ pub(crate) mod machine_add;
 pub(crate) mod machine_pref;
 pub(crate) mod build_files;
 pub(crate) mod settings_ask;
+pub(crate) mod session_name;
 pub(crate) mod plain;
 pub(crate) mod one_way;
 pub(crate) mod one_cause;

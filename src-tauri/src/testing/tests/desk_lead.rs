@@ -198,7 +198,7 @@ fn a_message_held_while_the_lead_changes_reaches_the_new_one_as_it_sees_the_desk
     let got = sent_to(&w, &h);
     let (block, rest) = got.last().unwrap().split_once("</desk>\n\n").unwrap();
     assert_eq!(rest, "and the footer");
-    let (_, routes) = block.split_once("\nDesk routes (or use ROUTE: #<id> -> new):\n").unwrap();
+    let (_, routes) = block.split_once(&format!("\n{}\n", crate::desk::hub::lead::run::ROUTES_HEADING)).unwrap();
     assert!(!routes.contains(&id), "itself isn't a route: {routes}");
     assert!(routes.contains(&format!("{project}-lead")), "the last lead is: {routes}");
     assert!(block.contains("\nDesk lead: cue-teams (you)"), "{block}");

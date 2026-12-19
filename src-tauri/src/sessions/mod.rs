@@ -121,6 +121,10 @@ pub struct Session {
     /// resumed session's (each `claude --resume` is a new process that names itself again): Cue keeps the one it shows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub claude_pid: Option<i32>,
+    /// The Desk item it was started for (#1722, "1413"; "" for none): shown small beside its name, and its old name
+    /// "<desk>-<n>" still reaches it. Kept when it takes another item.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub item_no: String,
     /// A rename Cue typed into Claude Code, until its list shows it: the name, and by when it must.
     #[serde(skip)]
     pub rename_check: Option<(String, u64)>,

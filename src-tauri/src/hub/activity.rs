@@ -49,6 +49,7 @@ impl Hub {
     /// transcript (no hook involved, so it costs the agent nothing).
     pub fn refresh_activity(&self) {
         self.sync_agent_names();
+        self.desk_name_old_sessions();
         let reads = self.transcript_reads();
         let now = now_ms();
         self.catch_interrupted(now);

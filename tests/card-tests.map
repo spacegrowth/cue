@@ -171,7 +171,7 @@ tests/ui/baseline/**                 window screens
 set land    = desk_land desk_land_moved desk_lands desk_finish desk_commit desk_spec_landing desk_clear_land desk_on_main desk_main_left desk_full_run desk_combos desk_push_passed desk_check_first desk_try_matrix desk_try_preview
 set install = desk_install desk_install_passed desk_served desk_combos
 set copies  = desk_copies desk_copy_guard desk_copy_wait desk_spec_copies desk_branch desk_main_left desk_cleanup
-set routing = desk_routing desk_routes desk_spec_routing desk_pick
+set routing = desk_routing desk_routes desk_spec_routing desk_pick desk_session_names
 set queue   = desk_queue desk_spec_queue desk_start_after desk_wait_list desk_waits
 set asks    = desk_asked desk_spec_asks desk_approvals
 set away    = desk_away desk_pause desk_back_at_work

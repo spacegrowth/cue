@@ -13,6 +13,8 @@
 .sx-tname { font-weight: 700; font-size: var(--type-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .sx-branch { font: var(--type-small)/var(--type-small-lh) var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .sx-branch::before { content: "⎇ "; }
+/* The Desk item a session was started for (#1722), beside its name wherever it shows: small, muted, never cut. */
+.item-no { flex: none; margin-left: 4px; font: var(--type-small)/var(--type-small-lh) var(--mono); font-weight: 400; color: var(--muted); white-space: nowrap; }
 .sx-tcount { margin-left: auto; font-size: var(--type-label); line-height: var(--type-label-lh); color: var(--muted); white-space: nowrap; }
 /* A session: everything visible (no card to open): name, state and buttons, then what it's about
    and what it's on now. */

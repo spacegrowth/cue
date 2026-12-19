@@ -30,7 +30,7 @@ function livePop(rows) {
   const here = findHere(q);
   findHereRows = here?.rows || [];
   if (here?.sids) rows = rows.filter((r) => here.sids.has(r.sid));
-  const hay = (r) => { const ab = svAbout(r); return [r.name, r.cwd, ab.about, ab.now].join(" ").toLowerCase(); };
+  const hay = (r) => { const ab = svAbout(r); return [r.name, r.cwd, ab.about, ab.now, itemNoWords(r.sid)].join(" ").toLowerCase(); };
   const hits = rows.filter((r) => !q || q.split(/\s+/).every((w) => hay(r).includes(w)));
   // By project: a repository's worktrees share its group, each row saying its branch.
   const groups = new Map();
@@ -45,7 +45,7 @@ function livePop(rows) {
     // The whole row opens its chat in Active (a quiet session has none in Cue yet: its tab instead).
     const sel = liveShown[liveSel] && liveShown[liveSel].sid === r.sid ? "sel" : "";
     const viewing = r.sid === (quietOpen || active?.sid) ? "on" : "";
-    return `<div class="lv-row ${sel} ${viewing}" role="button" data-sv="${r.quiet ? "quiet" : "open"}" data-sid="${esc(r.sid)}">${badge(r.harness)}<span class="lv-name">${esc(name)}</span>${r.where ? `<span class="sx-branch">${esc(r.where)}</span>` : ""}${newPill(r.sid)}${viewing ? VIEWING : ""}${svChipState(r)}${placeIcon(r.sid)}<span class="lv-acts">${main}</span></div>`;
+    return `<div class="lv-row ${sel} ${viewing}" role="button" data-sv="${r.quiet ? "quiet" : "open"}" data-sid="${esc(r.sid)}">${badge(r.harness)}<span class="lv-name">${esc(name)}</span>${itemNoHtml(r.sid)}${r.where ? `<span class="sx-branch">${esc(r.where)}</span>` : ""}${newPill(r.sid)}${viewing ? VIEWING : ""}${svChipState(r)}${placeIcon(r.sid)}<span class="lv-acts">${main}</span></div>`;
   };
   const ordered = [...groups.entries()]
     .map(([p, rs]) => [p, rs.sort((a, b) => svRank(a) - svRank(b) || b.since - a.since)])
@@ -592,7 +592,7 @@ function svItem(r) {
   const go = ` role="button" data-sv="${svOpenAct(r)}" data-sid="${esc(r.sid)}"`;
   const viewing = r.sid === (quietOpen || active?.sid) ? "on" : "";
   return `<div class="sx-item ${viewing} ${hot ? "hot" : ""} ${r.quiet ? "quiet" : ""}"${go}>
-    <div class="sx-iline">${badge(r.harness)}<span class="sx-name">${esc(name)}</span>${r.where ? `<span class="sx-branch">${esc(r.where)}</span>` : ""}${newPill(r.sid)}${viewing ? VIEWING : ""}${svChipState(r)}${agentPill(r.sid)}${r.cold && svColdSize(r.sid) ? `<span class="sx-age">${esc(svColdSize(r.sid))}</span>` : ""}${r.since && !r.quiet ? `<span class="sx-age">${ago(r.since)}</span>` : ""}<span class="sx-acts">${svActs(r)}</span></div>
+    <div class="sx-iline">${badge(r.harness)}<span class="sx-name">${esc(name)}</span>${itemNoHtml(r.sid)}${r.where ? `<span class="sx-branch">${esc(r.where)}</span>` : ""}${newPill(r.sid)}${viewing ? VIEWING : ""}${svChipState(r)}${agentPill(r.sid)}${r.cold && svColdSize(r.sid) ? `<span class="sx-age">${esc(svColdSize(r.sid))}</span>` : ""}${r.since && !r.quiet ? `<span class="sx-age">${ago(r.since)}</span>` : ""}<span class="sx-acts">${svActs(r)}</span></div>
     ${lines.join("")}</div>`;
 }
 const svItems = (rs) => rs.sort((a, b) => svRank(a) - svRank(b) || b.since - a.since).map((r) => svItem(r)).join("");
@@ -646,7 +646,7 @@ function showAllSvRest(btn) {
 /** The Sessions view's search: every word of `q` somewhere in a row's name, folder, branch, what it's doing,
  *  or its agent. */
 function svMatcher(q) {
-  const hay = (r) => { const ab = svAbout(r); return [r.name, r.cwd, homeless(r.cwd), state.branches?.[r.cwd], r.what, ab.about, ab.now, r.harness].join(" ").toLowerCase(); };
+  const hay = (r) => { const ab = svAbout(r); return [r.name, r.cwd, homeless(r.cwd), state.branches?.[r.cwd], r.what, ab.about, ab.now, r.harness, itemNoWords(r.sid, r.rec)].join(" ").toLowerCase(); };
   return (r) => !q || q.split(/\s+/).every((w) => hay(r).includes(w));
 }
 /** Live sessions in tiles by project (a repository and its worktrees). Each machine its own tiles: the same
@@ -719,7 +719,7 @@ function svRestSections(all, q, match) {
   const liveSids = new Set(all.map((r) => r.sid));
   const rest = [...(state.parked || []).map((p) => ({ ...p, kind: "parked", at: p.parked_ms })),
     ...closedAll().filter((c) => !(state.parked || []).some((p) => p.session_id === c.session_id)).map((c) => ({ ...c, kind: "closed", at: c.ended_ms }))]
-    .filter((p) => !liveSids.has(p.session_id) && inProj(p.project) && match({ name: p.name || p.project, cwd: p.cwd, harness: p.harness }));
+    .filter((p) => !liveSids.has(p.session_id) && inProj(p.project) && match({ name: p.name || p.project, cwd: p.cwd, harness: p.harness, sid: p.session_id, rec: p }));
   if (!closedLoading && (!closedList || now() - closedAt > 60000)) queueMicrotask(loadClosed);
   const newest = (a, b) => b.at - a.at;
   const ps = rest.filter((p) => p.kind === "parked").sort(newest), cs = rest.filter((p) => p.kind === "closed").sort(newest), on = (sid) => sid === active?.sid;

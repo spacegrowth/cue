@@ -74,7 +74,8 @@ fn a_route_to_new_or_to_the_lead_starts_a_session_that_gets_the_item() {
     let now = desk(&w, &project);
     let it = item(&now, "Typo in the footer").clone();
     let id = it["id"].as_str().unwrap().to_string();
-    let name = format!("{project}-{id}");
+    // Named for its work (#1722), not "<project>-<id>".
+    let name = "Typo footer".to_string();
     let sid = it["holder"]["sid"].as_str().unwrap().to_string();
     assert_eq!((it["state"].as_str(), it["holder"]["name"].as_str()), (Some("working"), Some(name.as_str())), "{now}");
     assert_ne!(sid, l);
@@ -114,7 +115,7 @@ fn a_held_item_routed_to_new_moves_to_a_new_session_with_its_holders_hand_off() 
         w.settle();
         let it = item(&desk(&w, &project), title).clone();
         let new = it["holder"]["sid"].as_str().unwrap_or_default().to_string();
-        assert_eq!((it["state"].as_str(), it["holder"]["name"].as_str()), (Some("working"), Some(format!("{project}-{id}").as_str())), "{it}");
+        assert_eq!((it["state"].as_str(), it["holder"]["name"].as_str()), (Some("working"), Some(format!("{title} {id}").as_str())), "{it}");
         assert_ne!(new, h);
         assert!(sent_to(&w, &h).last().is_some_and(|t| t.contains(&format!("#{id}")) && t.contains("has moved to a new session: stop work on it")), "{:?}", sent_to(&w, &h));
         let first = sent_to(&w, &new).into_iter().find(|t| t.contains(&format!("Desk item #{id}"))).unwrap_or_default();
@@ -141,7 +142,7 @@ fn start_now_on_an_item_nobody_holds_starts_a_session_for_it() {
     w.hub().desk_item_act(&it.id, "start_now", "").unwrap();
     w.settle();
     let it = item(&desk(&w, &project), "Header").clone();
-    assert_eq!((it["state"].as_str(), it["holder"]["name"].as_str()), (Some("working"), Some(format!("{project}-{}", it["id"].as_str().unwrap()).as_str())), "{it}");
+    assert_eq!((it["state"].as_str(), it["holder"]["name"].as_str()), (Some("working"), Some(format!("Header {}", it["id"].as_str().unwrap()).as_str())), "{it}");
 }
 
 /// A ROUTE to new whose session can't start: the lead is told why at once (not with your next message), the item
@@ -168,7 +169,7 @@ fn a_new_session_that_cant_start_tells_the_lead_at_once_and_can_be_tried_again()
     w.hub().desk_item_act(&id, "start_now", "").unwrap();
     w.settle();
     let it = item(&desk(&w, &project), "Typo in the footer").clone();
-    assert_eq!((it["state"].as_str(), it["holder"]["name"].as_str()), (Some("working"), Some(format!("{project}-{id}").as_str())), "{it}");
+    assert_eq!((it["state"].as_str(), it["holder"]["name"].as_str()), (Some("working"), Some("Typo footer")), "{it}");
     assert!(it["start_failed"].is_null(), "{it}");
 }
 

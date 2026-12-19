@@ -99,7 +99,7 @@ pub(crate) fn route_repo(st: &Store, id: &str, said: &str, to: &str, repo: &str,
         return Err(format!("Refused: the user chose to start #{id} on {}, and repo: {} is a repository on this Mac. #{id} wasn't routed; ask the user to start it on this Mac first.", crate::machines::display_name(&m), r.repo));
     }
     if !to.eq_ignore_ascii_case("new") && !to.eq_ignore_ascii_case("me") {
-        let there = st.sessions.iter().find(|s| crate::desk::hub::core::desk::shown_name(s).eq_ignore_ascii_case(to)).map(|s| s.origin.machine.clone());
+        let there = st.sessions.iter().find(|s| crate::desk::hub::core::desk::goes_by(st, s, to)).map(|s| s.origin.machine.clone());
         if there.is_some_and(|m| !m.is_empty()) {
             return Err(format!("Refused: {to} runs on another machine, and repo: is a repository on this Mac. #{id} wasn't routed; route it to a session here, or to new."));
         }

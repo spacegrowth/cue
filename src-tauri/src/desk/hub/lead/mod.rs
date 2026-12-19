@@ -6,6 +6,7 @@ mod send;
 pub(crate) mod feed;
 pub(crate) mod run;
 pub(crate) mod new_start;
+pub(crate) mod work_names;
 mod item_lines;
 pub(crate) mod block;
 pub(crate) mod handoff;

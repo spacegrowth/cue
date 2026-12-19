@@ -18,6 +18,11 @@ impl Sessions {
     /// Name a session in Cue. Returns what delivering it needs: (harness, state, where it is).
     /// You named it in Cue ("" clears the name). Shown at once; telling the agent is the caller's job,
     /// and any earlier rename still on its way is dropped.
+    /// The Desk item it was started for (#1722): kept for good, whatever it holds later. False when it's gone.
+    pub fn set_item_no(&mut self, session_id: &str, id: &str) -> bool {
+        self.0.get_mut(session_id).map(|s| s.item_no = id.to_string()).is_some()
+    }
+
     pub fn set_name(&mut self, session_id: &str, name: &str) -> Option<(String, String, Origin)> {
         let s = self.0.get_mut(session_id)?;
         s.name = name.to_string();

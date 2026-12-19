@@ -23,7 +23,7 @@ fn the_dispatcher_sees_idle_routes_first_and_can_queue_overlapping_work_for_a_ne
     let head = item(&desk(&w, &project), "Header")["id"].as_str().unwrap().to_string();
     w.hosted_says(&busy, HostedEvent::Taken { text: "Header".into() });
     let block = w.hub().desk_summary(&project, &lead, false).0;
-    let (_, routes) = block.split_once("Desk routes (or use ROUTE: #<id> -> new):\n").unwrap();
+    let (_, routes) = block.split_once(&format!("{}\n", crate::desk::hub::lead::run::ROUTES_HEADING)).unwrap();
     // idle-worker has no item: on the one Older line, after the routes with work, with its state (#363).
     assert!(routes.find("cue-teams (sid:").unwrap() < routes.find("idle-worker (sid:").unwrap(), "{routes}");
     assert!(routes.contains(&format!("Older, idle with no recent item:\n- idle-worker (sid:{}, idle)", &idle[..8])), "{routes}");

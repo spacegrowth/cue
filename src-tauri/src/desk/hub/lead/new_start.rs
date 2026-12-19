@@ -86,7 +86,11 @@ pub(super) fn new_start_given(st: &mut Store, s: &crate::desk::hub::core::desk::
     let given = sid.and_then(|sid| crate::desk::hub::core::desk::give_started(st, &s.id, &sid, (&s.by, &s.by_sid, &s.why), &handoff, now, &mut fx).map(|_| sid));
     match given {
         // Until its first turn ends, a route of the item to new finds it in this one (#656).
-        Ok(sid) => _ = st.desk.run.started_for.insert(s.id.clone(), (sid, now)),
+        Ok(sid) => {
+            // Its item's number on it for good (#1722): beside its name, and its old "<desk>-<n>" still reaches it.
+            st.sessions.set_item_no(&sid, &s.id);
+            st.desk.run.started_for.insert(s.id.clone(), (sid, now));
+        }
         Err(e) => start_failed(st, s, &e, now, &mut fx),
     }
     fx

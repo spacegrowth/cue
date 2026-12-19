@@ -160,14 +160,22 @@ impl Hub {
         (1..).map(|n| if n == 1 { base.to_string() } else { format!("{base}-{n}") }).find(|n| !taken.iter().any(|t| t.eq_ignore_ascii_case(n))).unwrap_or(base.to_string())
     }
 
+    /// The name a new session for item `id` of `project` goes by (#1722): a few plain words from the item's title, with
+    /// its number when another session goes by them; "<project>-<id>" for a title with no plain words.
+    pub(crate) fn desk_session_name(&self, project: &str, id: &str) -> String {
+        let (desk, title) = self.read(|st| (st.desk.name_of(project).to_string(), st.desk.item(id).map(|i| i.title.clone()).unwrap_or_default()));
+        crate::desk::session_name::name_for(&desk, id, &title, &self.names_taken())
+    }
+
     /// An item the lead gave to a new session (`ROUTE: #id -> new`): a hosted Claude started in the project's folder,
-    /// named "<project>-<id>", that holds it and is sent it. If it can't start, the item says why (and the lead is told).
+    /// named for its work (`desk_session_name`), that holds it and is sent it. If it can't start, the item says why
+    /// (and the lead is told).
     pub(crate) fn desk_start_new(self: &Arc<Self>, s: crate::desk::hub::core::desk::NewStart) {
         let s = &s;
         // Claimed as starting since it was sent off (`DeskRun::new_starts`, #656): let go here when it won't start,
         // else once its session has it or couldn't start.
         if !self.write(|st| start_ready(st, s) || { st.desk.run.new_starts.remove(&s.id); false }) { return; }
-        let name = self.free_name(&format!("{}-{}", self.read(|st| st.desk.name_of(&s.project).to_string()), s.id));
+        let name = self.desk_session_name(&s.project, &s.id);
         let Some(place) = self.new_start_place(s) else { return };
         let on = place.clone().ok().flatten();
         let dir = self.new_start_dir(s, &place, &on);
@@ -853,7 +861,7 @@ fn block_routes(st: &Store, project: &str, lead: &str, out: &mut Out, now: u64) 
     if on.is_empty() && older.is_empty() && cold.is_empty() {
         out.heading("routes", "No Desk sessions available. Use ROUTE: #<id> -> new for a new session.");
     } else {
-        out.heading("routes", "Desk routes (or use ROUTE: #<id> -> new):");
+        out.heading("routes", ROUTES_HEADING);
     }
     for (_, s) in on {
         out.line(format!("s|{}", s.origin.session_id), format!("- {}", route_of(st, project, s, now)));
@@ -886,6 +894,10 @@ fn route_groups<'a>(st: &'a Store, project: &str, lead: &str, now: u64) -> Group
     let (on, older): (Vec<_>, Vec<_>) = listed.into_iter().partition(|s| work.contains(&s.origin.session_id));
     (on, older, cold)
 }
+
+/// The Desk block's heading over its sessions. How they're named (#1722) is in lead_skills/core.md, not here: every
+/// block and new-item message carries this line, and a busy Desk's block is at its size already.
+pub(crate) const ROUTES_HEADING: &str = "Desk routes (or use ROUTE: #<id> -> new):";
 
 /// How many of the Desk's older idle sessions (no recent item) its block lists by name (#1378).
 const OLDER_SHOWN: usize = 5;

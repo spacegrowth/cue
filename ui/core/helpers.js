@@ -126,6 +126,12 @@ const machLead = (m) => m ? `<span class="mach mi-mach lead">${esc(machName(m))}
 const recordOf = (sid) => sessionOf(sid) || parkedOf(sid) || closedOf(sid);
 /** A folder's last part ("…/cue-mini" → "cue-mini"). */
 const baseName = (p) => String(p || "").split("/").filter(Boolean).pop() || "";
+/** The Desk item a session was started for (#1722), its number as digits ("1413"); "" for one the Desk didn't start. */
+const itemNoOf = (sid, rec = recordOf(sid)) => { const n = String(rec?.item_no ?? "").trim(); return /^\d+$/.test(n) ? n : ""; };
+/** That number, small and muted beside the session's name ("#1413"); "" when it has none. */
+const itemNoHtml = (sid, rec) => { const n = itemNoOf(sid, rec); return n ? `<span class="item-no">#${esc(n)}</span>` : ""; };
+/** Words a search matches a session's item by, "1413 #1413" (empty without one). */
+const itemNoWords = (sid, rec) => { const n = itemNoOf(sid, rec); return n ? `${n} #${n}` : ""; };
 const nameOf = (sid, project) => addOn.name(sid, String(recordOf(sid)?.name || "")) || baseName(recordOf(sid)?.cwd) || project;
 const findItem = (id) => state.items.find((i) => i.id === id) || fullItem(state.history.find((i) => i.id === id));
 /** History's rows come brief (hub/kept_history.rs: no conversation, the request cut to a line): a row opened

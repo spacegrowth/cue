@@ -27,7 +27,7 @@ const chatHeadStop = (sid, s, cls = "") => `<button class="btn deny hd-stop${cls
 function chatHeadBoard(a) {
   const { it, s, sid, harness, project, pending, ch } = a;
   const closable = sid && svClosable({ sid, st: pending && it.kind !== "waiting" ? "asks" : s?.state || "idle" });
-  return `<div class="ap-head">${s ? `<i class="ap-dot${s.state === "working" ? " w" : ""}" aria-hidden="true"></i>` : ""}${s?.watch_ms ? watchMark(project) : ""}${agentBadge(harness)}${nameHead(sid, project)}${a.pill}${sid ? agentChips(sid) + crewHead(sid) + titleChips(sid) : ""}${ch ? `<button class="btn small commit-btn" data-act="commit" data-id="${esc(it.id)}">Commit</button>` : ""}<span class="grow"></span>
+  return `<div class="ap-head">${s ? `<i class="ap-dot${s.state === "working" ? " w" : ""}" aria-hidden="true"></i>` : ""}${s?.watch_ms ? watchMark(project) : ""}${agentBadge(harness)}${nameHead(sid, project)}${sid ? itemNoHtml(sid) : ""}${a.pill}${sid ? agentChips(sid) + crewHead(sid) + titleChips(sid) : ""}${ch ? `<button class="btn small commit-btn" data-act="commit" data-id="${esc(it.id)}">Commit</button>` : ""}<span class="grow"></span>
       ${sid ? chatHeadActs(sid, s, closable, harness) : ""}${focus && s?.state !== "working" ? `<span class="esc-hint">esc</span>` : ""}</div>`;
 }
 /** The one header (#865, the headers' option B). On the Board (`board`, paneArgs' `a`): chatHeadBoard. On the Desk, the
@@ -46,5 +46,5 @@ function deskHead({ board, kind, mark, name, state = "", turn = false, meta = ""
   sid = sid || renSid;
   const ren = !sid ? "" : renaming === sid ? `<input class="rename-in dk-ren-in" data-text="rename:${esc(sid)}" maxlength="60" placeholder="Name this session" aria-label="Rename this session" spellcheck="false" value="${esc(draft(`rename:${sid}`).text)}"/>`
     : `<button class="rename-btn" data-rename="${esc(sid)}" aria-label="Rename this session">✎</button>`;
-  return `<div class="dkh${item ? " dkh-item" : ""}" data-desk-head="${esc(kind)}"><div class="dkh-r"><h1 class="dkh-t">${deskKindIcon(kind)}<span class="dkh-k">${mark}</span><span class="dkh-sep">·</span>${renaming === sid && sid ? "" : `<span class="dkh-n">${name}</span>`}${ren}${state ? `<span class="dkh-st">${esc(state)}${turn ? DESK_TURN : ""}</span>` : ""}</h1><div class="dkh-acts">${acts}</div></div>${side ? `<div class="dkh-m dkh-m2"><span class="dkh-ml">${meta}</span><span class="dkh-side">${side}</span></div>` : `<div class="dkh-m">${meta || "&nbsp;"}</div>`}</div>`;
+  return `<div class="dkh${item ? " dkh-item" : ""}" data-desk-head="${esc(kind)}"><div class="dkh-r"><h1 class="dkh-t">${deskKindIcon(kind)}<span class="dkh-k">${mark}</span><span class="dkh-sep">·</span>${renaming === sid && sid ? "" : `<span class="dkh-n">${name}</span>`}${sid && !item ? itemNoHtml(sid) : ""}${ren}${state ? `<span class="dkh-st">${esc(state)}${turn ? DESK_TURN : ""}</span>` : ""}</h1><div class="dkh-acts">${acts}</div></div>${side ? `<div class="dkh-m dkh-m2"><span class="dkh-ml">${meta}</span><span class="dkh-side">${side}</span></div>` : `<div class="dkh-m">${meta || "&nbsp;"}</div>`}</div>`;
 }

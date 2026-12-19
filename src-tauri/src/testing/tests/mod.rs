@@ -128,6 +128,7 @@ mod desk_preview;
 mod desk_see;
 mod desk_lead;
 mod desk_routing;
+mod desk_session_names;
 mod desk_queue;
 mod desk_start_point;
 mod desk_spec_queue;

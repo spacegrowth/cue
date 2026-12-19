@@ -140,7 +140,7 @@ fn the_lead_sees_only_the_desks_sessions_as_routes() {
     w.hub().desk_set_member(&project, &h, true).unwrap();
     let block = w.hub().desk_summary(&project, &d, false).0;
     // On the Desk with no item: on the one Older line (#363).
-    let (_, on) = block.split_once("Desk routes (or use ROUTE: #<id> -> new):\n").unwrap();
+    let (_, on) = block.split_once(&format!("{}\n", crate::desk::hub::lead::run::ROUTES_HEADING)).unwrap();
     assert!(on.contains(&format!("Older, idle with no recent item:\n- cue-teams (sid:{id}, idle)")), "{on}");
     assert!(!block.contains("Off the Desk"), "{block}");
 }

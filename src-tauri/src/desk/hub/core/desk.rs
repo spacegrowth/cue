@@ -111,6 +111,13 @@ pub(crate) fn shown_name(s: &Session) -> String {
     }
 }
 
+/// Session `s` is the one `to` names (#1722): the name it goes by, or, for a session Cue started for an item, its old
+/// "<desk>-<n>" (that Desk's name) or its name with the number after it.
+pub(crate) fn goes_by(st: &Store, s: &Session, to: &str) -> bool {
+    let name = shown_name(s);
+    [st.desk.name_of(&s.project), s.project.as_str()].iter().any(|d| crate::desk::session_name::names(d, &name, &s.item_no, to))
+}
+
 /// A crew holder's (lead session, agent id).
 pub(crate) fn crew_parts(h: &Holder) -> Option<(&str, &str)> {
     (h.kind == "crew" && !h.lead_sid.is_empty()).then_some((h.lead_sid.as_str(), h.sid.as_str()))
@@ -158,6 +165,10 @@ pub(crate) fn resolve(st: &Store, project: &str, to: &str) -> Option<Holder> {
     let all = routable(st, project);
     let session = |s: &Session| holder_of(st, &successor(st, &s.origin.session_id)).unwrap_or_default();
     if let Some(s) = all.iter().find(|s| s.name.to_lowercase() == want || s.claude_name.as_deref().is_some_and(|n| n.to_lowercase() == want)) {
+        return Some(session(s));
+    }
+    // A Desk session by its old "<desk>-<n>", or its name with its number (#1722).
+    if let Some(s) = all.iter().find(|s| goes_by(st, s, &want)) {
         return Some(session(s));
     }
     if id.len() >= 6 {
