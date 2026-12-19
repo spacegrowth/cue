@@ -628,6 +628,9 @@ function deskCFitLists() {
       if (el.scrollHeight <= el.clientHeight + 1) return 0;
       // Items fills its card (not cut): it scrolls, so its "↓ N more" shows, though not one whole row fits.
       if (deskCFills(el.dataset.dknList)) return Math.max(1, Math.floor(el.clientHeight));
+      // Whole once its "↓ N more" line is gone (#1772: one row under its group's heading came out a line too tall for
+      // the room the measuring line left it, and was cut): not cut, no line.
+      if (el.scrollHeight <= el.clientHeight + el.nextElementSibling.offsetHeight + 1) return 0;
       const top = el.getBoundingClientRect().top - el.scrollTop;
       let fit = 0;
       // Row by row, into each group's band (option A wraps a group in one): a cut never falls mid-row. Working's capped
@@ -639,9 +642,10 @@ function deskCFitLists() {
         return [...[...r.children].filter((c) => c.getBoundingClientRect().bottom <= edge + 1), r];
       });
       for (const r of rows) {
-        const bottom = r.getBoundingClientRect().bottom - top;
+        const bottom = deskCRowEnd(r, el, top);
         if (bottom > el.clientHeight) break;
-        fit = bottom;
+        // Up next's group headings (#1760) are no place to end: cut there, a heading shows with none of its rows.
+        if (!r.matches(".dkn-qgh")) fit = bottom;
       }
       return Math.floor(fit);
     });
@@ -657,6 +661,11 @@ function deskCFitLists() {
   deskCCutLists(lists, tops);
   deskCMore();
 }
+/** Where row `r` ends inside list `el` (whose content starts at `top` on screen), by layout, not by where it's drawn
+ *  (#1772): a row gliding to its new place after a redraw is elsewhere mid-glide (under Up next's new group heading,
+ *  21px higher), and measured there the cut fell mid-row, kept till the list changed. The list is its rows' offsetParent
+ *  (desk-c.css .dkn-dl); a row in a band, inside Items, still goes by its box. */
+const deskCRowEnd = (r, el, top) => (r.offsetParent === el ? el.clientTop + r.offsetTop + r.offsetHeight : r.getBoundingClientRect().bottom - top);
 /** The bands' headings stack as they stick: each under the ones above it (desk-c.css .dkn-band > .dkn-gh). */
 function deskCStackHeadings() {
   for (const list of document.querySelectorAll("#app .dkn-items [data-dkn-list=items]")) {
@@ -699,8 +708,9 @@ function deskCMore() {
   for (const el of document.querySelectorAll("#app .dkn-items [data-dkn-list]")) {
     const more = el.nextElementSibling;
     if (more.hidden) continue;
-    const edge = el.getBoundingClientRect().bottom;
-    const n = [...el.querySelectorAll(":scope > .dk-it, :scope > .dkn-band > .dkn-bb > .dk-it, :scope > .dkn-band > .dkn-bb > .dk-prows")].filter((r) => r.getBoundingClientRect().bottom > edge + 1).length;
+    // By layout, as the cut (deskCRowEnd): a row mid-glide counts where it's going.
+    const top = el.getBoundingClientRect().top - el.scrollTop, edge = el.scrollTop + el.clientHeight;
+    const n = [...el.querySelectorAll(":scope > .dk-it, :scope > .dkn-band > .dkn-bb > .dk-it, :scope > .dkn-band > .dkn-bb > .dk-prows")].filter((r) => deskCRowEnd(r, el, top) > edge + 1).length;
     more.textContent = `↓ ${n} more`;
     deskCMoreBy.set(el.dataset.dknList, more.textContent);
     more.classList.toggle("end", !n);
