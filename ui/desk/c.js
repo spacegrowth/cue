@@ -600,7 +600,7 @@ function deskCDoneLine(i) {
 function deskCDrawer(key, label, n, hint, rows, none, open = !deskCFolds.has(key), keep = false, foot = "") {
   // Just opened: its rows slide in, already as far in as the time since (a redraw meanwhile doesn't start it again).
   const since = Date.now() - (deskCOpened.get(key) || 0), anim = open && since < DESK_C_OPEN_MS ? ` dkn-opening" style="animation-delay:-${since}ms` : "";
-  return `<section class="dkn-dr${open ? "" : " fold"}" data-dkn-drawer="${key}"><button class="dkn-dh" data-desk-c-fold="${key}" aria-expanded="${open}">${DESK_C_ARROW(open)}${label} <span class="dkn-dn">${n}</span>${hint && (open || keep) ? `<span class="dkn-hint">· ${hint}</span>` : ""}</button>${open || keep ? `<div class="dkn-dl${anim}" data-dkn-list="${key}"${deskCFitStyle(key)}>${rows || `<div class="dkn-dnone">${none}</div>`}</div><button class="dkn-more" data-desk-c-all="${key}"${deskCFitBy.get(key) ? "" : " hidden"}>${deskCMoreBy.get(key) || ""}</button>${foot}` : ""}</section>`;
+  return `<section class="dkn-dr${open ? "" : " fold"}" data-dkn-drawer="${key}"><button class="dkn-dh" data-desk-c-fold="${key}" aria-expanded="${open}">${DESK_C_ARROW(open)}${label} <span class="dkn-dn">${n}</span>${hint && (open || keep) ? `<span class="dkn-hint">· ${hint}</span>` : ""}</button>${open || keep ? `<div class="dkn-dl${anim}" data-dkn-list="${key}"${deskCFitStyle(key)}>${rows || `<div class="dkn-dnone">${none}</div>`}</div>${deskCMoreHtml(key)}${foot}` : ""}</section>`;
 }
 /** Items' card, Up next and Done today each scroll. Up next and Done today, on the green, at rest end on a whole row:
  *  a list's height is cut to the last row that fits (what's left goes below it). Items' card keeps its size, so its
@@ -725,6 +725,12 @@ const deskCGoing = new Map(), DESK_C_GOING_MS = 1000;
 /** "↓ N more" under each list that scrolls: the rows still below its edge. Kept by list, and drawn with it next time,
  *  so a redraw doesn't show it empty for a frame. */
 const deskCMoreBy = new Map();
+/** List `key`'s "↓ N more" as deskCMore left it: shown only when the list is cut, and at the list's end ("↓ 0 more")
+ *  keeping its room but showing nothing (#1792: drawn without `end`, a redraw showed "↓ 0 more" till the next frame). */
+function deskCMoreHtml(key) {
+  const words = deskCMoreBy.get(key) || "";
+  return `<button class="dkn-more${words === "↓ 0 more" ? " end" : ""}" data-desk-c-all="${esc(key)}"${deskCFitBy.get(key) ? "" : " hidden"}>${esc(words)}</button>`;
+}
 function deskCMore() {
   for (const el of document.querySelectorAll("#app .dkn-items [data-dkn-list]")) {
     const more = el.nextElementSibling;
@@ -859,7 +865,7 @@ function deskCList(project, taskApprovals) {
   const head = `<div class="dkn-th" aria-hidden="true"><span>Item and now</span><span>Progress</span><span></span><span></span></div>`;
   const low = deskCLowCols(project, d, g, s.heldIds);
   requestAnimationFrame(deskCFitLists);
-  return `<div class="dk-items dkn-items"><div class="dk-card dkn-card dkn-strip"><div class="dk2b-ih dkn-ih"><b>Items</b>${d.closed ? `<span class="dk-pz-tag dk-closed-tag">Closed</span>` : `${deskQuickAdd()}${deskAwaySwitch(d)}${deskPausedTag(d)}${deskPauseButton(d)}`}</div>${d.closed ? "" : deskPausedLine(d)}${body ? head : ""}<div class="dk-scroll dkn-body" data-scroll-key="desk-items:${esc(project)}" data-dkn-list="items"${deskCFitStyle("items")}>${body || `<div class="dk-empty">Nothing waits on you and nothing is working.</div>`}</div><button class="dkn-more" data-desk-c-all="items"${deskCFitBy.get("items") ? "" : " hidden"}>${deskCMoreBy.get("items") || ""}</button>${d.closed ? "" : deskTlDeskHtml(project)}</div>${low}</div>`;
+  return `<div class="dk-items dkn-items"><div class="dk-card dkn-card dkn-strip"><div class="dk2b-ih dkn-ih"><b>Items</b>${d.closed ? `<span class="dk-pz-tag dk-closed-tag">Closed</span>` : `${deskQuickAdd()}${deskAwaySwitch(d)}${deskPausedTag(d)}${deskPauseButton(d)}`}</div>${d.closed ? "" : deskPausedLine(d)}${body ? head : ""}<div class="dk-scroll dkn-body" data-scroll-key="desk-items:${esc(project)}" data-dkn-list="items"${deskCFitStyle("items")}>${body || `<div class="dk-empty">Nothing waits on you and nothing is working.</div>`}</div>${deskCMoreHtml("items")}${d.closed ? "" : deskTlDeskHtml(project)}</div>${low}</div>`;
 }
 
 // The Desk's items sorted into the list's bands: what waits on you (asks and checks, with the rows kept in place),

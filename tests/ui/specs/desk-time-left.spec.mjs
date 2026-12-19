@@ -8,10 +8,14 @@ import { compareShot } from "./shots.mjs";
 
 /** The cue Desk changed by `fn(desk)`. */
 const patchDesk = (cue, fn) => cue.change((st, src) => { (0, eval)(`(${src})`)(st.desk.projects.find((x) => x.project === "cue")); }, fn.toString());
+/** No caret from the start, as screens.spec.mjs: the lead's box focused just before the shot can keep the caret it
+ *  painted, even under the screenshot's own caret: "hide" (#1792: a 1px line at its start in some runs). */
+const noCaret = (page) => page.addStyleTag({ content: "*, *::before, *::after { caret-color: transparent !important; }" });
 
 test("time left is one line at the top right, always how much longer: a range, a re-estimate past its usual time, to installed; the Items card too, the session rows not (#1756)", async ({ page, cue }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await cue.open("desk", { frozen: true });
+  await noCaret(page);
   await openDesk(page);
   // As Cue sends them: d5 a bug within its usual time (a range); d3 a feature two hours in, past its usual time, worked
   // out again from its step (about 15 minutes); d4 said DONE and is on main, waiting to install.
@@ -76,6 +80,7 @@ test("time left is one line at the top right, always how much longer: a range, a
 test("the strip sits in the same place on every row: Asking you, Working, Landing, Paused, Ready to check (#1756)", async ({ page, cue }) => {
   await page.setViewportSize({ width: 1600, height: 1500 });
   await cue.open("desk", { frozen: true });
+  await noCaret(page);
   await openDesk(page);
   // One item in each band: d1 asks, d3 works (with a time left), d4 said DONE and lands, a copy of d5 is paused, d2 is
   // ready to check.
