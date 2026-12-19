@@ -16,7 +16,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | What | Count |
 |---|---|
 | `#[tauri::command]` | 228 (3 sync) |
-| Lock declarations (static or field) | 165 |
+| Lock declarations (static or field) | 164 |
 | Lock acquisitions | 401 |
 | Lock-graph edges | 79 |
 | Spawn sites | 110 |
@@ -309,7 +309,6 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `hosted/driver.rs::Driver.protocol` | `Mutex<Box<dynProtocol>>` | "hosted session: protocol" (1 sites) |
 | `hosted/driver.rs::Driver.last_words` | `Mutex<VecDeque<String>>` | "hosted session: last words" (2 sites) |
 | `hosted/driver.rs::Driver.asked` | `Mutex<HashMap<String,Sender<Result<Value,String>>>>` | "hosted session: asked" (3 sites) |
-| `hosted/host_link.rs::START` | `std::sync::OnceLock<std::time::Instant>` | — |
 | `hosted/host_link.rs::HostLink.out` | `Mutex<Option<Sender<String>>>` | "cue-host link: out" (3 sites) |
 | `hosted/host_link.rs::HostLink.end` | `Mutex<Option<Box<dynFn()+Send+Sync>>>` | "cue-host link: end" (2 sites) |
 | `hosted/host_link.rs::HostLink.waiting` | `Mutex<HashMap<u64,Sender<Result<Value,Failed>>>>` | "cue-host link: waiting" (5 sites) |

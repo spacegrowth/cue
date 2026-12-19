@@ -65,12 +65,14 @@ Every connection to a cue-host that drops (unless Cue let it go itself) is a lin
 
 `grep connection ~/Library/Logs/Cue/sends.log` lists them; a send's `connection=` step sits between the two.
 
-A request the host says nothing at all to in 20 s (no answer, no record) while its connection looks up is a line too,
-and the connection is then made again (#1790): before, a message whose write went unanswered was held for a connection
-that never dropped, and said "Waiting for the connection" for good.
+A request the host doesn't answer in 20 s while its connection looks up, with no answer to a later request either
+(nothing shows the host read it), is a line too, and the connection is then made again (#1790): before, a message
+whose write went unanswered was held for a connection that never dropped, and said "Waiting for the connection" for
+good. Records, and answers to earlier requests, don't count as the host having read it: they come back the other way,
+and one can arrive just after the request was asked.
 
 ```
-2026-12-05 10:11:12.345 no answer: cue-host on a machine (/home/x/.cue-host) said nothing for 20000 ms, so its connection is made again
+2026-12-05 10:11:12.345 no answer: cue-host on a machine (/home/x/.cue-host) didn't answer in 20000 ms, so its connection is made again
 ```
 
 A `connection=` step with no `connection lost` line around it is a message held that way.

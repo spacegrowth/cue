@@ -29,13 +29,6 @@ fn answer_within() -> Duration {
     ANSWER_WITHIN
 }
 
-/// Milliseconds on the real forward-only clock, the same on every thread (a test's fake clock is its own thread's):
-/// when the host last said anything, against when a request was asked.
-fn wall_mono() -> u64 {
-    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-    START.get_or_init(std::time::Instant::now).elapsed().as_millis() as u64
-}
-
 #[cfg(test)]
 thread_local! {
     static TEST_ANSWER: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
@@ -94,8 +87,9 @@ pub struct HostLink {
     on_back: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
     /// The host's key once it has taken it (host_key.rs), given again on each new connection.
     key: Mutex<Option<String>>,
-    /// When the host last said anything (mono ms): an answer or a record (`unanswered`).
-    heard: AtomicU64,
+    /// The newest request the host has answered (`unanswered`): it reads a connection's lines in order, so an answer
+    /// to a request proves every earlier one reached it.
+    answered: AtomicU64,
 }
 
 impl HostLink {
@@ -106,7 +100,7 @@ impl HostLink {
 
     /// A link to the host `dial` reaches, connected now.
     pub fn over(dial: Dial) -> Result<Arc<HostLink>, String> {
-        let link = Arc::new(HostLink { dial, out: Mutex::new(None), opened: AtomicU64::new(0), end: Mutex::new(None), waiting: Mutex::default(), routes: Mutex::default(), next: AtomicU64::new(1), connected: AtomicBool::new(false), retrying: AtomicBool::new(false), shut: AtomicBool::new(false), on_back: Mutex::new(None), key: Mutex::new(None), heard: AtomicU64::new(0) });
+        let link = Arc::new(HostLink { dial, out: Mutex::new(None), opened: AtomicU64::new(0), end: Mutex::new(None), waiting: Mutex::default(), routes: Mutex::default(), next: AtomicU64::new(1), connected: AtomicBool::new(false), retrying: AtomicBool::new(false), shut: AtomicBool::new(false), on_back: Mutex::new(None), key: Mutex::new(None), answered: AtomicU64::new(0) });
         link.open().map_err(|e| format!("couldn't reach cue-host: {e}"))?;
         Ok(link)
     }
@@ -247,29 +241,31 @@ impl HostLink {
             crate::locking::lock(&self.waiting, "cue-host link: waiting").remove(&id);
             return Err(Failed::Unreachable(e));
         }
-        let (nth, asked) = (self.opened.load(Ordering::SeqCst), wall_mono());
+        let nth = self.opened.load(Ordering::SeqCst);
         match rx.recv_timeout(answer_within()) {
             Ok(answer) => answer,
             Err(_) => {
                 crate::locking::lock(&self.waiting, "cue-host link: waiting").remove(&id);
-                self.unanswered(nth, asked);
+                self.unanswered(id, nth);
                 Err(Failed::Unreachable("cue-host didn't answer".to_string()))
             }
         }
     }
 
-    /// A request on connection `nth`, asked at `asked` (mono ms), got no answer in its time (#1790). The host said
-    /// nothing at all since (no answer, no record): the connection is stuck though it looks up, so it's ended and made
+    /// Request `id`, on connection `nth`, got no answer in its time (#1790). Nothing shows the host ever read it (no
+    /// answer to it or to any request after it): the connection is stuck though it looks up, so it's ended and made
     /// again, and what was held for it goes once it's back (`on_back`). Left as it was, a message held for it said
     /// "Waiting for the connection" for good: only a drop brings it back, and a stuck connection never drops.
-    /// A host that talks meanwhile is only slow with this one: left alone.
-    fn unanswered(&self, nth: u64, asked: u64) {
-        let silent = self.heard.load(Ordering::SeqCst) < asked;
-        if !silent || !self.connected() || self.opened.load(Ordering::SeqCst) != nth || !self.comes_back() {
+    /// A later request answered means the host read this one too and is only slow with it: left alone. Records and
+    /// answers to earlier requests prove nothing of the kind: they come back the other way, and an answer asked for
+    /// before this one can arrive just after it was asked (it did under load, and the message stayed held).
+    fn unanswered(&self, id: u64, nth: u64) {
+        let read_it = self.answered.load(Ordering::SeqCst) > id;
+        if read_it || !self.connected() || self.opened.load(Ordering::SeqCst) != nth || !self.comes_back() {
             return;
         }
-        eprintln!("cue: cue-host at {} said nothing for {} s: its connection is made again", self.home().display(), answer_within().as_secs());
-        crate::send_timing::note(&format!("no answer: cue-host on {} said nothing for {} ms, so its connection is made again", self.dial.label(), answer_within().as_millis()));
+        eprintln!("cue: cue-host at {} didn't answer in {} ms: its connection is made again", self.home().display(), answer_within().as_millis());
+        crate::send_timing::note(&format!("no answer: cue-host on {} didn't answer in {} ms, so its connection is made again", self.dial.label(), answer_within().as_millis()));
         self.end_connection();
     }
 
@@ -354,9 +350,9 @@ fn read(link: Weak<HostLink>, input: Box<dyn Read + Send>) {
     let mut buf = Vec::new();
     while reader.read_until(b'\n', &mut buf).is_ok_and(|n| n > 0) {
         let Some(l) = link.upgrade() else { return };
-        l.heard.store(wall_mono(), Ordering::SeqCst);
         match serde_json::from_slice::<FromHost>(&buf) {
             Ok(FromHost::Response { id, ok, result, error }) => {
+                l.answered.fetch_max(id, Ordering::SeqCst);
                 if let Some(tx) = crate::locking::lock(&l.waiting, "cue-host link: waiting").remove(&id) {
                     let _ = tx.send(if ok { Ok(result) } else { Err(Failed::Refused(error.unwrap_or_else(|| "cue-host refused".into()))) });
                 }

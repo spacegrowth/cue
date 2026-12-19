@@ -396,7 +396,7 @@ fn read_in(o: &mut Open, sid: &str, text: &str, t: u64) -> bool {
 }
 
 /// A line of its own, with the time: something about a connection that isn't one send's step (#1790: a host that
-/// said nothing to a request, its connection made again).
+/// never read a request, its connection made again).
 pub fn note(what: &str) {
     if on() {
         write(&format!("{} {what}", stamp(now())));
