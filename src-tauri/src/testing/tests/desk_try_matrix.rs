@@ -206,15 +206,15 @@ fn looks_right_said_then_a_restart_before_its_landing_ran_still_lands_it() {
     assert_eq!(Tried::read(&t.checked), "c\n", "the same tree isn't checked again");
 }
 
-/// A Yes / No card in lead `l`'s chat with a change to how work lands (none since #1747).
+/// The Yes / No card waiting in lead `l`'s chat with a change to how work lands.
 fn card(w: &World, l: &str) -> Option<Value> {
     w.snapshot().cards_of(l).into_iter().find(|c| !c["tool_input"]["desk_lands"].is_null() && c["status"] == "pending").cloned()
 }
 
-/// 8. The lead deciding when you check (#1747): saved at once, no Yes / No card, the lead told; Undo puts it back;
-/// and the item that finishes after it waits to try.
+/// 8. The lead proposing when you check: a Yes / No card; nothing saved before your answer, nothing on No, saved on
+/// Yes (either way the lead says it), and the item that finishes after it waits to try.
 #[test]
-fn the_leads_check_before_it_lands_is_saved_at_once_with_undo() {
+fn the_leads_check_before_it_lands_is_a_yes_no_card_saved_only_on_yes() {
     let w = World::new();
     let home = w.home().to_path_buf();
     let (checked, after) = (home.join("checked").to_string_lossy().to_string(), home.join("after").to_string_lossy().to_string());
@@ -228,16 +228,22 @@ fn the_leads_check_before_it_lands_is_saved_at_once_with_undo() {
     let now = || desk(&t.w, &t.project)["lands"]["set"]["check_first"].clone();
     assert_eq!(now(), "finished");
     ends(&t.w, &lead, "LANDS: way Standard -> check before it lands | why: the user wants to try it first");
-    assert!(card(&t.w, &lead).is_none(), "not asked");
-    assert_eq!(now(), "before", "saved at once");
-    let done = sent_to(&t.w, &lead).into_iter().rev().find(|x| x.starts_with("Done: ")).expect("the lead told");
-    assert!(done.contains("wait for your Looks right before it lands"), "{done}");
-    let change = done.split("(change ").nth(1).and_then(|r| r.split(')').next()).unwrap().to_string();
-    t.w.hub().desk_lands_undo(&t.project, &change).unwrap();
-    assert_eq!(now(), "finished", "undone");
+    let ask = card(&t.w, &lead).expect("asked of you");
+    assert!(ask.to_string().contains("wait for your Looks right before it lands"), "{ask}");
+    // Its Now and After say what changes (#1507): when you check, not the same line twice.
+    let card_lines = &ask["tool_input"]["desk_lands"];
+    assert!(card_lines["now"].as_str().unwrap_or_default().ends_with("You check it after it lands."), "{card_lines}");
+    assert!(card_lines["after"].as_str().unwrap_or_default().ends_with("You check it before it lands."), "{card_lines}");
+    assert_eq!(now(), "finished", "the lead's line alone changes nothing");
+    super::desk_remote::answer(&t.w, ask["id"].as_str().unwrap(), "No");
+    assert_eq!(now(), "finished", "nothing saved on No");
+    assert!(sent_to(&t.w, &lead).iter().any(|x| x.contains("The user said no")));
     ends(&t.w, &lead, "LANDS: when you check -> before it lands | why: the user asked again");
-    assert!(card(&t.w, &lead).is_none(), "not asked");
-    assert_eq!(now(), "before", "saved again");
+    let ask = card(&t.w, &lead).expect("asked again");
+    assert_eq!(now(), "finished", "not before your yes");
+    super::desk_remote::answer(&t.w, ask["id"].as_str().unwrap(), "Yes");
+    assert_eq!(now(), "before", "saved on Yes");
+    assert!(sent_to(&t.w, &lead).iter().any(|x| x.contains("The user said yes")));
     t.done("a.txt", "its work\n");
     t.waits("");
     t.looks_right();

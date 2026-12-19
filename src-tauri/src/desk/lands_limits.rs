@@ -124,5 +124,5 @@ pub fn lead_line_in(c: &Value, desk: &str) -> String {
     // Minutes as "min": the block is read every turn, and a busy Desk's must stay short (desk_block.rs).
     let short = |l: &Limit, n: u32| if l.unit == "minutes" { format!("{n} min") } else { l.said(n) };
     let parts: Vec<String> = ALL.iter().map(|l| l.lead.replace("{}", &short(l, l.in_config(c, desk)))).collect();
-    format!("Limits (yours: LANDS: limit <name> -> <n>): {}.\n", parts.join("; "))
+    format!("Limits (the owner's, in Desk settings): {}.\n", parts.join("; "))
 }

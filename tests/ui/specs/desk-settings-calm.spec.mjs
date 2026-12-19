@@ -174,33 +174,6 @@ test("a setting the lead changes shows once in its chat as a Settings row, what 
   await expect(row.locator(".dk-setrow-done")).toHaveText("Undone");
 });
 
-test("a setting the card has no row for, changed by the lead itself, shows as a Settings row with Undo; no Yes/No card (#1747)", async ({ page, cue }) => {
-  await cue.open("desk");
-  await openDesk(page);
-  await page.evaluate(() => older.set(deskOf(deskSelection()).lead.sid, { msgs: [], anchor: 0, done: true, tdone: true, busy: false }));
-  // The lead raised a limit and sent work to GitHub itself: both saved at once (changes lands-2, lands-3).
-  await cue.change((st, rows) => {
-    const d = st.desk.projects.find((x) => x.lead?.sid);
-    const at = Date.now() - 60000;
-    d.card = { rows: [
-      ...rows.map((r) => (r.key === "push" ? { ...r, v: "Right away", was: "Never", said: "lands-3", at: at + 1000, how: "said" } : r)),
-      { key: "x:queue wait", k: "A queued item waits", v: "40 minutes", was: "", said: "lands-2", at, how: "said", pick: null },
-    ] };
-    d.lands_undo = ["lands-2", "lands-3"];
-    st.sessions.find((x) => x.session_id === d.lead.sid).thread = [{ role: "agent", text: "Done: both saved.", at_ms: Date.now() - 30000 }];
-  }, CARD);
-  const rows = page.locator(".dk-chat .dk-setrow");
-  await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0).locator(".dk-setrow-t")).toHaveText("Settings · A queued item waits: 40 minutes");
-  await expect(rows.nth(1).locator(".dk-setrow-t")).toHaveText("Settings · GitHub: Never → Right away");
-  // Nothing asks Yes or No in the lead's chat.
-  await expect(page.locator(".dk-chat").getByRole("button", { name: "Yes", exact: true })).toHaveCount(0);
-  await rows.nth(0).locator(".dk-setrow-undo").click();
-  await cue.called("desk_lands_undo", { id: "lands-2" });
-  await expect(rows.nth(0).locator(".dk-setrow-done")).toHaveText("Undone");
-  await expect(rows.nth(1).locator(".dk-setrow-undo")).toHaveCount(1);
-});
-
 test("what you tell the lead goes to it as a message; the settings stay open and say it was sent", async ({ page, cue }) => {
   await open(page, cue);
   const desk = await page.evaluate(() => deskOf(deskSelection())?.project);

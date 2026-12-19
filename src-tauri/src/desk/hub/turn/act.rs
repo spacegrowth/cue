@@ -948,10 +948,6 @@ impl Hub {
         if let Some(r) = self.desk_undo_done_when(id) {
             return r;
         }
-        // A session the lead added to the Desk (#1747): taken back off here.
-        if let Some(r) = self.desk_undo_member(id) {
-            return r;
-        }
         // A machine the lead added (#1641): put back here, nothing for the lead to do.
         if let Some(r) = self.desk_undo_change(id) {
             return r;

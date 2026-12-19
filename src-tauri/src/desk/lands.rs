@@ -909,7 +909,7 @@ pub use kept::kept_off;
 
 #[path = "lands_lead.rs"]
 mod lead;
-pub use lead::{lead_line, limit_about, propose};
+pub use lead::{lead_line, propose};
 
 /// `project.lands` as it's saved: project → its parts (known keys, known choices, a number in range).
 pub fn checked(value: &Value) -> Result<Value, String> {

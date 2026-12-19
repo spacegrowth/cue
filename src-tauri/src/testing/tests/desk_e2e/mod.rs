@@ -448,7 +448,7 @@ fn bug_1246_a_machines_first_desk_session_gets_the_allowed_commands_or_a_note_of
 // ---- #1258 (fixed) -------------------------------------------------------------------------------------------------
 #[test]
 #[ignore = "needs Docker and the machine image: scripts/test-desk-e2e.sh (DOCKER_HOST and DOCKER_CONFIG as scripts/test-machines.sh sets them: your docker context's socket, e.g. unix://$HOME/.colima/default/docker.sock, and a folder whose config.json is {})"]
-fn bug_1258_a_new_desk_starts_calm_and_the_leads_changes_apply_with_undo() {
+fn bug_1258_a_new_desk_starts_calm_a_mac_only_change_applies_with_undo_and_one_that_sends_work_off_waits_for_yes() {
     let r = Rig::new(&user_settings(None));
     let w = &r.w;
     // The lead runs on the machine. Its first turn says the opening Cue gave it word for word (whatever its wording)
@@ -489,9 +489,15 @@ fn bug_1258_a_new_desk_starts_calm_and_the_leads_changes_apply_with_undo() {
     assert!(r.launched_there().iter().any(|l| l.session_id == lead), "rig: the lead didn't start on the machine: {:?}", r.launched_there());
     let view = |w: &World| super::desk::desk(w, &project);
     let lands_cards = |w: &World| -> Vec<Value> { w.snapshot().cards().into_iter().filter(|c| !c["tool_input"]["desk_lands"].is_null()).cloned().collect() };
+    let card_with = |w: &World, words: &str| lands_cards(w).into_iter().find(|c| c.to_string().contains(words));
+    let yes = |w: &World, card: &Value| {
+        w.hub().respond(card["id"].as_str().unwrap(), crate::model::Decision { behavior: "allow".into(), answers: Some(json!({ "q": "Yes" })), ..Default::default() });
+        w.settle();
+        w.advance(1000);
+    };
 
     // 1. Calm from the start: New Desk's setting saved before the lead starts, nothing going to GitHub and the deploy
-    // left for the lead to set; the lead hears, as its first words to say, Cue's own lines on how the Desk runs.
+    // held back for your yes; the lead hears, as its first words to say, Cue's own lines on how the Desk runs.
     let set = view(w)["lands"]["set"].clone();
     assert_eq!((set["check"].clone(), set["check_steps"].clone()), (json!("command"), json!(["[build] make build"])), "New Desk's check not saved before the lead started: {set}");
     assert_eq!((set["push"].clone(), set["after"].clone()), (json!("never"), json!("nothing")), "a new Desk sends work off this Mac before you said so: {set}");
@@ -504,11 +510,13 @@ fn bug_1258_a_new_desk_starts_calm_and_the_leads_changes_apply_with_undo() {
     assert!(heard_first, "the lead on the machine heard nothing");
     assert!(hello.contains(&format!("word for word, nothing before or after them:\n\n{first}")), "the new lead isn't told to open with how the Desk runs, word for word:\n{hello}");
     assert!(hello.contains(&format!("LANDS: after -> command | steps: {deploy}")), "the lead isn't told to set the deploy New Desk found:\n{hello}");
-    // Its first turn sets the deploy: saved at once (#1747), and nothing is asked of you.
-    let saved = r.wait(60, |w| view(w)["lands"]["set"]["after"] == json!("command"));
-    assert!(saved, "the found deploy, set by the lead, isn't saved: {}\nthe lead heard: {:?}", view(w), texts_there(&r, &fake));
-    assert_eq!(view(w)["lands"]["set"]["after_steps"], json!([deploy]));
-    assert!(w.snapshot().cards().is_empty(), "a new Desk asked you something: {:?}", w.snapshot().cards());
+    // Its first turn sets the deploy: asked of you, and nothing else is.
+    let asked = r.wait(60, |w| card_with(w, deploy).is_some());
+    assert!(asked, "the found deploy, set by the lead, isn't asked of you: {:?}\nthe lead heard: {:?}", lands_cards(w), texts_there(&r, &fake));
+    let deploy_card = card_with(w, deploy).unwrap();
+    assert!(deploy_card.to_string().contains(&format!("once it's on main → run my steps: {deploy}?")), "{deploy_card}");
+    assert_eq!(w.snapshot().cards().len(), 1, "a new Desk asked you more than the deploy: {:?}", w.snapshot().cards());
+    assert_eq!(view(w)["lands"]["set"]["after"], "nothing", "the deploy saved before your yes");
     // The lead's first reply, as the Desk shows it, is in plain words: no setting's raw name or value.
     let replies: Vec<String> = w.snapshot().thread(&lead).into_iter().filter(|(role, _)| role == "agent").map(|(_, t)| t).collect();
     let reply = replies.first().cloned().unwrap_or_else(|| panic!("rig: no reply of the lead's in its chat: {:?}", w.snapshot().thread(&lead)));
@@ -548,13 +556,13 @@ fn bug_1258_a_new_desk_starts_calm_and_the_leads_changes_apply_with_undo() {
     let told_plain = all.split(['.', '\n']).any(|t| t.contains("setting") && plainly.iter().any(|p| t.contains(p)) && saying.iter().any(|v| t.contains(v)));
     assert!(raw_given.is_empty() || plain_given || told_plain, "asked \"What are these\", the lead is handed the Desk's settings as raw lines to repeat {raw_given:?}, not in plain words ({plain:?}) nor told to say them in plain words:\n{given}\nits start: {start}");
 
-    // 2. The lead's changes apply at once, nothing asked, one that sends work to GitHub too (#1747); the lead is told,
-    // and Undo puts back each one's value from before, the others kept.
+    // 2. Changes that keep work on this Mac apply at once, nothing asked; the lead is told, and Undo puts back each
+    // one's value from before. One that sends work to GitHub, in the same reply, waits.
     let (at_once, model) = (view(w)["lands"]["set"]["at_once"].clone(), view(w)["model"].clone());
     crate::ipc::desk_send_with(w.hub(), &project, "Run two at once, use Opus, and ask me before pushing to GitHub.").unwrap();
-    let applied = r.wait(60, |w| view(w)["lands"]["set"]["at_once"] == json!(2) && view(w)["model"] == json!("opus") && view(w)["lands"]["set"]["push"] == json!("ask"));
-    assert!(applied, "the lead's changes weren't applied at once: {}\ncards: {:?}\nthe lead heard: {:?}\nits chat: {:?}", view(w), lands_cards(w), texts_there(&r, &fake), w.snapshot().thread(&lead));
-    assert!(lands_cards(w).is_empty(), "a change was asked: {:?}", lands_cards(w));
+    let applied = r.wait(60, |w| view(w)["lands"]["set"]["at_once"] == json!(2) && view(w)["model"] == json!("opus"));
+    assert!(applied, "the lead's changes that keep work here weren't applied at once: {}\ncards: {:?}\nthe lead heard: {:?}\nits chat: {:?}", view(w), lands_cards(w), texts_there(&r, &fake), w.snapshot().thread(&lead));
+    assert!(lands_cards(w).iter().all(|c| !c.to_string().contains("items at once") && !c.to_string().contains("model for new sessions")), "a change that keeps work here was asked: {:?}", lands_cards(w));
     let change = |words: &str| -> String {
         let mut said = None;
         r.wait(30, |_| {
@@ -564,25 +572,35 @@ fn bug_1258_a_new_desk_starts_calm_and_the_leads_changes_apply_with_undo() {
         let said = said.unwrap_or_else(|| panic!("the lead wasn't told {words:?} is done: {:?}", texts_there(&r, &fake)));
         said.split("(change ").nth(1).and_then(|s| s.split(')').next()).unwrap().to_string()
     };
-    let (two, opus, push) = (change("items at once → 2"), change("model for new sessions → Opus"), change("send it to GitHub → ask me"));
-    let offered: Vec<String> = serde_json::from_value(view(w)["lands_undo"].clone()).unwrap_or_default();
-    for id in [&two, &opus, &push] {
-        assert!(offered.contains(id), "Undo isn't offered on each change: {offered:?}");
-    }
+    let (two, opus) = (change("items at once → 2"), change("model for new sessions → Opus"));
+    let mut offered: Vec<String> = serde_json::from_value(view(w)["lands_undo"].clone()).unwrap_or_default();
+    offered.sort();
+    let mut both = vec![two.clone(), opus.clone()];
+    both.sort();
+    assert_eq!(offered, both, "Undo isn't offered on both changes");
     w.hub().desk_lands_undo(&project, &two).unwrap_or_else(|e| panic!("Undo refused: {e}"));
     w.hub().desk_lands_undo(&project, &opus).unwrap_or_else(|e| panic!("Undo refused: {e}"));
     w.settle();
     assert_eq!((view(w)["lands"]["set"]["at_once"].clone(), view(w)["model"].clone()), (at_once, model), "Undo didn't put back what was there: {}", view(w));
-    assert!(!view(w)["lands_undo"].as_array().is_some_and(|a| a.contains(&json!(two)) || a.contains(&json!(opus))), "Undo still offered once undone");
+    assert_eq!(view(w)["lands_undo"], json!([]), "Undo still offered once undone");
     assert!(r.wait(30, |_| texts_there(&r, &fake).iter().any(|t| t.starts_with("The user undid: items at once → 2"))), "the lead wasn't told of the Undo: {:?}", texts_there(&r, &fake));
 
-    // 3. The push and the deploy stay as the lead set them, each with its own Undo.
+    // 3. Changes that send work off this Mac wait for your Yes, then apply: the push the lead was asked for, and the
+    // deploy New Desk found.
+    let push_asked = r.wait(60, |w| card_with(w, "send it to GitHub → ask me?").is_some());
+    assert!(push_asked, "sending work to GitHub wasn't asked: {:?}\nthe lead heard: {:?}", lands_cards(w), texts_there(&r, &fake));
+    let push_card = card_with(w, "send it to GitHub → ask me?").unwrap();
+    assert_eq!(push_card["tool_input"]["desk_lands"]["now"], "Then into the project. Nothing goes to GitHub.", "{push_card}");
+    assert_eq!(view(w)["lands"]["set"]["push"], "never", "the push saved before your yes");
+    yes(w, &push_card);
+    assert_eq!(view(w)["lands"]["set"]["push"], "ask", "the push not saved on your yes");
+    assert_eq!(view(w)["lands"]["set"]["after"], "nothing", "the deploy saved on the push's yes");
+    yes(w, &deploy_card);
     let set = view(w)["lands"]["set"].clone();
-    assert_eq!((set["push"].clone(), set["after"].clone(), set["after_steps"].clone()), (json!("ask"), json!("command"), json!([deploy])), "the lead's other changes not kept: {set}");
-    w.hub().desk_lands_undo(&project, &push).unwrap_or_else(|e| panic!("Undo refused: {e}"));
-    assert_eq!(view(w)["lands"]["set"]["push"], "never", "the push not undone");
-    assert_eq!(view(w)["lands"]["set"]["after"], "command", "the deploy kept");
-    assert!(w.snapshot().cards().is_empty(), "something asked of you: {:?}", w.snapshot().cards());
+    assert_eq!((set["after"].clone(), set["after_steps"].clone()), (json!("command"), json!([deploy])), "the deploy not saved on your yes: {set}");
+    assert_eq!(set["push"], "ask", "the deploy's yes put back the push: {set}");
+    assert!(lands_cards(w).is_empty(), "still asked after your yeses: {:?}", lands_cards(w));
+    assert!(r.wait(30, |_| texts_there(&r, &fake).iter().filter(|t| t.contains("The user said yes")).count() == 2), "the lead wasn't told of both yeses: {:?}", texts_there(&r, &fake));
 }
 
 // ---- #1270 (fixed) -------------------------------------------------------------------------------------------------

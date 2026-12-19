@@ -172,7 +172,7 @@ fn on_a_desk_that_lands_on_another_machine_the_steps_wait_and_run_there_on_insta
 }
 
 #[test]
-fn the_lead_sets_it_with_a_lands_line_saved_at_once() {
+fn the_lead_sets_it_with_a_lands_line_you_confirm() {
     let w = World::new();
     crate::logs::repos::known_now(&w.home().to_string_lossy());
     let (_h, project) = super::desk::holder(&w);
@@ -181,13 +181,13 @@ fn the_lead_sets_it_with_a_lands_line_saved_at_once() {
     let now = |w: &World| super::desk::desk(w, &project)["lands"]["set"]["after_when"].clone();
     assert_eq!(now(&w), "each");
     ends(&w, &l, "Sure.\nLANDS: after when -> queue | why: the user wants to install by hand");
-    // The lead decides it (#1747): saved at once, no Yes / No card, with Undo.
-    assert!(w.snapshot().cards_of(&l).into_iter().all(|c| c["tool_input"]["desk_lands"].is_null()), "not asked");
+    let card = w.snapshot().cards_of(&l).into_iter().find(|c| !c["tool_input"]["desk_lands"].is_null()).cloned().expect("asked");
+    assert!(card["tool_input"]["desk_lands"]["after"].as_str().unwrap_or("").contains("in a batch"), "{card}");
+    assert_eq!(now(&w), "each", "nothing saved before your yes");
+    w.hub().respond(card["id"].as_str().unwrap(), crate::model::Decision { behavior: "allow".into(), answers: Some(json!({ "q": "Yes" })), ..Default::default() });
+    w.settle();
+    w.advance(1000);
     assert_eq!(now(&w), "queue");
-    let said = super::desk::sent_to(&w, &l).into_iter().rev().find(|t| t.starts_with("Done: ")).expect("the lead told it's done");
-    let id = said.split("(change ").nth(1).and_then(|r| r.split(')').next()).unwrap().to_string();
-    w.hub().desk_lands_undo(&project, &id).unwrap();
-    assert_eq!(now(&w), "each", "undone");
 }
 
 #[test]
