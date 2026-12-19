@@ -12,7 +12,7 @@ const DESK_CLEAR_SHOWN_MS = 10 * 60_000;
 /** The heading's "Clear N" for Desk `d`: only when something can be cleared, N what it closes. */
 function deskClearHtml(d) {
   const n = (d?.clear?.ids || []).length;
-  return n && !d.closed ? `<button class="btn small dkn-clear" data-desk-clear="${esc(d.project)}">Clear ${esc(String(n))}</button>` : "";
+  return n && !d.closed ? `<button class="dkn-clear" data-desk-clear="${esc(d.project)}">Clear ${esc(String(n))}</button>` : "";
 }
 
 /** The line under the heading after a Clear: "Cleared 8 · kept 5 that need you · Undo". */

@@ -176,7 +176,10 @@
 .dkn-gord:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .dkn-gord:focus-visible { outline: 2px solid var(--sel); outline-offset: -2px; }
 /* Ready to check's Clear (#1785) at its heading's right, and the line under it once it ran. */
-.dkn-gh .dkn-clear { margin-left: auto; align-self: center; font-weight: 500; letter-spacing: 0; text-transform: none; }
+/* Plain text, as the heading's own muted words (.dkn-gsay): no fill, border or padding, on the heading's baseline. */
+.dkn-gh .dkn-clear { all: unset; margin-left: auto; align-self: baseline; cursor: pointer; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted); font-size: var(--type-small); line-height: var(--type-small-lh); }
+.dkn-gh .dkn-clear:hover { color: var(--ink); }
+.dkn-gh .dkn-clear:focus-visible { outline: 2px solid var(--sel); outline-offset: 2px; border-radius: var(--radius-tag); }
 .dkn-cleared { padding: 2px 16px 8px; font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
 .dkn-row { position: relative; padding: 10px 8px 10px 16px; cursor: pointer; }
 .dkn-row:hover { background: var(--panel-2); }
