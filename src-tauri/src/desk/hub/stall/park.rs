@@ -41,13 +41,20 @@ pub(crate) fn stop_words(id: &str, h: &Holder, why: &str, yours: bool, park: boo
 /// Tell item `id`'s holder `h` to stop (`park`: it's parked, else paused): at once when it's at work (a direct holder
 /// reads it now; a teammate's lead as its turn ends). One not at work isn't sent anything: a message would wake it.
 fn tell_stop(st: &Store, id: &str, h: &Holder, why: &str, yours: bool, park: bool, fx: &mut Effects) {
-    if !at_work(st, h) {
+    // Parked while it asks you (#1782): its question or prompt stays open, for when Start brings it back; stopping its
+    // turn would answer it.
+    if !at_work(st, h) || (park && asks_you(st, id, h)) {
         return;
     }
     if h.kind != "crew" {
         fx.now.push(h.to().to_string());
     }
     fx.sends.push(kinded((h.to().to_string(), stop_words(id, h, why, yours, park)), Kind::Route));
+}
+
+/// Item `id`'s holder `h` waits on you (#1782): a question its turn ended on, or an open ask of its own (a prompt).
+fn asks_you(st: &Store, id: &str, h: &Holder) -> bool {
+    st.desk.item(id).is_some_and(|i| i.asks.is_some()) || crate::desk::hub::core::desk::ask_of(st, h).is_some()
 }
 
 /// Item `id` off the queue as it is (#1727): where it was kept in `parked_from`, held, nobody holding it now, so
@@ -231,6 +238,8 @@ fn restore(st: &mut Store, id: &str, now: u64, fx: &mut Effects) -> Result<(), S
     let lead = st.desk.item(id).and_then(|i| st.desk.lead.get(&i.project).cloned());
     let project = st.desk.item(id).map(|i| i.project.clone()).unwrap_or_default();
     let room = crate::desk::hub::turn::slots::free(st, &project, id);
+    // Parked while it asked you (#1782): back waiting on you with that question, its session not told to carry on.
+    let asking = st.desk.item(id).and_then(|i| i.parked_from.as_ref()).and_then(|f| f.holder.as_ref()).is_some_and(|h| asks_you(st, id, h));
     let it = st.desk.item_mut(id).ok_or("no such item")?;
     let from = it.parked_from.take().unwrap_or_else(|| ParkedFrom { state: "new".into(), ..Default::default() });
     (it.held, it.paused, it.park_due, it.updated) = (None, from.paused.clone(), None, secs(now));
@@ -254,7 +263,7 @@ fn restore(st: &mut Store, id: &str, now: u64, fx: &mut Effects) -> Result<(), S
                 fx.sends.push(kinded((h.to().to_string(), format!("{who}Desk item #{id} ({}) is back on your list: Cue hands it to you when it's due.", it.title)), Kind::Route));
             }
         }
-        "working" if it.paused.is_none() => {
+        "working" if it.paused.is_none() && !asking => {
             if let Some(h) = it.holder.clone() {
                 let who = if h.kind == "crew" { format!("For your teammate {}: ", h.name) } else { String::new() };
                 fx.sends.push(kinded((h.to().to_string(), format!("{who}Desk item #{id} ({}) is back: carry on from where you stopped. Say DONE: #{id} on a line of its own when it's done.\n{}", it.title, crate::desk::check_words(id))), Kind::Route));

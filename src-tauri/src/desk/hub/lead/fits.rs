@@ -17,6 +17,8 @@ pub(crate) struct Moment {
     pub to_check: bool,
     /// An item's holder asks a question (it waits on the user, or on the lead to clear its landing).
     pub asks: bool,
+    /// An item waits on the user (Asking you), by a card or the question its holder's turn ended on (#1782).
+    pub asking: bool,
     /// An item's holder waits on a permission prompt (#1582): the lead passes the user's Allow on, quoted.
     pub prompt: bool,
     /// An item stopped, needs resuming, or its holder stalled on it.
@@ -66,6 +68,7 @@ fn extra(m: &Moment) -> Vec<(&'static str, &'static str)> {
     add(m.asks, "answer", "ANSWER: #<id> | <a choice's number, or your words>      (a holder's question you can answer: it goes to the holder as the owner's answer)");
     add(m.prompt, "allow", "ANSWER: #<id> | the owner said “<their words>”      (a holder waiting on a permission prompt: Cue answers Allow only when you quote the owner's yes from the message you're answering, never on your own judgment; a NOTE waits till the prompt is answered)");
     add(m.asks, "pass", "PASS: #<id> | why: <reason>      (a holder's question only the owner can decide)");
+    add(m.asks || m.asking || m.prompt, "park", "PARK: #<id> | why: <reason>      (only when the owner asks, wherever they write from: an item asking them or at work parks too; one asking keeps its question for when it's back, one at work stops at a clean point first, keeping its copy; more in desk:pause-park)");
     add(m.stuck || m.copy_wait, "take_copy", "TAKE COPY: #<id> | why: <reason>      (take back the copy of a stuck or finished item: its work stays on its branch, the item waiting longest for a copy gets it; more in desk:landing)");
     add(m.copy_wait, "copy_first", "COPY FIRST: #<id> | why: <reason>      (move an item waiting for a free copy to the front of that line)");
     add(m.copy_wait || m.waiting_after, "start", "START: #<id> | why: <reason>      (start a waiting item now: not after the item it waits on, nor for a free copy)");
@@ -100,6 +103,7 @@ pub(crate) fn moment(st: &Store, project: &str, items: &[DeskItem], desk_paused:
         new_items: items.iter().any(|i| i.state == "new" && i.holder.is_none()),
         to_check: items.iter().any(|i| i.state == "to_check"),
         asks: items.iter().any(|i| i.ask.is_some()),
+        asking: items.iter().any(|i| i.state == "needs_you"),
         prompt: items.iter().filter_map(|i| i.holder.as_ref()).any(|h| !crate::hub::said_yes::permission_cards_of(st, &[h.sid.as_str()]).is_empty()),
         stuck: items.iter().any(|i| i.stopped || i.state == "needs_resume" || i.act.as_ref().is_some_and(|a| a.stalls_at != 0 && now >= a.stalls_at)),
         copy_wait: items.iter().any(|i| crate::desk::hub::landing::trees::in_line(i)),
@@ -138,8 +142,9 @@ mod tests {
         let cases: Vec<(Moment, &[&str])> = vec![
             (Moment { new_items: true, ..Default::default() }, &["title", "split", "merge"]),
             (Moment { to_check: true, ..Default::default() }, &["merge", "looks_right"]),
-            (Moment { asks: true, ..Default::default() }, &["answer", "pass"]),
-            (Moment { prompt: true, ..Default::default() }, &["allow"]),
+            (Moment { asks: true, ..Default::default() }, &["answer", "pass", "park"]),
+            (Moment { prompt: true, ..Default::default() }, &["allow", "park"]),
+            (Moment { asking: true, ..Default::default() }, &["park"]),
             (Moment { stuck: true, ..Default::default() }, &["take_copy"]),
             (Moment { copy_wait: true, ..Default::default() }, &["take_copy", "copy_first", "start"]),
             (Moment { waiting_after: true, ..Default::default() }, &["start"]),
@@ -160,7 +165,7 @@ mod tests {
 
     #[test]
     fn every_form_shown_is_one_cue_reads() {
-        let all = Moment { new_items: true, to_check: true, asks: true, prompt: true, stuck: true, copy_wait: true, landing_line: true, waiting_after: true, paused: true, parked: true, picks: true, other_desks: true, machines: true, after_landing: true };
+        let all = Moment { new_items: true, to_check: true, asks: true, asking: true, prompt: true, stuck: true, copy_wait: true, landing_line: true, waiting_after: true, paused: true, parked: true, picks: true, other_desks: true, machines: true, after_landing: true };
         for (_, line) in forms(&all) {
             let l = line.trim_start_matches("- ");
             assert!(crate::desk::hub::turn::heard::desk_line_start(l), "{l} isn't a line Cue reads");

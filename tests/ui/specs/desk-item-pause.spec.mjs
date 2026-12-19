@@ -92,3 +92,27 @@ test("no Resume on one paused with the Desk while the Desk is paused", async ({ 
   await dots(page, "d5").click();
   await expect(menu(page).locator('[role="menuitem"]')).toHaveText(["Park", "Drop this item"]);
 });
+
+test("Park on an item asking you and on one at work, its session here or on another machine: in its row's ⋯ and its page's (#1782)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await cue.change((st) => {
+    const d = st.desk.projects.find((x) => x.project === "cue");
+    const t = Math.floor(Date.now() / 1000);
+    const there = (id, title, state) => ({ id, project: "cue", kind: "bug", title, state, created: t, updated: t, now_on: true, after: null, latest: state === "needs_you" ? "A or B?" : "", holder: { sid: "s2", name: "cue-two", kind: "session", machine: "box" }, machine: "box", remote: { machine: "box", folder: "/work/cue", branch: `desk/${id}` } });
+    d.items.push(there("r1", "Footer on the other machine", "working"), there("r2", "Sidebar asks which way", "needs_you"));
+  });
+  // d1 asks you, d5 is at work here; r2 asks you, r1 is at work, both on another machine.
+  await expect(band(page, "blocked")).toContainText("Sidebar asks which way");
+  for (const id of ["d1", "d5", "r1", "r2"]) {
+    await dots(page, id).click();
+    await expect(menu(page).locator('[data-desk-act="park"]')).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await row(page, id).click();
+    const side = page.locator(".dk-right");
+    await openMore(side);
+    await expect(side.locator('.dk-moremenu [data-desk-act="park"]')).toHaveCount(1);
+    await side.locator('.dk-moremenu [data-desk-act="park"]').click();
+    await cue.called("desk_item_act", { id, act: "park" });
+  }
+});

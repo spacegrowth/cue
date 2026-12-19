@@ -37,8 +37,9 @@ fn act_on_with(st: &mut Store, id: &str, act: &str, text: &str, now: u64) -> Res
     if let Some((project, words)) = did.filter(|(p, _)| st.desk.lead_sid(p).is_some()) {
         crate::desk::feed::add(&mut st.desk.feed, &project, id, crate::desk::feed::ChangeKind::YouDid, words, &now.to_string(), now);
     }
-    // Anything you did to it but write to its lead answers what its holder asked you (#475).
-    if !matches!(act, "retry" | "wrote_lead") && st.desk.item_mut(id).and_then(|i| i.asks.take()).is_some() {
+    // Anything you did to it but write to its lead answers what its holder asked you (#475). Park doesn't (#1782): the
+    // question is still there when Start brings it back.
+    if !matches!(act, "retry" | "wrote_lead" | "park" | "hold") &&st.desk.item_mut(id).and_then(|i| i.asks.take()).is_some() {
         fx.items.push(id.to_string());
     }
     Ok(fx)

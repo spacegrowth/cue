@@ -47,7 +47,7 @@ Lines for rarer situations are in Cue's Desk skills. Before you write one of the
 - landing: how work lands, the Desk's settings (model, machines, branch, Away) and installs, and an item stuck finishing, landing or waiting for a copy (LANDS:, WAY:, INSTALL:, LAND FIRST:, COPY FIRST:, TAKE COPY:, START:)
 - machines: an item started on another of the user's machines or in another repository, or work kept on a branch off main (ROUTE … on: / in:, ROUTE … repo:, COPY:), and running the Desk from another machine or standing in for a lead that does (your block's "Where you run:")
 - other-desks: work that touches code another Desk on this repository may touch, or talking with that Desk's lead (HOLD:, UNHOLD:, TELL DESK:, TELL DESKS:, MOVE:, DISAGREE:, another Desk's item in after: or LAND FIRST:)
-- pause-park: pausing, parking or resuming an item in any state (at work, queued, finishing, to check) or the whole Desk, and keeping a session's context (PAUSE:, RESUME:, PARK:, UNPARK:, CONTEXT:)
+- pause-park: pausing, parking or resuming an item in any state (asking the user, at work, queued, finishing, to check) or the whole Desk, and keeping a session's context (PAUSE:, RESUME:, PARK:, UNPARK:, CONTEXT:)
 - picks: options the user picks between, a pick they made in your chat, where designs are, and items that are pieces of one big feature (IF PICKED:, PICKED:, DESIGNS:, FEATURE:)
 - loops: a loop the user asks for (LOOP:)
 
