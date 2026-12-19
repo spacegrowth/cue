@@ -2,7 +2,7 @@
 // the Desk's sessions list; nothing for this Mac), and an item worked there says how that machine is doing in one quiet
 // line: not answering for how long, what it waits for, when it last pushed.
 import { test, expect, openDesk, deskAllSessions } from "./cue.mjs";
-import { statusOf, fullOf } from "./desk.mjs";
+import { statusOf, fullOf, upHeadOf } from "./desk.mjs";
 
 test("a holder on another machine shows the machine, and its item says how that machine is doing", async ({ page, cue }) => {
   await cue.open("desk");
@@ -232,8 +232,8 @@ test("an item waiting for room on a full machine says so on its row", async ({ p
   }, [machines, fresh]);
   await openDesk(page);
   // Its row in Up next: the line under its title.
-  // Up next says in full why it waits (desk-live, 8fa85063b8).
-  await expect(statusOf(page, "w711")).toHaveText("Waits for room on build-box: it already runs all the items it can");
+  // Said by the heading over its group (#1760).
+  await expect.poll(() => upHeadOf(page, "w711")).toBe("Waits for room on build-box");
 });
 
 // Up next has no machine on a row nobody has yet (#776): where it starts is picked as it leaves the queue, so the row
@@ -253,7 +253,7 @@ for (const [name, size] of [["a laptop window", { width: 1440, height: 900 }], [
     const row = page.locator('.dk-it[data-desk-item="w776"]');
     await row.scrollIntoViewIfNeeded();
     await expect(row).toBeVisible();
-    await expect(row).toContainText("Waits for room on build-box or This Mac");
+    await expect.poll(() => upHeadOf(page, "w776")).toBe("Waits for room on build-box or This Mac");
     await expect(row.locator(".mach")).toHaveCount(0);
     await expect(page.locator('.dk-it[data-desk-item="n776"] .mach')).toHaveCount(0);
     // Its text fits its row: nothing runs past the right edge.

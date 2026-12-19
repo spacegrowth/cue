@@ -3,7 +3,7 @@
 // with the rest by Save; Up next says which point a waiting item waits for. At a laptop window and the smallest,
 // light and dark.
 import { test, expect, openDesk, deskAllSessions } from "./cue.mjs";
-import { statusOf } from "./desk.mjs";
+import { upHeadOf } from "./desk.mjs";
 
 const SHOTS = process.env.SHOT_DIR || "";
 
@@ -57,12 +57,13 @@ test("a pick is saved at once, and Up next then says it waits to be checked", as
   await expect.poll(async () => (await cue.calls("desk_lands_set")).at(-1)?.args.lands).toMatchObject({ waits: "checked" });
   await page.keyboard.press("Escape");
   await expect(dlg).toHaveCount(0);
-  await expect(statusOf(page, "d4")).toHaveText("Waits for #d3 to be checked first");
+  // Said by the heading over its group in Up next (#1760).
+  await expect.poll(() => upHeadOf(page, "d4")).toBe("After #d3 is checked");
   await page.locator(".dk-strip .dk-ab [data-lands-change]").click();
   await page.locator('.ld-dialog [data-ld-q="run"]').click();
   const again = row(page.locator(".ld-dialog"));
   await expect(again.locator("button.on")).toHaveText("When you've checked it");
   await again.locator('[data-ld-pick="landed"]').click();
   await page.keyboard.press("Escape");
-  await expect(statusOf(page, "d4")).toHaveText("Waits for #d3 to land first");
+  await expect.poll(() => upHeadOf(page, "d4")).toBe("After #d3 lands");
 });

@@ -14,6 +14,15 @@ export const groupOf = async (page, id) => { const o = await listOrder(page); le
  *  line under the title in Up next and Done today. */
 export const statusOf = (page, id) => page.locator(`.dkn-items [data-desk-item="${id}"] :is(.dkn-t > .dkn-fl .dkn-full, .dkn-a2 > span:last-child)`);
 
+/** An Up next or Parked row's own words under its title, past its number ("" when it has none). */
+export const lineOf = (page, id) => page.locator(`.dkn-items [data-desk-item="${id}"] .dkn-a2`).evaluate((el) => [...el.children].filter((c) => !c.matches(".dkn-id, .mach-dot")).map((c) => c.textContent).join(" ").trim());
+
+/** The grey heading over Up next row `id` (#1760, what its group waits for), or "" for a row in no group. */
+export const upHeadOf = (page, id) => page.locator(`.dkn-items [data-desk-item="${id}"]`).evaluate((el) => {
+  for (let p = el.previousElementSibling; p; p = p.previousElementSibling) if (p.matches(".dkn-qgh")) return p.textContent;
+  return "";
+});
+
 /** A card row's full line of where it stands (desk/c.js deskCLine, #810, #896): the sentence under its title, on every row. */
 export const fullOf = (page, id) => page.locator(`.dkn-items [data-desk-item="${id}"] .dkn-full`);
 

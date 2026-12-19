@@ -82,7 +82,9 @@ function deskCLowCols(project, d, g, heldIds) {
   // Where it stands, in words only (deskB2Status is html, escaped already).
   const said = (i) => deskB2Status(i)[0].replace(/<(?!\/?span\b)[^>]*>/g, "");
   const why = (i) => deskCWhy(i) || said(i);
-  const qRow = deskQRow((i) => deskCLow(i, why(i))), lowRow = (i) => (queued.has(i) ? qRow(i) : deskCLow(i, why(i)));
+  // Up next's rows under the heading of what they wait for (#1760), so each says no reason of its own; Parked's rows
+  // say nothing under the number either: its heading already says "press Start to begin one".
+  const qRow = deskQRow((i) => deskCLow(i, deskCUpLine(i, said))), lowRow = (i) => (queued.has(i) ? qRow(i) : deskCLow(i, i.state === "held" ? "" : why(i)));
   // Up next and Parked share the left column, one open at a time, as the Board's Starred and Recently answered do:
   // opening one folds the other (deskCLowFold slides it). Parked stays folded till you open it.
   // What you just added and isn't here yet (#940): "Adding…" at Up next's foot, where its item lands.
@@ -90,10 +92,64 @@ function deskCLowCols(project, d, g, heldIds) {
   // Each ends with the line into All items, filtered to it, when there's more than it shows (#1024): the full list is
   // fetched the first time the Desk shows, for their counts.
   allItemsWant(project, d);
-  const up = deskCDrawer("next", "UP NEXT", nq.length + addN, nq.length > 1 ? "drag to reorder" : "", nq.map(lowRow).join("") + adding.map(deskQaPendingRow).join(""), "Nothing up next.", deskCLowOpen() === "next", true, allItemsLine(project, "next", nq.length));
+  const up = deskCDrawer("next", "UP NEXT", nq.length + addN, nq.length > 1 ? "drag to reorder" : "", deskCUpRows(nq, lowRow, adding.map(deskQaPendingRow).join("")), "Nothing up next.", deskCLowOpen() === "next", true, allItemsLine(project, "next", nq.length));
   const parked = g.held.length ? deskCDrawer("parked", "PARKED", g.held.length, "press Start to begin one", g.held.map(lowRow).join(""), "", deskCLowOpen() === "parked", true, allItemsLine(project, "parked", g.held.length)) : "";
   const done = deskCDrawer("done", "DONE TODAY", doneToday.length, "", doneToday.map((i) => deskCLow(i, esc(deskCDoneLine(i)))).join(""), "Nothing done today.", undefined, false, allItemsLine(project, "done", doneToday.length));
   return `<div class="dkn-low"><div class="dkn-lcol">${up}${parked}</div>${done}</div>`;
+}
+
+// ---------- Up next grouped by what it waits for (#1760, option C of the Up next mock) ----------
+
+/** What an Up next item waits for, as its group: { key, labelHtml (escaped) }. Items waiting for the same thing share
+ *  a key, so five waiting for one slot say it once. key "" for one Cue knows no wait for (it keeps its status line). */
+function deskCUpGroup(i) {
+  if (i.slot_wait) return { key: "slot", labelHtml: "Waiting for a free slot" };
+  if (i.holder || i.start_failed || deskCopyWaits(i) || (i.route_failed && !i.next_for)) return { key: "", labelHtml: "" };
+  if (i.giving_out) return { key: "giving", labelHtml: "Cue is giving these out" };
+  if (i.after) {
+    const on = deskAfterName(i), checked = deskOf(i.project)?.lands?.set?.waits === "checked";
+    return { key: `after:${i.after}`, labelHtml: on.startsWith("#") ? `After ${esc(on)} ${checked ? "is checked" : "lands"}` : `Waits for ${esc(on)}` };
+  }
+  if (i.machine_wait) return { key: `room:${i.machine_wait}`, labelHtml: `Waits for room on ${esc(i.machine_wait)}` };
+  if (i.next_for) {
+    const to = deskHolderOf({ holder: i.next_for });
+    return { key: `next:${i.next_for.sid || to}`, labelHtml: `Next for ${esc(to)}` };
+  }
+  return DESK_C_UP_NEW_OR_FREE(i.state === "new");
+}
+/** The group of an item nobody has picked up yet (`isNew`; a row you've just added waits under it too, deskCUpRows),
+ *  or of one any free session can take. */
+const DESK_C_UP_NEW_OR_FREE = (isNew) => (isNew ? { key: "new", labelHtml: "Not given out yet" } : { key: "free", labelHtml: "Waits for a free session" });
+/** The line under an Up next row's number, its group's heading having said why it waits: only what's its own (the
+ *  session it then goes to, when its fresh session starts), or, in no group, where it stands (`said`). */
+function deskCUpLine(i, said) {
+  const g = deskCUpGroup(i);
+  if (!g.key) return deskCWhy(i) || said(i);
+  const nf = i.next_for && !g.key.startsWith("next:") ? `then ${esc(deskHolderOf({ holder: i.next_for }))}` : "";
+  const fresh = g.key.startsWith("next:") && i.fresh_at ? `a fresh session takes it at ${deskQHm(i.fresh_at)} if not` : "";
+  return nf || fresh;
+}
+/** Up next's rows (`nq`, in queue order) under their groups' headings: the groups in the order their first row comes,
+ *  rows in queue order within each. Each row carries its group (data-desk-qgrp), so a drag stays inside it
+ *  (desk/list.js deskQMeasure). Rows in no group go first, without a heading. */
+/** `addingHtml`: the rows you've just added ("Adding…", lead.js deskQaPendingRow), at the foot under "Not given out yet",
+ *  the group a new item joins, so it takes the row's place without a jump. */
+function deskCUpRows(nq, lowRow, addingHtml = "") {
+  const groups = new Map();
+  for (const i of nq) {
+    const g = deskCUpGroup(i);
+    if (!groups.has(g.key)) groups.set(g.key, { labelHtml: g.labelHtml, rows: [] });
+    groups.get(g.key).rows.push(i);
+  }
+  const loose = groups.get("");
+  groups.delete("");
+  const tag = (i, key) => lowRow(i).replace("<div data-desk-qg", `<div data-desk-qgrp="${esc(key)}" data-desk-qg`);
+  const out = loose ? loose.rows.map((i) => tag(i, "")) : [];
+  for (const [key, g] of groups) out.push(`<div class="dkn-qgh">${g.labelHtml}</div>`, ...g.rows.map((i) => tag(i, key)));
+  // Under "Not given out yet" when that's the last group; else that heading again over them.
+  const newHeadHtml = [...groups.keys()].at(-1) === "new" ? "" : `<div class="dkn-qgh">${esc("Not given out yet")}</div>`;
+  if (addingHtml) out.push(newHeadHtml + addingHtml);
+  return out.join("");
 }
 
 

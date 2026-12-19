@@ -3,7 +3,7 @@
 // one instead), the item before it, or any free session. The item's own page says the same.
 import { test, expect, openDesk } from "./cue.mjs";
 import { NOW } from "./clock.mjs";
-import { listOrder, statusOf, groupOf, openDone } from "./desk.mjs";
+import { listOrder, statusOf, groupOf, openDone, lineOf, upHeadOf } from "./desk.mjs";
 
 /** Queued item `id` on the cue Desk set to `fields`, with no holder (as the engine queues it now). */
 const queue = (cue, id, fields) => cue.change((st, [id, f]) => {
@@ -35,8 +35,8 @@ test("the list's groups in order: Asking you, Working, Ready to check, Up next, 
     await expect.poll(() => heads(page)).toEqual(ORDER);
     // Each one's rows under it: the question before the finished one; the queue in your order, then Parked's.
     await expect.poll(async () => (await listOrder(page)).slice(0, 13)).toEqual(["# ASKING YOU", "d1", "# WORKING", "d3", "d5", "# READY TO CHECK", "d2", "# UP NEXT", "d4", "d6", "# PARKED", "p1", "# DONE TODAY"]);
-    // Up next says in full why it waits (desk-live, 8fa85063b8).
-    await expect(statusOf(page, "p1")).toHaveText("Parked: press Start to begin it");
+    // A parked row says nothing of its own (#1760): Parked's heading says "press Start to begin one" for them all.
+    await expect.poll(() => lineOf(page, "p1")).toBe("");
     // Done today starts open, its rows after its head.
     await expect(page.locator('.dk-items [data-desk-c-fold="done"]')).toHaveAttribute("aria-expanded", "true");
     expect((await listOrder(page)).slice(13)).toContain("d7");
@@ -73,29 +73,38 @@ test("the order holds with Done today opened, groups emptied, and after a restar
   expect(await groupOf(page, "p1")).toBe("UP NEXT");
 });
 
-test("each queued row says what it waits for, in words; the item's page says the same", async ({ page, cue }) => {
+test("each queued row sits under a heading of what it waits for; the item's page says the same", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
-  // The row says it in full (desk-live, 8fa85063b8 "Up next says in full why each item waits").
+  // Grouped by what it waits for (#1760, option C): the grey heading says why, the row only what's its own.
   // Marked for a session, going to a fresh one at a time (17:00 now, UTC).
   await queue(cue, "d4", { next_for: HOST, fresh_at: NOW + 20 * 60000 });
-  await expect(who(page, "d4")).toHaveText("Next for host-lead once it finishes what it's on; a fresh session takes it at 17:20 if not");
+  await expect.poll(() => upHeadOf(page, "d4")).toBe("Next for host-lead");
+  await expect.poll(() => lineOf(page, "d4")).toBe("a fresh session takes it at 17:20 if not");
   // Marked for it, no fresh time.
   await queue(cue, "d4", { next_for: HOST });
-  await expect(who(page, "d4")).toHaveText("Next for host-lead once it finishes what it's on");
+  await expect.poll(() => lineOf(page, "d4")).toBe("");
+  await expect.poll(() => upHeadOf(page, "d4")).toBe("Next for host-lead");
   // After another item, then for a session.
   await queue(cue, "d4", { after: "d3", next_for: HOST });
-  await expect(who(page, "d4")).toHaveText("Waits for #d3 to land first, then goes to host-lead");
+  await expect.poll(() => upHeadOf(page, "d4")).toBe("After #d3 lands");
+  await expect.poll(() => lineOf(page, "d4")).toBe("then host-lead");
   // After another item only.
   await queue(cue, "d4", { after: "d3" });
-  await expect(who(page, "d4")).toHaveText("Waits for #d3 to land first");
+  await expect.poll(() => lineOf(page, "d4")).toBe("");
+  await expect.poll(() => upHeadOf(page, "d4")).toBe("After #d3 lands");
   // Neither: any free session, no Give to….
   await queue(cue, "d4", {});
-  await expect(who(page, "d4")).toHaveText("Waits for a free session");
+  await expect.poll(() => upHeadOf(page, "d4")).toBe("Waits for a free session");
   await expect(page.locator('.dk-items [data-desk-item="d4"] [data-desk-give]')).toHaveCount(0);
-  // An older one still queued with a holder reads as before.
+  // Two waiting for the same thing share one heading.
+  await queue(cue, "d6", { route_failed: "" });
+  await expect(page.locator(".dk-items .dkn-qgh", { hasText: "Waits for a free session" })).toHaveCount(1);
+  await expect.poll(() => upHeadOf(page, "d6")).toBe("Waits for a free session");
+  // An older one still queued with a holder is in no group: no heading over it, and it reads as before.
   await queue(cue, "d6", { holder: { kind: "lead", sid: "lead", name: "web-lead" }, after: "d3" });
   await expect(who(page, "d6")).toHaveText("After #d3");
+  await expect.poll(() => upHeadOf(page, "d6")).toBe("");
   // Nothing in the list has hover text.
   await expect(page.locator(".dk-items [title]")).toHaveCount(0);
 
@@ -113,7 +122,8 @@ test("the Queue's look, light and dark", async ({ page, cue }) => {
   await openDesk(page);
   await queue(cue, "d4", { next_for: HOST, fresh_at: NOW + 20 * 60000 });
   await queue(cue, "d6", { after: "d4", next_for: HOST });
-  await expect(who(page, "d6")).toHaveText("Waits for #d4 to land first, then goes to host-lead");
+  await expect.poll(() => upHeadOf(page, "d6")).toBe("After #d4 lands");
+  await expect.poll(() => lineOf(page, "d6")).toBe("then host-lead");
   for (const colorScheme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme });
     await page.waitForTimeout(150);

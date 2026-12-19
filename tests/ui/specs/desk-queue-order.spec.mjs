@@ -250,3 +250,31 @@ for (const scheme of ["light", "dark"]) {
     await expect(page.locator(".dk-it.on")).toHaveCount(0);
   });
 }
+
+// #1760 (option C): Up next is grouped by what each item waits for; a drag moves a row among its own group's rows, and
+// what's saved is the whole queue with the other groups' rows where they were.
+test("Up next grouped by what it waits for: a drag stays inside its group and keeps the others' places", async ({ page, cue }) => {
+  await cue.open("desk");
+  // In queue order: d4 after d3, q1 any free session, q2 after d3, q3 any free session (d6, routing failed, in none).
+  await cue.change((st) => {
+    const d = st.desk.projects.find((x) => x.project === "cue"), d4 = d.items.find((i) => i.id === "d4"), t = Math.max(...d.items.map((i) => i.created));
+    delete d4.holder;
+    const add = (id, k, f) => d.items.push({ ...d4, id, title: `Queued thing ${id}`, created: t + k, ...f });
+    add("q1", 1, { after: null });
+    add("q2", 2, { after: "d3" });
+    add("q3", 3, { after: null });
+  });
+  await openSettled(page);
+  const heads = () => page.locator('.dk-items [data-dkn-list="next"] .dkn-qgh').allTextContents();
+  await expect.poll(heads).toEqual(["After #d3 lands", "Waits for a free session"]);
+  expect(await order(page)).toEqual(["d6", "d4", "q2", "q1", "q3"]);
+  // Dragged onto a row of another group: it stays in its own, nothing saved.
+  await drag(page, "q2", "q3");
+  await page.waitForTimeout(300);
+  expect(await order(page)).toEqual(["d6", "d4", "q2", "q1", "q3"]);
+  expect(await cue.calls("desk_item_act")).toEqual([]);
+  // Inside its group: q3 over q1; the queue saved whole, q3 and q1 swapping places and the rest where they were.
+  await drag(page, "q3", "q1");
+  await cue.called("desk_item_act", { id: "q3", act: "reorder", text: "d4 d6 q3 q2 q1" });
+  await expect.poll(() => order(page)).toEqual(["d6", "d4", "q2", "q3", "q1"]);
+});

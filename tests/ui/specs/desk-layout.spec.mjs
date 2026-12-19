@@ -6,7 +6,7 @@
 import { test, expect, openDesk, deskAllSessions } from "./cue.mjs";
 import { stampSteps } from "./desk-steps.mjs";
 import { NARROWEST } from "./layout.mjs";
-import { backToLead } from "./desk.mjs";
+import { backToLead, upHeadOf } from "./desk.mjs";
 
 const open = async (page, cue, size = { width: 1800, height: 1095 }) => {
   await page.setViewportSize(size);
@@ -583,7 +583,7 @@ test("the lead's own ask is Asking you, over Working, and its count takes it in"
   await expect(you).toHaveText("1");
 });
 
-test("Up next says in full why each item waits", async ({ page, cue }) => {
+test("Up next says why each item waits, once over each group (#1760)", async ({ page, cue }) => {
   await open(page, cue);
   await cue.change((st) => {
     const its = st.desk.projects.find((d) => d.project === "cue").items;
@@ -596,12 +596,13 @@ test("Up next says in full why each item waits", async ({ page, cue }) => {
     add("u3", "Anyone can take this", {});
   });
   const line = (id, drawer = "next") => page.locator(`[data-dkn-drawer="${drawer}"] .dkn-nx[data-desk-item="${id}"] .dkn-a2`);
-  await expect(line("u1")).toContainText("Waits for #d3 to land first");
-  // A parked one is in Parked, under Up next (147f6e329e); opened, it says how it starts.
+  await expect.poll(() => upHeadOf(page, "u1")).toBe("After #d3 lands");
+  await expect.poll(() => upHeadOf(page, "u3")).toBe("Waits for a free session");
+  // A parked one is in Parked, under Up next (147f6e329e); opened, its heading says how they start, the row nothing more.
   await page.locator('[data-dkn-drawer="parked"] [data-desk-c-fold]').click();
   await expect(line("u2", "parked")).toBeVisible();
-  await expect(line("u2", "parked")).toContainText("Parked: press Start to begin it");
-  await expect(line("u3")).toContainText("Waits for a free session");
+  await expect(page.locator('[data-dkn-drawer="parked"] .dkn-dh')).toContainText("press Start to begin one");
+  await expect(line("u2", "parked")).not.toContainText("Parked");
 });
 
 test("the lead's block brings its chat back from All sessions", async ({ page, cue }) => {

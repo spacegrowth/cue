@@ -582,7 +582,9 @@ function deskQPress(e) {
 /** A pressed queued row's list as at the press: its rows and their boxes, the row's place among them, the list's
  *  scroller and its scroll, and how far the others move to make room (its height and the space between two rows). */
 function deskQMeasure(row) {
-  const rows = [...row.parentElement.querySelectorAll(":scope > .dk-it[data-desk-qg]")];
+  // Up next grouped by what it waits for (#1760, desk/all.js deskCUpRows): a row moves only among its own group's.
+  const grp = row.dataset.deskQgrp;
+  const rows = [...row.parentElement.querySelectorAll(":scope > .dk-it[data-desk-qg]")].filter((r) => grp === undefined || r.dataset.deskQgrp === grp);
   const scroller = row.closest(".dk-scroll, .dkn-dl"), st0 = scroller?.scrollTop || 0;
   const from = rows.indexOf(row), rects = rows.map((r) => r.getBoundingClientRect());
   const gap = rows.length < 2 ? 0 : from > 0 ? rects[from].top - rects[from - 1].bottom : rects[1].top - rects[0].bottom;
@@ -608,6 +610,16 @@ function deskQDragDone() {
   deskQDrag = null;
   if (missed) renderMain();
 }
+/** The whole queue's order (ids, top first) with group `mine` (its draggable ids in their new order) put back into the
+ *  places its rows had: what a drag inside an Up next group (#1760) saves. null when `mine` is (an ungrouped list). */
+function deskQWhole(project, items, mine, list) {
+  if (!mine) return null;
+  // Only the rows on screen: one that came while you dragged (the list's draws wait for the drop) isn't placed by it.
+  const shown = new Set([...list.querySelectorAll(".dk-it[data-desk-q]")].map((r) => r.dataset.deskQ));
+  const set = new Set(mine), all = deskQSort(project, items.filter((i) => deskQMoves(i) && shown.has(i.id)));
+  let k = 0;
+  return all.map((i) => (set.has(i.id) ? mine[k++] : i.id));
+}
 /** A queued row's drag let go (deskQPress): `row`, at `from` among `rows`, dropped at `to`. It takes its place
  *  (desk_item_act "reorder"), or slides back with why. */
 function deskQDrop(row, rows, from, to) {
@@ -619,7 +631,9 @@ function deskQDrop(row, rows, from, to) {
   ids.splice(to, 0, ids.splice(from, 1)[0]);
   const project = deskSelection(), items = deskOf(project)?.items || [];
   const fixed = rows.findIndex((r, k) => !r.dataset.deskQ && (k - from) * (k - to) <= 0 && k !== from);
-  const why = to === from ? "" : fixed >= 0 ? "Items already started keep their place" : deskQWhyNot(ids, items);
+  // A group's rows (#1760) take one another's places in the whole queue; the other groups' rows keep theirs.
+  const moved = deskQWhole(project, items, row.dataset.deskQgrp === undefined ? null : ids.filter((id) => rows.find((r) => (r.dataset.deskQ || r.dataset.deskItem) === id)?.dataset.deskQ), row.parentElement);
+  const why = to === from ? "" : fixed >= 0 ? "Items already started keep their place" : deskQWhyNot(moved || ids, items);
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (to === from || why) {
     // Back to where they were, sliding; the list is held still till they're there.
@@ -638,10 +652,10 @@ function deskQDrop(row, rows, from, to) {
   const others = rows.filter((r) => r !== row);
   if (to < others.length) others[to].before(row); else others.at(-1).after(row);
   // Cue saves it, or says why it won't (then the list goes back to Cue's order); till it has, the list keeps yours.
-  const moved = ids.filter((id) => rows.find((r) => (r.dataset.deskQ || r.dataset.deskItem) === id)?.dataset.deskQ);
-  deskQDropped.set(project, { ids: moved, until: Date.now() + 5000 });
+  const order = moved || ids.filter((id) => rows.find((r) => (r.dataset.deskQ || r.dataset.deskItem) === id)?.dataset.deskQ);
+  deskQDropped.set(project, { ids: order, until: Date.now() + 5000 });
   deskQDrag = null;
-  invoke("desk_item_act", { id: row.dataset.deskQ, act: "reorder", text: moved.join(" ") })
+  invoke("desk_item_act", { id: row.dataset.deskQ, act: "reorder", text: order.join(" ") })
     .catch((err) => { deskQDropped.delete(project); toast(String(err), 4000); renderMain(); });
   // Drawn with the rows already in place (nothing for the draw to move), then the glide.
   renderMain();

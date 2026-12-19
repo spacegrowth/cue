@@ -2,7 +2,7 @@
 // on you in one strip over the chat (the Working pill unfolds the sessions at work, a chip per item that waits, Check);
 // an item opening in the chat's place with back to the lead's chat, Items staying beside it; no lead's panel (692dc421); dark.
 import { test, expect, openDesk, deskShowStrip } from "./cue.mjs";
-import { listOrder, statusOf, openDone, backToLead } from "./desk.mjs";
+import { listOrder, statusOf, openDone, backToLead, upHeadOf } from "./desk.mjs";
 
 const chat = (page) => page.locator(".dk-card.dk2b-chat");
 const strip = (page) => chat(page).locator(".dk2b-strip");
@@ -84,8 +84,8 @@ test("an item queued for a session says so in Up next", async ({ page, cue }) =>
   });
   await openDesk(page);
   await expect(page.locator('[data-dkn-drawer="next"] .dkn-nx[data-desk-item="q1"]')).toHaveCount(1);
-  // Up next says in full why it waits (desk-live, 8fa85063b8).
-  await expect(statusOf(page, "q1")).toHaveText("Next for host-lead once it finishes what it's on");
+  // Said by the heading over its group (#1760).
+  await expect.poll(() => upHeadOf(page, "q1")).toBe("Next for host-lead");
 });
 
 test("the current step's dots move only while a session works on it right now (#729)", async ({ page, cue }) => {

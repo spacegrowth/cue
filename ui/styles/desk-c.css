@@ -322,6 +322,9 @@
 .dkn-dl { display: flex; flex-direction: column; gap: 2px; flex: 0 1 auto; min-height: 0; overflow-y: auto; }
 .dkn-dr > .dkn-more { padding: 6px 6px 0; border-top: 0; color: var(--on-bg-muted); }
 .dkn-dr > .dkn-more:hover { color: var(--on-bg); }
+/* Up next grouped by what it waits for (#1760): a small grey heading over each group's rows. */
+.dkn-qgh { flex: none; padding: 8px 8px 2px; color: var(--on-bg-muted); font-size: var(--type-small); line-height: var(--type-small-lh); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dkn-qgh:first-child { padding-top: 0; }
 .dkn-dnone { padding: 4px 8px; color: var(--on-bg-muted); font-size: var(--type-small); line-height: var(--type-small-lh); }
 .dkn-nx { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 7px 28px 7px 8px; border-radius: var(--radius-tray); cursor: pointer; }
 .dkn-nx:hover { background: color-mix(in srgb, var(--on-bg) 10%, transparent); }

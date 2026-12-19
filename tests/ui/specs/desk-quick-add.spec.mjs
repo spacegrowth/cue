@@ -8,7 +8,7 @@ const deskActivityOpen = async (page) => {
   await page.evaluate(() => deskOpenActivity());
   return page.locator(".dk-moves");
 };
-import { listOrder, groupOf, statusOf, openMore, fullOf, backToLead } from "./desk.mjs";
+import { listOrder, groupOf, statusOf, openMore, fullOf, backToLead, lineOf } from "./desk.mjs";
 /** Item `id` is open in the middle (desk/c.js): its session's chat or, with no session, its own page; its head either way
  *  (the item's bar is its head since #865, a1c241a979). */
 const itemShown = async (page, id) => {
@@ -894,8 +894,9 @@ test("a parked item sits in its own quiet group with a Start button; queued rows
   await expect(rows.locator(".dkn-gh, .dkn-dh", { hasText: /On hold/ })).toHaveCount(0);
   await rows.locator('[data-desk-c-fold="parked"]').click();
   await expect(rows.locator('[data-desk-item="h1"]')).toBeVisible();
-  // Up next says in full why it waits (desk-live, 8fa85063b8).
-  await expect(statusOf(page, "h1")).toHaveText("Parked: press Start to begin it");
+  // Parked's heading says how they start (#1760: not again on each row).
+  await expect(rows.locator('[data-dkn-drawer="parked"] .dkn-dh')).toContainText("press Start to begin one");
+  await expect.poll(() => lineOf(page, "h1")).toBe("");
   await expect(rows.locator('[data-desk-act="start_now"], [data-desk-act="park"]')).toHaveCount(0);
   await rows.locator('[data-desk-item="h1"]').click();
   const pane = page.locator('.dk-right .dkn-sp[data-desk-page="item"]');
