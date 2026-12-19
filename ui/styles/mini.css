@@ -69,6 +69,9 @@ body.mini { overflow: hidden; font-size: var(--type-body); }
 .notch .m-island.peek::after { right: calc(-1 * var(--sh)); background: var(--shr); }
 .notch .m-island { width: var(--nw); height: var(--nh); border-radius: 0 0 var(--radius-tray) var(--radius-tray); display: flex; align-items: center; padding: 0 12px; font: 600 var(--type-label)/var(--type-label-lh) var(--mono); }
 .notch .m-island.peek { width: calc(var(--nw) + 2 * var(--peek)); border-radius: 0 0 var(--radius-card) var(--radius-card); }
+/* A screen set below the camera (#1759): the camera is in the black strip above it, so nothing is drawn with
+   nothing to show; the spot still opens the chat when pointed at. */
+.notch .m-island.idle.above { background: transparent; }
 .m-wing { display: inline-flex; align-items: center; gap: 10px; }
 .m-n { display: inline-flex; align-items: center; gap: 5px; }
 .notch .m-island .m-dot { width: 8px; height: 8px; }

@@ -19,7 +19,7 @@
   const CHAT_W = 560;
   // The notch: the one the island grows out of (Cue measures it; a display without one gets Cue's own, as tall as
   // its menu bar), how far it widens either side when something needs you, and its shoulders' curve.
-  const notch = { w: 185, h: 32, real: false };
+  const notch = { w: 185, h: 32, real: false, above: false };
   const PEEK = 68, SHOULDER = 14;
   const HOVER_MS = 600, LEAVE_MS = 450;
   const root = document.getElementById("mini");
@@ -151,8 +151,9 @@
     const desk = dn ? `<span class="m-n m-dk-n">${deskKindIcon("tray")}${dot({ kind: "ask" })}${dn}</span>` : "";
     const left = `${desk}${ask ? `<span class="m-n">${dot({ kind: "ask" })}${ask}</span>` : ""}${turn ? `<span class="m-n">${dot({ kind: "waiting" })}${turn}</span>` : ""}`;
     const right = busy ? `<span class="m-n m-quiet"><i class="m-dot work"></i>${busy}</span>` : "";
-    // Nothing to show: just the notch (black on its black; on a display without one, Cue's own).
-    if (!left && !right) return `<div class="m-panel m-island idle"></div>`;
+    // Nothing to show: just the notch (black on its black; on a display without one, Cue's own). On a screen set
+    // below the camera, nothing at all: a see-through spot at the top you can still point at (#1759).
+    if (!left && !right) return `<div class="m-panel m-island idle${notch.above ? " above" : ""}"></div>`;
     return `<div class="m-panel m-island peek"><span class="m-wing">${left}</span><span class="g"></span><span class="m-wing">${right}</span></div>`;
   }
 
@@ -304,7 +305,7 @@
     // Each wing as wide as its counts need (the Desk's tray and count make the left one longer), PEEK at least.
     const wings = [...root.querySelectorAll(".m-island.peek .m-wing")].map((x) => x.getBoundingClientRect().width);
     const peek = Math.max(PEEK, Math.ceil(Math.max(0, ...wings)) + 12 + 10);
-    document.documentElement.style.setProperty("--peek", `${peek}px`);
+    document.body.style.setProperty("--peek", `${peek}px`);   // on the body, over mini.css's .notch default
     const w = m.shape === "chat" ? CHAT_W + 2 * SHOULDER
       : root.querySelector(".m-island.peek") ? notch.w + 2 * (peek + SHOULDER) : notch.w;
     // The chat is always its full height (it scrolls inside), so new text while a session works never resizes it.
@@ -321,11 +322,18 @@
     if (!m.shut || m.leaving) return;
     requestAnimationFrame(() => requestAnimationFrame(() => { m.shut = false; document.body.classList.remove("m-shut"); }));
   }
-  /** The notch Cue measured on this display: the island takes its size (drawn again when it changed). */
+  /** The notch Cue measured on this display: the island takes its size (drawn again when it changed), rounded up
+   *  so it's never narrower or shorter than the notch it covers. `above`: the screen stops below the camera, so
+   *  there's no notch on it to cover and the island shows nothing until something needs you (#1759). */
   function measured(n) {
-    if (!n || (n.w === notch.w && n.h === notch.h && n.real === notch.real)) return;
-    Object.assign(notch, { w: Math.round(n.w), h: Math.round(n.h), real: !!n.real });
-    const s = document.documentElement.style;
+    if (!n) return;
+    const next = { w: Math.ceil(n.w), h: Math.ceil(n.h), real: !!n.real, above: !!n.above };
+    // Compared rounded: a notch measured at 185.5 is 186 here, and comparing the two drew it again on every size.
+    if (next.w === notch.w && next.h === notch.h && next.real === notch.real && next.above === notch.above) return;
+    Object.assign(notch, next);
+    // On the body, as mini.css's .notch defaults are (#1759: set on the page's root, they were hidden under those, and
+    // the island stayed 185 × 32 whatever the notch measured).
+    const s = document.body.style;
     s.setProperty("--nw", `${notch.w}px`);
     s.setProperty("--nh", `${notch.h}px`);
     s.setProperty("--sh", `${SHOULDER}px`);

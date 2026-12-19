@@ -296,17 +296,81 @@ fn shape(app: &AppHandle, window: &tauri::WebviewWindow, w: f64, h: f64, show: b
 /// A display without a notch gets one of Cue's own, this wide, as tall as its menu bar.
 const OWN_NOTCH_W: f64 = 185.0;
 
-/// The notch the island grows out of on `display`: { w, h, real }. A display without one (an external display, a
-/// Mac without one, a notched one set to keep the menu bar below the camera) gets Cue's own, drawn at its top as
-/// tall as its menu bar.
+/// What macOS says about a display's top (macos.rs screen_top), in points from its left edge unless said.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct ScreenTop {
+    /// Its size, in points.
+    frame: (f64, f64),
+    /// Pixels per point.
+    scale: f64,
+    /// safeAreaInsets.top: the strip the camera sits in (0: no notch on the screen).
+    inset_top: f64,
+    /// auxiliaryTopLeftArea and auxiliaryTopRightArea: (left edge, width) of the menu bar either side of the camera.
+    left: (f64, f64),
+    right: (f64, f64),
+    /// The built-in panel's own size in pixels (None: not a built-in display).
+    panel: Option<(f64, f64)>,
+}
+
+/// The top of a display, as the island takes it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Notch {
+    /// A notch on the screen: the gap between the menu bar's halves, as wide and as tall as the camera's strip.
+    Real { w: f64, h: f64 },
+    /// A notched panel set to a size that keeps the screen below the camera (#1759): the camera is above the
+    /// screen's top edge, in the black strip, so there's nothing on the screen to cover.
+    BelowCamera,
+    /// No notch at all (an external display, a Mac without one).
+    None,
+}
+
+/// The notch from what macOS says. A notched panel's own pixels are taller for their width than the screen's points
+/// when the screen stops below the camera (a 3024×1964 panel showing 1800×1125: about 74 pixels left above it).
+fn notch_from(t: &ScreenTop) -> Notch {
+    let gap = t.right.0 - (t.left.0 + t.left.1);
+    if t.inset_top > 0.0 && t.left.1 > 0.0 && t.right.1 > 0.0 && gap > 0.0 {
+        return Notch::Real { w: gap, h: t.inset_top };
+    }
+    match t.panel {
+        Some((pw, ph)) if pw > 0.0 && t.frame.0 > 0.0 && ph / pw > t.frame.1 / t.frame.0 + 0.01 => Notch::BelowCamera,
+        _ => Notch::None,
+    }
+}
+
+/// The last measures logged for each display, so each is said once (and again when it changes).
+static LOGGED: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+
+/// The notch the island grows out of on `display`: { w, h, real, above }. A display without one gets Cue's own,
+/// drawn at its top as tall as its menu bar; `above`: a notched Mac whose screen stops below the camera, where the
+/// island shows nothing until something needs you (its counts) or you point at it.
 fn notch_of(app: &AppHandle, window: &tauri::WebviewWindow, display: Rect) -> Value {
     #[cfg(target_os = "macos")]
-    if let Some((w, h)) = macos::notch(window, (display.0, display.2, display.3)) {
-        return serde_json::json!({ "w": w, "h": h, "real": true });
-    }
-    let _ = window;
+    let top = macos::screen_top(window, (display.0, display.2, display.3));
+    #[cfg(not(target_os = "macos"))]
+    let top: Option<ScreenTop> = {
+        let _ = window;
+        None
+    };
+    let notch = top.as_ref().map(notch_from).unwrap_or(Notch::None);
     let menu_bar = displays(app).iter().find(|(d, _)| *d == display).map(|(d, r)| r.1 - d.1).filter(|h| (20.0..=44.0).contains(h)).unwrap_or(24.0);
-    serde_json::json!({ "w": OWN_NOTCH_W, "h": menu_bar, "real": false })
+    let said = format!("{top:?} → {notch:?}, menu bar {menu_bar}");
+    let was = {
+        let mut g = crate::locking::lock(&LOGGED, "mini notch log");
+        g.get_or_insert_with(HashMap::new).insert(format!("{display:?}"), said.clone())
+    };
+    if was.as_deref() != Some(said.as_str()) {
+        eprintln!("[cue] mini window: the top of the display at {display:?}: {said}");
+    }
+    island_size(notch, menu_bar)
+}
+
+/// The island's size for `notch`: the notch's own, else Cue's own as tall as the menu bar.
+fn island_size(notch: Notch, menu_bar: f64) -> Value {
+    match notch {
+        Notch::Real { w, h } => serde_json::json!({ "w": w, "h": h, "real": true, "above": false }),
+        Notch::BelowCamera => serde_json::json!({ "w": OWN_NOTCH_W, "h": menu_bar, "real": false, "above": true }),
+        Notch::None => serde_json::json!({ "w": OWN_NOTCH_W, "h": menu_bar, "real": false, "above": false }),
+    }
 }
 
 /// The mini window takes the keyboard (you clicked into its box) or hands it back to the app you were in.
@@ -419,6 +483,47 @@ mod tests {
         assert_eq!(inside(island, (4790.0, 600.0)), Some((10.0, 36.0)));
         assert_eq!(inside(island, (4779.0, 600.0)), None);
         assert_eq!(inside(island, (4790.0, 725.0)), None, "just below it");
+    }
+
+    /// A display's top as macOS gives it: `frame` in points, a notch between menu bar halves `left` and `right`
+    /// (left edge, width) in a strip `inset` tall, and the built-in panel's own pixels.
+    fn top(frame: (f64, f64), inset: f64, left: (f64, f64), right: (f64, f64), panel: Option<(f64, f64)>) -> ScreenTop {
+        ScreenTop { frame, scale: 2.0, inset_top: inset, left, right, panel }
+    }
+
+    /// #1759: a notch on the screen gives the island exactly the gap between the menu bar's halves and the strip's
+    /// height, wherever it is and however big the screen is set.
+    #[test]
+    fn a_notch_on_the_screen_is_the_gap_between_the_menu_bar_halves() {
+        // Screens the size of a 13-inch MacBook Air's at 1470×956 and a 14-inch MacBook Pro's at 1512×982 (their
+        // usual settings), each with a notch in the strip (example halves, not measured on those Macs).
+        let air = top((1470.0, 956.0), 32.0, (0.0, 642.0), (828.0, 642.0), Some((2560.0, 1664.0)));
+        assert_eq!(notch_from(&air), Notch::Real { w: 186.0, h: 32.0 });
+        let pro = top((1512.0, 982.0), 32.0, (0.0, 663.0), (848.0, 664.0), Some((3024.0, 1964.0)));
+        assert_eq!(notch_from(&pro), Notch::Real { w: 185.0, h: 32.0 });
+        // A bigger setting: the same camera is fewer points, the strip a different height.
+        let more = top((1710.0, 1112.0), 37.0, (0.0, 765.0), (945.0, 765.0), Some((2560.0, 1664.0)));
+        assert_eq!(notch_from(&more), Notch::Real { w: 180.0, h: 37.0 });
+        assert_eq!(island_size(notch_from(&air), 32.0), serde_json::json!({ "w": 186.0, "h": 32.0, "real": true, "above": false }));
+    }
+
+    /// #1759, measured on a 14-inch MacBook Pro (Mac16,8) set to 1800×1125: no notch area (inset 0, no menu bar
+    /// halves), its panel 3024×1964 pixels. The camera is above the screen: nothing to cover.
+    #[test]
+    fn a_screen_set_below_the_camera_has_nothing_to_cover() {
+        let pro = top((1800.0, 1125.0), 0.0, (0.0, 0.0), (0.0, 0.0), Some((3024.0, 1964.0)));
+        assert_eq!(notch_from(&pro), Notch::BelowCamera);
+        assert_eq!(island_size(Notch::BelowCamera, 30.0), serde_json::json!({ "w": OWN_NOTCH_W, "h": 30.0, "real": false, "above": true }));
+    }
+
+    /// No notch: a Mac without one (its panel as tall for its width as the screen), an external display (no panel).
+    #[test]
+    fn no_notch_gets_cues_own_as_tall_as_the_menu_bar() {
+        let old = top((1440.0, 900.0), 0.0, (0.0, 0.0), (0.0, 0.0), Some((2880.0, 1800.0)));
+        assert_eq!(notch_from(&old), Notch::None);
+        let external = top((2560.0, 1440.0), 0.0, (0.0, 0.0), (0.0, 0.0), None);
+        assert_eq!(notch_from(&external), Notch::None);
+        assert_eq!(island_size(Notch::None, 24.0), serde_json::json!({ "w": OWN_NOTCH_W, "h": 24.0, "real": false, "above": false }));
     }
 
     #[test]

@@ -160,19 +160,52 @@ pub(super) fn pointer() -> (f64, f64) {
     }
 }
 
-/// The notch on the display at `(x, w, h)` (points, as Cue's displays are given): its width and the height of the
-/// strip it sits in (the display's top inset), or `None` when the display has none (an external display, a Mac
-/// without one, or a notched one in a mode that keeps the menu bar below the camera). Asked of AppKit on the
-/// main thread; `None` too when it doesn't answer within half a second.
-pub(super) fn notch(w: &tauri::WebviewWindow, (x, w_pt, h_pt): (f64, f64, f64)) -> Option<(f64, f64)> {
+/// What AppKit says about the top of the display at `(x, w, h)` (points, as Cue's displays are given), for
+/// `super::notch_from`. Asked on the main thread; `None` when it doesn't answer within half a second or the display
+/// isn't found.
+pub(super) fn screen_top(w: &tauri::WebviewWindow, (x, w_pt, h_pt): (f64, f64, f64)) -> Option<super::ScreenTop> {
     let (tx, rx) = std::sync::mpsc::channel();
     let _ = w.run_on_main_thread(move || unsafe {
-        let _ = tx.send(notch_here(x, w_pt, h_pt));
+        let _ = tx.send(screen_top_here(x, w_pt, h_pt));
     });
     rx.recv_timeout(std::time::Duration::from_millis(500)).ok().flatten()
 }
 
-unsafe fn notch_here(x: f64, w_pt: f64, h_pt: f64) -> Option<(f64, f64)> {
+#[link(name = "CoreGraphics", kind = "framework")]
+extern "C" {
+    fn CGDisplayIsBuiltin(display: u32) -> u32;
+    fn CGDisplayCopyAllDisplayModes(display: u32, options: *const std::ffi::c_void) -> *const std::ffi::c_void;
+    fn CGDisplayModeGetIOFlags(mode: *const std::ffi::c_void) -> u32;
+    fn CGDisplayModeGetPixelWidth(mode: *const std::ffi::c_void) -> usize;
+    fn CGDisplayModeGetPixelHeight(mode: *const std::ffi::c_void) -> usize;
+    fn CFArrayGetCount(array: *const std::ffi::c_void) -> isize;
+    fn CFArrayGetValueAtIndex(array: *const std::ffi::c_void, index: isize) -> *const std::ffi::c_void;
+}
+/// kDisplayModeNativeFlag: the panel's own pixels.
+const NATIVE_MODE: u32 = 0x0200_0000;
+
+/// The built-in panel's own size in pixels (its native mode's), or None for any other display.
+unsafe fn native_panel(id: u32) -> Option<(f64, f64)> {
+    if CGDisplayIsBuiltin(id) == 0 {
+        return None;
+    }
+    let modes = CGDisplayCopyAllDisplayModes(id, std::ptr::null());
+    if modes.is_null() {
+        return None;
+    }
+    let mut found = None;
+    for i in 0..CFArrayGetCount(modes) {
+        let m = CFArrayGetValueAtIndex(modes, i);
+        if CGDisplayModeGetIOFlags(m) & NATIVE_MODE != 0 {
+            found = Some((CGDisplayModeGetPixelWidth(m) as f64, CGDisplayModeGetPixelHeight(m) as f64));
+            break;
+        }
+    }
+    CFRelease(modes);
+    found
+}
+
+unsafe fn screen_top_here(x: f64, w_pt: f64, h_pt: f64) -> Option<super::ScreenTop> {
     let cls = objc2::runtime::AnyClass::get(c"NSScreen")?;
     let screens: *mut AnyObject = msg_send![cls, screens];
     if screens.is_null() {
@@ -186,14 +219,22 @@ unsafe fn notch_here(x: f64, w_pt: f64, h_pt: f64) -> Option<(f64, f64)> {
             continue;
         }
         let inset: objc2_foundation::NSEdgeInsets = msg_send![&*s, safeAreaInsets];
-        if inset.top <= 0.0 {
-            return None;
-        }
-        // The menu bar's two halves either side of the camera: the notch is the gap between them.
+        // The menu bar's two halves either side of the camera (zero rects when there's no notch on the screen).
         let l: objc2_foundation::NSRect = msg_send![&*s, auxiliaryTopLeftArea];
         let r: objc2_foundation::NSRect = msg_send![&*s, auxiliaryTopRightArea];
-        let width = r.origin.x - (l.origin.x + l.size.width);
-        return (width > 0.0).then_some((width, inset.top));
+        let desc: *mut AnyObject = msg_send![&*s, deviceDescription];
+        let key = objc2_foundation::NSString::from_str("NSScreenNumber");
+        let num: *mut AnyObject = if desc.is_null() { std::ptr::null_mut() } else { msg_send![&*desc, objectForKey: &*key] };
+        let id: u32 = if num.is_null() { 0 } else { msg_send![&*num, unsignedIntValue] };
+        let scale: f64 = msg_send![&*s, backingScaleFactor];
+        return Some(super::ScreenTop {
+            frame: (f.size.width, f.size.height),
+            scale,
+            inset_top: inset.top,
+            left: (l.origin.x - f.origin.x, l.size.width),
+            right: (r.origin.x - f.origin.x, r.size.width),
+            panel: native_panel(id),
+        });
     }
     None
 }
