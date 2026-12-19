@@ -87,7 +87,10 @@ impl Hub {
     pub(crate) fn install_start(&self, repo: &str, batch: &[&DeskItem], now: u64, now_said: bool) {
         // The main line's tip, not the folder's HEAD: an item may work on its own branch there (in_place.rs). Built from
         // a clean copy at that commit, so the folder's files don't matter.
-        let Some(tip) = crate::desk::hub::landing::in_place::main_head(repo) else {
+        // Items landed on their Desk's own branch (#1746): that branch's tip, when they all name the same one.
+        let lines: std::collections::BTreeSet<&str> = batch.iter().map(|i| i.finish.as_ref().map_or("", |f| f.line.as_str())).collect();
+        let line = if lines.len() == 1 { lines.first().copied().unwrap_or("") } else { "" };
+        let Some(tip) = crate::desk::hub::landing::in_place::line_head(repo, line) else {
             // Said Install now: it says why nothing started, rather than nothing happening (#641).
             if now_said {
                 for it in batch {

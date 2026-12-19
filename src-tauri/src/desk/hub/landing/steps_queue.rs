@@ -178,32 +178,34 @@ impl Hub {
     /// machine the Desk lands on. `batch`: whether you said Install now, and when the batch began waiting.
     fn steps_run(&self, desk: &str, ids: &[String], batch: (bool, u64)) {
         let items: Vec<DeskItem> = self.read(|st| ids.iter().filter_map(|id| st.desk.item(id)).filter(|i| i.finish.as_ref().is_some_and(|f| f.steps_wait && f.step == "installing")).cloned().collect());
-        let mut groups: Vec<((String, String, Vec<String>), Vec<String>)> = vec![];
+        let mut groups: Vec<((String, String, String, Vec<String>), Vec<String>)> = vec![];
         for it in &items {
             let repo = it.finish.as_ref().map(|f| f.repo.clone()).unwrap_or_default();
             let steps = self.item_landing(&it.id, desk, &repo, &it.way).plain_after();
             // Landed on another machine: the one its answer names (#1334).
             let machine = if repo.is_empty() { self.item_machine(&it.id, desk) } else { String::new() };
-            let key = (repo, machine, steps);
+            // On its Desk's own branch (#1746): run on that branch.
+            let line = it.finish.as_ref().map(|f| f.line.clone()).unwrap_or_default();
+            let key = (repo, machine, line, steps);
             match groups.iter_mut().find(|(k, _)| *k == key) {
                 Some((_, g)) => g.push(it.id.clone()),
                 None => groups.push((key, vec![it.id.clone()])),
             }
         }
-        for ((repo, machine, steps), group) in groups {
-            self.steps_run_group(desk, (&repo, &machine), &steps, &group, batch);
+        for ((repo, machine, line, steps), group) in groups {
+            self.steps_run_group(desk, (&repo, &machine, &line), &steps, &group, batch);
         }
     }
 
     /// One group's run of `steps`: in `repo` on this Mac, or ("" repo) in the project's folder on `machine`, the one
-    /// its items landed on.
-    fn steps_run_group(&self, desk: &str, (repo, machine): (&str, &str), steps: &[String], ids: &[String], batch: (bool, u64)) {
+    /// its items landed on; on `line` (their Desk's own branch, #1746, "" for the main line) in a folder on it.
+    fn steps_run_group(&self, desk: &str, (repo, machine, line): (&str, &str, &str), steps: &[String], ids: &[String], batch: (bool, u64)) {
         let first = steps.first().map(String::as_str).unwrap_or("");
         if repo.is_empty() {
             // Seen running while it does (#1580): a run lost in a restart is told apart from one going there.
             let live: Vec<_> = ids.iter().map(|id| crate::desk::hub::landing::now_line::Steps::begin(self, desk, id, "after", first)).collect();
             let ran = match self.landing_place_on(desk, machine) {
-                Ok(p) if !p.machine.is_empty() => run_there(&p.machine, &p.folder, steps),
+                Ok(p) if !p.machine.is_empty() => run_there(&p.machine, &p.folder, line, steps),
                 Ok(_) => Err("Cue can't tell which folder its steps run in".to_string()),
                 Err(e) => Err(e),
             };
@@ -227,7 +229,7 @@ impl Hub {
         drop(guard);
         let live: Vec<_> = ids.iter().map(|id| crate::desk::hub::landing::now_line::Steps::begin(self, desk, id, "after", first)).collect();
         let caps = crate::desk::lands::caps_for(desk);
-        let ran = crate::desk::lands::run_steps_seen(repo, steps, &|s| live.iter().for_each(|l| l.at(s)));
+        let ran = crate::desk::hub::landing::line_folder::run_steps_on(repo, line, steps, &|s| live.iter().for_each(|l| l.at(s)));
         drop((caps, live));
         let r = match ran {
             Ok(()) => Ran::Passed,
@@ -455,22 +457,24 @@ pub(crate) fn install_at(st: &Store) -> u64 {
     install_due(st).values().filter_map(|v| v.as_u64()).min().unwrap_or(0)
 }
 
-/// `steps` run in order in `folder` on `machine`, the first that fails stopping the rest.
-fn run_there(machine: &str, folder: &str, steps: &[String]) -> Result<Ran, String> {
-    let said = crate::desk::hub::landing::lands_on::run_at(machine, &there_script(folder, steps), THERE_LIMIT).map_err(|e| format!("{} didn't answer ({e})", crate::machines::display_name(machine)))?;
+/// `steps` run in order in `folder` on `machine` (on `line`, #1746), the first that fails stopping the rest.
+fn run_there(machine: &str, folder: &str, line: &str, steps: &[String]) -> Result<Ran, String> {
+    let said = crate::desk::hub::landing::lands_on::run_at(machine, &there_script(folder, line, steps), THERE_LIMIT).map_err(|e| format!("{} didn't answer ({e})", crate::machines::display_name(machine)))?;
     Ok(read_there(&said, steps))
 }
 
-/// The script that runs `steps` in `folder` on a machine: "done" once all passed; "after", the failed step and the
-/// end of what it said; "error" and why when the folder isn't there.
-pub(crate) fn there_script(folder: &str, steps: &[String]) -> String {
+/// The script that runs `steps` in `folder` on a machine, on branch `line` when it's one (#1746, line_folder.rs):
+/// "done" once all passed; "after", the failed step and the end of what it said; "error" and why when the folder
+/// isn't there.
+pub(crate) fn there_script(folder: &str, line: &str, steps: &[String]) -> String {
     let q = crate::safe_git::sh_quote;
     let d = crate::machines::remote_dir(folder);
     let run: String = steps
         .iter()
         .map(|s| format!("if ! (sh -c {c}) >\"$log\" 2>&1 </dev/null; then echo after; echo {n}; tail -n 15 \"$log\"; exit 0; fi\n", c = q(crate::desk::lands::step_run(s)), n = q(crate::desk::lands::step_name(s))))
         .collect();
-    format!("cd {d} 2>/dev/null || {{ echo error; echo \"the project's folder isn't there\"; exit 0; }}\nlog=$(mktemp)\n{run}echo done\nexit 0")
+    let on = crate::desk::hub::landing::line_folder::there_cd(line);
+    format!("cd {d} 2>/dev/null || {{ echo error; echo \"the project's folder isn't there\"; exit 0; }}\n{on}log=$(mktemp)\n{run}echo done\nexit 0")
 }
 
 /// What `there_script` said.
@@ -497,7 +501,7 @@ mod tests {
     #[test]
     fn the_script_there_says_done_or_which_step_failed() {
         let steps = vec!["[Build] true".to_string(), "[Deploy] echo nope; exit 3".to_string()];
-        let s = there_script("/srv/app", &steps);
+        let s = there_script("/srv/app", "", &steps);
         assert!(s.contains("echo done") && s.contains("'Deploy'"), "{s}");
         assert!(matches!(read_there("done\n", &steps), Ran::Passed));
         match read_there("after\nDeploy\nnope\n", &steps) {

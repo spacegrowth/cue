@@ -47,9 +47,10 @@ pub(crate) fn work_out(st: &Store, it: &DeskItem, now: u64, cue_seen: bool) -> L
         Check::Repo => "repo",
         Check::Off => "off",
     };
-    // Work on another machine lands there on its main line (desk/hub/landing/trees.rs `claim_tree`).
-    let onto = if it.remote.is_some() { String::new() } else { crate::desk::lands::onto_of(&desk) };
+    // Work on another machine lands here on the main line (desk/hub/landing/trees.rs `claim_tree`); on a Desk that
+    // lands on another machine, on its branch for finished work there (#1746, lands_on.rs `landing_place_on`).
     let machine = lands_on(st, &it.project);
+    let onto = if it.remote.is_some() && machine.is_empty() { String::new() } else { crate::desk::lands::onto_of(&desk) };
     let updates_app = Some(crate::desk::lands::of_in(&c, &desk, Place::Cue).for_way(&it.way).updates_app());
     let mut a = Landing {
         desk,

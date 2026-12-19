@@ -286,7 +286,8 @@ impl Hub {
     pub(crate) fn desk_push_after(&self, id: &str, project: &str, top: &str, when: &str) {
         // As its answer at DONE says (#1333).
         let l = self.item_landing(id, project, top, "");
-        if l.push != when || crate::desk::lands::by_pr(l.how) {
+        // Landed on its Desk's own branch (#1746): that branch was pushed as it landed (desk_push_desk_branch), never main.
+        if l.push != when || crate::desk::lands::by_pr(l.how) || !self.item_line(id).is_empty() {
             return;
         }
         if main_checkout(top).filter(|(_, b)| !b.is_empty()).is_none() {

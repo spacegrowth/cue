@@ -554,7 +554,8 @@ impl Hub {
         let top = cue.or(tops.first()).cloned().unwrap_or_default();
         // The main line's tip: the folder's HEAD, or, while another item works on its own branch there, the main line it
         // came from (desk/hub/landing/in_place.rs).
-        let head = if top.is_empty() { String::new() } else { crate::desk::hub::landing::in_place::main_head(&top).unwrap_or_default() };
+        // On its Desk's own branch (#1746): that branch's tip.
+        let head = if top.is_empty() { String::new() } else { self.item_line_head(id, &top).unwrap_or_default() };
         // Not on main yet (the main checkout is on another branch, or a worktree's work wasn't merged): it waits
         // there, saying where, and goes on once it is (the tick looks again). Never to check, nor served, before.
         if !top.is_empty() {
@@ -681,7 +682,8 @@ impl Hub {
             let desk = self.read(|st| st.desk.item(id).map(|i| i.project.clone())).unwrap_or_default();
             let live = crate::desk::hub::landing::now_line::Steps::begin(self, &desk, id, "after", steps.first().map(String::as_str).unwrap_or(""));
             let caps = crate::desk::lands::caps_for(&desk);
-            let ran = crate::desk::lands::run_steps_seen(top, &steps, &|s| live.at(s));
+            // On its Desk's own branch (#1746): in a folder on that branch.
+            let ran = crate::desk::hub::landing::line_folder::run_steps_on(top, &self.item_line(id), &steps, &|s| live.at(s));
             drop((caps, live));
             let now = now_ms();
             let upto = ran.as_ref().err().map_or(steps.len(), |e| e.at.min(steps.len()));
@@ -736,7 +738,7 @@ impl Hub {
             return Some(String::new());
         }
         // The first of them the main line's history meets, newest first.
-        let main = crate::desk::hub::landing::main_line::main_ref(top).unwrap_or_else(|| "HEAD".into());
+        let main = self.item_line_ref(id, top).unwrap_or_else(|| "HEAD".into());
         let order = git("", top, &[], &["rev-list", "--topo-order", main.as_str()]).unwrap_or_default();
         order.lines().map(str::trim).find(|c| shas.iter().any(|s| s == c)).map(str::to_string).or_else(|| shas.first().cloned())
     }
@@ -747,7 +749,7 @@ impl Hub {
         let it = self.read(|st| st.desk.item(id).cloned())?;
         let here = |folder: &str| main_checkout(folder).is_some_and(|(m, _)| same_dir(&m, top));
         let mut shas: Vec<String> = it.commit_in.iter().filter(|(folder, _)| here(folder)).map(|(_, sha)| sha.clone()).collect();
-        if let Some(main) = crate::desk::hub::landing::main_line::main_ref(top) {
+        if let Some(main) = self.item_line_ref(id, top) {
             let grep = format!("--grep=#{id}([^0-9]|$)");
             let named = git("", top, &[], &["log", "-E", "--format=%H", &grep, &main, "--"]).unwrap_or_default();
             shas.extend(named.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()));

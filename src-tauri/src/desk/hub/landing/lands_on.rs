@@ -156,8 +156,18 @@ impl Hub {
         let here = self.desk_folder(desk).and_then(|l| main_checkout(&l)).map(|(_, b)| b).filter(|b| !b.is_empty());
         let origin = || git(&machine, &folder, &[], &["symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"]).and_then(|s| s.trim().split_once('/').map(|(_, b)| b.to_string())).filter(|b| !b.is_empty());
         let head = || git(&machine, &folder, &[], &["symbolic-ref", "--short", "-q", "HEAD"]).map(|s| s.trim().to_string()).filter(|s| !s.is_empty() && !s.starts_with("desk/"));
-        let onto = here.or_else(origin).or_else(head).ok_or_else(|| format!("{} didn't say which branch is the project's main line there", shown(&machine)))?;
-        Ok(Place { machine, folder, onto })
+        let main = here.or_else(origin).or_else(head).ok_or_else(|| format!("{} didn't say which branch is the project's main line there", shown(&machine)))?;
+        // A Desk that sends finished work to a branch of its own (#1746) lands there on that branch, its holders start
+        // from it and its steps after landing run on it: made there from the main line the first time, as a copy here
+        // makes it (item_branch.rs `onto_ready`).
+        let line = crate::desk::hub::answer::desk_onto(desk);
+        if line.is_empty() || line == main {
+            return Ok(Place { machine, folder, onto: main });
+        }
+        if git(&machine, &folder, &[], &["rev-parse", "-q", "--verify", &format!("refs/heads/{line}")]).is_none() {
+            crate::desk::hub::landing::git::git_said(&machine, &folder, &[], &["branch", &line, &format!("refs/heads/{main}")]).map_err(|e| crate::desk::hub::landing::git::because(format!("Cue couldn't make {line} on {}", shown(&machine)), &e))?;
+        }
+        Ok(Place { machine, folder, onto: line })
     }
 
     /// git `args` in `dir` here, reaching machines over Cue's own link, capped as every network call is.
@@ -293,6 +303,8 @@ exit 0"#,
                     }
                     if let Some(f) = i.finish.as_mut() {
                         (f.repo, f.commit) = (String::new(), sha.clone());
+                        // On its Desk's own branch there (#1746): its steps after landing run on it.
+                        f.line = if p.onto == crate::desk::hub::answer::desk_onto(&it.project) { p.onto.clone() } else { String::new() };
                     }
                 });
                 // Its build folders in its copy there cleared, as a landed copy's here are (#1487).
@@ -342,7 +354,9 @@ exit 0"#,
         let check = plain(l.check == "command", &l.check_steps);
         // Gathered for Install now (#1264): none run as it lands.
         let after = plain(l.after == "command" && !l.queues_steps(), &l.after_steps);
-        let script = land_script(&p.folder, &p.onto, id, &format!("{} (#{id})", it.title), &check, &after);
+        // On its Desk's own branch (#1746): its steps after landing run on it there.
+        let line = if p.onto == crate::desk::hub::answer::desk_onto(&it.project) { p.onto.as_str() } else { "" };
+        let script = land_script((&p.folder, line), &p.onto, id, &format!("{} (#{id})", it.title), &check, &after);
         let said = run_at(&p.machine, &script, LAND_LIMIT).map_err(|e| format!("{} didn't answer ({e})", shown(&p.machine)))?;
         Ok(read_landed(&said, &p.machine, &p.onto))
     }
@@ -364,13 +378,15 @@ pub(crate) enum Landed {
 /// The script run on the landing machine in `folder`: the item's work (at its ref) put on `onto` as one commit named
 /// `message`, in a copy of its own there; `check` run in that copy first, each step in order, the first that fails
 /// stopping it; main moved up only when nobody moved it meanwhile; then `after` in the folder. Says what happened on
-/// its first line, then the commit or the words that go with it.
-pub(crate) fn land_script(folder: &str, onto: &str, id: &str, message: &str, check: &[String], after: &[String]) -> String {
+/// its first line, then the commit or the words that go with it. `line`: `onto` when it's the Desk's own branch (#1746),
+/// whose steps after landing run in a folder on it (line_folder.rs `there_cd`), else "".
+pub(crate) fn land_script((folder, line): (&str, &str), onto: &str, id: &str, message: &str, check: &[String], after: &[String]) -> String {
     let q = crate::safe_git::sh_quote;
     let d = crate::machines::remote_dir(folder);
     let steps = |list: &[String], fail: &str| -> String {
         list.iter()
-            .map(|s| format!("if ! (sh -c {c}) >\"$log\" 2>&1 </dev/null; then {fail}; echo {s}; tail -n 15 \"$log\"; exit 0; fi\n", c = q(s), s = q(s)))
+            // A named step ("[Install] ./install.sh") runs its command, as here (steps_queue.rs `there_script`).
+            .map(|s| format!("if ! (sh -c {c}) >\"$log\" 2>&1 </dev/null; then {fail}; echo {s}; tail -n 15 \"$log\"; exit 0; fi\n", c = q(crate::desk::lands::step_run(s)), s = q(s)))
             .collect()
     };
     format!(
@@ -400,7 +416,7 @@ gone
 git update-ref -d "$w" >/dev/null 2>&1
 echo landed; echo "$new"
 cd "$top"
-{after}echo done
+{on}{after}echo done
 exit 0"#,
         g = crate::safe_git::SH_GIT,
         b = q(onto),
@@ -408,6 +424,7 @@ exit 0"#,
         m = q(message),
         check = steps(check, "gone; echo check"),
         after = steps(after, "echo after"),
+        on = if after.is_empty() { String::new() } else { crate::desk::hub::landing::line_folder::there_cd(line) },
     )
 }
 
@@ -498,16 +515,26 @@ mod tests {
             std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
         // A failing check lands nothing.
-        let said = run_at("", &land_script(&folder, "main", "7", "Thing (#7)", &["test -f nope".into()], &[]), SYNC_LIMIT).unwrap();
+        let said = run_at("", &land_script((&folder, ""), "main", "7", "Thing (#7)", &["test -f nope".into()], &[]), SYNC_LIMIT).unwrap();
         assert!(matches!(read_landed(&said, "", "main"), Landed::Back(q) if q.contains("check failed")), "{said}");
         assert_eq!(g(&["log", "-1", "--format=%s", "main"]), "first");
         // Checks pass: one commit on main, the after step run in the folder.
-        let said = run_at("", &land_script(&folder, "main", "7", "Thing (#7)", &["test -f b.txt".into()], &["touch after-ran".into()]), SYNC_LIMIT).unwrap();
+        let said = run_at("", &land_script((&folder, ""), "main", "7", "Thing (#7)", &["test -f b.txt".into()], &["touch after-ran".into()]), SYNC_LIMIT).unwrap();
         assert!(matches!(read_landed(&said, "", "main"), Landed::On(_)), "{said}");
         assert_eq!(g(&["log", "-1", "--format=%s", "main"]), "Thing (#7)");
         assert!(dir.join("b.txt").exists() && dir.join("after-ran").exists());
         let ran: Vec<String> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.starts_with("hook-")).collect();
         assert!(ran.is_empty(), "these ran: {ran:?}");
+        // On the Desk's own branch (#1746): one commit there, main and the folder untouched, the after step run in a
+        // folder on that branch.
+        g(&["-c", "core.hooksPath=/dev/null", "branch", "ship", "main~1"]);
+        g(&["-c", "core.hooksPath=/dev/null", "update-ref", &item_ref("7"), "work"]);
+        let said = run_at("", &land_script((&folder, "ship"), "ship", "7", "Thing (#7)", &[], &["test -f b.txt && touch after-on-ship".into()]), SYNC_LIMIT).unwrap();
+        assert!(matches!(read_landed(&said, "", "ship"), Landed::On(_)), "{said}");
+        assert_eq!(g(&["log", "-1", "--format=%s", "ship"]), "Thing (#7)");
+        assert_eq!(g(&["branch", "--show-current"]), "main", "the folder stays on main");
+        assert!(dir.join(".git/cue-line-ship/after-on-ship").exists(), "ran on ship: {said}");
+        assert!(!dir.join("after-on-ship").exists(), "not in the folder");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

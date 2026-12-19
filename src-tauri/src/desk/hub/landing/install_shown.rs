@@ -249,18 +249,21 @@ impl Hub {
             Ok((top, 0)) if !top.trim().is_empty() => top.trim().to_string(),
             _ => folder.clone(),
         };
-        let Some(tip) = crate::desk::hub::landing::in_place::main_head(&repo) else {
-            return Err(format!("Cue couldn't read main's latest commit in {repo}: nothing started."));
+        // On a Desk that sends finished work to a branch of its own (#1746): that branch's tip.
+        let line = crate::desk::hub::answer::desk_onto(desk);
+        let shown = if line.is_empty() { crate::desk::hub::landing::main_line::main_ref(&repo).unwrap_or_else(|| "the main line".into()) } else { line.clone() };
+        let Some(tip) = crate::desk::hub::landing::in_place::line_head(&repo, &line) else {
+            return Err(format!("Cue couldn't read {shown}'s latest commit in {repo}: nothing started."));
         };
         if inst.has(&repo, &tip) {
-            return Err(format!("The running Cue already has main ({}): nothing to install.", &tip[..tip.len().min(7)]));
+            return Err(format!("The running Cue already has {shown} ({}): nothing to install.", &tip[..tip.len().min(7)]));
         }
         let tag = format!("{LEAD_TAG}{now}");
         inst.start(&repo, &tip, &tag).map_err(|e| format!("The install didn't start: {e}"))?;
         let desk = desk.to_string();
         self.write(|st| st.desk.run.install_lead_desk = Some((tag, desk)));
         self.desk_install_watch();
-        Ok(format!("Installing main ({}) through Cue now: the Desk shows it.", &tip[..tip.len().min(7)]))
+        Ok(format!("Installing {shown} ({}) through Cue now: the Desk shows it.", &tip[..tip.len().min(7)]))
     }
 }
 

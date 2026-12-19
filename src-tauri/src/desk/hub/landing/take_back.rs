@@ -19,10 +19,14 @@ pub(crate) fn back_message(subject: &str) -> String {
     format!("Take back \"{subject}\": the full test run failed on it")
 }
 
-/// Commit `commit` of `repo` (its subject `subject`) taken back off its main line: the commit that did it, or why it
-/// couldn't be done cleanly (nothing moved then). Tried again when main moved meanwhile, three times at most.
-pub(crate) fn take_back(repo: &str, commit: &str, subject: &str) -> Result<String, String> {
+/// Commit `commit` of `repo` (its subject `subject`) taken back off its main line, or off `on` (its Desk's own branch for
+/// finished work, #1746; "" for the main line): the commit that did it, or why it couldn't be done cleanly (nothing
+/// moved then). Tried again when main moved meanwhile, three times at most.
+pub(crate) fn take_back(repo: &str, on: &str, commit: &str, subject: &str) -> Result<String, String> {
     let (top, line) = main_checkout(repo).ok_or("Cue can't read the main checkout")?;
+    if !on.is_empty() && on != line {
+        return take_back_on(&top, on, commit, subject);
+    }
     if line.is_empty() {
         return Err("the main checkout isn't on a branch".into());
     }
@@ -42,6 +46,24 @@ pub(crate) fn take_back(repo: &str, commit: &str, subject: &str) -> Result<Strin
         }
     }
     Err("main kept moving while Cue took it back".into())
+}
+
+/// `take_back` on branch `on` of `top`, a branch no folder has open: the branch moved to the commit that takes it
+/// back (only if still where it was), no file touched.
+fn take_back_on(top: &str, on: &str, commit: &str, subject: &str) -> Result<String, String> {
+    if let Some(at) = crate::desk::hub::landing::item_branch::open_in(top, on) {
+        return Err(format!("{on} is open in {at}, so Cue won't move it"));
+    }
+    for _ in 0..3 {
+        let tip = rev(top, &format!("refs/heads/{on}")).ok_or_else(|| format!("Cue can't read {on}"))?;
+        let back = back_commit(top, commit, &tip, subject)?;
+        match crate::desk::hub::landing::git::git_said("", top, &[], &["update-ref", "-m", "cue: take back", &format!("refs/heads/{on}"), &back, &tip]) {
+            Ok(_) => return Ok(back),
+            Err(_) if rev(top, &format!("refs/heads/{on}")).as_deref() != Some(tip.as_str()) => continue,
+            Err(why) => return Err(because(format!("git wouldn't move {on}"), &why)),
+        }
+    }
+    Err(format!("{on} kept moving while Cue took it back"))
 }
 
 /// The commit undoing `commit` on top of `tip` (main's head) in `top`: main as it is, less what `commit` changed
@@ -109,10 +131,10 @@ impl Back {
 
 /// Item commits `items` ((id, commit, subject), oldest first) taken back off `repo`'s main line, newest first so each
 /// undoes cleanly over the ones after it. The first that can't be stops the rest.
-pub(crate) fn take_back_all(repo: &str, items: &[(String, String, String)]) -> Back {
+pub(crate) fn take_back_all(repo: &str, on: &str, items: &[(String, String, String)]) -> Back {
     let mut back = Back { tried: true, ..Default::default() };
     for (id, commit, subject) in items.iter().rev() {
-        match take_back(repo, commit, subject) {
+        match take_back(repo, on, commit, subject) {
             Ok(b) => back.done.push((id.clone(), commit.clone(), b)),
             Err(why) => {
                 back.failed = format!("#{id}: {why}");
@@ -207,7 +229,7 @@ mod tests {
         // Someone's unsaved edit in the main checkout stays.
         std::fs::write(p.join("c.txt"), "theirs\n").unwrap();
         let repo = p.to_string_lossy().to_string();
-        let back = take_back(&repo, &bad, "Footer (#12)").expect("taken back");
+        let back = take_back(&repo, "", &bad, "Footer (#12)").expect("taken back");
         assert_eq!(g(&p, &["rev-parse", "HEAD"]), back, "main moved to it");
         assert_eq!(std::fs::read_to_string(p.join("a.txt")).unwrap(), "one\n", "the change is gone");
         assert_eq!(std::fs::read_to_string(p.join("b.txt")).unwrap(), "later\n", "later work stays");
@@ -222,10 +244,27 @@ mod tests {
         let bad = commit(&p, "a.txt", "broken\n", "Footer (#12)");
         let head = commit(&p, "a.txt", "broken, then more\n", "Header (#13)");
         let repo = p.to_string_lossy().to_string();
-        let why = take_back(&repo, &bad, "Footer (#12)").expect_err("clashes");
+        let why = take_back(&repo, "", &bad, "Footer (#12)").expect_err("clashes");
         assert!(why.contains("same lines") && why.contains("a.txt"), "{why}");
         assert_eq!(g(&p, &["rev-parse", "HEAD"]), head, "nothing moved");
         // A commit main no longer has isn't taken back either.
-        assert!(take_back(&repo, "0123456789012345678901234567890123456789", "x").is_err());
+        assert!(take_back(&repo, "", "0123456789012345678901234567890123456789", "x").is_err());
+    }
+
+    #[test]
+    fn on_the_desks_own_branch_the_change_is_taken_back_there_and_main_and_the_folder_stay() {
+        // #1746: a Desk that sends finished work to `ship`: its broken change comes off ship, main never touched.
+        let (_d, p) = repo("line");
+        let main = commit(&p, "a.txt", "one\n", "start");
+        g(&p, &["switch", "-q", "-c", "ship"]);
+        let bad = commit(&p, "a.txt", "broken\n", "Footer (#12)");
+        commit(&p, "b.txt", "later\n", "Header (#13)");
+        g(&p, &["switch", "-q", "main"]);
+        let repo = p.to_string_lossy().to_string();
+        let back = take_back(&repo, "ship", &bad, "Footer (#12)").expect("taken back");
+        assert_eq!(g(&p, &["rev-parse", "ship"]), back, "ship moved to it");
+        assert_eq!(g(&p, &["show", "ship:a.txt"]), "one");
+        assert_eq!(g(&p, &["show", "ship:b.txt"]), "later", "later work stays");
+        assert_eq!((g(&p, &["rev-parse", "HEAD"]), g(&p, &["branch", "--show-current"])), (main, "main".to_string()), "main and the folder untouched");
     }
 }

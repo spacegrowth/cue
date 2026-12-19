@@ -109,6 +109,15 @@ pub(crate) fn main_head(repo: &str) -> Option<String> {
     }
 }
 
+/// The tip of the line work of `repo` lands on: `main_head` for "" (the main line), else branch `line` (a Desk's
+/// branch for finished work, #1746), what its steps after landing, its install and its full run take.
+pub(crate) fn line_head(repo: &str, line: &str) -> Option<String> {
+    if line.is_empty() {
+        return main_head(repo);
+    }
+    rev(repo, &format!("refs/heads/{line}"))
+}
+
 /// The repository whose own folder holds `dir` (its nearest `.git` folder above, a worktree's `.git` file passed
 /// over) when its config may record an item's branch: read from the file, no git run, as the tick looks at many.
 fn maybe_recorded(dir: &str) -> Option<String> {

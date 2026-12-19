@@ -34,7 +34,9 @@ in review; on a Desk that lands by pull request it waits first and its pull requ
 pull request that fails then keeps your yes on Run again (its work didn't change). The lead's LOOKS RIGHT on it needs
 your word, as on an item to check (#957). `desk_check_first.rs` follows each path.
 
-On another branch no step after landing runs and nothing is installed (#1190): the rows say so. Every row also
+On another branch its steps after landing run on that branch, and Cue is built from its tip (#1746; #1190 ran none):
+the rows say so, and `desk_line.rs` follows a step that fails, the full run and its take-back, and a Desk landing on
+another machine. Every row also
 checks the words: Settings' "When an item is done" answer and the settings card promise steps or an install only
 where they run (#1340). A row that pushes checks its line reached the remote, and on another branch that main never did; on another
 branch that branch is what's pushed, never forced (`desk_push_passed.rs` holds the rest: the order against the steps,

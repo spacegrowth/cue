@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 391 |
 | Lock-graph edges | 75 |
 | Spawn sites | 109 |
-| External calls: fs / db / process / notify / login / socket | 774 / 554 / 89 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 775 / 554 / 89 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -447,7 +447,7 @@ An edge A → B: B is taken (here or in something called) while A is held. Also 
 | "db writer's marks" | "DB" |  | `hub/live_writes.rs::LiveWrites::write` → `hub/live_writes.rs::save_live` → `db/live.rs::save_live` → `db/mod.rs::with` → `db/mod.rs::attempt`, takes it |
 | "db writer's marks" | "folder facts" |  | `hub/live_writes.rs::LiveWrites::write` → `hub/live_writes.rs::save_live` → `db/live.rs::save_live` → `db/mod.rs::with` → `db/mod.rs::attempt` → `db/schema.rs::open` → `db/schema.rs::set_up` → `db/schema.rs::migrate` → `db/schema.rs::regroup_projects` → `logs/repos.rs::first_look` → `logs/repos.rs::Folders::first_look`, takes it |
 | "desk saves" | "DB" |  | `desk/hub/core/desk.rs::Hub::desk_lead_to` → `db/desk.rs::desk_put_lead` → `db/mod.rs::with` → `db/mod.rs::attempt`, takes it |
-| "desk saves" | "config in memory" |  | `desk/hub/turn/way.rs::Hub::desk_item_way` in a closure desk::hub::core::desk::Hub::desk_saving runs holding the lock → `desk/hub/turn/way.rs::set_way` → `config.rs::load` → `config/cache.rs::current`, takes it |
+| "desk saves" | "config in memory" |  | `desk/hub/landing/lands_on.rs::Hub::desk_land_there` in a closure desk::hub::landing::finish::Hub::finish_set runs holding the lock → `desk/hub/answer.rs::desk_onto` → `desk/lands.rs::onto_of` → `config.rs::load` → `config/cache.rs::current`, takes it |
 | "desk saves" | "folder facts" |  | `desk/hub/core/desk.rs::Hub::desk_lead_to` → `db/desk.rs::desk_put_lead` → `db/mod.rs::with` → `db/mod.rs::attempt` → `db/schema.rs::open` → `db/schema.rs::set_up` → `db/schema.rs::migrate` → `db/schema.rs::regroup_projects` → `logs/repos.rs::first_look` → `logs/repos.rs::Folders::first_look`, takes it |
 | "desk saves" | "the hub's store" |  | `desk/hub/core/desk.rs::Hub::desk_lead_to` → `hub/store_access.rs::Hub::write`, takes it |
 | "hosts: a session's outbox" | "cue-host link: out" |  | `hosted/remote.rs::Remote::put` → `hosted/remote.rs::Remote::flush_locked` → `hosted/host_link.rs::HostLink::try_request`, takes it |
@@ -623,7 +623,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (774)
+### fs (775)
 
 | In | Call | Times |
 |---|---|---|
@@ -754,6 +754,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/lands_on.rs::with_relay` | create_dir_all | 1 |
 | `desk/hub/landing/left_over.rs::Hub::desk_left_over_copies` | Path::exists | 1 |
 | `desk/hub/landing/left_over.rs::Hub::desk_waiting_copies` | Path::exists | 1 |
+| `desk/hub/landing/line_folder.rs::steps_folder` | Path::exists | 1 |
 | `desk/hub/landing/main_line.rs::in_progress` | Path::exists | 1 |
 | `desk/hub/landing/main_line.rs::same_dir` | canonicalize | 2 |
 | `desk/hub/landing/named_copy.rs::cue_of_addon` | canonicalize | 2 |

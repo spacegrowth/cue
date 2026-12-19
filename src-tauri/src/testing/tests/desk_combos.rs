@@ -227,20 +227,12 @@ fn done_in_copy(w: &World, row: Row, dir: &Path, project: &str, id: &str, h: &st
     copy
 }
 
-/// Its steps after landing (writing to `after`), and the item to check. On another branch none run, of either kind:
-/// main isn't touched, so nothing runs after landing and nothing is installed (#1190, desk/hub/landing/named_copy.rs);
-/// it goes straight to check.
+/// Its steps after landing (writing to `after`), and the item to check. On another branch they run all the same, on
+/// that branch, and the app is built from it (#1746, desk/hub/landing/line_folder.rs), main untouched.
 fn after_landing(w: &World, fake: &Fake, project: &str, row: Row, after: &str) {
     let read = |p: &str| std::fs::read_to_string(p).unwrap_or_default();
     let it = item(w, project, "Header jumps");
-    let after_runs = if row.onto.is_empty() { row.after } else { After::Nothing };
-    if !row.onto.is_empty() {
-        w.advance(31 * 60_000);
-        tick(w);
-        w.settle();
-        assert_eq!(read(after), "", "{row:?}: no step after landing on another branch");
-        assert!(fake.started().is_empty(), "{row:?}: no install of the app from another branch");
-    }
+    let after_runs = row.after;
     match after_runs {
         After::Nothing => {}
         After::Each => assert_eq!(read(after), "a\n", "{row:?}: its step ran as it landed: {it}"),
@@ -299,7 +291,7 @@ fn batch_then_app(w: &World, fake: &Fake, project: &str, row: Row, after: &str, 
 }
 
 /// Settings' "When an item is done" answer and the settings card's (what the lead is shown too) promise steps after
-/// landing, or Cue's install, only where they run: on main. On another branch they say nothing runs after it.
+/// landing, or Cue's install, as they run: on main, or on the Desk's own branch (#1746), saying so.
 fn words_match(w: &World, project: &str, dir: &Path, row: Row) {
     // Whether the folder is Cue's own source, as Settings reads it: looked up again since as_this_cue made it so.
     let folder = dir.to_string_lossy();
@@ -317,7 +309,7 @@ fn words_match(w: &World, project: &str, dir: &Path, row: Row) {
     let card = of(&d["card"]["rows"], "done", "v");
     let says_steps = done.contains("Then Cue") || done.contains("Together, in a batch");
     let says_install = done.contains("installs Cue") || card.contains("Cue is installed");
-    let runs = if row.onto.is_empty() { row.after } else { After::Nothing };
+    let runs = row.after;
     assert_eq!(says_steps, runs != After::Nothing, "{row:?}: Settings says steps after landing run: {done}");
     assert_eq!(says_install, matches!(runs, After::App | After::BatchApp), "{row:?}: Settings or the card says Cue is installed: {done} / {card}");
     match runs {
@@ -327,11 +319,10 @@ fn words_match(w: &World, project: &str, dir: &Path, row: Row) {
         After::BatchApp => assert!(done.contains("Together, in a batch") && done.contains("installs Cue"), "{row:?}: {done}"),
         After::Nothing => {}
     }
-    let skipped = !row.onto.is_empty() && row.after != After::Nothing;
-    assert_eq!(done.contains(&format!("Nothing runs after it on {}", row.onto)), skipped, "{row:?}: says its steps don't run there: {done}");
-    if !row.onto.is_empty() {
-        assert!(!card.contains("then"), "{row:?}: the card promises something after landing: {card}");
-    }
+    // On another branch they run there (#1746): said so, never that nothing runs.
+    assert!(!done.contains("Nothing runs after it"), "{row:?}: {done}");
+    let on_branch = !row.onto.is_empty() && runs != After::Nothing;
+    assert_eq!(done.contains(&format!("They run on {}, never on main.", row.onto)), on_branch, "{row:?}: says its steps run on its branch: {done}");
 }
 
 /// On an ordinary project's Desk: no app install started, due or shown, and none of the app's own steps on its

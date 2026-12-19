@@ -234,12 +234,12 @@ fn failed_on_items(s: &mut FullRunState, r: &Running, res: &FullRunResult, found
 /// Install: Right away (#1731): the item commits a failed run was traced to (`found`) taken back off `repo`'s main
 /// (take_back.rs), each once: one blamed before isn't taken back again. A test that failed on a commit that's no
 /// item's isn't mended by it, so main closes all the same.
-fn take_back_found(repo: &str, s: &FullRunState, found: &[Found]) -> crate::desk::hub::landing::take_back::Back {
+fn take_back_found(repo: &str, on: &str, s: &FullRunState, found: &[Found]) -> crate::desk::hub::landing::take_back::Back {
     let items: Vec<(String, String, String)> = found.iter().filter(|(c, ..)| !s.blamed.contains(&c.commit)).filter_map(|(c, it, _)| it.as_ref().map(|it| (it.id.clone(), c.commit.clone(), c.subject.clone()))).collect();
     if items.is_empty() {
         return Default::default();
     }
-    let mut back = crate::desk::hub::landing::take_back::take_back_all(repo, &items);
+    let mut back = crate::desk::hub::landing::take_back::take_back_all(repo, on, &items);
     if back.failed.is_empty() {
         if let Some((c, ..)) = found.iter().find(|(_, it, docs)| it.is_none() && !docs) {
             back.failed = format!("commit {} broke part of it, which is no item's", short(&c.commit));
@@ -328,7 +328,7 @@ impl Hub {
                 // Cue quit under it, and main has moved on since (#1648): a run of main's head takes its place, not
                 // one queued behind it. The run left going, its caller gone and a later commit waiting, stops at its
                 // next step (scripts/full-run.sh); the new one covers its commits too, from the last that passed.
-                None if !runner.going(repo) && moved_past(repo, &r.at) => (s.running, s.started) = (None, String::new()),
+                None if !runner.going(repo) && moved_past(repo, &crate::desk::hub::answer::desk_onto(desk), &r.at) => (s.running, s.started) = (None, String::new()),
                 // Cue quit under it: asked for again, the same commits.
                 None if !runner.going(repo) => self.full_run_same(desk, repo, &mut s, runner, &r, now),
                 None if !r.on.is_empty() && now.saturating_sub(r.began) > crate::desk::lands::limits::FULL_LIMIT.ms(desk) => {
@@ -437,7 +437,7 @@ impl Hub {
             })
             .collect();
         let mut told = if found.iter().any(|(_, it, _)| it.is_some()) {
-            let back = if crate::desk::lands::installs_right_away(desk) { take_back_found(repo, s, &found) } else { Default::default() };
+            let back = if crate::desk::lands::installs_right_away(desk) { take_back_found(repo, &crate::desk::hub::answer::desk_onto(desk), s, &found) } else { Default::default() };
             failed_on_items(s, r, &res, &found, now, &back)
         } else {
             failed_on_nobody(s, r, &res, &found)
@@ -477,7 +477,8 @@ impl Hub {
     /// The next run of `repo`, when its main line's head is one no run was started on: on the machine picked, else
     /// here once nothing of the Desk is being built or installed (or that has taken `QUIET_WAIT_MS`).
     fn full_run_next(&self, desk: &str, repo: &str, s: &mut FullRunState, runner: &dyn FullRunner, now: u64) {
-        let Some(head) = crate::desk::hub::landing::in_place::main_head(repo) else { return };
+        // On a Desk that sends finished work to a branch of its own (#1746), that branch: what its items install from.
+        let Some(head) = crate::desk::hub::landing::in_place::line_head(repo, &crate::desk::hub::answer::desk_onto(desk)) else { return };
         // Only documents changed since the last run, and it passed (#1395): no build or test reads them, so that run
         // stands for this head too and none is made. After a failed run, or with code in the batch, a run is made.
         let stands = !s.passed.is_empty() && head != s.passed && s.judged == s.passed && (s.started.is_empty() || s.started == s.passed);
@@ -554,8 +555,8 @@ pub(crate) fn only_documents(repo: &str, commit: &str) -> bool {
 
 /// Whether `repo`'s main line has a head other than `at` (a run's commit) with code in what came after it: a run of
 /// that head is due. Only documents since: that run still stands for it.
-fn moved_past(repo: &str, at: &str) -> bool {
-    crate::desk::hub::landing::in_place::main_head(repo).is_some_and(|head| head != at && !crate::desk::hub::landing::documents::only_documents_between(repo, at, &head))
+fn moved_past(repo: &str, line: &str, at: &str) -> bool {
+    crate::desk::hub::landing::in_place::line_head(repo, line).is_some_and(|head| head != at && !crate::desk::hub::landing::documents::only_documents_between(repo, at, &head))
 }
 
 /// A commit's name, short.

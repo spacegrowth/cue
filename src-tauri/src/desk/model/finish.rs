@@ -43,6 +43,10 @@ pub struct Finish {
     pub commit: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub repo: String,
+    /// The Desk's branch for finished work it landed on, "" for the main line (#1746): its steps after landing run on
+    /// that branch, the app is built from its tip, and a full run's take-back moves it (desk/hub/landing/line_folder.rs).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub line: String,
     /// When the lead moved it up in the landing line (LAND FIRST, #347; ms): it lands before items it wasn't put
     /// ahead of, the latest moved first.
     #[serde(default, skip_serializing_if = "super::is_zero_u64")]

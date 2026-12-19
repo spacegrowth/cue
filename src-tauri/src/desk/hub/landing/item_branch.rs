@@ -1,7 +1,8 @@
 //! A Desk whose finished work goes on another branch, not main (#1190): its "Which branch does finished work go on?"
 //! setting (desk/lands.rs `onto_of`). Each item still works in its own copy, cut from that branch (made from main when
 //! it's new), and lands as every copy does (checked, brought up to date, one commit), only onto that branch: main is
-//! never touched, so nothing runs after landing. The branch is pushed as the Desk's push setting says (#1457,
+//! never touched. What runs after landing runs on that branch (#1746): the Desk's steps in a folder on it
+//! (line_folder.rs), the app built from its tip, its full run and take-back on it too (`Finish::line`). The branch is pushed as the Desk's push setting says (#1457,
 //! push_main.rs desk_push_desk_branch), never main and never forced. The item then says "Committed on <branch>".
 //! When the main checkout itself is on that branch, it lands there as any item lands on its main checkout's branch.
 
@@ -150,10 +151,12 @@ impl Hub {
         });
         let _ = self.desk_trees_free(&t.repo);
         self.save_made(id, &[(t.repo.clone(), short)]);
-        // Main untouched: nothing to run after it or install. Its branch sent to GitHub as the Desk pushes (#1457),
-        // then to check.
+        // Its branch sent to GitHub as the Desk pushes (#1457), then on as any landed item goes (#1746): its steps
+        // after landing run on that branch (line_folder.rs) and the app is built from its tip, main untouched.
         self.desk_push_desk_branch(id, &t.repo, &t.onto);
-        self.finish_after(id, &[]);
+        let line = t.onto.clone();
+        self.finish_fin(id, |f| f.line = line);
+        self.finish_after(id, std::slice::from_ref(&t.repo));
         Landed::Done
     }
 }
