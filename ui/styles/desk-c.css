@@ -251,6 +251,13 @@
    keeps room for its usual words, so the strips of rows under each other start in the same place. */
 .dkn-pl:has(> .dkn-tl) { align-self: start; display: flex; flex-direction: row-reverse; align-items: flex-start; justify-content: flex-start; gap: 10px; }
 .dkn-pl:has(> .dkn-tl) > .dkn-ks { flex: none; margin-top: 6px; }
+/* Wide Items: the time ends at the row's right edge, over the ✓ and ⋯ columns; those sit on the line under it. */
+@container dkn (width > 620px) {
+  .dkn-row:has(.dkn-tl) > .dkn-t { grid-row: 1 / span 2; }
+  .dkn-row:has(.dkn-tl) > .dkn-pl { grid-column: 2 / -1; grid-row: 1; }
+  .dkn-row:has(.dkn-tl) > .dkn-okc { grid-column: 3; grid-row: 2; }
+  .dkn-row:has(.dkn-tl) > .dkn-rwrap { grid-column: 4; grid-row: 2; }
+}
 .dkn-tl { display: block; flex: none; min-width: 92px; text-align: right; white-space: nowrap; font-size: var(--type-small); line-height: 18px; font-weight: 400; }
 .dkn-tl > b { font-weight: 600; }
 .dkn-tl > span { color: var(--muted); }

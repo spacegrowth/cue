@@ -38,7 +38,13 @@ test("time left is one line at the top right, always how much longer: a range, a
   for (const id of ["d5", "d3", "d4"]) {
     const box = (sel) => page.locator(`.dkn-items [data-desk-item="${id}"] ${sel}`).boundingBox();
     const [tl, ks, pl, tt] = await Promise.all([corner(id).boundingBox(), box(".dkn-ks"), box(".dkn-pl"), box(".dkn-tt")]);
-    expect(Math.abs(tl.x + tl.width - (pl.x + pl.width)), "the time ends at the far right").toBeLessThanOrEqual(1);
+    const edge = await page.locator(`.dkn-items [data-desk-item="${id}"]`).evaluate((e) => e.getBoundingClientRect().right - parseFloat(getComputedStyle(e).paddingRight));
+    expect(Math.abs(tl.x + tl.width - edge), "the time ends at the row's right edge, whatever the strip's length").toBeLessThanOrEqual(1);
+    const more = await box(".dkn-rwrap");
+    if (more) {
+      expect(Math.abs(more.x + more.width - edge), "the ⋯ is in the same column, ending at the same edge").toBeLessThanOrEqual(1);
+      expect(more.y, "the ⋯ is under the time").toBeGreaterThanOrEqual(tl.y + tl.height);
+    }
     expect(tl.x - (ks.x + ks.width), "the time sits right after the strip").toBeGreaterThanOrEqual(8);
     expect(tl.x - (ks.x + ks.width)).toBeLessThanOrEqual(12);
     expect(ks.y, "the strip's bar is on the time's line").toBeGreaterThan(tl.y);
@@ -46,6 +52,10 @@ test("time left is one line at the top right, always how much longer: a range, a
     expect(Math.abs(tl.y - tt.y), "level with the title").toBeLessThanOrEqual(3);
     expect(pl.height, "nothing under it but the strip's own times").toBeLessThanOrEqual(tl.height + 12);
   }
+  // The picture has a row's ⋯ in view: it shows at the row under the pointer.
+  await expect(page.locator('.dkn-items [data-desk-item="d3"] .dkn-rwrap')).toHaveCount(1);
+  await page.locator('.dkn-items [data-desk-item="d3"] .dkn-sub').hover();
+  await expect(page.locator('.dkn-items [data-desk-item="d3"] .dkn-rwrap')).toHaveCSS("opacity", "1");
   const r = compareShot("desk-time-left", await page.screenshot({ animations: "disabled", caret: "hide" }));
   expect(r.baseline).not.toBe("missing");
   expect(r.differ, "desk-time-left: pixels that differ from baseline/desk-time-left.png").toBe(0);
