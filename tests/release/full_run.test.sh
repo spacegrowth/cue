@@ -116,6 +116,7 @@ step_node() {
 }
 step_window() {
   called window "$*"
+  echo "${CUE_UI_WORKERS:-}" >>"$CALLS.workers"
   [ ! -f hang-window ] || hang
   [ ! -f slow-window ] || { sleep "$(cat slow-window)"; called window-ended; }
   [ -f broken-window ] || { echo "  12 passed"; return 0; }
@@ -183,7 +184,7 @@ start() {
   mkdir -p "$REPO"
   (cd "$REPO" && git init -q && echo "cue" >README.md && mkdir -p tests/ui && touch tests/box.test.js tests/ui/desk-list.spec.mjs)
   BASE="$(commit base)"
-  : >"$CALLS"; rm -f "$CALLS.flaked" "$CALLS.lock" "$CALLS.checks" "$CALLS.started" "$CALLS.desk" "$CALLS.desk-flaked"
+  : >"$CALLS"; rm -f "$CALLS.flaked" "$CALLS.lock" "$CALLS.checks" "$CALLS.started" "$CALLS.desk" "$CALLS.desk-flaked" "$CALLS.workers"
 }
 
 full_run() {
@@ -215,6 +216,16 @@ is steps.7.name '"socket tests"'; is steps.7.ok true; is steps.7.log "\"$RUN/log
 [ "$(git -C "$RUN/tree" rev-parse HEAD)" = "$BASE" ] || fail "the copy isn't at the commit"
 [ -z "$(git -C "$REPO" status --porcelain)" ] || fail "the starting checkout was changed"
 if grep -qiE "$(hostname -s)|$(id -un)" <(sed "s|$RUN||g; s|$WORK||g" "$RESULT"); then fail "the result says where it ran"; fi
+done_case
+
+start "the window tests run two browsers at a time in the full run; a number set by the caller wins (#1423)"
+full_run --at "$BASE"
+exits 0
+[ "$(cat "$CALLS.workers" 2>/dev/null)" = 2 ] || fail "window tests ran with '$(cat "$CALLS.workers" 2>/dev/null)' browsers, not 2"
+rm -f "$CALLS.workers"
+OUT="$(cd "$REPO" && CUE_UI_WORKERS=3 CUE_FULL_RUN_STEPS="$WORK/steps.sh" "$ROOT/scripts/full-run.sh" --dir "$RUN" --at "$BASE" --again 2>&1)"; STATUS=$?
+exits 0
+[ "$(cat "$CALLS.workers" 2>/dev/null)" = 3 ] || fail "with CUE_UI_WORKERS=3 they ran with '$(cat "$CALLS.workers" 2>/dev/null)', not 3"
 done_case
 
 start "failing tests give passed=false and their names; the later steps still run"

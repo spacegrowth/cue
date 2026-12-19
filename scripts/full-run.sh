@@ -300,6 +300,10 @@ step_protocol() {
   CUE_FULL_RUN=1 tests/run.sh protocol
 }
 step_window() { CUE_UI_PORT="${CUE_UI_PORT:-$(free_port)}" npx playwright test -c tests/ui/playwright.config.mjs "$@"; }
+# Two browsers at a time in the full run too (tests/ui/playwright.config.mjs) (#1423). Four were tried: beside the
+# six Rust test programs, and a card's window tests started meanwhile, the Desk felt slow while the run's first
+# window tests ran (load average over 200), so it went back to two. CUE_UI_WORKERS set by the caller still wins.
+export CUE_UI_WORKERS="${CUE_UI_WORKERS:-2}"
 # The Desk's bugs end to end. Status 3, with a last line "desk e2e: not run: <why>": it couldn't run here.
 step_desk_e2e() {
   [ -x scripts/test-desk-e2e.sh ] || { echo "desk e2e: not run: no scripts/test-desk-e2e.sh at this commit"; return 3; }

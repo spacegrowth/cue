@@ -134,7 +134,9 @@ Steps, in order, each timed, each with a log in `<work folder>/logs`: build, cod
 (`scripts/rust-tests.sh`: all of them, as six test programs side by side, see below), node tests, window tests (Playwright), desk e2e. A failed build stops the rest; any other
 failure doesn't, so one run reports everything that fails. The window tests start together with the rust tests and run
 beside them and the node tests (#1422): they build nothing and serve the page on a port of their own, so the run no
-longer waits minutes for them after the rest. Each keeps its own log, limits and line in the result. desk e2e is advisory (docs/dev/desk-e2e.md): its step
+longer waits minutes for them after the rest. Each keeps its own log, limits and line in the result. The full run
+opens two browsers at a time for them, as every other run does. Four were tried (#1423) and made the Desk feel slow
+beside the six Rust test programs, so it stayed at two; `CUE_UI_WORKERS` set by whoever starts it still wins. desk e2e is advisory (docs/dev/desk-e2e.md): its step
 names what failed in it, but it never fails the run and is never traced to a commit.
 
 With `--since`, a failure is traced:
