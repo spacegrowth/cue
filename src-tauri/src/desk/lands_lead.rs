@@ -14,8 +14,8 @@ pub fn lead_line(l: &Lands) -> String {
         _ => label("how", l.how),
     };
     format!(
-        "How work lands now (LANDS: to propose a change): where: {} · how: {how} · check: {}{} · after: {}{} · after when: {} · push: {} · tests: {} · waiting items start: {} · crew split: {} · crew at once: {} · crew work back: {} · crew review: {} · crew rounds: {} · at once: {}\n{ways}",
-        label("where", l.at), label("check", l.check), steps(l.check, &l.check_steps), label("after", l.after), steps(l.after, &l.after_steps), label("after_when", l.after_when), label("push", l.push), label("tests", l.tests), label("waits", l.waits),
+        "How work lands now (LANDS: to propose a change): where: {} · how: {how} · check: {}{} · after: {}{} · after when: {} · push: {} · tests: {} · install: {} · waiting items start: {} · crew split: {} · crew at once: {} · crew work back: {} · crew review: {} · crew rounds: {} · at once: {}\n{ways}",
+        label("where", l.at), label("check", l.check), steps(l.check, &l.check_steps), label("after", l.after), steps(l.after, &l.after_steps), label("after_when", l.after_when), label("push", l.push), label("tests", l.tests), label("install", l.install), label("waits", l.waits),
         label("crew_split", l.crew.split), l.crew.at_once, label("crew_back", l.crew.back), label("crew_review", l.crew.review), l.crew.rounds, l.at_once
     )
 }
@@ -49,7 +49,7 @@ pub fn propose(c: &Value, project: &str, place: Place, part: &str, to: &str, ste
         return crate::desk::ways::propose(c, project, place, &ch);
     } else {
         let p = PARTS.iter().find(|p| p.key.replace('_', " ") == part)
-            .ok_or(format!("{part} isn't a part: where, how, check, after, after when, push, tests, waits, at once, crew split, crew back, crew review, crew at once or crew rounds"))?;
+            .ok_or(format!("{part} isn't a part: where, how, check, after, after when, push, tests, install, waits, at once, crew split, crew back, crew review, crew at once or crew rounds"))?;
         let ch = p.choices.iter().find(|c| c.key == to || c.label.eq_ignore_ascii_case(&to)).ok_or(format!("{to} isn't a choice for {part}"))?;
         // Nor once its steps pass (#1457): that pushes without asking too.
         if p.key == "push" && matches!(ch.key, "after" | "passed") {

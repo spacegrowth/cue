@@ -2,7 +2,8 @@
 //! main line (full_run.rs) failed, nothing more lands on it till a run passes again, so a broken main never piles up.
 //! What mends it still lands: the item the failure was traced to, and any the lead moved up (LAND FIRST). A failure
 //! made only by tests that passed when run once more, or one whose search ended on a commit of only documents
-//! (full_run.rs: it fails only sometimes), shuts nothing. Landings onto another branch, or by pull request, never wait.
+//! (full_run.rs: it fails only sometimes), shuts nothing, nor one whose breaking changes were all taken back off main
+//! (#1731, take_back.rs). Landings onto another branch, or by pull request, never wait.
 
 use crate::desk::hub::landing::full_run_kit::{self as kit, FullRunState};
 use crate::desk::hub::landing::trees::Landed;
@@ -30,7 +31,8 @@ pub(crate) fn closed(repo: &str) -> Option<Closed> {
 /// `closed` from state `s`; `docs_only` says whether a commit changed only documents.
 pub(crate) fn closed_by(s: &FullRunState, docs_only: impl Fn(&str) -> bool) -> Option<Closed> {
     let res = s.last.as_ref().filter(|r| !r.passed)?;
-    if s.judged.is_empty() || s.judged == s.passed {
+    // Its breaking changes all taken back off main (#1731, take_back.rs): nothing left to mend.
+    if s.judged.is_empty() || s.judged == s.passed || s.taken_back == s.judged {
         return None;
     }
     if !shuts(res, &docs_only) {
@@ -130,5 +132,14 @@ mod tests {
         assert!(closed_by(&red(&["hub::a", "hub::b"], &["hub::a"], None), |_| false).is_some(), "one that isn't flaky");
         assert_eq!(closed_by(&red(&["hub::a"], &[], Some(("cccc", "Plan (#3)"))), |c| c == "cccc"), None, "a commit of only documents");
         assert_eq!(closed_by(&FullRunState::default(), |_| false), None, "no run yet");
+    }
+
+    #[test]
+    fn a_failure_whose_changes_were_taken_back_leaves_main_open() {
+        let s = FullRunState { taken_back: "bbbbbbbb".into(), ..red(&["hub::a"], &[], Some(("cccc", "Footer (#12)"))) };
+        assert_eq!(closed_by(&s, |_| false), None);
+        // Taken back for an earlier failure only: this one shuts it.
+        let s = FullRunState { taken_back: "aaaa0000".into(), ..s };
+        assert!(closed_by(&s, |_| false).is_some());
     }
 }

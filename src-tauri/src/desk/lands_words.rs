@@ -85,6 +85,17 @@ pub const PARTS: &[Part] = &[
             c("queue", "Together, in a batch", "Items wait at the end of Landing. Your steps run once for all of them a set time after the first one waits (Install after), or at once when you tap Install now or tell the lead.", "Items on main wait at the end of Landing. Your steps run once for all of them a set time after the first one waits (Install after), or at once when you tap Install now or tell the lead to install."),
         ],
     },
+    // When a landed item is installed (#1731, desk/hub/landing/take_back.rs): at once, or only once the full test run
+    // passed its commit (desk/hub/landing/install_pick.rs). Only Cue's own source has a full run (`allowed`).
+    Part {
+        key: "install",
+        label: "Install",
+        ask: "When is it installed?",
+        choices: &[
+            c("now", "Right away", "As soon as it lands. A change that breaks the full test run is taken back off main and the app goes back to the last version that passed.", "Each item is installed as soon as it's on main. If the full test run then fails on it, Cue takes that change back off main, opens the item again and puts the app back on the last version that passed. A finishing step that stops is tried once more before the lead hears of it."),
+            c("passed", "After the full test run passes", "Items wait until the full test run passes on main, about 20 minutes.", "Items on main wait until the full test run passes on their commit before they're installed. A run that fails on an item holds the install for up to 4 hours and closes main until a run passes."),
+        ],
+    },
     // When you check (#1483): asked of each way to land (desk/ways.rs `check_first`), the Desk's own too (saved as
     // `way_check_first`, never under this key). Before it lands: the item waits on its own copy for your Looks right.
     Part {

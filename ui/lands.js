@@ -40,7 +40,7 @@ const LANDS_PUSH_WORDS = { after: "Sends to GitHub right away", ask: "Asks befor
 /** The six questions down the side (#1354, option D of #1351). */
 const LD_QS = [["run", "Where does work run?"], ["check", "How is it checked?"], ["land", "How does it land?"], ["after", "What happens after?"], ["stop", "When does it stop for you?"], ["crew", "Crew"], ["limits", "Limits"]];
 /** The question each setting is under (crew_… under Crew): a change to it, the lead's too, opens that one. */
-const LD_Q_OF = { where: "run", waits: "run", at_once: "run", mach: "run", model: "run", landsOn: "run", tests: "check", check: "check", check_steps: "check", how: "land", onto: "land", ways: "land", way_name: "land", way_default: "land", after: "after", after_steps: "after", after_when: "after", install_wait: "after", push: "after", ask: "stop" };
+const LD_Q_OF = { where: "run", waits: "run", at_once: "run", mach: "run", model: "run", landsOn: "run", tests: "check", check: "check", check_steps: "check", how: "land", onto: "land", ways: "land", way_name: "land", way_default: "land", after: "after", after_steps: "after", after_when: "after", install: "after", install_wait: "after", push: "after", ask: "stop" };
 const landsQOf = (k) => LD_Q_OF[k] || (k.startsWith("crew_") ? "crew" : "") || (lands && ldLimitRange(lands, k) ? "limits" : "");
 /** The question looked at last: it opens next time, as Settings keeps its own tab. */
 let landsQLast = "run";
@@ -109,6 +109,8 @@ function landsSaid(a, keys) {
     const lim = ldLimitRange(a, k);
     if (lim) return `${lim.label} ${ldLimitSaid(lim, a.set[k] ?? lim.default)}`;
     if (k === "onto") return ldfOntoOn(a) ? `On ${a.set.onto.trim()}` : "On main";
+    // When it's installed (#1731): "Right away" alone would read as GitHub's.
+    if (k === "install") { const l = ldfPart(a, k).choices.find((c) => c.key === ldfNow(a, k))?.label || ""; return l && `Installed ${l.charAt(0).toLowerCase()}${l.slice(1)}`; }
     return ldfPart(a, k).choices.find((c) => c.key === ldfNow(a, k))?.label || "";
   }).filter(Boolean);
   return [...new Set(said)].join(", ");
@@ -346,6 +348,8 @@ const ldfOneDeploy = (text) => { const ss = (text || "").split("\n").map((x) => 
 function ldfInit(m) {
   // Install after (#1550): 5 minutes on a Desk an older Cue saved without it.
   m.set = { ...LDF_CREW, install_wait: 5, ...m.set };
+  // When it's installed (#1731): right away on a Desk an older Cue saved without it.
+  m.set.install = m.set.install || "now";
   // Which branch finished work goes on (#1190): "" for main; Another branch stays picked while its name is empty.
   m.set.onto = m.set.onto || "";
   m.ontoOpen = !!m.set.onto;
@@ -408,7 +412,13 @@ const ldfTests = (m) => ldfQ(m, "tests", "", `<span class="ld-rule">Cue holds to
 function ldfAfterPush(m) {
   const now = ldfNow(m, "after");
   const extra = m.set.after === "install" && now !== "nothing" ? `<div class="ld-hint">Builds, installs and restarts Cue from main.</div>` : now === "deploy" ? ldfDeploy(m) : now === "command" ? ldfStepsHtml(m, "after") : "";
-  return ldfQ(m, "after", extra) + ldfWhen(m, now) + ldfWait(m, now) + ldfQ(m, "push");
+  return ldfQ(m, "after", extra) + ldfWhen(m, now) + ldfInstall(m, now) + ldfWait(m, now) + ldfQ(m, "push");
+}
+/** When it's installed (#1731, desk/lands_words.rs "install"): right away, or once the full test run passes on main.
+ *  Only Cue's own source has a full test run, so only its Desk shows the row; nothing after landing, nothing to install. */
+function ldfInstall(m, now) {
+  if (now === "nothing" || ldfL(m)?.place !== "cue" || !ldfPart(m, "install").choices.length) return "";
+  return ldfQ(m, "install");
 }
 /** Install after (#1550, desk/lands_wait.rs): how long the Desk's batch waits after the first item lands before its
  *  steps, or Cue's own build, install and restart, run for every item waiting. Only while something runs in a batch. */
@@ -534,8 +544,8 @@ document.addEventListener("input", (e) => {
     // The questions under it name the branch as you type; only they are drawn again, so the box keeps your caret.
     const rows = [...document.querySelectorAll('.ld-q[data-ld-key="after"], .ld-q[data-ld-key="push"]')].filter((r) => ldfOf(r) === m);
     if (rows.length === 2) {
-      // The rows between them (When do they run?, Install after) are drawn again with them, never twice.
-      for (const r of document.querySelectorAll('.ld-q[data-ld-key="after_when"], .ld-q[data-ld-key="install_wait"]')) if (ldfOf(r) === m) r.remove();
+      // The rows between them (When do they run?, When is it installed?, Install after) are drawn again with them, never twice.
+      for (const r of document.querySelectorAll('.ld-q[data-ld-key="after_when"], .ld-q[data-ld-key="install"], .ld-q[data-ld-key="install_wait"]')) if (ldfOf(r) === m) r.remove();
       rows[1].remove(); rows[0].outerHTML = ldfAfterPush(m);
     }
     return;

@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 /// The fake installer, with git's own word on which commit has which (the fake's is "the same one").
-struct ByGit(Arc<Fake>);
+pub(super) struct ByGit(pub(super) Arc<Fake>);
 
 impl Installer for ByGit {
     fn has(&self, repo: &str, commit: &str) -> bool {

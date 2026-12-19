@@ -275,6 +275,10 @@ impl Hub {
     /// Item `id` stopped on `question` at `step`: its Desk lead's to settle when it has a live one, else yours
     /// (desk/hub/lead/stop_lead.rs, #483).
     pub(crate) fn finish_ask(&self, id: &str, step: &str, question: &str, log: &str) {
+        // Tried once more by itself first (#1731, retry.rs).
+        if self.finish_retry(id, step, question, log) {
+            return;
+        }
         let said = self.finish_question(id, step, question, log);
         self.finish_to_lead(id, &said);
     }

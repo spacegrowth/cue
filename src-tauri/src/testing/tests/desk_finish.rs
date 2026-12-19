@@ -104,6 +104,27 @@ pub(super) fn done_in_cue(w: &World) -> (Arc<Fake>, std::path::PathBuf, String, 
     (fake, dir, project, id)
 }
 
+/// Desk `project` set to Install: After the full test run passes (#1731), how every Desk installed before Right away
+/// became the default: the install waits for the full run, a failure traced to an item closes main, and a stopped
+/// finishing step goes to the lead at once (none is tried again by itself).
+pub(super) fn installs_after_passes(project: &str) {
+    install_when(project, "passed");
+}
+
+/// Desk `project` back on Install: Right away, the default (#1731).
+pub(super) fn installs_right_away(project: &str) {
+    install_when(project, "now");
+}
+
+fn install_when(project: &str, when: &str) {
+    crate::config::update("project.lands", |c| {
+        let mut map = c.pointer("/project/lands").cloned().filter(serde_json::Value::is_object).unwrap_or_else(|| serde_json::json!({}));
+        map[project]["install"] = serde_json::json!(when);
+        Some(map)
+    })
+    .unwrap();
+}
+
 pub(super) fn step(w: &World, project: &str) -> String {
     item(w, project, "Header jumps")["finish"]["step"].as_str().unwrap_or("").to_string()
 }
@@ -515,7 +536,12 @@ fn no_name_as(dir: &std::path::Path, email: Option<&str>) {
 #[test]
 fn a_commit_git_refuses_says_why_in_gits_words_and_a_rerun_says_it_again() {
     let w = World::new();
-    let (dir, project, id) = done_with(&w, |_, _, dir| { hook_refuses(dir); no_name_as(dir, Some("a@example.com")) }, writes_both);
+    // A stop going to the lead at once is Install: After the full test run passes; Right away tries once more first (desk_take_back.rs).
+    let work = |w: &World, h: &str, dir: &std::path::Path| {
+        installs_after_passes(w.snapshot().session(h)["project"].as_str().unwrap());
+        writes_both(w, h, dir)
+    };
+    let (dir, project, id) = done_with(&w, |_, _, dir| { hook_refuses(dir); no_name_as(dir, Some("a@example.com")) }, work);
     let shown = item(&w, &project, "Header jumps");
     assert_eq!((shown["state"].as_str(), shown["finish"]["step"].as_str()), (Some("finishing"), Some("error")), "{shown}");
     assert_eq!(shown["stopped"], true, "the Desk lead's to settle, not yours (#483): {shown}");

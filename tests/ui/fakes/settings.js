@@ -155,6 +155,25 @@ CueBridge.area("settings", (w) => {
         ]
       },
       {
+        "key": "install",
+        "label": "Install",
+        "ask": "When is it installed?",
+        "choices": [
+          {
+            "key": "now",
+            "label": "Right away",
+            "help": "As soon as it lands. A change that breaks the full test run is taken back off main and the app goes back to the last version that passed.",
+            "hint": "Each item is installed as soon as it's on main. If the full test run then fails on it, Cue takes that change back off main, opens the item again and puts the app back on the last version that passed. A finishing step that stops is tried once more before the lead hears of it."
+          },
+          {
+            "key": "passed",
+            "label": "After the full test run passes",
+            "help": "Items wait until the full test run passes on main, about 20 minutes.",
+            "hint": "Items on main wait until the full test run passes on their commit before they're installed. A run that fails on an item holds the install for up to 4 hours and closes main until a run passes."
+          }
+        ]
+      },
+      {
         "key": "check_first",
         "label": "When you check",
         "ask": "When do you check?",
@@ -369,7 +388,7 @@ CueBridge.area("settings", (w) => {
     ["finished", "Once it's finished", "", "It lands and its steps after run; then it's with you to check."],
     ["before", "Before it lands", "", "It waits on its own copy for your Looks right; then it lands and its steps after run."],
   ], "When do you check?"]);
-  const CREW_DEFAULT = { crew_split: "auto", crew_at_once: 3, crew_back: "auto", crew_review: "code", crew_rounds: 1, install_wait: 5 };
+  const CREW_DEFAULT = { crew_split: "auto", crew_at_once: 3, crew_back: "auto", crew_review: "code", crew_rounds: 1, install_wait: 5, install: "now" };
   // A Desk's limits (#1551, desk/lands_limits.rs ALL), each at today's value.
   const LIMITS = [
     { key: "new_session_disk_gb", label: "Free disk for a new session", unit: "GB", default: 10, min: 1, max: 200, by: 5, help: "A machine with less free takes no new session; its items go to the next machine or wait." },
@@ -393,6 +412,8 @@ CueBridge.area("settings", (w) => {
   const landsWhy = (part, key, place) => {
     const hint = LANDS_PARTS.find((p) => p[0] === part)[2].find((c) => c[0] === key);
     if (hint[2] == null) return "not yet";
+    // When it's installed (#1731, desk/lands.rs): only Cue's own source has a full test run to wait for.
+    if (part === "install" && key === "passed" && place !== "cue") return "only Cue's own project has a full test run";
     if (place === "folder" && ((part === "where" && key === "copy") || (part === "how" && (key === "squash" || key === "merge" || key === "pr" || key === "merge_queue")))) return "needs a git repository";
     return "";
   };
@@ -539,6 +560,9 @@ CueBridge.area("settings", (w) => {
       // Install after (#1550, desk/lands_wait.rs): 0 to 120 minutes; not sent, kept as saved.
       if ("install_wait" in rest && !(Number.isInteger(rest.install_wait) && rest.install_wait >= 0 && rest.install_wait <= 120)) throw "Install after is 0 to 120 minutes";
       if (!("install_wait" in rest) && was.set?.install_wait != null) rest.install_wait = was.set.install_wait;
+      // When it's installed (#1731): "now" or "passed"; not sent, kept as saved.
+      if ("install" in rest && !["now", "passed"].includes(rest.install)) throw `install: ${rest.install} isn't a choice`;
+      if (!("install" in rest) && was.set?.install) rest.install = was.set.install;
       // Limits (#1551): each in its range; not sent, kept as saved.
       for (const x of LIMITS) {
         if (x.key in rest && !(Number.isInteger(rest[x.key]) && rest[x.key] >= x.min && rest[x.key] <= x.max)) throw `${x.label} is ${x.min} to ${x.max}`;

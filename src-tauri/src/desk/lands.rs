@@ -166,6 +166,9 @@ pub struct Lands {
     pub at_once: u32,
     /// Minutes its batch waits after the first item waits under Waiting to install (#1550, lands_wait.rs).
     pub install_wait: u32,
+    /// When a landed item is installed (#1731): "now" (right away; a change that breaks the full run is taken back off
+    /// main, desk/hub/landing/take_back.rs) or "passed" (once the full run passed it, install_pick.rs).
+    pub install: &'static str,
     /// The Desk's crew choices (#943).
     pub crew: Crew,
     /// The check's steps, when it's your own ("command").
@@ -198,6 +201,7 @@ impl Lands {
             "crew_back" => self.crew.back,
             "crew_review" => self.crew.review,
             "push" => self.push,
+            "install" => self.install,
             "check_first" => if self.check_first { "before" } else { "finished" },
             _ => "",
         }
@@ -225,6 +229,7 @@ impl Lands {
             "crew_review" => self.crew.review = key,
             // Named, never a catch-all (#1273): a part added to PARTS but not here must not land in push.
             "push" => self.push = key,
+            "install" => self.install = key,
             "check_first" => self.check_first = key == "before",
             _ => {}
         }
@@ -239,7 +244,7 @@ impl Lands {
                 names.entry(k).or_insert(v);
             }
         }
-        json!({ "where": self.at, "how": self.how, "check": self.check, "after": self.after, "after_when": self.after_when, "push": self.push, "tests": self.tests, "waits": self.waits, "at_once": self.at_once, "install_wait": self.install_wait,
+        json!({ "where": self.at, "how": self.how, "check": self.check, "after": self.after, "after_when": self.after_when, "push": self.push, "tests": self.tests, "waits": self.waits, "at_once": self.at_once, "install_wait": self.install_wait, "install": self.install,
             "crew_split": self.crew.split, "crew_at_once": self.crew.at_once, "crew_back": self.crew.back, "crew_review": self.crew.review, "crew_rounds": self.crew.rounds,
             "check_steps": self.check_steps, "after_steps": self.after_steps, "after_names": names, "ways": self.ways_json(), "way_default": self.way_default, "check_first": self.get("check_first") })
     }
@@ -291,9 +296,9 @@ impl Lands {
 pub fn defaults(place: Place) -> Lands {
     const BASE: &str = crate::desk::ways::BASE_NAME;
     match place {
-        Place::Cue => Lands { at: "copy", how: "squash", check: "command", after: "command", after_when: "each", push: "ask", tests: "changed", waits: "landed", at_once: AT_ONCE_DEFAULT, install_wait: INSTALL_WAIT_DEFAULT, crew: Crew::default(), check_steps: vec![APP_CHECK.into()], after_steps: app_steps(), ways: vec![], way_name: BASE.into(), way_default: BASE.into(), check_first: false },
-        Place::Repo => Lands { at: "copy", how: "squash", check: "none", after: "nothing", after_when: "each", push: "ask", tests: "all", waits: "landed", at_once: AT_ONCE_DEFAULT, install_wait: INSTALL_WAIT_DEFAULT, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: BASE.into(), way_default: BASE.into(), check_first: false },
-        Place::NoRepo => Lands { at: "shared", how: "owner", check: "none", after: "nothing", after_when: "each", push: "ask", tests: "all", waits: "landed", at_once: AT_ONCE_DEFAULT, install_wait: INSTALL_WAIT_DEFAULT, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: BASE.into(), way_default: BASE.into(), check_first: false },
+        Place::Cue => Lands { at: "copy", how: "squash", check: "command", after: "command", after_when: "each", push: "ask", tests: "changed", waits: "landed", at_once: AT_ONCE_DEFAULT, install_wait: INSTALL_WAIT_DEFAULT, install: "now", crew: Crew::default(), check_steps: vec![APP_CHECK.into()], after_steps: app_steps(), ways: vec![], way_name: BASE.into(), way_default: BASE.into(), check_first: false },
+        Place::Repo => Lands { at: "copy", how: "squash", check: "none", after: "nothing", after_when: "each", push: "ask", tests: "all", waits: "landed", at_once: AT_ONCE_DEFAULT, install_wait: INSTALL_WAIT_DEFAULT, install: "now", crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: BASE.into(), way_default: BASE.into(), check_first: false },
+        Place::NoRepo => Lands { at: "shared", how: "owner", check: "none", after: "nothing", after_when: "each", push: "ask", tests: "all", waits: "landed", at_once: AT_ONCE_DEFAULT, install_wait: INSTALL_WAIT_DEFAULT, install: "now", crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: BASE.into(), way_default: BASE.into(), check_first: false },
     }
 }
 
@@ -464,6 +469,8 @@ pub fn allowed(part: &str, key: &str, place: Place) -> Result<&'static str, &'st
     }
     match (part, key, place) {
         ("where", "copy" | "branch", Place::NoRepo) | ("how", "squash" | "merge" | "pr" | "merge_queue", Place::NoRepo) => Err("needs a git repository"),
+        // Only Cue's own source has a full test run to wait for (desk/hub/landing/full_run.rs).
+        ("install", "passed", Place::Repo | Place::NoRepo) => Err("only Cue's own project has a full test run"),
         _ => Ok(ch.key),
     }
 }
@@ -586,6 +593,12 @@ const FULL_RUN_ON: &str = "full_run_on";
 /// (desk/hub/landing/full_run.rs).
 pub(crate) fn full_run_on(project: &str) -> String {
     stored(&crate::config::load(), project).and_then(|s| s.get(FULL_RUN_ON)).and_then(Value::as_str).unwrap_or("").trim().to_string()
+}
+
+/// Whether Desk `project` installs its landed items right away (#1731, Install: Right away, the default), not once the
+/// full test run passed them. Read as Cue's own source has it: only there is there a full run to wait for.
+pub(crate) fn installs_right_away(project: &str) -> bool {
+    of_in(&crate::config::load(), project, Place::Cue).install == "now"
 }
 
 /// The branch a Desk's finished work goes on instead of main (#1190): "" for main. Kept with how work lands, apart

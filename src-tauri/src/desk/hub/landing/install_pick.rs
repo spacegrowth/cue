@@ -1,4 +1,6 @@
-//! Which commit an install of this Cue builds (docs/faster-checks-plan.md "The app only updates to a version that
+//! Which commit an install of this Cue builds. With Install: Right away (#1731, the default) it is main's tip, unless a
+//! failed run's change couldn't be taken back off main (take_back.rs); what follows is After the full test run passes
+//! (docs/faster-checks-plan.md "The app only updates to a version that
 //! passed"): the newest commit of the main line a full run has passed (full_run.rs), not its tip. Items landed after
 //! that commit stay queued and say they wait for the full run. So a full run that is broken or absent can never stop
 //! installs for good, the tip is taken as before once main has moved and no run has finished on it for two hours, or
@@ -95,7 +97,8 @@ impl Hub {
             return;
         };
         let inst = self.installer();
-        let pick = if now_said { Pick::Tip } else { crate::desk::hub::landing::full_run::install_pick(repo, &tip, now) };
+        let desk = batch.first().map(|i| i.project.as_str()).unwrap_or("");
+        let pick = if now_said { Pick::Tip } else { crate::desk::hub::landing::full_run::install_pick(desk, repo, &tip, now) };
         let in_it = |i: &&DeskItem, c: &str| i.finish.as_ref().is_none_or(|f| f.commit.is_empty() || f.commit == c || inst.contains(repo, &f.commit, c));
         let (commit, go, later): (String, Vec<&DeskItem>, Vec<&DeskItem>) = match &pick {
             Pick::Tip | Pick::Unrun(_) | Pick::Failing(_) => (tip.clone(), batch.to_vec(), vec![]),

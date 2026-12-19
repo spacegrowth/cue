@@ -169,7 +169,7 @@ tests/ui/baseline/**                 window screens
 # ---- the Desk's Rust, by what it does (src-tauri/src/testing/tests/desk_*.rs)
 # desk_combos: one item's story across the supported setting combinations (docs/dev/desk-settings.md); with every landing change
 set land    = desk_land desk_land_moved desk_lands desk_finish desk_commit desk_spec_landing desk_clear_land desk_on_main desk_main_left desk_full_run desk_combos desk_push_passed desk_check_first desk_try_matrix desk_try_preview
-set install = desk_install desk_install_passed desk_served desk_combos
+set install = desk_install desk_install_passed desk_served desk_combos desk_take_back
 set copies  = desk_copies desk_copy_guard desk_copy_wait desk_spec_copies desk_branch desk_main_left desk_cleanup
 set routing = desk_routing desk_routes desk_spec_routing desk_pick desk_session_names
 set queue   = desk_queue desk_spec_queue desk_start_after desk_wait_list desk_waits
@@ -194,6 +194,10 @@ src-tauri/src/desk/hub/landing/window_served.rs rust desk_served desk_no_install
 src-tauri/src/desk/hub/landing/documents.rs    rust desk_full_run desk_land_steps desk_no_code desk_served
 src-tauri/src/desk/hub/landing/full_run_kit.rs rust desk_full_run desk_install_passed
 src-tauri/src/desk/hub/landing/full_run_script.rs rust
+src-tauri/src/desk/hub/landing/main_closed.rs  rust desk_full_run desk_install_passed desk_main_closed
+src-tauri/src/desk/hub/landing/take_back.rs    rust desk_full_run desk_install_passed desk_take_back
+src-tauri/src/desk/hub/landing/retry.rs        rust @install desk_stops desk_take_back
+src-tauri/src/desk/model/finish.rs             rust @land @install
 src-tauri/src/desk/preview.rs                  rust desk_preview desk_remote desk_try_preview
 src-tauri/src/desk/hub/landing/commit.rs       rust @land
 src-tauri/src/desk/hub/landing/land_keep.rs    rust @land

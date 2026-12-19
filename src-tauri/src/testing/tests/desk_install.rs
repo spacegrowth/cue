@@ -158,6 +158,8 @@ fn install_now_while_an_install_without_its_commit_runs_starts_the_moment_that_o
 fn a_failed_build_goes_to_the_lead_keeps_its_log_and_sends_the_holder_back_to_it() {
     let w = World::new();
     let (fake, _, project, id) = done_in_cue(&w);
+    // A stop going to the lead at once is Install: After the full test run passes; Right away tries once more first (desk_take_back.rs).
+    installs_after_passes(&project);
     w.hub().desk_item_act(&id, "install_now", "").unwrap();
     w.settle();
     fake.goes("failed", "Compiling cue\nerror[E0425]: cannot find value `x`\n");
@@ -180,6 +182,8 @@ fn a_failed_build_goes_to_the_lead_keeps_its_log_and_sends_the_holder_back_to_it
 fn a_new_cue_that_didnt_start_goes_to_the_lead_the_old_one_is_back() {
     let w = World::new();
     let (fake, _, project, id) = done_in_cue(&w);
+    // A stop going to the lead at once is Install: After the full test run passes; Right away tries once more first (desk_take_back.rs).
+    installs_after_passes(&project);
     w.hub().desk_item_act(&id, "install_now", "").unwrap();
     w.settle();
     fake.goes("rolled_back", "launch timed out");
@@ -367,6 +371,8 @@ fn rerun_on_a_failed_install_queues_it_again_with_no_holder_needed() {
 fn an_install_that_refuses_to_start_goes_to_the_lead_with_why() {
     let w = World::new();
     let (fake, _, project, id) = done_in_cue(&w);
+    // A stop going to the lead at once is Install: After the full test run passes; Right away tries once more first (desk_take_back.rs).
+    installs_after_passes(&project);
     *crate::locking::lock(&fake.refuse, "fake installer refuse") = "Another install is running".into();
     w.hub().desk_item_act(&id, "install_now", "").unwrap();
     w.settle();
@@ -410,6 +416,8 @@ fn a_restart_while_building_follows_the_install_or_queues_it_again_when_its_lost
 fn a_failed_install_whose_work_a_later_install_has_goes_to_check() {
     let w = World::new();
     let (fake, dir, project, id) = done_in_cue(&w);
+    // A stop going to the lead at once is Install: After the full test run passes; Right away tries once more first (desk_take_back.rs).
+    installs_after_passes(&project);
     let head = git(&dir, &["rev-parse", "HEAD"]).trim().to_string();
     install_goes(&w, &fake, &id, "failed");
     tick(&w);

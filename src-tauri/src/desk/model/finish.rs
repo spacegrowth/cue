@@ -146,6 +146,10 @@ pub struct Finish {
     /// without waiting again, and once its steps after pass it's done, with no second check.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub approved: bool,
+    /// It stopped once already and was tried again by itself (#1731, desk/hub/landing/retry.rs): the next stop goes
+    /// to the lead. Kept through that retry; a new DONE starts without it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub retried: bool,
 }
 
 /// One step of an item's landing (#1127): `step` is which part ("check", "commit", "push", "after", "install",

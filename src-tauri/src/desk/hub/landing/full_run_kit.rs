@@ -239,6 +239,20 @@ pub(crate) struct FullRunState {
     /// not answered with that run's result.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub again: bool,
+    /// The failed run's commit whose breaking changes were all taken back off main (#1731, take_back.rs): main isn't
+    /// closed for it ("": none).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub taken_back: String,
+    /// The app to be put back on this commit, the last that passed (#1731), because it runs `back_from`, a change
+    /// the full run failed on: started at the next look no install is going ("": nothing to put back).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub back_to: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub back_from: String,
+    /// The commit that took `back_from` back off main: an app that has it no longer runs that change, so it isn't put
+    /// back ("": it wasn't taken back).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub back_after: String,
 }
 
 impl FullRunState {

@@ -107,6 +107,8 @@ pub(super) fn failed(culprit: Option<Culprit>, note: Option<&str>) -> FullRunEnd
 fn in_cue(w: &World) -> (Arc<Runner>, PathBuf, String, String, String) {
     w.hub().desk_set_installer(Arc::new(Fake::default()));
     let (dir, project, id, h) = routed_with(w, |_, _, dir| as_this_cue(dir), |_, _, _| {});
+    // These tests are of Install: After the full test run passes; Right away's are desk_take_back.rs (#1731).
+    super::desk_finish::installs_after_passes(&project);
     // Given once the item is routed: till then this World makes no full run (main as it stood isn't run here).
     let runner = Arc::new(Runner::default());
     set_fake(runner.clone());

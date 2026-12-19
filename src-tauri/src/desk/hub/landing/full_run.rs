@@ -1,7 +1,8 @@
 //! All the tests run once, after landing (docs/faster-checks-plan.md): on Cue's own project, when its main line has
 //! moved since the last full run, one run of every test is started at its head (full_run_kit.rs `FullRunner`), on this
 //! machine or the one picked for it (`project.lands.<project>.full_run_on`), one at a time. Its end is one line for
-//! the Desk's lead; a failure traced to an item's commit opens that item again with its holder and holds the install for four hours at most; a failure no item caused holds
+//! the Desk's lead; a failure traced to an item's commit opens that item again with its holder and, on a Desk that installs right away
+//! (#1731), takes that change back off main and puts the app back on what passed (take_back.rs), else holds the install for four hours at most; a failure no item caused holds
 //! nothing (install_pick.rs). What's kept between
 //! launches is in Cue's own folder (full_run_kit.rs `FullRunState`).
 
@@ -19,11 +20,16 @@ pub(crate) fn last_passed(repo: &str) -> Option<String> {
     kit::load_known(repo).map(|s| s.passed).filter(|p| !p.is_empty())
 }
 
-/// Which commit an install of `repo` builds now, its main line at `tip` (install_pick.rs). It reads a file and asks
-/// git: never with the hub's store held. A World with no runner makes no full run, so its installs take the tip.
-pub(crate) fn install_pick(repo: &str, tip: &str, now: u64) -> Pick {
+/// Which commit an install of `repo` (Desk `desk`'s) builds now, its main line at `tip` (install_pick.rs). It reads a
+/// file and asks git: never with the hub's store held. A World with no runner makes no full run, so its installs take
+/// the tip. Install: Right away (#1731) takes the tip too, unless a failed run's change couldn't be taken back off main
+/// (take_back.rs): then it holds as After the full test run passes does.
+pub(crate) fn install_pick(desk: &str, repo: &str, tip: &str, now: u64) -> Pick {
     let Some(runner) = full_runner() else { return Pick::Tip };
     let state = kit::load_known(repo);
+    if crate::desk::lands::installs_right_away(desk) && !state.as_ref().is_some_and(|s| s.held_since > 0) {
+        return Pick::Tip;
+    }
     let going = state.is_none() && runner.going(repo);
     pick(state.as_ref(), going, tip, |passed| crate::install::self_install::is_ancestor(repo, passed, tip), now)
 }
@@ -172,10 +178,20 @@ type Found = (Traced, Option<DeskItem>, bool);
 /// install is held on the last commit that passed (four hours at most from the first such failure), and each such
 /// item is opened again for what its commit broke (#1381: each failing test is blamed on the first commit where it
 /// fails, so a newer item is named, not only an older one), once per commit and only when it has landed; one at work
-/// again has its holder told instead. The newest such item is the one the hold names.
-fn failed_on_items(s: &mut FullRunState, r: &Running, res: &FullRunResult, found: &[Found], now: u64) -> Told {
-    if s.held_since == 0 {
+/// again has its holder told instead. The newest such item is the one the hold names. With Install: Right away (#1731)
+/// their commits were taken back off main (`back`, take_back.rs): all of them, and nothing holds the install or shuts
+/// main; the app goes back to the last commit that passed.
+fn failed_on_items(s: &mut FullRunState, r: &Running, res: &FullRunResult, found: &[Found], now: u64, back: &crate::desk::hub::landing::take_back::Back) -> Told {
+    if back.all() {
+        (s.held_since, s.taken_back) = (0, r.at.clone());
+    } else if s.held_since == 0 {
         s.held_since = now;
+    }
+    if back.tried && !s.good().is_empty() {
+        if let Some(from) = found.iter().find(|(_, it, _)| it.is_some()).map(|(c, ..)| c.commit.clone()) {
+            (s.back_to, s.back_from) = (s.good().to_string(), from);
+            s.back_after = back.done.last().map(|(.., b)| b.clone()).unwrap_or_default();
+        }
     }
     let mut told = Told::line(ChangeKind::FullRunFailed, String::new());
     let (one, mut said, mut newest) = (found.len() == 1, Vec::new(), String::new());
@@ -199,19 +215,37 @@ fn failed_on_items(s: &mut FullRunState, r: &Running, res: &FullRunResult, found
         let did = if twice {
             format!("#{id} was already sent back for that commit: not reopened again")
         } else if landed_with(it, &c.commit) {
-            told.reopen.push((id.clone(), format!("the full run of main failed after it landed ({failed})"), tail_words(res)));
+            told.reopen.push((id.clone(), format!("the full run of main failed after it landed ({failed})"), format!("{}{}", tail_words(res), back.words_for(id))));
             format!("#{id} is open again with its holder; the other items stay landed")
         } else {
-            let words = format!("Desk item #{id} ({}): the full run of main failed on its commit {} ({failed}). It is open with you already: fix that within #{id} too.{}", it.title, short(&c.commit), tail_words(res));
+            let words = format!("Desk item #{id} ({}): the full run of main failed on its commit {} ({failed}). It is open with you already: fix that within #{id} too.{}{}", it.title, short(&c.commit), tail_words(res), back.words_for(id));
             told.note.extend(it.holder.as_ref().map(|h| (h.to().to_string(), words)));
             format!("#{id} is at work already, so it wasn't reopened; its holder was told")
         };
         said.push(format!("Commit {} ({}) broke {what}: {did}", short(&c.commit), c.subject));
     }
     s.held_item = newest.clone();
-    let shut = if crate::desk::hub::landing::main_closed::shuts(res, &|_| false) { crate::desk::hub::landing::main_closed::closed_words(Some(newest.as_str())) } else { String::new() };
-    told.words = format!("Full run failed on main: {}. {}. The app stays on the last version that passed, for 4 hours at most.{}{shut}{}", kit::failed_words(&res.failed), said.join("; "), instead_words(r), traced_words(res, found));
+    let shut = if !back.all() && crate::desk::hub::landing::main_closed::shuts(res, &|_| false) { crate::desk::hub::landing::main_closed::closed_words(Some(newest.as_str())) } else { String::new() };
+    let app = if back.all() { "" } else { " The app stays on the last version that passed, for 4 hours at most." };
+    told.words = format!("Full run failed on main: {}. {}.{app}{}{}{shut}{}", kit::failed_words(&res.failed), said.join("; "), back.lead_words(), instead_words(r), traced_words(res, found));
     told
+}
+
+/// Install: Right away (#1731): the item commits a failed run was traced to (`found`) taken back off `repo`'s main
+/// (take_back.rs), each once: one blamed before isn't taken back again. A test that failed on a commit that's no
+/// item's isn't mended by it, so main closes all the same.
+fn take_back_found(repo: &str, s: &FullRunState, found: &[Found]) -> crate::desk::hub::landing::take_back::Back {
+    let items: Vec<(String, String, String)> = found.iter().filter(|(c, ..)| !s.blamed.contains(&c.commit)).filter_map(|(c, it, _)| it.as_ref().map(|it| (it.id.clone(), c.commit.clone(), c.subject.clone()))).collect();
+    if items.is_empty() {
+        return Default::default();
+    }
+    let mut back = crate::desk::hub::landing::take_back::take_back_all(repo, &items);
+    if back.failed.is_empty() {
+        if let Some((c, ..)) = found.iter().find(|(_, it, docs)| it.is_none() && !docs) {
+            back.failed = format!("commit {} broke part of it, which is no item's", short(&c.commit));
+        }
+    }
+    back
 }
 
 /// What Activity says of failed run `r` that this Mac slept through.
@@ -308,6 +342,8 @@ impl Hub {
         if s.running.is_none() {
             self.full_run_next(desk, repo, &mut s, runner, now);
         }
+        // The app put back on the last commit that passed while it runs a change the run failed on (#1731).
+        self.app_put_back(desk, repo, &mut s, now);
         if s != was {
             kit::save(repo, &s);
         } else if !kit::result_file().exists() {
@@ -401,7 +437,8 @@ impl Hub {
             })
             .collect();
         let mut told = if found.iter().any(|(_, it, _)| it.is_some()) {
-            failed_on_items(s, r, &res, &found, now)
+            let back = if crate::desk::lands::installs_right_away(desk) { take_back_found(repo, s, &found) } else { Default::default() };
+            failed_on_items(s, r, &res, &found, now, &back)
         } else {
             failed_on_nobody(s, r, &res, &found)
         };

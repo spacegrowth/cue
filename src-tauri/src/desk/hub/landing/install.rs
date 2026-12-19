@@ -137,6 +137,8 @@ impl Hub {
             // What ran this round is kept (#1127): what passed isn't run again.
             if let Some(f) = i.finish.as_mut() {
                 f.ran = ran;
+                // Tried once by itself already (#1731): its next stop goes to the lead.
+                f.retried = fin.retried;
             }
         });
         if install {
@@ -360,6 +362,10 @@ impl Hub {
     pub(crate) fn finish_back(&self, it: &DeskItem, question: &str, step: &str, log: &str, hand_back: bool) {
         // Closed while its landing ran (#406's, closed as on main mid-bounce): nothing goes back, it's done (#551).
         if self.read(|st| st.desk.item(&it.id).is_none_or(|i| i.state == "done")) {
+            return;
+        }
+        // A stopped install tried once more by itself before anyone hears of it (#1731, retry.rs).
+        if !hand_back && self.finish_retry(&it.id, step, question, log) {
             return;
         }
         // Your Looks right before it landed (#1483) was for the work you saw: not on main yet, it waits for you again,
