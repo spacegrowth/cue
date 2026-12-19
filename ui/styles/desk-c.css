@@ -126,7 +126,8 @@
 
 /* A laptop's window: a strip of dots, each with the start of its name; what it's on is in the chat when opened. */
 @media (max-width: 1499px) {
-  .dkn-head, .dkn-cr, .dkn-s, .dkn-st, .dkn-ls, .dkn-lo, .dkn-lp, .dkn-chev, .dkn-mg :is(b, span), .dkn-ml, .dkn-alls .dkn-w, .dkn-pin:not(.on), .dkn-n .item-no { display: none; }
+  .dkn-head, .dkn-cr, .dkn-s, .dkn-st, .dkn-ls, .dkn-lo, .dkn-lp, .dkn-chev, .dkn-mg :is(b, span), .dkn-ml, .dkn-alls .dkn-w, .dkn-pin:not(.on), .dkn-n .item-no, .dkn-ss > .dkn-tl { display: none; }
+  .dkn-side .dkn-ss.tl { padding-right: 2px; }
   .dkn-ss.one { flex-direction: column; padding: 8px 2px; }
   .dkn-mg.dkn-sg { padding: 6px 0 0; }
   .dkn-lead, .dkn-ss { align-items: center; padding: 8px 2px; }
@@ -239,13 +240,18 @@
 .dkn-kp i { align-self: stretch; height: 6px; border-radius: 3px; background: var(--line); }
 .dkn-kp.done i { background: var(--accent); }
 
-/* Time left (#1748, option A of #1744): the top right of each item's row in Items (over its strip), in plain words on
-   one line, always how much longer; not on session rows (#1756). The Desk's line at the Items card's top right. */
+/* Time left (#1748, option A of #1744): the top right of each item's row (over its strip) and of a working session's
+   row, in plain words, a small line under; amber when running long. The Desk's line at the Items card's top right. */
 .dkn-pl:has(> .dkn-tl) { align-self: stretch; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
-.dkn-tl { display: block; align-self: flex-end; flex: none; text-align: right; white-space: nowrap; font-size: var(--type-small); line-height: var(--type-small-lh); font-weight: 400; }
-.dkn-tl > b { font-weight: 600; }
-.dkn-tl > span { color: var(--muted); }
+.dkn-tl { display: flex; flex-direction: column; align-items: flex-end; align-self: flex-end; flex: none; text-align: right; white-space: nowrap; }
+.dkn-tl > b { font-size: var(--type-small); line-height: var(--type-small-lh); font-weight: 600; }
+.dkn-tl > span { font-size: var(--type-label); line-height: var(--type-label-lh); color: var(--muted); }
+.dkn-tl.long > b { color: var(--amber); }
 .dkn-row.on:not(.dkn-b-blocked *) .dkn-tl > span { color: var(--on-sel); opacity: .8; }
+.dkn-ss.tl { position: relative; padding-right: 86px; }
+.dkn-ss > .dkn-tl { position: absolute; top: 8px; right: 10px; }
+.dkn-ss > .dkn-tl > span { color: var(--on-bg-muted); }
+.dkn-ss.on > .dkn-tl > span { color: var(--on-sel); opacity: .8; }
 .dkn-tl-all { margin-left: auto; align-self: center; font-size: var(--type-small); line-height: var(--type-small-lh); font-weight: 600; white-space: nowrap; }
 .dkn-kt { font: var(--type-label) var(--sans); line-height: 1.2; color: var(--muted); white-space: nowrap; min-height: 1.2em; font-variant-numeric: tabular-nums; }
 .dkn-kp.cur .dkn-kt { color: var(--ink); font-weight: 700; }

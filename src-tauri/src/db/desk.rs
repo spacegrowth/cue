@@ -492,21 +492,6 @@ pub fn desk_done_page(project: &str, before: Option<(u64, &str)>, take: u32) -> 
 
 /// Every item `project` has, done ones too, oldest first ("" for every Desk's): All items (#1024) filters them in the
 /// window.
-/// Items finished (to check or done) since `since_ms`, for how long each step took (#1756, desk/hub/core/time_left.rs):
-/// each one's kind, title and its first round's step stamps (a round sent back starts again: its first is the whole).
-pub fn desk_step_history(since_ms: u64) -> Vec<(String, String, Vec<u64>)> {
-    with(|c| {
-        let mut q = c.prepare(
-            "SELECT json_extract(data, '$.kind'), json_extract(data, '$.title'),
-                    COALESCE(json_extract(data, '$.backs[0].steps'), json_extract(data, '$.steps'))
-             FROM desk_items WHERE state IN ('done', 'to_check') AND updated_ms >= ?1",
-        )?;
-        let rows = q.query_map(params![since_ms as i64], |r| Ok((r.get::<_, Option<String>>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, Option<String>>(2)?)))?;
-        Ok(rows.flatten().filter_map(|(k, t, s)| Some((k.unwrap_or_default(), t.unwrap_or_default(), serde_json::from_str::<Vec<u64>>(&s?).ok()?))).collect())
-    })
-    .unwrap_or_default()
-}
-
 pub fn desk_all_items(project: &str) -> Vec<DeskItem> {
     with(|c| {
         let mut q = c.prepare("SELECT data FROM desk_items WHERE ?1 = '' OR project = ?1 ORDER BY rowid")?;

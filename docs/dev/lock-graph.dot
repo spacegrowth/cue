@@ -40,7 +40,6 @@ digraph locks {
   "the hub's store" -> "landing full run";
   "the hub's store" -> "landing now";
   "the hub's store" -> "leads sweeping for Away";
-  "the hub's store" -> "time_left";
   "typing gate" -> "CLAUDE";
   "typing gate" -> "DB";
   "typing gate" -> "FEEDS";
@@ -75,7 +74,6 @@ digraph locks {
   "typing gate" -> "state drawn";
   "typing gate" -> "state sent";
   "typing gate" -> "the hub's store";
-  "typing gate" -> "time_left";
   "typing gate" -> "typing gate line";
   "typing gate" -> "typing gates";
   "working out found words" -> "found words";

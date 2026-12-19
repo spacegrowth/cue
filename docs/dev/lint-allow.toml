@@ -44,16 +44,6 @@ to = "leads sweeping for Away"
 reason = "a redraw (snapshot → desk_view → away_view) can run under a send's typing gate; leads sweeping for Away is a leaf, held only to look up or change one entry"
 
 [[lock_order]]
-from = "the hub's store"
-to = "time_left"
-reason = "desk/hub/core/time_left.rs: desk_view and next_change read the step history while the store is held, for each item's time left (#1756); time_left is a leaf, held only to copy its Arc or put a new one, and the database read happens on its own thread with no lock held"
-
-[[lock_order]]
-from = "typing gate"
-to = "time_left"
-reason = "a redraw (snapshot → build_snapshot → time_left::refresh, #1756) can run under a send's typing gate; time_left is a leaf, held only to see whether the history is due to be read again and mark it read, the read itself on its own thread"
-
-[[lock_order]]
 from = "typing gate"
 to = "Mac stay-awake"
 reason = "a redraw (draw → desk_keep_awake, #1547) can run under a send's typing gate; Mac stay-awake is a leaf, held only to note who wants the Mac awake and start or end its caffeinate, no other lock taken under it"
