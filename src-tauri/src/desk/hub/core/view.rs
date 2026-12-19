@@ -624,10 +624,6 @@ fn card_view(st: &Store, desk: &str) -> Value {
             json!({ "key": key, "k": k, "v": v, "said": said.iter().find(|(_, rows)| rows.iter().any(|r| r == key)).map(|(id, _)| id), "at": ch["at"], "how": ch["how"], "was": ch["was"], "pick": pick(key) })
         })
         .collect();
-    // Settings the card has no row for, as the lead last changed them (#1747): drawn only as the chat's Settings row.
-    let said_of = |key: &str| said.iter().find(|(_, rows)| rows.iter().any(|r| r == key)).map(|(id, _)| id.clone());
-    let others = changed.as_object().into_iter().flatten().filter(|(key, ch)| key.starts_with("x:") && ch["k"].is_string());
-    let rows: Vec<Value> = rows.into_iter().chain(others.map(|(key, ch)| json!({ "key": key, "k": ch["k"], "v": ch["v"], "said": said_of(key), "at": ch["at"], "how": ch["how"], "was": ch["was"], "pick": Value::Null }))).collect();
     json!({ "rows": rows })
 }
 

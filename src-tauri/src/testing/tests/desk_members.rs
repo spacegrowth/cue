@@ -1,6 +1,5 @@
 //! A Desk's own list of sessions (desk/hub/core/desk.rs `desk_set_member`, `UseAsk`): its lead routes to those (and new); a
-//! ROUTE to another session of the project puts it on the Desk at once, with Undo (#1747); an older card that asked
-//! you first still works: a yes puts it on the Desk and makes the route.
+//! ROUTE to another session of the project asks you first, and a yes puts it on the Desk and makes the route.
 
 use super::desk::desk;
 use super::team::lead;
@@ -52,57 +51,34 @@ fn answer(w: &World, id: &str, question: &str, choice: &str) {
     w.settle();
 }
 
-/// A card asking you before a route to a session off the Desk, as builds before #1747 opened one and a restart keeps:
-/// item `id` to cue-teams (`h`). Its (id, question).
-fn asked_before(w: &World, project: &str, d: &str, h: &str, id: &str) -> (String, String) {
-    let u = crate::desk::hub::core::members::UseAsk { lead: d.into(), project: project.into(), sid: h.into(), name: "cue-teams".into(), item: id.into(), to: "cue-teams".into(), after: None, why: "it made the header".into() };
-    w.hub().desk_ask_first(vec![u]);
-    w.settle();
-    asks(w, d).into_iter().find(|(_, q)| q.starts_with("Use cue-teams")).expect("the card")
-}
-
-/// The lead adds a session that isn't on the Desk itself (#1747): its ROUTE puts it on the Desk and routes, no card;
-/// the Desk's Decisions list it, and Undo takes it back off, the lead told.
 #[test]
-fn a_route_to_a_session_off_the_desk_adds_it_at_once_with_undo() {
+fn a_route_to_a_session_off_the_desk_asks_first_and_yes_adds_it_and_routes() {
     let w = World::new();
     let (h, project, d) = off_desk(&w);
     assert_eq!(members(&w, &project), vec![d.clone()], "a lead is on its Desk; cue-teams isn't");
     ends(&w, &d, "ITEM: bug | Header jumps | done when: it stays put\nROUTE: #new -> cue-teams | why: it made the header");
-    assert!(asks(&w, &d).iter().all(|(_, q)| q.is_empty()), "nothing asked: {:?}", asks(&w, &d));
+    let it = header(&w, &project);
+    assert_eq!(it["state"], "new", "not routed yet: {it}");
+    assert!(it["holder"].is_null());
+    assert!(!sent_to(&w, &h).iter().any(|t| t.contains("Header jumps")), "cue-teams isn't sent it before you say yes");
+    let a = asks(&w, &d);
+    assert_eq!(a.len(), 1, "{a:?}");
+    let (card, q) = &a[0];
+    assert!(q.starts_with("Use cue-teams for #") && q.contains("Header jumps") && q.contains("isn't on the Desk"), "{q}");
+
+    // Said again in a later turn: still one card.
+    ends(&w, &d, "ROUTE: #1 -> cue-teams | why: it made the header");
+    assert_eq!(asks(&w, &d).len(), 1);
+
+    answer(&w, card, q, "Yes, add it to the Desk");
+    assert!(asks(&w, &d).is_empty());
     assert_eq!(members(&w, &project), vec![d.clone(), h.clone()]);
-    assert!(crate::db::desk_members().contains(&(project.clone(), h.clone())), "saved");
     let it = header(&w, &project);
     assert_eq!(it["state"], "working", "{it}");
     assert_eq!(it["holder"]["name"], "cue-teams");
     assert!(sent_to(&w, &h).iter().any(|t| t.contains("Header jumps")), "routed: {:?}", sent_to(&w, &h));
-    let id = it["id"].as_str().unwrap().to_string();
-    let call = desk(&w, &project)["decisions"].as_array().unwrap().iter().find(|x| x["text"].as_str().is_some_and(|t| t.starts_with("Added cue-teams to the Desk for #"))).cloned().expect("listed in the Decisions");
-    assert_eq!((call["item_id"].as_str(), call["undo"].as_str()), (Some(id.as_str()), Some("can")), "{call}");
-
-    // Undo: off the Desk again, the lead told; the item stays with it.
-    w.hub().desk_undo(call["id"].as_str().unwrap()).unwrap();
-    w.settle();
-    assert_eq!(members(&w, &project), vec![d.clone()]);
-    assert!(!crate::db::desk_members().contains(&(project.clone(), h.clone())), "saved off");
-    assert!(sent_to(&w, &d).iter().any(|t| t.starts_with("The user undid: Added cue-teams to the Desk")), "{:?}", sent_to(&w, &d));
-    assert!(w.hub().desk_undo(call["id"].as_str().unwrap()).is_err(), "undone once");
-}
-
-/// A card from before #1747 still works: yes adds the session and routes.
-#[test]
-fn an_older_card_asking_first_still_adds_it_and_routes_on_yes() {
-    let w = World::new();
-    let (h, project, d) = off_desk(&w);
-    ends(&w, &d, "ITEM: bug | Header jumps | done when: it stays put");
-    let id = header(&w, &project)["id"].as_str().unwrap().to_string();
-    let (card, q) = asked_before(&w, &project, &d, &h, &id);
-    assert!(q.contains("Header jumps") && q.contains("isn't on the Desk"), "{q}");
-    answer(&w, &card, &q, "Yes, add it to the Desk");
-    assert!(asks(&w, &d).is_empty());
-    assert_eq!(members(&w, &project), vec![d.clone(), h.clone()]);
-    assert_eq!(header(&w, &project)["holder"]["name"], "cue-teams");
     assert!(sent_to(&w, &d).iter().any(|t| t.contains("cue-teams is on the Desk now")), "the lead is told: {:?}", sent_to(&w, &d));
+    assert!(crate::db::desk_members().contains(&(project.clone(), h.clone())), "saved");
 }
 
 /// A yes to a route that can't be made any more (here the item was dropped meanwhile): the lead is told why, not
@@ -111,9 +87,10 @@ fn an_older_card_asking_first_still_adds_it_and_routes_on_yes() {
 fn yes_to_a_route_that_cant_be_made_now_tells_the_lead_why() {
     let w = World::new();
     let (h, project, d) = off_desk(&w);
-    ends(&w, &d, "ITEM: bug | Header jumps | done when: it stays put");
+    ends(&w, &d, "ITEM: bug | Header jumps | done when: it stays put\nROUTE: #new -> cue-teams | why: it made the header");
+    assert!(!sent_to(&w, &d).iter().any(|t| t.starts_with("Asked:")), "the card asks; the lead isn't told so too");
     let id = header(&w, &project)["id"].as_str().unwrap().to_string();
-    let (card, q) = asked_before(&w, &project, &d, &h, &id);
+    let (card, q) = asks(&w, &d).remove(0);
     w.hub().desk_item_act(&id, "drop", "").unwrap();
     w.settle();
     answer(&w, &card, &q, "Yes, add it to the Desk");
@@ -126,13 +103,10 @@ fn yes_to_a_route_that_cant_be_made_now_tells_the_lead_why() {
 #[test]
 fn a_refused_route_said_while_the_lead_asks_you_something_comes_in_its_next_desk_block() {
     let w = World::new();
-    let (h, project, d) = off_desk(&w);
-    // A card in the lead's name is up (one from before #1747); the route said meanwhile is refused.
-    ends(&w, &d, "ITEM: bug | Header jumps | done when: it stays put");
-    let id = header(&w, &project)["id"].as_str().unwrap().to_string();
-    asked_before(&w, &project, &d, &h, &id);
+    let (_h, project, d) = off_desk(&w);
     let before = sent_to(&w, &d).len();
-    ends(&w, &d, "ROUTE: #99 -> cue-teams");
+    // One route opens a card in the lead's name (cue-teams isn't on the Desk); the other is refused.
+    ends(&w, &d, "ITEM: bug | Header jumps | done when: it stays put\nROUTE: #new -> cue-teams | why: it made the header\nROUTE: #99 -> cue-teams");
     assert_eq!(asks(&w, &d).len(), 1);
     assert_eq!(sent_to(&w, &d).len(), before, "it can't be sent while the card is up: {:?}", sent_to(&w, &d));
     let (block, failed) = w.hub().desk_summary(&project, &d, false);
@@ -146,9 +120,8 @@ fn a_refused_route_said_while_the_lead_asks_you_something_comes_in_its_next_desk
 fn no_leaves_the_item_and_the_desk_as_they_were() {
     let w = World::new();
     let (h, project, d) = off_desk(&w);
-    ends(&w, &d, "ITEM: bug | Header jumps");
-    let id = header(&w, &project)["id"].as_str().unwrap().to_string();
-    let (card, q) = asked_before(&w, &project, &d, &h, &id);
+    ends(&w, &d, "ITEM: bug | Header jumps\nROUTE: #new -> cue-teams | why: it made the header");
+    let (card, q) = asks(&w, &d).remove(0);
     answer(&w, &card, &q, "No");
     assert_eq!(header(&w, &project)["state"], "new");
     assert!(!members(&w, &project).contains(&h));

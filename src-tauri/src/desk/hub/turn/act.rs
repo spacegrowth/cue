@@ -950,10 +950,6 @@ impl Hub {
         if let Some(r) = self.desk_undo_done_when(id) {
             return r;
         }
-        // A session the lead added to the Desk (#1747): taken back off here.
-        if let Some(r) = self.desk_undo_member(id) {
-            return r;
-        }
         // A notice Cue set from your words (#1761): taken off here.
         if let Some(r) = self.desk_undo_notify(id) {
             return r;
