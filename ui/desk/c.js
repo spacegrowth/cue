@@ -530,7 +530,7 @@ function deskCRow(i, working = false) {
   const where = working === true && deskCManyMachines(deskOf(i.project));
   const machHtml = where ? deskCMachLineHtml(i) || machWords("this Mac") : "", subHtml = deskCSub(i, where);
   const whereHtml = where ? `<span class="dkn-where">${machHtml}</span>` : "";
-  return `<div class="dk-it dkn-row${on ? " on" : ""}${i.state === "needs_you" ? " ask" : ""}${deskCQuietIds.has(i.id) ? " quiet" : ""}${(deskToCheck(i) && deskLooksSoon.has(i.id)) || deskCStays(i) ? " soon" : ""}${deskLeaveStyle(i.id)}" role="button" tabindex="0" data-desk-item="${esc(i.id)}"><div class="dkn-t"><span class="dkn-tt">${esc(i.title)}</span>${deskCLine(i)}<span class="dkn-sub">${subHtml}</span>${whereHtml}</div><div class="dkn-pl">${deskTlRowHtml(i)}${deskCStrip(i)}</div>${deskCOk(i)}${deskCRowMore(i)}${deskWaitedHtml(i)}</div>`;
+  return `<div class="dk-it dkn-row${on ? " on" : ""}${i.state === "needs_you" ? " ask" : ""}${deskCQuietIds.has(i.id) ? " quiet" : ""}${(deskToCheck(i) && deskLooksSoon.has(i.id)) || deskCStays(i) ? " soon" : ""}${deskLeaveStyle(i.id)}" role="button" tabindex="0" data-desk-item="${esc(i.id)}"><div class="dkn-t"><span class="dkn-tt">${deskRowBellHtml(i)}${esc(i.title)}</span>${deskCLine(i)}<span class="dkn-sub">${subHtml}</span>${whereHtml}</div><div class="dkn-pl">${deskTlRowHtml(i)}${deskCStrip(i)}</div>${deskCOk(i)}${deskCRowMore(i)}${deskWaitedHtml(i)}</div>`;
 }
 /** A row's ⋯ (#839): Start now, Park, Pause or Resume (#982; any state, #1727) and Drop (page.js deskRowMoreItems), without opening the item. Shown as you point
  *  at the row and on the open one (desk-c.css .dkn-rwrap); "" when nothing fits. */
@@ -575,7 +575,7 @@ function deskCLow(i, line) {
   const machLineHtml = machHtml && ended ? `<div class="dkn-a3">${deskCMachLineHtml(i)}</div>` : "";
   // Its way (#1482), unless it's done: a done item's line already starts with the way it landed by (deskCDoneLine).
   const wayTagHtml = ended ? "" : deskCWay(i), wayHtml = wayTagHtml ? `<span class="mach-dot" aria-hidden="true">·</span>${wayTagHtml}` : "";
-  return `<div class="dk-it dkn-nx${on ? " on" : deskQaLandedBand(i)}" role="button" tabindex="0" data-desk-item="${esc(i.id)}"><div class="dkn-a1"><span class="dkn-tx">${esc(i.title)}</span></div><div class="dkn-a2">${deskCNum(i)}${mach}${wayHtml}${line ? `<span>${line}</span>` : ""}</div>${machLineHtml}${deskCRowMore(i)}</div>`;
+  return `<div class="dk-it dkn-nx${on ? " on" : deskQaLandedBand(i)}" role="button" tabindex="0" data-desk-item="${esc(i.id)}"><div class="dkn-a1"><span class="dkn-tx">${deskRowBellHtml(i)}${esc(i.title)}</span></div><div class="dkn-a2">${deskCNum(i)}${mach}${wayHtml}${line ? `<span>${line}</span>` : ""}</div>${machLineHtml}${deskCRowMore(i)}</div>`;
 }
 /** A done item's line: the way it landed by (on a Desk with more than one), how long it took and when it landed. */
 function deskCDoneLine(i) {

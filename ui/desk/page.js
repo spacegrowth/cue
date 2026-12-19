@@ -230,7 +230,7 @@ function deskChat(d) {
   const helloHtml = deskHelloRowHtml(d, s);
   // The Desk's settings (#1734, option A1 of #1733): not pinned. The hello ends with them (under the lead's first
   // reply once it's gone), and a setting the lead changes is a Settings row with Undo, once, at its time.
-  const extra = [...deskActRows(d, s), ...deskAwcRows(d), ...deskAwayReplyRows(d, s), ...deskSetRows(d), ...deskHelloSetRows(d, s, !!helloHtml)];
+  const extra = [...deskActRows(d, s), ...deskAwcRows(d), ...deskAwayReplyRows(d, s), ...deskSetRows(d), ...deskNotifyRows(d), ...deskHelloSetRows(d, s, !!helloHtml)];
   const rows = top + (s ? deskChatRows(s, { extra, you: deskLeadNote, pending: mine, noOlder: !!top, band })
     : mine.map((o) => outboxRow(o, null, o.key)).join(""));
   // Where the lead is now (working on what, its latest step, stuck, compacting), as under any session's chat. Not while
@@ -899,8 +899,9 @@ function deskMoreItems(i) {
   const m = (act, label) => `<button role="menuitem" data-desk-act="${act}" data-id="${esc(i.id)}"><span>${esc(label)}</span></button>`;
   const mi = (html) => html.replace("<button ", '<button role="menuitem" ');
   const first = i.after && deskItem(i.project, i.after);
-  // Pause (or Resume) and Park on every item not done or parked, whatever its state (#1727).
-  const pp = deskPauseParkMi(i);
+  // Pause (or Resume) and Park on every item not done or parked, whatever its state (#1727); Tell me when it lands
+  // before them while it can still take one (#1761).
+  const pp = deskNotifyMi(i) + deskPauseParkMi(i);
   return i.state === "done" ? ""
     : deskToCheck(i) ? pp
     : (i.state === "new" || i.state === "queued") && !i.holder && i.start_failed ? m("start_now", "Retry") + pp
@@ -927,7 +928,7 @@ function deskRowMoreItems(i) {
   const start = i.state === "held" ? m("start_now", "Start")
     : i.state === "new" || i.state === "queued" ? m("start_now", "Start now")
     : deskCanRestart(i) && !i.paused ? m("start_now", "Start now") : "";
-  return start + deskPauseParkMi(i) + deskDropMi(i);
+  return start + deskNotifyMi(i) + deskPauseParkMi(i) + deskDropMi(i);
 }
 /** Drop this item as a choice in an item's ⋯ (#847): two presses, as the button was; the first arms it ("Drop it",
  *  in red) and leaves the menu open (act.js deskAct). */

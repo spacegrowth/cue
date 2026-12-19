@@ -269,8 +269,12 @@ src-tauri/src/desk/hub/away/**                 rust @away
 src-tauri/src/desk/hub/stall/**                rust @stall
 src-tauri/src/desk/hub/theirs/**               rust @theirs
 src-tauri/src/desk/hub/lead/**                 rust @lead
-src-tauri/src/desk/hub/lead/*inbox.rs          rust inbox_desk inbox_desk_risk
-src-tauri/src/desk/hub/lead/send.rs            rust inbox_desk_risk
+src-tauri/src/desk/hub/lead/*inbox.rs          rust inbox_desk inbox_desk_risk desk_notify
+src-tauri/src/desk/hub/lead/send.rs            rust inbox_desk_risk desk_notify
+src-tauri/src/desk/hub/lead/notify.rs          rust desk_notify inbox_desk
+src-tauri/src/desk/notify_ask.rs               rust desk_notify
+src-tauri/src/desk/model/inbox_when.rs         rust desk_notify inbox_desk
+src-tauri/src/testing/tests/desk_notify.rs     rust desk_notify
 src-tauri/src/desk/feed.rs                     rust desk_feed desk_full_run
 src-tauri/src/desk/across.rs                   rust desk_across
 src-tauri/src/desk/holds.rs                    rust @holds

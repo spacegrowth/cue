@@ -165,4 +165,7 @@ pub struct DeskRun {
     pub install_last_step: Option<(String, String)>,
     /// The Desk whose lead asked for an install (INSTALL: main): (its tag, that Desk). Not saved.
     pub install_lead_desk: Option<(String, String)>,
+    /// You asked a lead to tell you when it lands without naming an item it could be (#1761): lead → (when, your
+    /// words). Its reply's item settles which (desk/hub/lead/notify.rs `reply_said`). Not saved.
+    pub notify_wait: HashMap<String, (u64, String)>,
 }

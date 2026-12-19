@@ -120,6 +120,15 @@ kbd { font: 600 var(--type-label)/var(--type-label-lh) var(--mono); padding: 2px
 .dk-setrow-was { text-decoration: line-through; color: var(--muted); }
 .dk-setrow-m { display: flex; align-items: center; gap: 8px; flex: none; color: var(--muted); }
 .dk-setrow-done { color: var(--muted); }
+/* Cue set "tell me when it lands" from your words (#1761): one line in the lead's chat, as a Settings row is. */
+.dk-ntrow { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-tray); background: var(--panel); color: var(--accent); font-size: var(--type-small); line-height: var(--type-small-lh); }
+.dk-ntrow-t { flex: 1; min-width: 0; color: var(--ink); }
+.dk-ntrow-m { display: flex; align-items: center; gap: 8px; flex: none; color: var(--muted); }
+.dk-ntrow-done { color: var(--muted); }
+/* Its toggle in an item's ⋯ menus (#1761): the bell, lit in the accent while on. */
+.dk-givemenu button.dk-mi-notify { align-items: center; }
+.dk-givemenu button.dk-mi-notify > span { font-weight: 600; }
+.dk-mi-notify.on svg { color: var(--accent); }
 /* "Getting ready" on a new Desk, the line under the tabs (#1734), as the where line is drawn (desk-where.css). */
 .dk-ready { flex: none; display: flex; align-items: center; gap: 8px; padding: 7px var(--pane-pad); border-bottom: 1px solid var(--line); font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); white-space: nowrap; }
 .dk-ready-ring { flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--muted); }

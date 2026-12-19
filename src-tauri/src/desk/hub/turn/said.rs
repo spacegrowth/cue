@@ -111,6 +111,7 @@ fn lead_said(st: &mut Store, project: &str, lsid: &str, text: &str, read: Read<'
     }
     started_after_queued(st, &mut r.answers, fx);
     r.answers.extend(crate::desk::hub::lead::inbox::when_said(st, project, lsid, text, now, fx));
+    r.answers.extend(crate::desk::hub::lead::notify::reply_said(st, project, lsid, &r.items, text, now, fx));
     let by = r.by();
     lead_said_end(st, project, &by, text, (r.answers, r.back), now, fx);
 }
@@ -879,7 +880,9 @@ impl Hub {
         // And a lead's line in a form Cue skips (`## ITEM:`, `Item:`, #1583; in a code block or quote, #1597): it's told so.
         let lead = || self.read(|st| st.desk.lead_of(sid).is_some());
         let skipped = || !parse::unread_lines(text).is_empty() || !parse::blocked_lines(text).is_empty();
-        let said = text.lines().any(|l| desk_line_start(l) || parse::route_like(l)) || ((text.contains("INBOX:") || skipped()) && lead());
+        // And a lead's reply to your "tell me when it lands" that named no item (#1761): the reply settles which.
+        let notify = || self.read(|st| st.desk.run.notify_wait.contains_key(sid));
+        let said = text.lines().any(|l| desk_line_start(l) || parse::route_like(l)) || ((text.contains("INBOX:") || skipped() || notify()) && lead());
         let (held, done_held) = self.read(|st| (crate::desk::hub::stall::stall::at_work_with(st, sid), st.desk.run.done_held.contains_key(sid)));
         // Items it was answering your question on (#475): settled as its turn ends (desk/hub/turn/asked.rs).
         let asked: Vec<String> = self.read(|st| st.desk.items.iter().filter(|i| i.asked.is_some() && i.holder.as_ref().is_some_and(|h| h.is(sid))).map(|i| i.id.clone()).collect());

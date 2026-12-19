@@ -17,6 +17,7 @@ pub(crate) mod machine_add;
 pub(crate) mod stop_lead;
 pub(crate) mod fits;
 pub(crate) mod inbox;
+pub(crate) mod notify;
 pub(crate) mod risk_inbox;
 pub(crate) mod lead_place;
 

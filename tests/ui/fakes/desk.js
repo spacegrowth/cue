@@ -288,6 +288,14 @@ CueBridge.area("desk", (w) => {
         w.changed();
         return it;
       }
+      // Tell me when it lands on its page or ⋯ (#1761, desk/hub/lead/notify.rs desk_notify_set): on, a notice of yours
+      // waits on it; off, every notice on it goes.
+      if (act === "notify_on" || act === "notify_off") {
+        if (act === "notify_on" && !(it.inbox_when || []).some((x) => x.by_you)) it.inbox_when = [...(it.inbox_when || []), { title: "", body: "", lead_sid: "", at_ms: w.now(), by_you: true }];
+        if (act === "notify_off") delete it.inbox_when;
+        w.changed();
+        return it;
+      }
       // A question on an item to check or done (#475): to its holder with Cue's words around it, as asked.rs sends it;
       // the item back at work while it answers.
       if (act === "note" && ["to_check", "done"].includes(it.state) && it.holder && /\?\s*$/.test(text || "")) {

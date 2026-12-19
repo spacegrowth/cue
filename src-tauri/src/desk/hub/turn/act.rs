@@ -881,6 +881,8 @@ impl Hub {
             "clear_land" => return self.desk_clear_and_land(id),
             "pickup_kept" => return self.desk_kept_pickup(id),
             "start_on" => return self.desk_start_on(id, text),
+            // Tell me when it lands, on its page or ⋯ (#1761).
+            "notify_on" | "notify_off" => return self.desk_notify_set(id, act == "notify_on"),
             // Cancel beside Send again (#1657, resend.rs).
             "cancel_msg" => return self.desk_cancel_msg(id, text),
             // Start now's warning answered yes (#712): its limit raised by one, then started, unless it started meanwhile.
@@ -946,6 +948,10 @@ impl Hub {
     /// Undo decision `id`, telling whoever made it the user's new `answer` (when given) to take instead.
     pub(crate) fn desk_undo_with(&self, id: &str, answer: &str) -> Result<String, String> {
         if let Some(r) = self.desk_undo_done_when(id) {
+            return r;
+        }
+        // A notice Cue set from your words (#1761): taken off here.
+        if let Some(r) = self.desk_undo_notify(id) {
             return r;
         }
         // A machine the lead added (#1641): put back here, nothing for the lead to do.

@@ -185,6 +185,11 @@
 .dkn-row.on:not(.dkn-b-blocked *) .dk-waited { color: var(--on-sel); opacity: .75; }
 .dkn-t { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .dkn-tt { font-weight: 600; font-size: var(--type-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Tell me when it lands is on (#1761): a small bell before the title, in the accent; the lit row's colour when open. */
+.dkn-bell { display: inline-flex; vertical-align: -1px; margin-right: 5px; color: var(--accent); }
+:is(.dkn-row, .dkn-nx).on:not(.dkn-b-blocked *) .dkn-bell { color: var(--on-sel); }
+/* On the green under the card (Up next) the accent is the background's own: the title's colour there. */
+.dkn-nx .dkn-bell { color: inherit; }
 .dkn-sub { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Where a Working row runs (#1639), on a line of its own under its number and holder, in that line's look. */
 .dkn-where { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -39,7 +39,7 @@ pub(crate) fn when_said(st: &mut Store, project: &str, lsid: &str, text: &str, n
             answers.push(format!("Refused: INBOX: when #{id}: #{id} has {PER_ITEM} messages waiting on it already."));
             continue;
         }
-        it.inbox_when.push(InboxWhen { title, body, lead_sid: lsid.to_string(), at_ms: now });
+        it.inbox_when.push(InboxWhen { title, body, lead_sid: lsid.to_string(), at_ms: now, ..Default::default() });
         fx.items.push(id);
     }
     answers
@@ -61,20 +61,38 @@ fn done_words(it: &DeskItem) -> (String, String) {
     (format!("{kind} #{} is done", it.id), format!("{}. {how}", it.title.trim().trim_end_matches('.')))
 }
 
-/// The messages waiting on items `ids` that are done now, taken off them: the Inbox messages to send, and the items
-/// changed (to save).
-pub(crate) fn due(st: &mut Store, ids: &[String], now: u64) -> (Vec<InboxMsg>, Vec<String>) {
-    let (mut out, mut changed) = (vec![], vec![]);
+/// The messages waiting on an item, as sent (#1761): Cue's for you go as one, and not at all beside the lead's own
+/// words, so you hear once however many times it was asked.
+fn once_each(mut ws: Vec<InboxWhen>) -> Vec<InboxWhen> {
+    let lead_words = ws.iter().any(|w| !w.by_you);
+    let mut yours = false;
+    ws.retain(|w| !w.by_you || !(lead_words || std::mem::replace(&mut yours, true)));
+    ws
+}
+
+/// The messages waiting on items `ids` that are done now, taken off them: the Inbox messages to send, the items
+/// changed (to save), and the decisions that set them from your words (#1761), no longer undoable.
+pub(crate) fn due(st: &mut Store, ids: &[String], now: u64) -> (Vec<InboxMsg>, Vec<String>, Vec<String>) {
+    let (mut out, mut changed, mut said) = (vec![], vec![], vec![]);
     for it in st.desk.items.iter_mut().filter(|it| ids.contains(&it.id) && !it.inbox_when.is_empty() && is_done(it)) {
         let (title, body) = done_words(it);
-        for (n, w) in std::mem::take(&mut it.inbox_when).into_iter().enumerate() {
+        let all = std::mem::take(&mut it.inbox_when);
+        said.extend(all.iter().map(|w| w.decision.clone()).filter(|d| !d.is_empty()));
+        for (n, w) in once_each(all).into_iter().enumerate() {
             let (t, b) = if w.title.is_empty() { (title.clone(), body.clone()) } else if w.body.is_empty() { (w.title, body.clone()) } else { (w.title, w.body) };
             let id = format!("desk:{}:when:{}:{now}:{n}", it.project, it.id);
             out.push(InboxMsg { id, kind: "msg".into(), session_id: w.lead_sid, title: t, body: b, at_ms: now, ..Default::default() });
         }
         changed.push(it.id.clone());
     }
-    (out, changed)
+    // Sent: its Undo goes once nothing it set waits any more.
+    said.sort();
+    said.dedup();
+    said.retain(|d| !st.desk.items.iter().any(|it| it.inbox_when.iter().any(|w| &w.decision == d)));
+    for d in st.desk.decisions.iter_mut().filter(|d| said.contains(&d.id) && d.undo == "can") {
+        d.undo = "none".into();
+    }
+    (out, changed, said)
 }
 
 impl Hub {
@@ -88,9 +106,9 @@ impl Hub {
             return;
         }
         let now = crate::clock::now_ms();
-        let (msgs, changed) = self.write(|st| due(st, ids, now));
+        let (msgs, changed, decisions) = self.write(|st| due(st, ids, now));
         if !changed.is_empty() {
-            self.desk_done(Effects { items: changed, ..Default::default() });
+            self.desk_done(Effects { items: changed, decisions, ..Default::default() });
         }
         for m in msgs {
             self.inbox_add(m);
