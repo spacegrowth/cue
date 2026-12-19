@@ -1,6 +1,5 @@
-//! An item's done when is yours, the "what" (#1401): the lead changes one it has already only in its reply to a message
-//! of yours, from your words. The item keeps the old text, and a call on the Desk shows the change with Undo, which puts
-//! the old text back.
+//! An item's done when (#1401): the lead may change one it has already itself (#1747). The item keeps the old text, and
+//! a call on the Desk's Decisions shows the change with Undo, which puts the old text back.
 
 use crate::desk::hub::prelude::*;
 use crate::desk::hub::core::desk::{Effects, secs};
@@ -8,23 +7,21 @@ use crate::desk::hub::stall::unstick::{quoted, yours_answered};
 use crate::desk::hub::turn::route::{By, decide};
 
 /// The lead's SEE gave item `id` (of Desk `project`, there) the done when `done_when`, different from what it has. The
-/// first one an item is given is the lead's to write. A change to one it has needs a message of yours being answered:
-/// then the old text is kept and the change is a call with Undo; otherwise refused, the lead told why.
+/// first one an item is given is just written. A change to one it has keeps the old text, and is a call with Undo.
 pub(super) fn done_when_said(st: &mut Store, project: &str, by: &By, id: &str, done_when: &str, now: u64, fx: &mut Effects) -> Result<(), String> {
     let yours = yours_answered(st, by.sid);
     let Some(it) = st.desk.item_mut(id) else { return Ok(()) };
     let old = it.done_when.trim().to_string();
-    if !old.is_empty() && yours.is_none() {
-        return Err(format!(
-            "Refused: SEE #{id}: its done when stays as it is. It's the user's: change it only in your reply to a message of theirs that adds to #{id}, from their words. Its done when is still: {old}"
-        ));
-    }
     it.done_when = done_when.into();
     it.updated = secs(now);
     fx.items.push(id.to_string());
-    let (Some(said), false) = (yours, old.is_empty()) else { return Ok(()) };
+    if old.is_empty() {
+        return Ok(());
+    }
     it.done_when_was = old.clone();
-    let what = format!("Changed #{id}'s done when on your word {}: now {}, was {}", quoted(&said), quoted(done_when), quoted(&old));
+    // The lead's own call (#1747), or on your word when it answers a message of yours: listed either way, with Undo.
+    let on = yours.map(|said| format!(" on your word {}", quoted(&said))).unwrap_or_default();
+    let what = format!("Changed #{id}'s done when{on}: now {}, was {}", quoted(done_when), quoted(&old));
     decide(st, project, Some(id.to_string()), by.name, by.sid, &what, "", now, fx);
     if let Some(d) = st.desk.decisions.last_mut() {
         // A call of yours made by the lead: on the Decisions list, Undo putting the old text back (done_when_undone).
