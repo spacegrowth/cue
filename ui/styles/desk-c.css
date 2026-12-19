@@ -160,7 +160,10 @@
 /* Strip (K, #751): Item, Progress (a 180px strip), Now. */
 /* Item and its sentence, the strip, the ✓ right of it (#915: its own column, so it sits in one spot on every row
    however long the sentence), and a narrow column, always kept, for the row's ⋯ (#839): it shows without moving anything in the row. */
-.dkn-th, .dkn-row { display: grid; grid-template-columns: minmax(130px, 1fr) 180px 24px 24px; gap: 0 12px; align-items: center; }
+/* The strip's column is the same on every row (#1756): the same left edge and width, with room right of it for a
+   working row's time left, which ends at the row's right edge over the ✓ and ⋯ columns. */
+.dkn-th, .dkn-row { display: grid; grid-template-columns: minmax(130px, 1fr) 180px 60px 24px 24px; gap: 0 12px; align-items: center; }
+.dkn-th { grid-template-columns: minmax(130px, 1fr) 180px 96px 24px; }
 .dkn-okc { display: flex; align-items: center; justify-content: center; }
 .dkn-th { align-items: end; padding: 10px 8px 8px 16px; border-bottom: 1px solid var(--line); font-size: var(--type-label); line-height: var(--type-label-lh); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .dkn-th > span:last-child { text-align: right; }
@@ -244,23 +247,30 @@
 
 /* Time left (#1748, option A of #1744): the top right of each item's row in Items (in one row with its strip), in plain words on
    one line, always how much longer; not on session rows (#1756). The Desk's line at the Items card's top right. */
-.dkn-row:has(.dkn-tl) { grid-template-columns: minmax(130px, 1fr) max-content 24px 24px; }
-/* One row (#1756): the strip, then the time right after it at the row's far right, level with the title. The time
-   keeps room for its usual words, so the strips of rows under each other start in the same place. */
-.dkn-pl:has(> .dkn-tl) { align-self: start; display: flex; flex-direction: row-reverse; align-items: flex-start; justify-content: flex-start; gap: 10px; }
+/* One row (#1756): the strip in its column, the time at the row's far right, both level with the title. */
+.dkn-pl:has(> .dkn-tl) { align-self: start; display: flex; flex-direction: row-reverse; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .dkn-pl:has(> .dkn-tl) > .dkn-ks { flex: none; margin-top: 6px; }
-/* Wide Items: the time ends at the row's right edge, over the ✓ and ⋯ columns; those sit on the line under it. */
+/* Wide Items: every row's strip starts on the title's line; the ✓ and ⋯ keep their columns. A row with a time left
+   has it over those columns, and they sit on the line under it. */
 @container dkn (width > 620px) {
+  .dkn-row > .dkn-pl { grid-column: 2; align-self: start; }
+  .dkn-row > .dkn-pl > .dkn-ks { margin-top: 6px; }
+  .dkn-row > .dkn-okc { grid-column: 4; }
+  .dkn-row > .dkn-rwrap { grid-column: 5; }
   .dkn-row:has(.dkn-tl) > .dkn-t { grid-row: 1 / span 2; }
   .dkn-row:has(.dkn-tl) > .dkn-pl { grid-column: 2 / -1; grid-row: 1; }
-  .dkn-row:has(.dkn-tl) > .dkn-okc { grid-column: 3; grid-row: 2; }
-  .dkn-row:has(.dkn-tl) > .dkn-rwrap { grid-column: 4; grid-row: 2; }
+  .dkn-row:has(.dkn-tl) > :is(.dkn-okc, .dkn-rwrap) { grid-row: 2; }
 }
-.dkn-tl { display: block; flex: none; min-width: 92px; text-align: right; white-space: nowrap; font-size: var(--type-small); line-height: 18px; font-weight: 400; }
+.dkn-tl { display: block; flex: none; text-align: right; white-space: nowrap; font-size: var(--type-small); line-height: 18px; font-weight: 400; }
 .dkn-tl > b { font-weight: 600; }
 .dkn-tl > span { color: var(--muted); }
 .dkn-row.on:not(.dkn-b-blocked *) .dkn-tl > span { color: var(--on-sel); opacity: .8; }
-.dkn-tl-all { margin-left: auto; align-self: center; font-size: var(--type-small); line-height: var(--type-small-lh); font-weight: 600; white-space: nowrap; }
+/* The Desk's line (#1756): the bottom right of the Items card, on its "↓ N more" line when that shows (pulled up over
+   it, which keeps the button the list's next element), on a line of its own at the card's foot when it doesn't. */
+.dkn-tl-all { flex: none; align-self: flex-end; padding: 8px 16px 10px; font-size: var(--type-small); line-height: var(--type-small-lh); font-weight: 600; white-space: nowrap; pointer-events: none; }
+.dkn-tl-all[hidden] { display: none; }
+.dkn-more:not([hidden]) + .dkn-tl-all { margin-top: calc(-18px - var(--type-small-lh)); }
+.dkn-more[hidden] + .dkn-tl-all { margin-top: auto; }
 .dkn-kt { font: var(--type-label) var(--sans); line-height: 1.2; color: var(--muted); white-space: nowrap; min-height: 1.2em; font-variant-numeric: tabular-nums; }
 .dkn-kp.cur .dkn-kt { color: var(--ink); font-weight: 700; }
 /* Strip: the piece under the pointer grows a little, and a small card over the page says its step and time

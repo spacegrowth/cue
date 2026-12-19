@@ -12,12 +12,3 @@ function deskNowLineFor(i) {
   if (/^Testing main/.test(l.what)) return `On main · being tested · ${step}`;
   return /^After landing/.test(l.what) ? `On main · after landing: ${step}` : /^Checking/.test(l.what) ? `Checking before it lands: ${step}` : "";
 }
-
-/** The tag in the Items head while Cue keeps the Mac awake for this Desk (#1649, desk/hub/landing/keep_awake.rs sends
- *  `awake`: "#12 lands", "all the tests run"): what it is for on hover; nothing once that ends. */
-function deskAwakeHtml(d) {
-  const why = d?.awake;
-  if (!why) return "";
-  const tip = `Cue keeps this Mac awake while ${why}, on battery too. It sleeps as usual once that ends.`;
-  return `<span class="dk-awake-tag" title="${esc(tip)}" aria-label="${esc(tip)}">Mac kept awake</span>`;
-}
