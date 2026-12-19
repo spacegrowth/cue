@@ -83,6 +83,33 @@ function gateMode(): Gate {
 	return "dangerous";
 }
 
+// How they write (Cue's Settings → Chat, #1741): the words for each choice, word for word as Cue's own
+// (src-tauri/src/reply_style.rs SHORT and FOLD; a test there checks they match). Full says nothing.
+const REPLY_STYLE: Record<string, string> = {
+	short: "How you write (Cue's setting, Short): answer in a few plain lines, the result first. No headings, tables or long lists, and no detail nobody asked for: whoever wants more will ask. Lines Cue reads (DONE:, CHECK:, DECIDED:, ITEM:, ASK:, ROUTE: and the like) still go in whole, each on a line of its own.",
+	fold: "How you write (Cue's setting, Short + full): start every reply with a few plain lines, the result first. When there's more to say, then write a line holding only <!-- full reply --> and after it the full reply, as you'd write it anyway: Cue hides that line and folds the full reply under the short lines. A reply that's short already needs no such line. Lines Cue reads (DONE:, CHECK:, DECIDED:, ITEM:, ASK:, ROUTE: and the like) still go in whole, each on a line of its own, after that line when there is one.",
+};
+
+/** The words for how this turn's reply is written, from Cue's config.json now (Short + full when it's never been set):
+ *  none under Full, with no config.json (Pi on another machine), or for a Desk lead's message (its Desk block says it). */
+export function replyStyleWords(prompt: string, configText: string | null): string {
+	if (configText == null || /^\s*<desk[ >]/.test(prompt)) return "";
+	let style = "fold";
+	try {
+		const s = JSON.parse(configText)?.reply?.style;
+		if (typeof s === "string") style = s;
+	} catch {}
+	return REPLY_STYLE[style] ?? (style === "full" ? "" : REPLY_STYLE.fold);
+}
+
+function readConfigText(): string | null {
+	try {
+		return fs.readFileSync(path.join(CUE_HOME, "config.json"), "utf8");
+	} catch {
+		return null;
+	}
+}
+
 function needsGate(toolName: string, input: any, mode: Gate): boolean {
 	if (mode === "off") return false;
 	// An MCP server's tool asks too (Claude Code asks about those).
@@ -1259,9 +1286,11 @@ export default function (pi: ExtensionAPI) {
 		return undefined;
 	});
 	// The prompt rides along so Cue's Working column can show what this session is doing.
+	// How they write goes on this turn's system prompt, so a change in Cue's Settings reaches the next message.
 	pi.on("before_agent_start", async (e, ctx) => {
 		sendEvent(ctx, "active", e.prompt ?? "");
-		return undefined;
+		const style = replyStyleWords(e.prompt ?? "", readConfigText());
+		return style ? { systemPrompt: `${e.systemPrompt}\n\n${style}` } : undefined;
 	});
 	pi.on("agent_start", async (_e, ctx) => sendEvent(ctx, "active"));
 	pi.on("agent_end", async (_e, ctx) => {

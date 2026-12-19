@@ -30,7 +30,32 @@ function untilIn(until) {
   const s = Math.max(0, Math.ceil((until - now()) / 1000));
   return !s ? "now" : s < 60 ? `in ${s}s` : s < 3600 ? `in ${Math.ceil(s / 60)}m` : `in ${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m`;
 }
-const firstLine = (s) => String(s ?? "").split("\n").find((l) => l.trim()) || "";
+// ---------- How they write (Settings → Chat, reply.style) ----------
+/** The line an agent writes alone between its short lines and its full reply when How they write is Short + full. */
+const REPLY_FOLD_LINE = /^[ \t]*<!--\s*full reply\s*-->[ \t]*$/m;
+/** Every such line, for taking them out of text that's shown. */
+const REPLY_FOLD_LINES = /^[ \t]*<!--\s*full reply\s*-->[ \t]*$/gm;
+/** A reply split at its fold line (the first): { short: the lines before it, trimmed; full: the reply after it, or null
+ *  when it has none }. One split for every place a reply shows (the chats' fold, Copy, Read, Listen). */
+function replyFold(text) {
+  const t = String(text ?? "");
+  // Only a line outside a ``` block: one shown inside code is the code's (as md() keeps it there).
+  let at = 0, fence = false, m = null;
+  for (const line of t.split("\n")) {
+    if (/^\s*```/.test(line)) fence = !fence;
+    else if (!fence && REPLY_FOLD_LINE.test(line)) { m = { index: at, len: line.length }; break; }
+    at += line.length + 1;
+  }
+  if (!m) return { short: t.trim(), full: null };
+  return { short: t.slice(0, m.index).trim(), full: t.slice(m.index + m.len).replace(/^(?:[ \t]*\n)+/, "").trimEnd() };
+}
+/** A reply as one text, its fold line out (the short lines and the full reply, a blank line between): what Copy, Send
+ *  to… and every plain-text view of a reply take. Text without the line comes back as it is. */
+function replyWhole(text) {
+  const f = replyFold(text);
+  return f.full == null ? String(text ?? "") : [f.short, f.full].filter(Boolean).join("\n\n");
+}
+const firstLine = (s) => String(s ?? "").split("\n").find((l) => l.trim() && !REPLY_FOLD_LINE.test(l)) || "";
 const shortPath = (p) => { const parts = String(p).split("/"); return parts.length > 3 ? "…/" + parts.slice(-3).join("/") : p; };
 const questions = (it) => it.tool_input?.questions || [];
 const tool = (it) => (it.tool_name || "").toLowerCase();

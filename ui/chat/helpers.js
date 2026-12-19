@@ -590,3 +590,13 @@ function scriptPane(sid, h, tab = bgTabName(sid)) {
   const foot = helperViewFoot(running, running ? `Running in the background. Its output goes to ${whose} when it ends.` : h.stopped ? `It was stopped before it ended. Its output up to then is here.` : h.failed ? `It ended with an error. The session was told, and its output is here.` : `It finished. The session was told, and its output is here.`, helperStopBtn(sid, h));
   return { bar, body, foot };
 }
+/** The chevron on a reply's "Full reply" button: pointing right while it's folded, down once open (messages.css .rf-ch). */
+const REPLY_FOLD_CHEVRON = `<svg class="rf-ch" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>`;
+/** A reply's full part under its short lines (How they write's Short + full): "▸ Full reply · N lines" (N its lines with
+ *  words), which opens `html` (`full` drawn) under a hairline. `key` says it's open (openAsks, as a voice note's +), so it
+ *  stays open across redraws. Closed, it's in the page but hidden: a Desk line it took out still goes with the reply. */
+function replyFoldHtml(key, full, html) {
+  const open = openAsks.has(key), n = String(full).split("\n").filter((l) => l.trim()).length, lines = n === 1 ? "1 line" : n + " lines";
+  return `<div class="rf${open ? " open" : ""}"><button class="rf-btn" data-ask-open="${esc(key)}" aria-expanded="${open ? "true" : "false"}">${REPLY_FOLD_CHEVRON}Full reply<span class="rf-n">· ${esc(lines)}</span></button>`
+    + `<div class="msg mg-text cv-text rf-full"${open ? "" : " hidden"}>${html}</div></div>`;
+}

@@ -334,7 +334,9 @@ function listenNext() {
   const next = all[all.findIndex((r) => r.key === l.key) + 1];
   if (!next) return listenStop();
   if (readerView?.key === l.key) readerView = { sid, key: next.key };
-  listening = { ...l, key: next.key, i: 0, n: 0, html: md(addOn.plain(next.text)), follow: true };
+  // A reply with a fold (How they write's Short + full) is heard as its short lines.
+  const said = addOn.plain(next.text), fold = replyFold(said);
+  listening = { ...l, key: next.key, i: 0, n: 0, html: md(fold.full == null ? said : fold.short), follow: true };
   renderMain();
   listenSay();
 }

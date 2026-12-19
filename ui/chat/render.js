@@ -525,11 +525,18 @@ function chatAgentHtml(c, e, n) {
   const said = withoutLogged(addOn.reply(sid, page?.lines && typeof dkNoToYou === "function" ? dkNoToYou(raw) : raw, e.at_ms), page), listen = sid && replyLong(said.text, page?.lines);
   // A Desk chat (#688): its Desk lines taken out for the count line around it; a reply of nothing but those leaves whole.
   // The lead's NOTEs and ROUTEs to its sessions are Activity's lines (#1199), never bands in its chat.
-  const draw = (run) => md(said.text, { runIn: s?.session_id, at: e.at_ms, lines: page?.lines, refs: page?.refs, run });
-  const talk = page?.lines && typeof dkReplyTake === "function" ? dkReplyTake(draw) : null;
+  // How they write's Short + full (Settings → Chat): its short lines here, the full reply folded under them.
+  const fold = replyFold(said.text), folded = !!fold.full; // a marker with nothing after it yet (still coming in): no fold
+  const drawOf = (text) => (run) => md(text, { runIn: s?.session_id, at: e.at_ms, lines: page?.lines, refs: page?.refs, run });
+  const takes = !!page?.lines && typeof dkReplyTake === "function";
+  const draw = drawOf(folded ? fold.short : said.text);
+  const talk = takes ? dkReplyTake(draw) : null;
+  const fullTalk = folded && takes ? dkReplyTake(drawOf(fold.full)) : null;
+  // A full part that was only Desk lines: nothing to open, its lines go with the reply as ever.
+  const foldHtml = !folded ? "" : fullTalk?.all ? fullTalk.html : replyFoldHtml(`${key}:full`, fold.full, fullTalk ? fullTalk.html : drawOf(fold.full)(null));
   const body = talk ? talk.html : draw(null);
   const picsHtml = thumbs(e.images) + localImages(e.text);
-  const bare = talk?.all && !split?.after && !said.after && !e.images?.length;
+  const bare = talk?.all && (!folded || fullTalk?.all) && !split?.after && !said.after && !e.images?.length;
   // A reply to your request that was only Desk lines (#1534, the hub's stamp "you"): one quiet line here in its place,
   // "Checking #1514…", never nothing; its lines are Activity's as before.
   // The lead's reply to you (#1624): the sessions its NOTEs asked for you ("Checking with cue-1604…"), a session's answer
@@ -542,7 +549,7 @@ function chatAgentHtml(c, e, n) {
   const acts = `${listen ? listenBtn(key) : ""}${listen && paged ? readBtn(key) : ""}`;
   const aboutHtml = about ? `<div class="dk-about"><span class="dk-about-k">About your question</span> “${esc(about)}”</div>` : "";
   return `<div class="cv-agent mg-agent ${n === lastAgent ? "last" : ""}${goesOn ? " dk-goes-on" : ""}"${out ? " data-dkr" : ""}${page?.noActs ? "" : fwdMark(key, e.text, project, sid)} data-at="${e.at_ms}"><div class="mg-h">${mgAgentHead(harness, it?.machine || s?.machine, e.at_ms, chatLeadWho(page))}${n === lastAgent ? toldMeta(s) : ""}</div>
-      ${aboutHtml}<div class="msg mg-text cv-text">${body}</div>${checkingHtml}${split?.after || ""}${said.after}${picsHtml}
+      ${aboutHtml}<div class="msg mg-text cv-text">${body}</div>${foldHtml}${checkingHtml}${split?.after || ""}${said.after}${picsHtml}
       ${acts ? `<div class="mg-f cv-acts">${acts}</div>` : ""}${follow}</div>`;
 }
 /** A reply's DECIDED lines that are in the chat already as their own row (the lead's crew log, team.js
@@ -560,7 +567,7 @@ function withoutLogged(said, page) {
  *  the session's id and ":", so window.js keeps it while the session lasts) and gives the attribute that marks the
  *  message for its menu, which opens the one Send to (sheets.js forwardPop) over the same list of sessions. */
 function fwdMark(key, text, from, fromSid) {
-  fwdMsgs.set(key, { text: addOn.plain(text), from, fromSid });
+  fwdMsgs.set(key, { text: replyWhole(addOn.plain(text)), from, fromSid });
   return ` data-fwd-msg="${esc(key)}"`;
 }
 /** The head row over an agent's words (#501, messages.css .mg-h): "Claude Code · 6m ago". The machine it runs on is

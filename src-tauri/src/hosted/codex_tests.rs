@@ -69,6 +69,28 @@ fn desk_context_travels_with_a_display_placeholder() {
     assert!(plain["params"]["input"][0].get("text_elements").is_none());
 }
 
+/// How they write (Settings → Chat, reply_style.rs, #1741): after a message's words and pictures, a text of its own that
+/// Codex shows as nothing; a Desk lead's message goes without it (its Desk block says it).
+#[test]
+fn how_they_write_follows_each_message_hidden_but_a_desk_leads() {
+    let (mut c, _) = run(NEW, Start::New("x".into()));
+    let sent: Value = serde_json::from_str(&c.message("fix the header")[0]).unwrap();
+    let input = sent["params"]["input"].as_array().unwrap();
+    assert_eq!(input[0]["text"], "fix the header", "its words as typed");
+    match crate::reply_style::note(crate::reply_style::now()) {
+        Some(note) => {
+            assert_eq!(input.len(), 2, "{input:?}");
+            assert_eq!(input[1]["text"], note.as_str());
+            assert!(note.starts_with("(How you write (Cue's setting, "), "{note}");
+            assert_eq!(input[1]["text_elements"], json!([{ "byteRange": { "start": 0, "end": note.len() }, "placeholder": "" }]), "shown as nothing");
+        }
+        None => assert_eq!(input.len(), 1, "Full: nothing after it"),
+    }
+    let lead = "<desk id=\"d1\" project=\"cue\">\nlines\n</desk>\n\nroute it";
+    let to_lead: Value = serde_json::from_str(&c.message(lead)[0]).unwrap();
+    assert_eq!(to_lead["params"]["input"].as_array().unwrap().len(), 1, "a Desk lead's: its block says it");
+}
+
 #[test]
 fn chosen_models_are_applied_to_turns_and_replayed() {
     let (mut c, _) = run(NEW, Start::New("x".into()));

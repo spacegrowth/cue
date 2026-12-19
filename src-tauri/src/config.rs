@@ -361,7 +361,7 @@ pub fn history_keep() -> usize {
 
 /// The settings the window may save. A key it saves that isn't here fails as "unknown setting" (the test
 /// below reads the window's scripts for every key they save).
-pub(crate) const ALLOWED: &[&str] = &["history.keep", "notify.finished", "notify.decisions", "notify.cold", "notify.sound", "pi.gate", "appearance.mode", "appearance.zoom", "context.keep", "turn.mode", "agents.show_driven", "login.open", "quick.phrases", "steps.mode", "steps.bullets", "setup.done", "usage.file", "usage.claude", "usage.codex", "sessions.tmux", "project.all", "project.hue", "project.pins", "project.names", "project.moves", "project.folders", "project.made", "project.oneway", "project.lands", "project.machine", "project.build", "project.model", "project.asked", "project.never", "owner.names", "insights.on", "insights.queue", "insights.snooze", "insights.skills", "tips.on", "updates.beta", "voice.pick", "mini.mode", "hosted.rest_min", "hosted.close_cold"];
+pub(crate) const ALLOWED: &[&str] = &["history.keep", "notify.finished", "notify.decisions", "notify.cold", "notify.sound", "pi.gate", "appearance.mode", "appearance.zoom", "context.keep", "turn.mode", "agents.show_driven", "login.open", "quick.phrases", "steps.mode", "steps.bullets", "reply.style", "setup.done", "usage.file", "usage.claude", "usage.codex", "sessions.tmux", "project.all", "project.hue", "project.pins", "project.names", "project.moves", "project.folders", "project.made", "project.oneway", "project.lands", "project.machine", "project.build", "project.model", "project.asked", "project.never", "owner.names", "insights.on", "insights.queue", "insights.snooze", "insights.skills", "tips.on", "updates.beta", "voice.pick", "mini.mode", "hosted.rest_min", "hosted.close_cold"];
 
 /// Set one dotted key ("history.keep", "notify.finished", "pi.gate"), keeping everything else.
 pub fn set(key: &str, value: Value) -> Result<(), String> {
@@ -391,7 +391,7 @@ fn checked(key: &str, value: Value) -> Result<Value, String> {
         return Err(format!("unknown setting {key}"));
     }
     match key {
-        "pi.gate" | "appearance.mode" | "mini.mode" | "notify.sound" | "turn.mode" | "steps.mode" | "voice.pick" => checked_choice(key, &value),
+        "pi.gate" | "appearance.mode" | "mini.mode" | "notify.sound" | "turn.mode" | "steps.mode" | "reply.style" | "voice.pick" => checked_choice(key, &value),
         "project.all" | "project.hue" | "project.pins" | "project.made" | "project.names" | "project.moves" | "project.folders" | "project.oneway" | "project.lands" | "project.machine" | "project.build" | "project.model" | "project.asked" | "project.never" => checked_project(key, value),
         "insights.skills" | "quick.phrases" | "owner.names" => checked_list(key, value),
         _ => checked_plain(key, value),
@@ -426,6 +426,11 @@ fn checked_choice(key: &str, value: &Value) -> Result<Value, String> {
         "steps.mode" => match value.as_str() {
             Some(m @ ("line" | "all" | "hidden")) => json!(m),
             _ => return Err("steps must be line, all or hidden".into()),
+        },
+        // How they write (reply_style.rs): short, short + full (folded), or full.
+        "reply.style" => match value.as_str() {
+            Some(m @ ("short" | "fold" | "full")) => json!(m),
+            _ => return Err("how they write must be short, fold or full".into()),
         },
         "voice.pick" => match value.as_str() {
             Some(v) if v.len() <= 24 && v.chars().all(|c| c.is_ascii_lowercase() || c == '_') => json!(v),

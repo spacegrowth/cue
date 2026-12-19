@@ -683,7 +683,8 @@ fn outcome(snap: &Value, t: &Turn) -> Option<Value> {
     }
     let thread = s["thread"].as_array()?;
     if let Some(reply) = thread.iter().rev().find(|e| e["role"] == "agent" && e["at_ms"].as_u64().unwrap_or(0) > t.after) {
-        return Some(json!({ "answer": reply["text"].as_str().unwrap_or("") }));
+        // Short + full (reply_style.rs): only its short lines are read out.
+        return Some(json!({ "answer": crate::reply_style::spoken(reply["text"].as_str().unwrap_or("")) }));
     }
     let stopped = items_of(snap, &t.sid).any(|i| i["kind"] == "waiting" && i["interrupted"] == true && i["created_ms"].as_u64().unwrap_or(0) > t.after);
     stopped.then(|| json!({ "stopped": true }))
@@ -702,7 +703,7 @@ fn followed(snap: &Value, f: &Follow) -> Option<(u64, String)> {
     }
     let e = s["thread"].as_array()?.iter().rev().find(|e| e["role"] == "agent")?;
     let at = e["at_ms"].as_u64().unwrap_or(0);
-    let text = e["text"].as_str().unwrap_or("");
+    let text = crate::reply_style::spoken(e["text"].as_str().unwrap_or(""));
     (at > f.seen).then(|| (at, text.to_string())).filter(|(_, t)| !t.trim().is_empty())
 }
 

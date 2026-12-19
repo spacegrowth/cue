@@ -1,7 +1,7 @@
 // Cue UI core: a message's words (summary, plain lines) and its markdown (md, links, code blocks, DECIDED lines).
 const finishedText = (it) => it.message || it.context?.at(-1)?.text || "Finished. Your turn.";
 /** The message as one plain line of prose, for previews (no markdown punctuation). */
-const plain = (s) => String(s ?? "").replace(/```[\s\S]*?```/g, " ").replace(/^(\s*(?:[-*•]\s+)?)DECIDED:/gm, "$1Decided:").replace(/[`*#]/g, "").replace(/^\s*(>\s?)+/gm, "").replace(/^\s*[-•]\s+/gm, "").replace(/\s+/g, " ").trim();
+const plain = (s) => String(s ?? "").replace(REPLY_FOLD_LINES, "").replace(/```[\s\S]*?```/g, " ").replace(/^(\s*(?:[-*•]\s+)?)DECIDED:/gm, "$1Decided:").replace(/[`*#]/g, "").replace(/^\s*(>\s?)+/gm, "").replace(/^\s*[-•]\s+/gm, "").replace(/\s+/g, " ").trim();
 
 function summary(it) {
   const i = it.tool_input || {};
@@ -207,6 +207,8 @@ function md(text, { runIn = null, pathsOf = null, doc = false, lines = null, run
       out.push(codeBlock(chunk, runIn));
       return;
     }
+    // A reply's fold line (How they write's Short + full) is never words of it: a blank line in its place.
+    if (!doc) chunk = chunk.replace(REPLY_FOLD_LINES, "");
     // A TO LEAD, NOTE or TELL DESK line's further lines go with it (#1172): its band holds them all.
     if (lines || cueHook) chunk = mdJoinDeskLines(chunk);
     for (const para of chunk.split(/\n\s*\n/)) {

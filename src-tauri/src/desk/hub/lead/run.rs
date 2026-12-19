@@ -762,6 +762,8 @@ fn block_head(st: &Store, project: &str, lead: &str, lands: &str, now: u64, out:
             .unwrap_or_else(|| lead.chars().take(8).collect());
         out.line("head|lead".into(), format!("Desk lead: {name} (you){}", context_note(st, project, lead, false, false, now)));
         out.text("lands", lands);
+        // How they write (Settings → Chat, #1741): a line of its own, so a change goes with the next message.
+        out.line("style".into(), crate::reply_style::lead_line(crate::reply_style::now()).into());
         out.gap();
     }
     // Holds on this repository's code, every Desk's (#540): a lead that starts later, or after a compact, sees them.

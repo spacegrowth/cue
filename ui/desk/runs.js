@@ -163,7 +163,10 @@ function dkSays(s, e) {
 /** A reply's plain words with its Desk lines left out (#873), as the lead chat takes them out (deskLineHtml, dkTake):
  *  DECIDED, ASK, and each line marked the Desk's own; lines meant for you stay. */
 function dkPlainWords(text) {
+  let fence = false;   // a fold line inside a ``` block is the code's, kept (as replyFold and md() keep it)
   return mdJoinDeskLines(String(text || "")).split("\n").filter((l) => {
+    if (/^\s*```/.test(l)) fence = !fence;
+    else if (!fence && REPLY_FOLD_LINE.test(l)) return false;
     if (DECIDED_LINE.test(l)) return false;
     const h = deskLineHtml(l, esc);   // its words only classify the line here; plain escaping is enough
     if (!h) return true;

@@ -151,8 +151,9 @@ mod tests {
     #[test]
     fn the_lead_is_told_answers_to_you_are_short() {
         let core = crate::desk::LEAD_SKILL;
-        let rule = core.lines().find(|l| l.starts_with("Every answer to the user has one shape")).expect("the rule has its own paragraph");
-        for want in ["the answer itself in its first line", "at most three more lines", "No headings, no bold, no bullet or numbered lists", "stays on the item"] {
+        // How long is the user's setting (#1741, reply_style.rs): the rule says so first, and holds under Short.
+        let rule = core.lines().find(|l| l.starts_with("How long your answers are is the user's setting")).expect("the rule has its own paragraph");
+        for want in ["the How you write line of your Desk block", "Under Short + full, the detail you would have written goes after the line <!-- full reply -->", "Under Full, answer as fully as the question needs", "every answer to the user has one shape", "the answer itself in its first line", "at most three more lines", "No headings, no bold, no bullet or numbered lists", "stays on the item"] {
             assert!(rule.contains(want), "{want}");
         }
         assert!(!core.contains("a line or two a busy person"), "no second, softer rule");

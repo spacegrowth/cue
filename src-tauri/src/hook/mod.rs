@@ -60,7 +60,10 @@ fn run(args: &[String]) {
     let voice_ask = if event == "prompt" && harness == "claude" { crate::voice::talk::hook_context(&s(&p, "prompt")) } else { None };
     slow::step("the voice note");
     let voice = voice_ask.is_some();
-    if let Some(context) = voice_ask {
+    // How they write (Settings → Chat, reply_style.rs): every prompt of Claude Code's here, but a Desk lead's, whose
+    // Desk block says it already.
+    let style = if event == "prompt" && harness == "claude" { crate::reply_style::prompt_style(&s(&p, "prompt")) } else { None };
+    if let Some(context) = crate::reply_style::added_context(voice_ask, style) {
         println!("{}", json!({ "hookSpecificOutput": { "hookEventName": "UserPromptSubmit", "additionalContext": context } }));
     }
     // Ask me before: checked on every session, hosted ones too (a hosted session's own asks never see a call its

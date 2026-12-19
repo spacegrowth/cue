@@ -78,7 +78,8 @@ fn pictures_go_as_pictures_held_steered_and_sent_again_when_a_steer_is_refused()
     let (_, lines) = c.read(&json!({ "id": 2, "result": { "thread": { "id": "T1" } } }).to_string());
     let held = sent(&lines[0]);
     assert_eq!(held["method"], "turn/start");
-    assert_eq!(held["params"]["input"], json!([{ "type": "text", "text": "look" }, { "type": "image", "url": "data:image/png;base64,iVBO" }]));
+    // Its words, then its picture (then, hidden, how they write: codex_tests.rs).
+    assert_eq!(held["params"]["input"].as_array().unwrap()[..2], [json!({ "type": "text", "text": "look" }), json!({ "type": "image", "url": "data:image/png;base64,iVBO" })]);
     c.read(&turn_started("U1").to_string());
     let steer = sent(&c.message_with_images("and this", &[png()], None)[0]);
     assert_eq!((steer["method"].as_str(), steer["params"]["input"][1]["url"].as_str()), (Some("turn/steer"), Some("data:image/png;base64,iVBO")));

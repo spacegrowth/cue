@@ -121,7 +121,11 @@ impl Codex {
 
     /// Your message (and its pictures) as Codex takes it now: a new turn, or more for the one running.
     fn send(&mut self, thread: &str, text: &str, images: &[Value]) -> String {
-        let input = input_of(text, images);
+        let mut input = input_of(text, images);
+        // How they write (Settings → Chat, reply_style.rs) after its words and pictures, from this message on.
+        if let Some(note) = crate::reply_style::codex_note(text) {
+            input.as_array_mut().expect("an array").push(json!({ "type": "text", "text": note, "text_elements": [{ "byteRange": { "start": 0, "end": note.len() }, "placeholder": "" }] }));
+        }
         match self.turn.clone() {
             Some(turn) => self.request("turn/steer", json!({ "threadId": thread, "expectedTurnId": turn, "input": input }), Asked::Steer(text.into(), input)),
             None => self.start(thread, text, input),

@@ -199,6 +199,7 @@ mod rest;
 mod close_cold;
 mod idle_cap;
 mod reply_saves;
+mod reply_style;
 mod sessions;
 mod sessions_edges;
 mod sessions_rows;

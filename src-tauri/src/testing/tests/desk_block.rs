@@ -57,7 +57,7 @@ fn set_item(w: &World, id: &str, state: &str, sid: Option<&str>) {
 }
 
 #[test]
-fn a_busy_desk_of_forty_items_and_seventy_sessions_fits_in_twelve_thousand_characters() {
+fn a_busy_desk_of_forty_items_and_seventy_sessions_fits_in_about_twelve_thousand_characters() {
     let w = World::new();
     let (first, project) = holder(&w);
     let mut sids = vec![first];
@@ -85,7 +85,8 @@ fn a_busy_desk_of_forty_items_and_seventy_sessions_fits_in_twelve_thousand_chara
     }
     let m = say(&w, &project, &d, "What's next?");
     let b = block(&m);
-    assert!(b.len() < 12_000, "{} characters:\n{b}", b.len());
+    // 12,100 since How they write (#1741) put its line in every block.
+    assert!(b.len() < 12_100, "{} characters:\n{b}", b.len());
     // To route and at work: in full. Queued and to check: one line.
     for id in &ids[0..5] {
         let line = b.lines().find(|l| l.starts_with(&format!("- #{id} "))).unwrap_or_else(|| panic!("no #{id}: {b}"));

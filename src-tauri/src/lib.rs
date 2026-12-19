@@ -20,6 +20,8 @@ mod model;
 mod notify;
 mod owner;
 mod quit;
+// Settings → Chat → How they write (#1741): the words every session and Desk lead is told, and the fold's marker.
+mod reply_style;
 mod self_watch;
 // An optional add-on, compiled in only with the `ext` feature: Rust in `src-tauri/ext/` (not part of
 // this repo). Without it there's nothing here.

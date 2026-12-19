@@ -106,8 +106,13 @@ pub(crate) fn answer_lines(it: &DeskItem) -> Option<String> {
     let said = it.said.iter().rev().find(|s| s.done).or(it.said.last())?;
     // The turn's last message alone when it said more (its progress notes on the way left out).
     let words = if said.last.is_empty() { &said.text } else { &said.last };
-    let all: Vec<&str> = words.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
-    let mut more = all.len() > ANSWER_LINES;
+    // Short + full (reply_style.rs): its short lines, " …" when a full reply is folded under them.
+    let (short, full) = match crate::reply_style::split(words) {
+        ("", full) => (full.unwrap_or(""), None),
+        split => split,
+    };
+    let all: Vec<&str> = short.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let mut more = all.len() > ANSWER_LINES || full.is_some_and(|f| !f.is_empty());
     let lines: Vec<String> = all.iter().take(ANSWER_LINES).map(|l| {
         let mut c = l.chars();
         let mut out: String = c.by_ref().take(ANSWER_LINE_CHARS).collect();

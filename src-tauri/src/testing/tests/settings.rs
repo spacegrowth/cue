@@ -26,6 +26,8 @@ fn round_trips() -> Vec<(&'static str, Value, Value)> {
         same("agents.show_driven", json!(true)),
         ("quick.phrases", json!(["  ship   it ", "", "ok"]), json!(["ship it", "ok"])),
         same("steps.mode", json!("all")),
+        // How they write (reply_style.rs, #1741).
+        same("reply.style", json!("short")),
         same("steps.bullets", json!(true)),
         same("setup.done", json!(true)),
         ("usage.file", json!("  "), json!(crate::config::USAGE_FILE_DEFAULT)),

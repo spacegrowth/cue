@@ -45,6 +45,16 @@ if (scenario === "turn") {
 } else if (scenario === "ask") {
   const r = await tools.ask_user.execute("t", { question: "Which?", options: [{ label: "A" }, { label: "B" }, { label: "C" }], multiSelect: true }, undefined, undefined, ctx);
   out.answer = r.content[0].text;
+} else if (scenario === "style") {
+  // How they write (#1741): each turn's system prompt, from Cue's config.json as it is at that turn (none at first).
+  const fs = await import("node:fs"), cfg = ${JSON.stringify(path.join(home, "config.json"))};
+  const turn = (prompt) => on.before_agent_start({ prompt, systemPrompt: "BASE" }, ctx).then((r) => r?.systemPrompt ?? null);
+  out.noConfig = await turn("hi");
+  fs.writeFileSync(cfg, "{}");
+  out.unset = await turn("hi");
+  out.lead = await turn('<desk id="d">\\nx\\n</desk>\\n\\nhi');
+  for (const s of ["short", "fold", "full"]) { fs.writeFileSync(cfg, JSON.stringify({ reply: { style: s } })); out[s] = await turn("hi"); }
+  fs.writeFileSync(cfg, "{}");
 } else if (scenario === "usage") {
   const file = ${JSON.stringify(path.join(home, "chatgpt-usage.json"))}, read = async () => { try { return JSON.parse((await import("node:fs")).readFileSync(file, "utf8")); } catch { return null; } };
   // Another provider's headers: nothing kept.
@@ -121,6 +131,17 @@ function run(scenario, env, args = []) {
   r = await run("turn", { CUE_HOSTED: "1", CUE_PI_SESSION: "H1" }, ["--mode", "rpc", "--session-id", "H1"]);
   assert.ok(!c.got.some((m) => m.event === "stopped"), "hosted: no turn events");
   assert.ok(r.dialogs.some((d) => d.title === "cue:ask" && d.ask.kind === "permission" && d.ask.tool_input.command === "rm -rf build"), JSON.stringify(r.dialogs));
+  await c.close();
+
+  // How they write (#1741): Short and Short + full go on each turn's system prompt, the setting read at that turn.
+  c = await cue(() => null);
+  r = await run("style", {});
+  assert.strictEqual(r.noConfig, null, "no config.json (Pi on another machine): as it was");
+  assert.ok(r.unset.startsWith("BASE\n\nHow you write (Cue's setting, Short + full)") && r.unset.includes("<!-- full reply -->"), "never set: Short + full");
+  assert.strictEqual(r.lead, null, "a Desk lead's message: its Desk block says it");
+  assert.ok(r.short.includes("(Cue's setting, Short)") && r.short.includes("the result first"), r.short);
+  assert.ok(r.fold.includes("(Cue's setting, Short + full)"), r.fold);
+  assert.strictEqual(r.full, null, "Full: nothing added");
   await c.close();
 
   // Edits and test runs go to Cue first; a no blocks them. Anything else isn't sent.

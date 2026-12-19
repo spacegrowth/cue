@@ -165,7 +165,7 @@ impl Chat {
         }
         self.yours = e.get("uuid").and_then(Value::as_str).map(|u| (u.to_string(), self.out.len()));
         // The pictures you sent, as Cue's own log keeps them: apart from your words, so the chat shows them.
-        let (words, pictures) = pictures_sent(text);
+        let (words, pictures) = pictures_sent(crate::reply_style::without_note(text));
         let mut m = chat_message(at, "you", &words);
         m["images"] = pictures.into();
         self.out.push(m);
