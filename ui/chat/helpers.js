@@ -627,8 +627,24 @@ function stepSayHtml(sid, text, say = null) {
  *  with none (#1762: the fold line first, or only Desk lines above it), the reply shows whole, never just a Full reply
  *  button. */
 const replyShortSays = (short, page) => !!String(short || "").trim() && (!page?.lines || typeof dkPlainWords !== "function" || !!dkPlainWords(short));
+// ---------- a session's full replies stay open once you open one (#1793) ----------
+// Opening one reply's Full reply in a session opens every reply's there, new ones too, until you close one, which folds
+// that session's again. Per session, kept across restarts (this window's storage), whatever How they write says.
+const REPLY_FULL_STORE = "cue.fullRepliesOpen";
+const replyFullOpen = (() => { try { return new Set(JSON.parse(localStorage.getItem(REPLY_FULL_STORE) || "[]").filter((x) => typeof x === "string")); } catch { return new Set(); } })();
+/** The session a Full reply fold's key (replyFoldKey) is of. */
+const replyFoldSid = (key) => String(key).split(":full:")[0];
+/** Fold `key` is open now: by its own key, or its session's full replies all open. */
+const replyFoldOpen = (key) => openAsks.has(key) || replyFullOpen.has(replyFoldSid(key));
+/** Fold `key` clicked: opened, its session's full replies all open from here on; closed, they all fold again. */
+function replyFoldFlip(key) {
+  const sid = replyFoldSid(key), pre = `${sid}:full:`;
+  if (replyFoldOpen(key)) { replyFullOpen.delete(sid); for (const k of [...openAsks]) if (k.startsWith(pre)) openAsks.delete(k); }
+  else { replyFullOpen.add(sid); openAsks.add(key); }
+  try { localStorage.setItem(REPLY_FULL_STORE, JSON.stringify([...replyFullOpen])); } catch { /* open for this run only */ }
+}
 function replyFoldHtml(key, full, html) {
-  const open = openAsks.has(key), n = String(full).split("\n").filter((l) => l.trim()).length, lines = n === 1 ? "1 line" : n + " lines";
+  const open = replyFoldOpen(key), n = String(full).split("\n").filter((l) => l.trim()).length, lines = n === 1 ? "1 line" : n + " lines";
   return `<div class="rf${open ? " open" : ""}"><button class="rf-btn" data-ask-open="${esc(key)}" aria-expanded="${open ? "true" : "false"}">${REPLY_FOLD_CHEVRON}Full reply<span class="rf-n">· ${esc(lines)}</span></button>`
     + `<div class="msg mg-text cv-text rf-full"${open ? "" : " hidden"}>${html}</div></div>`;
 }

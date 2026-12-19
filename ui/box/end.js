@@ -26,8 +26,8 @@ function boxStickToEnd(el, settle = true) {
 // follows what grows at its end (below, #795), and each view's draw pins a chat that was at its end, so opening the last
 // reply's fold scrolled to the end of the full reply and its short lines went up out of sight. Opening or closing one,
 // its button is put back where it was on screen for a moment while the draw and what lays out after it settle, and the
-// chat stops counting as at its end unless it still is. Held from the click on, not only after its draw: a draw can be
-// held back a moment (app/render.js renderMain waits out a press), and the late one pinned the chat to its end (#1771).
+// chat stops counting as at its end unless it still is; opened, it then comes up into view (boxFoldReveal, #1793).
+// Held from the click on, not only after its draw: a draw can be held back a moment (app/render.js renderMain waits out a press), and the late one pinned the chat to its end (#1771).
 const BOX_HOLD_MS = 1500;
 /** The fold being kept in place now: its key, where its button was, until when, and `put` to put it back. */
 let boxHold = null;
@@ -45,6 +45,7 @@ function boxFoldHold(btn) {
     const b = boxHoldButton(hold), c = b?.closest(BOX_CHATS);
     if (!c) return;
     c.scrollTop += b.getBoundingClientRect().top - hold.top;
+    if (b.getAttribute("aria-expanded") === "true") boxFoldReveal(c, b);
     c._pinTop = null;
     c._wasEnd = boxAtEnd(c);
     if (c._wasEnd) c._endTop = c.scrollTop;
@@ -52,6 +53,14 @@ function boxFoldHold(btn) {
     else if (c.matches(".dk-chat") && typeof deskChatEnd !== "undefined") deskChatEnd = false;
   };
   return () => { hold.put(); requestAnimationFrame(hold.put); };
+}
+/** An opened fold's reply (button `b`, in chat `c`) that runs past the chat's bottom comes up into view (#1793): the
+ *  chat scrolls by what's below the bottom, but no further than the reply's top reaching the chat's top, so its short
+ *  lines stay in sight. A reply that already fits doesn't move; the browser stops it at the chat's end. */
+function boxFoldReveal(c, b) {
+  const reply = b.closest(".cv-agent") || b.closest(".rf") || b, r = reply.getBoundingClientRect(), box = c.getBoundingClientRect();
+  const top = box.top + c.clientTop, below = r.bottom - (top + c.clientHeight), room = r.top - top;
+  if (below > 0 && room > 0) c.scrollTop += Math.min(below, room);
 }
 
 // ---------- a chat at its end follows what comes in after it's drawn (#795) ----------
