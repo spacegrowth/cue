@@ -92,7 +92,8 @@ const DESK_C_ARROW = (open) => `<span class="dkn-fa" aria-hidden="true">${open ?
 /** How a session stands in the column: [dot, words]. dot: "ask" (asks you), "work", or "idle". */
 function deskCSessWord(d, s) {
   const sid = s.session_id, it = deskSessItem(d, sid), [dot] = deskSessWithHelpers(s);
-  const pre = it ? `#${it.id} · ` : "";
+  // The number said once, on this line (#1724): its item's, else the item the Desk started it for (#1722).
+  const no = it ? it.id : itemNoOf(sid), pre = no ? `#${no} · ` : "";
   if (dot === "ask" || it?.state === "needs_you") return ["ask", `${pre}<span class="dkn-ask">asks you</span>`];
   // Its turn over while its own work runs on, or a script failed since (#867): what, in quiet words after its item
   // (#1028: no pill, no "your turn", so it fits the row whole).
@@ -106,7 +107,7 @@ function deskCSessWord(d, s) {
     const st = deskProgStamps(it), at = deskCAt(it), t = at >= 0 ? st[at] : 0;
     return ["work", `${esc(pre)}${esc(DESK_PROG_STEPS[Math.max(0, at)])}${t ? ` · <span data-ago="${t}">${ago(t)}</span>` : ""}`];
   }
-  if (dot === "") return ["work", esc(s.running ? `Running: ${s.running}` : s.doing || "working")];
+  if (dot === "") return ["work", esc(pre + (s.running ? `Running: ${s.running}` : s.doing || "working"))];
   // Idle on an item its turn ended on (#1147): the item's state as its head, its row and its chat's foot say it
   // (desk/item_state.js), not "idle".
   const itNow = it && deskItemNow(it);
