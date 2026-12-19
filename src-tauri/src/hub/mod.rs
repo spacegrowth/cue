@@ -561,6 +561,10 @@ impl Hub {
             next.at(at + sessions::JUST_ENDED_MS, now);
         }
         next.at(today::next_change(now), now);
+        // An item's time left that runs out is worked out afresh (#1756).
+        if let Some(at) = crate::desk::hub::core::time_left::next_change(st, now) {
+            next.at(at, now);
+        }
         next
     }
 
@@ -573,6 +577,8 @@ impl Hub {
         let (live, transcripts, cwds) = self.snapshot_sources();
         let reads = shown::Reads::now(transcripts.iter().map(|(_, p)| p.clone()).collect());
         let put = crate::config::folders_put();
+        // How long items' steps took, read again now and then on a thread of its own (#1756).
+        crate::desk::hub::core::time_left::refresh(now_ms());
         let mut outside = folders_view(live, transcripts, cwds, &put);
         outside.extend(apart_view());
         // The store's part is taken as copies under its lock and made into the window's JSON after: the big
