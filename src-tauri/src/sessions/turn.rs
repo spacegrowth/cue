@@ -199,9 +199,11 @@ impl Sessions {
     }
 
     /// Sessions at their prompt (not at work, not waiting on their background agents) with background tasks still
-    /// running as their turn ended: their counts are followed till those end.
+    /// running as their turn ended: their counts are followed till those end. One with no log to read them from too
+    /// (#1732, an older Pi's saved record): nothing can say it runs anything, so its counts go. And one whose words say
+    /// something runs with no count beside them (a record saved before Cue counted them: read back, its count is 0).
     pub fn with_scripts(&self) -> Vec<Origin> {
-        self.0.values().filter(|s| s.state != "working" && !(s.state == "agent" && s.helpers > 0) && (s.scripts > 0 || s.background > 0) && !s.origin.transcript_path.is_empty()).map(|s| s.origin.clone()).collect()
+        self.0.values().filter(|s| s.state != "working" && !(s.state == "agent" && s.helpers > 0) && (s.scripts > 0 || s.background > 0 || !s.running.is_empty())).map(|s| s.origin.clone()).collect()
     }
 
     /// A background task of its failed after a while (`at_ms`: when): noted on the session. True when new.

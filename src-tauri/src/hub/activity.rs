@@ -12,6 +12,8 @@ const HELPERS_SETTLE_SECS: u64 = 15;
 /// No new output for this long while running a command, or while only thinking: stuck.
 const STUCK_RUNNING_MS: u64 = 10 * 60_000;
 const STUCK_THINKING_MS: u64 = 5 * 60_000;
+/// A background command silent this long, its session at its prompt as long, no longer counts as running (#1732).
+pub(crate) const SCRIPT_QUIET_MS: u64 = 24 * 3600 * 1000;
 /// A turn you stopped mid-way, as its card says it.
 pub(crate) const INTERRUPTED: &str = "Interrupted: it stopped mid-turn and is waiting for you. Say “continue” to pick up where it left off.";
 
@@ -249,14 +251,19 @@ impl Hub {
     /// How many background tasks of a Claude Code session still run, and its shell commands among them, as its log
     /// says, less what can't be running any more though no notice of its end came (#1732): nothing at all of a session
     /// Cue hosts whose process has gone (closed, put to rest, ended with Cue), and no command an earlier process of its
-    /// started (Claude Code started again on the same conversation: its log never says those ended).
+    /// started (Claude Code started again on the same conversation: its log never says those ended). Nothing of one with
+    /// no log: nothing says it runs anything. And whatever the session (one in a terminal, or on a machine Cue can't
+    /// reach, whose process Cue can't see), no command silent for SCRIPT_QUIET_MS while it sat at its prompt as long:
+    /// Claude Code wakes a session when its command ends, so a day without a word from either is an end missed.
     pub(crate) fn background_left(&self, o: &Origin) -> (u64, Vec<String>) {
         let sid = o.session_id.as_str();
-        if o.hosted && !self.hosted_for(sid).running(sid) {
+        if o.transcript_path.is_empty() || (o.hosted && !self.hosted_for(sid).running(sid)) {
             return (0, Vec::new());
         }
-        let ended = self.read(|st| st.sessions.agent_ended_ms(sid));
-        let (n, scripts) = crate::steps::background_since(&o.transcript_path, ended);
+        let now = now_ms();
+        let (ended, idle_since) = self.read(|st| (st.sessions.agent_ended_ms(sid), st.sessions.get(sid).filter(|s| s.state != "working").map_or(now, |s| s.since_ms)));
+        let quiet_before = if now.saturating_sub(idle_since) >= SCRIPT_QUIET_MS { now - SCRIPT_QUIET_MS } else { 0 };
+        let (n, scripts) = crate::steps::background_since(&o.transcript_path, ended, quiet_before);
         (n as u64, scripts)
     }
 

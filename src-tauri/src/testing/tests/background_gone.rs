@@ -101,6 +101,65 @@ fn a_command_whose_end_was_only_queued_never_handed_to_the_session_has_ended() {
 }
 
 #[test]
+fn an_old_record_with_counts_and_no_log_to_read_them_from_runs_nothing() {
+    // As "MCP servers work Pi" was: listed under Working as "a script failed", its saved record still counting a command
+    // and an agent, with no log of its for Cue to read them from, so nothing ever looked at them again. Its process runs.
+    let w = World::new();
+    let opts = StartOpts { hosted: true, perm: "auto".into(), ..Default::default() };
+    let r = start_session_with(w.hub(), "pi", &w.home().to_string_lossy(), "go", "trial", &opts).unwrap();
+    let sid = r["session_id"].as_str().unwrap().to_string();
+    w.hosted_says(&sid, HostedEvent::Taken { text: "go".into() });
+    ends(&w, &sid, "Done.");
+    w.advance(1000);
+    w.hub().write(|st| {
+        let s = st.sessions.get_mut(&sid).unwrap();
+        s.origin.transcript_path.clear();
+        (s.background, s.scripts, s.running) = (2, 1, "Running tests…".into());
+        st.sessions.set_task_failed(&sid, crate::clock::now_ms(), "Run the tests", "1 failed");
+    });
+    assert!(crate::hosted::Hosted::running(&*w.hosted, &sid), "its process runs on");
+    assert_eq!(running(&w, &sid).1, 1);
+    w.tick(false);
+    assert_eq!(running(&w, &sid), (String::new(), 0), "no log: nothing runs");
+    assert_eq!(w.snapshot().session(&sid)["background"].as_u64(), Some(0), "no agent either");
+    assert!(idle(&w, &sid), "idle: a failed script alone is your turn, and it counts toward the idle limit");
+}
+
+#[test]
+fn a_record_saved_before_commands_were_counted_saying_running_tests_is_looked_at_again() {
+    // As cue-365, cue-377, cue-1413 and cue-1468 were: saved with "Running tests…" before Cue kept a count beside the
+    // words, so read back with a count of 0, and only a count made Cue look again. Their processes long gone.
+    let mut w = World::new();
+    let sid = tests_left_running(&w);
+    w.hub().write(|st| {
+        let s = st.sessions.get_mut(&sid).unwrap();
+        (s.scripts, s.background) = (0, 0);
+    });
+    assert_eq!(running(&w, &sid), ("Running tests…".to_string(), 0), "the words, no count");
+    w.relaunch();
+    assert_eq!(running(&w, &sid).0, "Running tests…", "read back so");
+    w.tick(false);
+    assert_eq!(running(&w, &sid), (String::new(), 0), "looked at again: nothing runs");
+    assert!(idle(&w, &sid), "idle: it counts toward the idle limit");
+}
+
+#[test]
+fn a_command_silent_a_day_while_its_session_sat_at_its_prompt_no_longer_runs() {
+    // Whatever Cue can see of its process (a terminal's, a machine out of reach, or one that runs on as here): a day
+    // with no word from the command or its session is an end missed, since Claude Code wakes it when one ends.
+    let w = World::new();
+    let sid = tests_left_running(&w);
+    w.advance(23 * 3600 * 1000);
+    w.tick(false);
+    assert_eq!(running(&w, &sid).1, 1, "under a day: still counted");
+    w.advance(3600 * 1000 + 1000);
+    w.tick(false);
+    assert!(crate::hosted::Hosted::running(&*w.hosted, &sid), "its process runs on");
+    assert_eq!(running(&w, &sid), (String::new(), 0), "a day silent: over");
+    assert!(idle(&w, &sid), "idle: it counts toward the idle limit");
+}
+
+#[test]
 fn a_command_left_running_when_cue_restarts_is_over_once_its_process_is() {
     let mut w = World::new();
     let sid = tests_left_running(&w);

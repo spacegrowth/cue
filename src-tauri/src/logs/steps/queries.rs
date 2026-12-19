@@ -164,10 +164,12 @@ pub fn background_heard_ms(path: &str) -> u64 {
 
 /// `running_background`, and its background shell commands still running among them (each one's description, else
 /// its command), with those started before `ended_ms` left out: they ran in a process of its that has ended since
-/// (#1732), so they ended with it, though no notice came.
-pub fn background_since(path: &str, ended_ms: u64) -> (usize, Vec<String>) {
+/// (#1732), so they ended with it, though no notice came. Nor those last heard of before `quiet_before` (0: none such):
+/// silent that long while their session sat at its prompt, their end was missed (Claude Code wakes it when one ends).
+pub fn background_since(path: &str, ended_ms: u64, quiet_before: u64) -> (usize, Vec<String>) {
     caught_up(path, |feed, _| {
-        let live: Vec<&Helper> = feed.helpers.iter().filter(|h| h.running() && !(h.script && h.started_ms < ended_ms)).collect();
+        let gone = |h: &Helper| h.script && (h.started_ms < ended_ms || h.heard_ms() < quiet_before);
+        let live: Vec<&Helper> = feed.helpers.iter().filter(|h| h.running() && !gone(h)).collect();
         let scripts = live.iter().filter(|h| h.script).map(|h| if h.desc.trim().is_empty() { h.command.clone() } else { h.desc.clone() }).collect();
         (live.len(), scripts)
     })
