@@ -50,7 +50,10 @@ pub(crate) fn build() -> tauri::App {
         .plugin(tauri_plugin_notification::init())
         // Cue reopens at the size and place you left it.
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        // Not the notch's windows: they place themselves at their display's top (mini), and a size and place kept
+        // from an earlier display set (one saved 32 points tall in the middle of the screen, shown) came back on each
+        // new one until its page placed it (#1795).
+        .plugin(tauri_plugin_window_state::Builder::default().with_filter(|label| !crate::mini::is_mini(label)).build())
         // Extension pages: cueext://localhost/<name>/…, from <Cue's folder>/extensions (extensions.rs).
         .register_uri_scheme_protocol("cueext", |_ctx, req| extensions::serve(req))
         // Cue's windows go nowhere but Cue's own pages (guard.rs).

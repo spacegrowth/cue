@@ -46,6 +46,9 @@ struct Slot {
     /// Where it is now (as mini_shape placed it; None: hidden). Kept here so the pointer watch never asks the
     /// window (each ask is a round trip through the main thread).
     frame: Option<Rect>,
+    /// The display's menu bar as last looked at (None: hidden, as in a full-screen app's Space). When it comes back
+    /// or goes, the window is placed again (#1795).
+    bar: Option<f64>,
 }
 static SLOTS: Mutex<Option<HashMap<String, Slot>>> = Mutex::new(None);
 
@@ -122,19 +125,27 @@ fn reconcile(app: &AppHandle) -> bool {
         return false;
     }
     let mut changed = false;
-    for (i, (d, _)) in all.iter().enumerate() {
+    for (i, (d, r)) in all.iter().enumerate() {
         let label = label_for(i);
-        let had = slots(|s| s.get(&label).map(|x| x.display));
-        if had == Some(*d) && app.get_webview_window(&label).is_some() {
+        let bar = shown_bar(*d, *r);
+        let had = slots(|s| s.get(&label).copied());
+        let open = app.get_webview_window(&label).is_some();
+        if open && had.is_some_and(|h| h.display == *d && h.bar == bar) {
             continue;
         }
-        changed = true;
-        eprintln!("[cue] mini window {label}: on the display at {},{} ({}×{})", d.0, d.1, d.2, d.3);
-        if app.get_webview_window(&label).is_some() {
-            slots(|s| s.insert(label.clone(), Slot { display: *d, frame: None }));
+        if open && had.is_some_and(|h| h.display == *d) {
+            // The same display, its menu bar back or gone (a full-screen app's Space, a display waking): placed and
+            // measured again, so the island never keeps a height or a place from while the menu bar was hidden.
+            eprintln!("[cue] mini window {label}: the menu bar is {bar:?} now, placed again");
+        } else {
+            changed = true;
+            eprintln!("[cue] mini window {label}: on the display at {},{} ({}×{})", d.0, d.1, d.2, d.3);
+        }
+        if open {
+            slots(|s| s.insert(label.clone(), Slot { display: *d, frame: None, bar }));
             use tauri::Emitter;
             let _ = app.emit_to(label.as_str(), "mini-place", ());
-        } else if let Err(e) = open_window(app, &label, *d) {
+        } else if let Err(e) = open_window(app, &label, *d, bar) {
             eprintln!("[cue] mini window: {e}");
         }
     }
@@ -192,8 +203,8 @@ fn inside((x, y, w, h): Rect, (px, py): (f64, f64)) -> Option<(f64, f64)> {
     (px >= x && px < x + w && py >= y && py < y + h).then_some((px - x, py - y))
 }
 
-fn open_window(app: &AppHandle, label: &str, display: Rect) -> tauri::Result<()> {
-    slots(|s| s.insert(label.to_string(), Slot { display, frame: None }));
+fn open_window(app: &AppHandle, label: &str, display: Rect, bar: Option<f64>) -> tauri::Result<()> {
+    slots(|s| s.insert(label.to_string(), Slot { display, frame: None, bar }));
     let mut b = WebviewWindowBuilder::new(app, label, WebviewUrl::App(PAGE.into()));
     // The main window's store, so the mini window remembers what it does (startup/web_store.rs).
     if let Some(id) = crate::startup::web_store::id() {
@@ -339,6 +350,21 @@ fn notch_from(t: &ScreenTop) -> Notch {
 
 /// The last measures logged for each display, so each is said once (and again when it changes).
 static LOGGED: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+/// Each display's menu bar height as last seen shown, kept for while it's hidden.
+static BARS: Mutex<Option<HashMap<String, f64>>> = Mutex::new(None);
+
+/// The menu bar's height on `display` from its room (the screen without the menu bar and the Dock); None when it isn't
+/// shown: a full-screen app's Space, a menu bar set to hide, a display waking, before macOS has measured it.
+fn shown_bar(display: Rect, room: Rect) -> Option<f64> {
+    Some(room.1 - display.1).filter(|h| (20.0..=44.0).contains(h))
+}
+
+/// The height the island takes from the menu bar: the one shown now, else the one last seen on that display (#1795:
+/// read while the menu bar was hidden, the island took a guessed 24 points and kept it under a 30-point menu bar),
+/// else 24, a Mac's menu bar without a notch.
+fn menu_bar_height(shown: Option<f64>, last: Option<f64>) -> f64 {
+    shown.or(last).unwrap_or(24.0)
+}
 
 /// The notch the island grows out of on `display`: { w, h, real, above }. A display without one gets Cue's own,
 /// drawn at its top as tall as its menu bar; `above`: a notched Mac whose screen stops below the camera, where the
@@ -352,8 +378,16 @@ fn notch_of(app: &AppHandle, window: &tauri::WebviewWindow, display: Rect) -> Va
         None
     };
     let notch = top.as_ref().map(notch_from).unwrap_or(Notch::None);
-    let menu_bar = displays(app).iter().find(|(d, _)| *d == display).map(|(d, r)| r.1 - d.1).filter(|h| (20.0..=44.0).contains(h)).unwrap_or(24.0);
-    let said = format!("{top:?} → {notch:?}, menu bar {menu_bar}");
+    let shown = displays(app).iter().find(|(d, _)| *d == display).and_then(|(d, r)| shown_bar(*d, *r));
+    let menu_bar = {
+        let mut g = crate::locking::lock(&BARS, "mini menu bars");
+        let seen = g.get_or_insert_with(HashMap::new);
+        let key = format!("{display:?}");
+        let h = menu_bar_height(shown, seen.get(&key).copied());
+        seen.insert(key, h);
+        h
+    };
+    let said = format!("{top:?} → {notch:?}, menu bar {menu_bar} (shown: {shown:?})");
     let was = {
         let mut g = crate::locking::lock(&LOGGED, "mini notch log");
         g.get_or_insert_with(HashMap::new).insert(format!("{display:?}"), said.clone())
@@ -512,6 +546,35 @@ mod tests {
         let pro16 = top((2056.0, 1329.0), 38.0, (0.0, 918.0), (1138.0, 918.0), Some((3456.0, 2234.0)));
         assert_eq!(notch_from(&pro16), Notch::Real { w: 220.0, h: 38.0 });
         assert_eq!(island_size(notch_from(&air), 38.0), serde_json::json!({ "w": 186.0, "h": 38.0, "real": true, "above": false }));
+    }
+
+    /// #1795, a 14-inch Pro set below the camera (1800×1125, menu bar 30) and a 3008×1692 display beside it: looked
+    /// at while the menu bar was hidden (a full-screen app's Space, a display waking), the room reaches the screen's
+    /// top, and the island took a guessed 24 points and kept it, hanging out of place under a 30-point menu bar.
+    #[test]
+    fn the_island_keeps_the_menu_bars_height_while_the_menu_bar_is_hidden() {
+        let (built_in, wide) = ((0.0, 0.0, 1800.0, 1125.0), (1800.0, 0.0, 3008.0, 1692.0));
+        let shown = shown_bar(built_in, (0.0, 30.0, 1800.0, 1095.0));
+        assert_eq!(shown, Some(30.0));
+        assert_eq!(shown_bar(wide, (1800.0, 30.0, 3008.0, 1662.0)), Some(30.0));
+        let hidden = shown_bar(built_in, built_in);
+        assert_eq!(hidden, None, "no menu bar in the room: hidden, not measured");
+        let h = menu_bar_height(hidden, Some(menu_bar_height(shown, None)));
+        assert_eq!(island_size(Notch::BelowCamera, h)["h"], 30.0, "the height last seen, not 24");
+        assert_eq!(island_size(Notch::None, menu_bar_height(hidden, Some(30.0)))["h"], 30.0);
+        // Never seen shown (Cue started in a full-screen Space): a Mac's usual menu bar, until it shows.
+        assert_eq!(menu_bar_height(None, None), 24.0);
+        assert_eq!(menu_bar_height(Some(30.0), Some(24.0)), 30.0, "shown wins over the one kept");
+        // A Dock on the left moves the room's side, not its top: the menu bar is still read.
+        assert_eq!(shown_bar(built_in, (70.0, 30.0, 1730.0, 1095.0)), Some(30.0));
+    }
+
+    /// The notch's windows place themselves: the window-state plugin neither keeps nor puts back their size and
+    /// place (#1795: one saved 32 points tall mid-screen came back, shown, on each new window).
+    #[test]
+    fn the_notch_windows_are_left_out_of_the_saved_window_places() {
+        let startup = include_str!("../startup/mod.rs");
+        assert!(startup.contains("tauri_plugin_window_state::Builder::default().with_filter(|label| !crate::mini::is_mini(label))"));
     }
 
     /// #1784: the 16-inch Pro measured its menu bar at 39 points under a 38-point strip. The island reaches the menu

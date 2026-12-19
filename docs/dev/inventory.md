@@ -16,8 +16,8 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | What | Count |
 |---|---|
 | `#[tauri::command]` | 228 (3 sync) |
-| Lock declarations (static or field) | 164 |
-| Lock acquisitions | 400 |
+| Lock declarations (static or field) | 165 |
+| Lock acquisitions | 401 |
 | Lock-graph edges | 79 |
 | Spawn sites | 110 |
 | External calls: fs / db / process / notify / login / socket | 776 / 557 / 89 / 4 / 1 / 5 |
@@ -404,6 +404,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `machines/mod.rs::C` | `std::sync::OnceLock<std::sync::Mutex<Caches>>` | — |
 | `mini/mod.rs::SLOTS` | `Mutex<Option<HashMap<String,Slot>>>` | "mini windows" (1 sites) |
 | `mini/mod.rs::LOGGED` | `Mutex<Option<HashMap<String,String>>>` | "mini notch log" (1 sites) |
+| `mini/mod.rs::BARS` | `Mutex<Option<HashMap<String,f64>>>` | "mini menu bars" (1 sites) |
 | `notify/mod.rs::QUIET` | `std::sync::Mutex<Vec<String>>` | "quiet sessions" (2 sites) |
 | `notify/mod.rs::READING` | `std::sync::Mutex<Vec<(String,String,bool)>>` | "chats open" (2 sites) |
 | `notify/mod.rs::JOBS` | `std::sync::OnceLock<std::sync::mpsc::Sender<Job>>` | — |
