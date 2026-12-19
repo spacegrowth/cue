@@ -83,6 +83,77 @@ test("mini: the chat's buttons work as in Cue's window", async ({ cue, page }) =
   await page.locator("#mini .m-island").waitFor();
 });
 
+// ---------- a Send, as in Cue's window (#1781) ----------
+// A Send in the notch looks and moves as one in Cue's window: the same send (box/send.js boxSend) and the same motion
+// (chat/motion.js): the box stays the same box, your message flies from it into its bubble, the window holds its
+// draws till it lands, and the chat stays at its end in every frame. The notch built its box afresh at the Send, so
+// the flight never found it (the old box still held the words): the message popped in, and the chat moved a frame later.
+/** The lead's turn over in world-team, a long chat (it scrolls), nothing waiting but its turn. */
+function leadsTurn(s) {
+  const x = s.sessions.find((v) => v.session_id === "lead"), at = s.now_ms;
+  x.state = "idle";
+  x.thread = Array.from({ length: 30 }, (_, i) => ({ role: i % 2 ? "agent" : "you", text: `line ${i} `.repeat(12), at_ms: at - (30 - i) * 60000 }));
+  s.items = s.items.filter((i) => i.session_id !== "lead");
+  s.items.push({ id: "lead-turn", kind: "waiting", session_id: "lead", project: x.project, created_ms: at - 1000, text: "" });
+}
+/** Types into the lead's box and sends it, recording every frame till it has landed: { kept: the box and the chat the
+ *  same elements throughout, atEnd: the chat at its end in each frame, flewMs: how long a copy was in the air, early:
+ *  frames where your bubble showed it had gone while the copy still flew, value, focused }. */
+async function sendAndRecord(cue, page) {
+  const box = page.locator('textarea[data-text="s:lead"]');
+  await box.click();
+  await box.fill("please run the tests now");
+  await page.waitForTimeout(800);
+  await expect(box).toHaveValue("please run the tests now");
+  await page.evaluate(() => {
+    const box = document.querySelector('textarea[data-text="s:lead"]'), chat = document.querySelector("[data-chat]");
+    window.__frames = [];
+    const t0 = performance.now();
+    const tick = () => {
+      const c = document.querySelector("[data-chat]"), you = [...c.querySelectorAll(".cv-you")].at(-1);
+      window.__frames.push({ t: performance.now() - t0, box: document.querySelector('textarea[data-text="s:lead"]') === box, chat: c === chat,
+        gap: c.scrollHeight - c.scrollTop - c.clientHeight, flying: !!document.querySelector(".cmo-ghost:not(.cmo-landed)"), gone: !!you?.matches(".msg-delivered") });
+      if (performance.now() - t0 < 1200) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.keyboard.press("Enter");
+  await cue.called("reply", { id: "lead-turn", text: "please run the tests now" });
+  await page.waitForFunction(() => !document.querySelector(".cmo-ghost") && window.__frames.at(-1)?.t >= 1200);
+  const f = await page.evaluate(() => window.__frames);
+  const air = f.filter((x) => x.flying);
+  return {
+    kept: f.every((x) => x.box && x.chat), atEnd: f.every((x) => x.gap <= 1), flewMs: air.length ? Math.round(air.at(-1).t - air[0].t) : 0,
+    early: f.filter((x) => x.flying && x.gone).length, value: await box.inputValue(), focused: await box.evaluate((el) => el === document.activeElement),
+  };
+}
+
+test("mini: a message sent from the notch moves as one sent in Cue's window", async ({ cue, page }) => {
+  // Cue's window, the lead's chat open.
+  await cue.open("world-team");
+  await cue.change(leadsTurn);
+  const main = await sendAndRecord(cue, page);
+  // The notch, the lead's chat open.
+  await page.setViewportSize(WINDOW.notch);
+  await page.addInitScript((h) => Object.defineProperty(Screen.prototype, "height", { get: () => h }), SCREEN.height);
+  await cue.openMini("world-team", "notch");
+  await cue.change(leadsTurn);
+  await page.evaluate(() => document.body.dispatchEvent(new MouseEvent("mouseenter")));
+  await page.locator('.m-tab.on[data-mopen="lead"]').waitFor();
+  const notch = await sendAndRecord(cue, page);
+  // Each: the same box and chat throughout, at its end, the box empty with the cursor.
+  const smooth = { kept: true, atEnd: true, value: "", focused: true };
+  const of = (r) => ({ kept: r.kept, atEnd: r.atEnd, value: r.value, focused: r.focused });
+  expect(of(main), "Cue's window").toEqual(smooth);
+  expect(of(notch), "the notch").toEqual(smooth);
+  // The same flight in both: the message flies from the box, as long, within a few frames; and your bubble shows it
+  // went (under the copy, its row still hidden: chat/motion.js settle) at the same point of it.
+  expect(main.flewMs, "the message flew in Cue's window").toBeGreaterThan(200);
+  const say = `Cue's window ${JSON.stringify(main)}, the notch ${JSON.stringify(notch)}`;
+  expect(Math.abs(notch.flewMs - main.flewMs), `flight: ${say}`).toBeLessThan(80);
+  expect(Math.abs(notch.early - main.early), `bubble gone under the copy: ${say}`).toBeLessThanOrEqual(4);
+});
+
 // 📎 in the box opens Finder's picker, which takes the window's focus: the chat stays open (it folds on a blur
 // otherwise), and the picture lands in its box.
 test("mini: a picture picked from the box lands in it", async ({ cue, page }) => {

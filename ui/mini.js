@@ -187,7 +187,12 @@
     const was = { oldChat: old, chatPinned: boxAtEnd(old) };
     const lifted = liftChat();
     pane.className = `active-pane ${cur?.s?.state === "working" || cur?.s?.compacting_ms ? "busy" : ""}`;
+    // The box kept too, as Cue's window keeps its own (app/render.js drawWindow), not built afresh: built afresh at a
+    // Send, the old box still held your words, so your message couldn't fly from it into its bubble (chat/motion.js
+    // cmoBoxFor) and popped in with the chat jumping under it (#1781).
+    const editors = liftDraftEditors(pane);
     drawAround(pane, cur ? paneHtml(cur) : "");   // the chat kept in place, drawn around (chat/patch.js, #1003)
+    settleDraftEditors(pane, editors);
     const kept = settleChat();
     pane.querySelectorAll("textarea[data-text]").forEach(grow);
     scrollChat(document.querySelector("[data-chat]"), was, lifted, kept);
@@ -301,7 +306,9 @@
    *  windowDraw), held while you drag out a selection, press a button or type through an input method, as Cue's
    *  window holds its own (app/render.js renderMain; window.js lets it go). */
   windowDraw = () => {
-    if (dragSelecting() || onPress || composing) { heldDraw = true; return; }
+    // Your message on its way from the box to its bubble: held till it's there, as Cue's window holds its draws
+    // (app/render.js renderMain; chat/motion.js cmoHolds), so the flight isn't skipped or the chat moved under it.
+    if (dragSelecting() || onPress || composing || cmoHolds()) { heldDraw = true; return; }
     paint();
   };
   /** The end of the chat: what it's doing now, under its last reply. Again on the next frame, once the window
