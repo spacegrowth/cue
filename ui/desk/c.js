@@ -689,7 +689,19 @@ function deskCCapWorking() {
     if (!r) continue;
     deskCWorkCap = Math.floor(r.getBoundingClientRect().bottom - el.getBoundingClientRect().top + el.scrollTop);
     el.style.maxHeight = `${deskCWorkCap}px`;
+    if (!el._dknWheel) { el._dknWheel = true; el.addEventListener("wheel", deskCWorkWheel, { passive: false }); }
   }
+}
+/** A swipe over Working's capped list with nothing left to scroll that way scrolls Items instead (#1778): WebKit keeps
+ *  a trackpad swipe on the list it started on, so at its end Items didn't move, and Working's rows fill most of the card. */
+function deskCWorkWheel(e) {
+  if (e.ctrlKey || !e.deltaY || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+  const el = e.currentTarget, out = el.closest("[data-dkn-list=items]");
+  const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1);
+  const room = dy > 0 ? el.scrollHeight - el.clientHeight - el.scrollTop : el.scrollTop;
+  if (!out || room > 1) return;
+  e.preventDefault();
+  out.scrollTop += dy;
 }
 /** Each list cut to its measured height (deskCFits), "↓ N more" shown under the ones cut, and each put back where it
  *  was scrolled (`tops`), or on along the slide a "↓ N more" click started. */

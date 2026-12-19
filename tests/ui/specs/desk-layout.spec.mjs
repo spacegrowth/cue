@@ -426,6 +426,42 @@ test("a list that overflows ends on a whole row with \"↓ N more\" under it; a 
   // Done today fits: no line under it.
   await expect(page.locator('[data-dkn-drawer="done"] .dkn-more')).toBeHidden();
 });
+// #1778: with Working cut to its first rows and "↓ N more" under it, a swipe over those rows scrolled only Working and
+// never Items (overscroll-behavior: contain), so the list seemed stuck till "↓ N more" was clicked. A wheel over
+// Working scrolls Working while it has rows to go, then Items; over the rest of the list it scrolls Items.
+test("swiping scrolls Items while Working shows \"↓ N more\": over Working's rows once they've run out, and over the rest", async ({ page, cue }) => {
+  await open(page, cue, { width: 1440, height: 900 });
+  await cue.change((st) => {
+    const its = st.desk.projects.find((d) => d.project === "cue").items;
+    const d2 = its.find((i) => i.id === "d2"), d3 = its.find((i) => i.id === "d3");
+    for (let k = 0; k < 14; k++) its.push({ ...d3, id: `w${k}`, title: `Working item ${k}` });
+    for (let k = 0; k < 9; k++) its.push({ ...d2, id: `c${k}`, title: `Ready to check item ${k} with a title long enough to wrap` });
+  });
+  const items = page.locator('[data-dkn-list="items"]'), wl = page.locator('.dkn-card [data-dkn-list="working"]');
+  await expect(page.locator(".dkn-card .dkn-b-working .dkn-wmore")).toHaveText(/^↓ \d+ more$/);
+  const top = (l) => l.evaluate((el) => el.scrollTop);
+  const wheelOver = async (loc, dy) => { const b = await loc.boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + Math.min(b.height / 2, 20)); await page.mouse.wheel(0, dy); };
+  // At a laptop's size Working's four rows fill most of the card (as in #1778's picture). Over the rest of the list
+  // in sight (Working's heading): Items scrolls.
+  await items.evaluate((el) => { el.scrollTop = 0; });
+  await wheelOver(page.locator(".dkn-card .dkn-b-working > .dkn-gh"), 120);
+  await expect.poll(() => top(items)).toBeGreaterThan(0);
+  // Over Working's rows: Working scrolls first, Items stays.
+  await items.evaluate((el) => { el.scrollTop = 0; });
+  await wl.evaluate((el) => { el.scrollTop = 0; });
+  await wheelOver(wl, 60);
+  await expect.poll(() => top(wl)).toBeGreaterThan(0);
+  expect(await top(items)).toBe(0);
+  // Working at its end: the next swipe over it scrolls Items.
+  await wl.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await wheelOver(wl, 120);
+  await expect.poll(() => top(items)).toBeGreaterThan(0);
+  // And back up: Working at its top, a swipe up over it scrolls Items back.
+  await wl.evaluate((el) => { el.scrollTop = 0; });
+  const was = await top(items);
+  await wheelOver(wl, -60);
+  await expect.poll(() => top(items)).toBeLessThan(was);
+});
 
 test("an item a session holds opens that session's chat: back, its top bar, the item, its steps, its tabs; no panel", async ({ page, cue }) => {
   await open(page, cue);

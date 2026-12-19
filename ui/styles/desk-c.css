@@ -155,7 +155,8 @@
 /* Scrolled to the end: the line keeps its room (the list doesn't jump), just shows nothing. */
 .dkn-more.end { visibility: hidden; }
 /* Working past its first rows scrolls within (desk/c.js DESK_C_WORK_ROWS), its "↓ N more" under it, quieter. */
-.dkn-wl { overflow-y: auto; overscroll-behavior: contain; }
+/* At its end a swipe goes on to Items (#1778: `contain` held it, and Items couldn't be swiped while "↓ N more" showed). */
+.dkn-wl { overflow-y: auto; }
 .dkn-wmore { display: block; padding: 4px 16px 8px; border-top: 0; }
 /* Strip (K, #751): Item, Progress (a 180px strip), Now. */
 /* Item and its sentence, the strip, the ✓ right of it (#915: its own column, so it sits in one spot on every row
