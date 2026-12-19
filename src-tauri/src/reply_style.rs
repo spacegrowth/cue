@@ -10,7 +10,8 @@
 //! - Codex in Cue: after each message's words, as a note of its own (hosted/codex.rs), which Cue takes off again
 //!   wherever it reads that message back (`without_note`), so no chat shows it.
 //!
-//! A session Cue doesn't reach (Codex in a terminal, Claude Code on another machine) writes as it always has.
+//! A session Cue doesn't reach (Codex in a terminal, Claude Code on another machine, any session while Cue isn't
+//! running) writes as it always has.
 
 use serde_json::Value;
 

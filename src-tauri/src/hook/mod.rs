@@ -61,8 +61,9 @@ fn run(args: &[String]) {
     slow::step("the voice note");
     let voice = voice_ask.is_some();
     // How they write (Settings → Chat, reply_style.rs): every prompt of Claude Code's here, but a Desk lead's, whose
-    // Desk block says it already.
-    let style = if event == "prompt" && harness == "claude" { crate::reply_style::prompt_style(&s(&p, "prompt")) } else { None };
+    // Desk block says it already. Only while a Cue answers: with none, nothing reaches it (the hook says nothing) and
+    // no window folds the reply, so it writes as it always has.
+    let style = if event == "prompt" && harness == "claude" && crate::server::served_at(&sock()) { crate::reply_style::prompt_style(&s(&p, "prompt")) } else { None };
     if let Some(context) = crate::reply_style::added_context(voice_ask, style) {
         println!("{}", json!({ "hookSpecificOutput": { "hookEventName": "UserPromptSubmit", "additionalContext": context } }));
     }

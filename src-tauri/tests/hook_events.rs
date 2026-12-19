@@ -52,6 +52,14 @@ fn with_no_cue_running_every_event_exits_at_once_saying_nothing() {
 }
 
 #[test]
+fn with_cue_running_a_prompt_is_told_how_to_write() {
+    let cue = FakeCue::running();
+    let out = cue.run(&["prompt"], &json!({"session_id": "s1", "cwd": "/work/app", "prompt": "fix it"}));
+    let context = printed(&out)["hookSpecificOutput"]["additionalContext"].as_str().unwrap_or_default().to_string();
+    assert!(context.contains("<!-- full reply -->"), "Short + full, the default: {out:?}");
+}
+
+#[test]
 fn input_the_hook_cant_read_is_left_alone_for_every_event() {
     let cue = FakeCue::running();
     for (event, _) in every_event() {
