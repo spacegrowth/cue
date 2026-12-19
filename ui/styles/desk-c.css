@@ -99,7 +99,7 @@
 /* Idle, cold and closed rows quiet (#1776): the name in the muted colour its line has, the line (and the #number in it)
    that same readable grey, never faded further; cold and closed laid out as idle, the name on one line. Busy rows and
    the open one unchanged. */
-.dkn-ss:is(.idle, .cold, .closed):not(.on) .dkn-nm { color: var(--on-bg-muted); }
+.dkn-ss:is(.idle, .cold, .closed):not(.on) .dkn-nm { color: var(--on-bg-muted); font-weight: 400; }   /* regular, not bold (#1780) */
 .dkn-side:not(.lpv-left) .dkn-ss:is(.cold, .closed) .dkn-nm { white-space: nowrap; overflow-wrap: normal; }
 .dkn-cr { display: flex; flex-direction: column; gap: 2px; padding: 5px 10px 6px 30px; border-radius: var(--radius-btn); font-size: var(--type-small); line-height: var(--type-small-lh); }
 .dkn-cr .dkn-n { gap: 7px; font-weight: 600; }

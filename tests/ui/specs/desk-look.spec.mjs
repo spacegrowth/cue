@@ -382,7 +382,9 @@ test("in the Desk's column, idle, cold and closed rows are muted and laid out al
     expect(await cssOf(r.locator(".dkn-nm"), "color")).toEqual([muted]);
     expect(await cssOf(r.locator(".dkn-s"), "color")).toEqual([muted]);
     expect(await cssOf(r, "opacity")).toEqual(["1"]);
+    expect(await cssOf(r.locator(".dkn-nm"), "font-weight")).toEqual(["400"]);   // regular, not bold (#1780)
   }
+  expect(await cssOf(busy.locator(".dkn-nm"), "font-weight")).toEqual(["700"]);
   expect((await cssOf(busy.locator(".dkn-nm"), "color"))[0]).not.toBe(muted);
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/desk-c-quiet.png`, clip: await side.boundingBox() });
 });
