@@ -37,7 +37,8 @@
 /* The Desk lead's own box (#1789, option C): a 1.5px accent border and a small "TO THE DESK LEAD · name" line inside
    its top edge, on the Desk and in the notch. Every other box keeps its 1px line. */
 .field.to-lead, .field.to-lead:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }
-.field-lead { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 5px 2px 3px 2px; color: var(--accent); font: 700 var(--type-label)/var(--type-label-lh) var(--sans); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; user-select: none; -webkit-user-select: none; }
+.composer.to-lead { flex-direction: column; align-items: stretch; gap: 4px; }
+.field-lead { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0; color: var(--accent); font: 700 var(--type-label)/var(--type-label-lh) var(--sans); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; user-select: none; -webkit-user-select: none; }
 .field-lead .dk-kic { width: 14px; height: 14px; flex: none; }
 .field-lead span { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-weight: 600; font-size: var(--type-small); letter-spacing: 0; text-transform: none; }
 

@@ -2,7 +2,7 @@
 // (a session's chat box, the Desk's boxes, the mini panel's, btw's, a forward's note); each says how it
 // looks through its options (docs/refactor-plan.md, Phase 3).
 
-/** The line inside the top of the Desk lead's own box (#1789): the Dispatcher's icon, "To the Desk lead", its name. */
+/** The line just above the Desk lead's own box, outside its border (#1789): the Dispatcher's icon, "To the Desk lead", its name. */
 const leadLineHtml = (name, iconHtml = typeof deskKindIcon === "function" ? deskKindIcon("desk") : "") => `<div class="field-lead">${iconHtml}To the Desk lead${name ? `<span>· ${esc(name)}</span>` : ""}</div>`;
 /** A message box's HTML. `o`:
  *  - key: its draft key (data-text, data-mic, data-attach, data-drop). text: its words (the draft's when left out).
@@ -10,8 +10,8 @@ const leadLineHtml = (name, iconHtml = typeof deskKindIcon === "function" ? desk
  *  - placeholder, label (aria-label when no suggestion), rows (1 for "desk", 2 for "composer").
  *  - sug: Claude's suggested reply laid over the empty box ("" for none); sugSid: the session it's from (the Desk's
  *    data-sug-sid, and a "composer" box's whose key isn't its session's "s:…"; left out for none). wrap: the textarea in a .ta-wrap with the suggestion's line (always for "composer").
- *  - lead: "composer" only, the Desk lead's own box (#1789): its name, for a "To the Desk lead · name" line inside the
- *    box's top edge and an accent border ("" for the line without a name; null or left out for none).
+ *  - lead: "composer" only, the Desk lead's own box (#1789): its name, for a "To the Desk lead · name" line just
+ *    above the box's top edge and an accent border ("" for the line without a name; null or left out for none).
  *  - top: what goes above the pictures (quick phrases, the "To …" line). chips: the box's pictures (true by default).
  *  - drop: pictures can be dropped on it (data-drop). mic, attach: its buttons (both by default; "composer" without
  *    `drop` has no attach button).
@@ -37,7 +37,7 @@ function boxHtml(o) {
     const mic = o.mic === false ? "" : `<button class="icon-btn mic ${on ? "on" : ""}" data-mic="${k}" aria-label="Dictate">${MIC_ICON}</button>`;
     const attach = o.drop && o.attach !== false ? `<button class="icon-btn" data-attach="${k}" aria-label="Add image">${IMAGE_ICON}</button>` : "";
     const leadHtml = o.lead == null ? "" : leadLineHtml(o.lead);
-    return `<div class="composer${o.held ? " held" : ""}"${o.held ? " inert" : ""}><div class="field ${o.drop ? "drop" : ""} ${o.bang ? "bang" : ""}${leadHtml ? " to-lead" : ""}" data-drop="${o.drop ? k : ""}"${leadHtml ? ' role="group" aria-label="Message the Desk lead"' : ""}>${o.cmd || ""}${leadHtml}${o.top || ""}${o.drop ? chips : ""}<div class="field-row">
+    return `<div class="composer${o.held ? " held" : ""}${leadHtml ? " to-lead" : ""}"${o.held ? " inert" : ""}>${leadHtml}<div class="field ${o.drop ? "drop" : ""} ${o.bang ? "bang" : ""}${leadHtml ? " to-lead" : ""}" data-drop="${o.drop ? k : ""}"${leadHtml ? ' role="group" aria-label="Message the Desk lead"' : ""}>${o.cmd || ""}${o.top || ""}${o.drop ? chips : ""}<div class="field-row">
     ${o.pre ? `<span class="field-to" data-desk-pre="">${Array.isArray(o.pre) ? `<span class="field-to1">${esc(o.pre[0])}</span><span class="field-to2">${esc(o.pre[1])}</span>` : esc(o.pre)}</span>` : ""}<div class="ta-wrap">${ta}${sugLineHtml(sug)}</div>
     ${mic}
     ${attach}

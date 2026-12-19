@@ -1,5 +1,5 @@
 // #1789 (option C on #1786): the Desk lead's own message box says who it goes to. A small "TO THE DESK LEAD · name"
-// line inside the box's top edge, in the accent, and a 1.5px accent border, on the Desk's lead chat in the main window
+// line just above the box's top edge (outside it, in the band behind it), in the accent, and a 1.5px accent border, on the Desk's lead chat in the main window
 // and on its tab in the notch, light and dark. Every other box keeps its 1px line and no such line: an item's box on
 // the Desk, a Board session's box, and a crew lead's chat in the notch. Screenshots of the lead's chat in both windows,
 // compared with their baselines (shots.mjs).
@@ -19,6 +19,17 @@ const ring = (field) => field.evaluate((el) => {
   probe.remove();
   return { width: m ? Number(m[1]) : 0, accent: cs.boxShadow.includes(accent), shadow: cs.boxShadow };
 });
+
+/** The line sits just above the box's top edge, outside its border, left-aligned with the box. */
+async function expectAbove(field) {
+  const at = await field.evaluate((f) => {
+    const l = f.parentElement.querySelector(":scope > .field-lead").getBoundingClientRect(), r = f.getBoundingClientRect();
+    return { gap: r.top - l.bottom, left: l.left - r.left };
+  });
+  expect(at.gap).toBeGreaterThanOrEqual(0);
+  expect(at.gap).toBeLessThan(10);
+  expect(Math.abs(at.left)).toBeLessThan(2);
+}
 
 /** Settled for a screenshot: no focus, fonts in, two frames drawn. */
 const settle = (page) => page.evaluate(() => { document.activeElement?.blur(); return document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); });
@@ -40,19 +51,20 @@ for (const scheme of ["light", "dark"]) {
     const pageEl = page.locator('.dk-right [data-desk-page="dispatcher"]');
     const field = pageEl.locator(".foot .field");
     await expect(field).toHaveClass(/\bto-lead\b/);
-    const line = field.locator(".field-lead");
+    await expect(field.locator(".field-lead")).toHaveCount(0);
+    const line = pageEl.locator(".foot .composer > .field-lead");
     await expect(line).toHaveCount(1);
     const name = await page.evaluate(() => deskLeadName(state.desk.projects.find((p) => p.project === "cue")));
     expect(name).not.toBe("");
     await expect(line).toHaveText(`To the Desk lead· ${name}`);
-    // Inside the box's top edge, over the quick phrases and the text.
-    const at = await field.evaluate((f) => {
-      const r = (e) => e?.getBoundingClientRect();
-      return { field: r(f).top, line: r(f.querySelector(".field-lead")).top, text: r(f.querySelector("textarea")).top, quick: r(f.querySelector(".quick"))?.top ?? null };
+    await expectAbove(field);
+    // The box starts with the quick phrases.
+    const quick = await field.evaluate((f) => {
+      const q = f.querySelector(".quick");
+      return q ? q.getBoundingClientRect().top - f.getBoundingClientRect().top : null;
     });
-    expect(at.line - at.field).toBeLessThan(10);
-    expect(at.line).toBeLessThan(at.text);
-    if (at.quick != null) expect(at.line).toBeLessThan(at.quick);
+    expect(quick).not.toBeNull();
+    expect(quick).toBeLessThan(12);
     const b = await ring(field);
     expect(b.width, b.shadow).toBe(1.5);
     expect(b.accent, b.shadow).toBe(true);
@@ -96,7 +108,8 @@ for (const scheme of ["light", "dark"]) {
     const field = page.locator(".m-chat .foot .field");
     await expect(field).toHaveClass(/\bto-lead\b/);
     const name = await page.evaluate(() => deskLeadNameOf("lead"));
-    await expect(field.locator(".field-lead")).toHaveText(`To the Desk lead· ${name}`);
+    await expect(page.locator(".m-chat .foot .composer > .field-lead")).toHaveText(`To the Desk lead· ${name}`);
+    await expectAbove(field);
     const b = await ring(field);
     expect(b.width, b.shadow).toBe(1.5);
     expect(b.accent, b.shadow).toBe(true);
