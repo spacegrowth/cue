@@ -44,7 +44,7 @@ test("the sessions column: the lead on top under a line, Working then Idle by ma
   await expect(side.locator(".dkn-rule")).toHaveCount(1);
   // Working on top when any session works, then Idle; on one machine (#1724) no machine lines, Idle's heading carrying
   // the busy count.
-  await expect(side.locator(".dkn-mg.dkn-sg").last()).toHaveText(/^IDLE· \d+· \d+ (of \d+ )?busy$/);
+  await expect(side.locator(".dkn-mg.dkn-sg").last()).toHaveText(/^▾IDLE· \d+· \d+ (of \d+ )?busy$/);
   await expect(side.locator(".dkn-ml")).toHaveCount(0);
   const host = side.locator('[data-desk-chat-of="host"]');
   await expect(host).toContainText("#d5 · Building");
@@ -63,6 +63,33 @@ test("the sessions column: the lead on top under a line, Working then Idle by ma
 });
 
 // #1025: an idle session holding no item says only how long it has sat; one holding an item leads with its number.
+test("IDLE folds its sessions away on a click and shows them on the next, as COLD does, and stays as you left it (#1780)", async ({ page, cue }) => {
+  await open(page, cue);
+  await cue.change((st) => {
+    const site = st.sessions.find((x) => x.session_id === "site");
+    st.sessions.push({ ...site, session_id: "spare", project: "cue", name: "spare", state: "waiting", agent_pid: null, since_ms: Date.now() - 5 * 60000, thread: [] });
+    st.desk.projects.find((d) => d.project === "cue").members.push("spare");
+  });
+  const side = page.locator(".dkn-side"), head = side.locator('[data-desk-older="idle:cue"]'), spare = side.locator('[data-desk-chat-of="spare"]');
+  // Open to start with, its caret down, as an opened COLD's.
+  await expect(head).toHaveAttribute("aria-expanded", "true");
+  await expect(head.locator(".dkn-fa")).toHaveText("▾");
+  await expect(spare).toHaveCount(1);
+  await head.click({ position: { x: 20, y: 8 } });
+  await expect(head).toHaveAttribute("aria-expanded", "false");
+  await expect(head.locator(".dkn-fa")).toHaveText("▸");
+  await expect(head).toContainText(/IDLE\s*· \d+/);
+  await expect(spare).toHaveCount(0);
+  await expect(side.locator('[data-desk-chat-of="host"]')).toHaveCount(1);   // Working stays
+  // A redraw keeps it folded.
+  await cue.change((st) => { st.sessions.find((x) => x.session_id === "spare").since_ms -= 1000; });
+  await expect(head).toHaveAttribute("aria-expanded", "false");
+  await expect(spare).toHaveCount(0);
+  await head.click({ position: { x: 20, y: 8 } });
+  await expect(head).toHaveAttribute("aria-expanded", "true");
+  await expect(spare).toHaveCount(1);
+});
+
 test("an idle session with no item says just idle and how long; one holding an item still shows its number", async ({ page, cue }) => {
   await open(page, cue);
   await cue.change((st) => {

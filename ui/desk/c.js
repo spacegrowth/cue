@@ -198,7 +198,7 @@ function deskCSessions(project) {
   const byMachineHtml = (list, extraHtml) => deskCByMachineHtml(lines ? machines : null, list, row, extraHtml);
   const pinGroup = pinned.length ? `<div class="dkn-mg dkn-sg"><b>PINNED</b><span>· ${pinned.length}</span></div>${byMachineHtml(pinned)}` : "";
   const workGroup = atWork.length ? `<div class="dkn-mg dkn-sg"><b>WORKING</b><span>· ${atWork.length}${onMachines > 1 ? ` on ${onMachines} machines` : ""}</span></div>${byMachineHtml(atWork)}` : "";
-  const idleGroup = `<div class="dkn-mg dkn-sg"><b>IDLE</b><span>· ${idle.length}</span>${lines ? "" : busyHtml(machines[0])}</div>${byMachineHtml(idle, busyHtml)}`;
+  const idleGroup = deskCIdleHtml(project, idle.length, lines ? "" : busyHtml(machines[0]), () => byMachineHtml(idle, busyHtml));
   const groups = pinGroup + workGroup + idleGroup;
   const foldsHtml = deskCFoldsHtml(project, d, all, cold, row);
   // How many are at work, and on how many machines; how many sessions in all is on All N sessions at its foot.
@@ -216,6 +216,13 @@ function deskCByMachineHtml(machines, list, row, extraHtml = () => "") {
     const here = list.filter((s) => (s.machine || "") === m);
     return here.length ? `<div class="dkn-ml">${deskCMachIcon(m)}<span class="dkn-mln">${esc(m ? machName(m) : "this Mac")}</span>${extraHtml(m)}</div>${rowsHtml(here)}` : "";
   }).join("");
+}
+/** The IDLE group (#1780): its heading, `n` sessions with `busyHtml` after, folding on a click as COLD does and kept as
+ *  you left it, then its rows (`rowsHtml()`) while open. Open till you fold it, so its key in deskOlderOpen marks it
+ *  folded. */
+function deskCIdleHtml(project, n, busyHtml, rowsHtml) {
+  const key = `idle:${project}`, open = !deskOlderOpen.has(key), arrowHtml = DESK_C_ARROW(open);
+  return `<button class="dkn-mg dkn-sg dkn-cg" data-desk-older="${esc(key)}" aria-expanded="${open ? "true" : "false"}">${arrowHtml}<b>IDLE</b><span>· ${esc(n)}</span>${busyHtml}</button>${open ? rowsHtml() : ""}`;
 }
 /** Session `s`'s pin in the column (#1640): on its row's hover, always on a pinned one. A span, as the row is a button. */
 const deskCPinHtml = (s) => `<span class="dkn-pin${s.pinned_ms ? " on" : ""}" role="button" tabindex="0" data-desk-pin="${esc(s.session_id)}" aria-label="${s.pinned_ms ? "Unpin" : "Pin"} ${esc(deskHolderName(s.session_id))}" aria-pressed="${!!s.pinned_ms}">${PIN_ICON}</span>`;
