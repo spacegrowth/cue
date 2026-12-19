@@ -591,11 +591,11 @@ pub(crate) async fn focus_live(hub: State<'_, Arc<Hub>>, session_id: String) -> 
     with_hub(&hub, move |h| focus::focus(&h.live_origin(&session_id).ok_or("that session is gone")?)).await?
 }
 
-/// "By the way": a side question about a Claude Code session, answered in a panel in Cue. The session
-/// never sees it (Cue asks a copy of its conversation).
+/// "By the way": a side question about a Claude Code, Pi or Codex session, answered in a panel in Cue. The session
+/// never sees it (Cue asks a copy of its conversation). An answer, or why there isn't one, never nothing.
 #[tauri::command]
 pub(crate) async fn btw(hub: State<'_, Arc<Hub>>, session_id: String, question: String) -> Result<String, String> {
-    with_hub(&hub, move |h| crate::btw::ask_about(&h.session_origin(&session_id).ok_or("that session is gone")?, &question)).await?
+    with_hub(&hub, move |h| crate::btw::ask_session(h, &session_id, &question)).await?
 }
 
 /// "Go to tab" for a session that has no card (a working one).

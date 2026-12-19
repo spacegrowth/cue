@@ -6,7 +6,7 @@ const BTW_CLICKS = [
   // Fork under a side answer: this conversation as a new session, picking up from that question and answer.
   rule("[data-act=btw-fork]", (bf) => forkBtw(bf.dataset.sid, +bf.dataset.i)),
   // Clear: forget this session's side questions (they were only ever in this window).
-  rule("[data-act=btw-clear]", (bc) => { btwLog.delete(bc.dataset.sid); renderMain(); document.querySelector(`[data-text="${CSS.escape(`btw:${bc.dataset.sid}`)}"]`)?.focus(); }),
+  rule("[data-act=btw-clear]", (bc) => { btwLog.delete(bc.dataset.sid); saveBtw(); renderMain(); document.querySelector(`[data-text="${CSS.escape(`btw:${bc.dataset.sid}`)}"]`)?.focus(); }),
 ];
 
 const TERM_CLICKS = [

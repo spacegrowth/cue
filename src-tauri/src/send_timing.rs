@@ -519,8 +519,8 @@ fn path() -> std::path::PathBuf {
     }
 }
 
-/// Add `line` to sends.log, keeping it under CAP (plus the one before).
-fn write(line: &str) {
+/// Add `line` to sends.log, keeping it under CAP (plus the one before). By the way's asks go here too (btw.rs).
+pub(crate) fn write(line: &str) {
     #[cfg(test)]
     {
         let _ = line;

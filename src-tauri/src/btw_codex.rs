@@ -20,7 +20,7 @@ pub(super) fn ask_codex(origin: &crate::model::Origin, prompt: &str, secs: u64) 
 /// `prompt` to a throwaway fork of Codex thread `session_id`, through the app server `c` runs. `secs` covers every
 /// step; the one that ran out is named (starting Codex, copying the conversation, or its answer), and a turn that ran
 /// out is stopped (`turn/interrupt`), given a moment to say so, before the app server is ended.
-fn ask_with(c: std::process::Command, session_id: &str, prompt: &str, secs: u64) -> Result<Answer, String> {
+pub(super) fn ask_with(c: std::process::Command, session_id: &str, prompt: &str, secs: u64) -> Result<Answer, String> {
     use crate::hosted::codex_once::{Once, TOO_LONG};
     let mut codex = Once::start(c, secs).map_err(|e| if e == TOO_LONG { format!("Codex didn't start within {secs} s") } else { e })?;
     let fork = codex.request("thread/fork", fork_params(session_id)).map_err(|e| if e == TOO_LONG { format!("Codex didn't copy this conversation within {secs} s") } else { format!("Codex couldn't copy this conversation: {e}") })?;

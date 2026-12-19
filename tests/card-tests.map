@@ -288,5 +288,7 @@ src-tauri/src/uploads.rs                       rust uploads
 src-tauri/src/send_timing.rs                   rust hub::send:: locking::lint::
 src-tauri/src/sessions/answers.rs              rust sessions desk_checking_reply desk_yours_asked
 src-tauri/src/sessions/cue_said.rs             rust sessions desk_checking_reply
+# By the way (#1745): its readers, the window's ask, and a loop's reviewer that reads replies the same way
+src-tauri/src/btw*.rs                          rust btw:: btw_answers loops::
 src-tauri/src/desk/hub/stall/unstick.rs        rust desk_checking_reply desk_yours_asked desk_close_on_word
 src-tauri/src/voice/**                         rust

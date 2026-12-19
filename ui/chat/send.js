@@ -113,8 +113,22 @@ function dropLanded() {
 }
 // ---------- by the way: side questions about the open session, in a panel under its btw button ----------
 // A copy of the conversation answers (see btw.rs): the session keeps working and its chat never shows them.
-const btwLog = new Map();   // sid -> [{ q, a, err }]: this window's, newest last
+// Kept in this window's storage, so a restart (an install) mid-ask leaves the question there, saying it went
+// unanswered, rather than an empty panel (#1745).
+const BTW_KEY = `cue.btw:${location.pathname}`;
+const BTW_LOST = "No answer: Cue restarted before it came. Ask again.";
+const btwLog = loadBtw();   // sid -> [{ q, a, err }]: this window's, newest last
 let btwFor = null;          // the session whose panel is open
+function loadBtw() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(BTW_KEY) || "[]");
+    return new Map(saved.map(([sid, log]) => [sid, log.map((e) => (e.a == null && !e.err ? { ...e, err: BTW_LOST } : e))]));
+  } catch { return new Map(); }
+}
+/** Each session's last 20 side questions, saved. */
+function saveBtw() {
+  try { localStorage.setItem(BTW_KEY, JSON.stringify([...btwLog].map(([sid, log]) => [sid, log.slice(-20)]))); } catch { /* full: kept in this window only */ }
+}
 function openBtw(sid, q = "") {
   btwFor = sid;
   renderMain();
@@ -131,12 +145,14 @@ function askBtw(sid, q) {
       const log = btwLog.get(sid) || btwLog.set(sid, []).get(sid);
       const e = { q: text, a: null, err: null };
       log.push(e);
+      saveBtw();
       delete drafts[key];   // a "/btw …" from the chat's box too: the panel's box starts empty
       return e;
     },
     call: (text) => invoke("btw", { sessionId: sid, question: text }),
-    sent: (a, e) => { e.a = a; renderMain(); },
-    failed: (err, e) => { e.err = err; renderMain(); return true; },
+    // Never a blank answer, nor "Thinking…" for good: no words, or no reason, says so.
+    sent: (a, e) => { if (String(a ?? "").trim()) e.a = a; else e.err = "No answer came back"; saveBtw(); renderMain(); },
+    failed: (err, e) => { e.err = err.trim() || "No answer, and no reason given"; saveBtw(); renderMain(); return true; },
   });
 }
 // Fork: the conversation copied into a new session that keeps going ("<name>-fork", then -fork-2…), in Active

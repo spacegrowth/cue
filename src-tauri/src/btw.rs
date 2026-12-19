@@ -15,6 +15,10 @@ pub(crate) mod loops;
 // Codex's way (#1713): an ephemeral fork through its app server.
 #[path = "btw_codex.rs"]
 mod codex;
+// Tests: what a session's agent writes when asked, played to Cue's own reading of it (#1745).
+#[cfg(test)]
+#[path = "btw_stand.rs"]
+pub(crate) mod stand;
 
 /// The longest a side question may take before Cue gives up on it.
 const TIMEOUT_SECS: u64 = 180;
@@ -34,8 +38,43 @@ pub struct Answer {
 }
 
 /// Ask `question` about a session Cue knows (its origin): Claude Code, Pi or Codex, with the model it last used.
+/// An answer always has words in it; when there are none, Err says why (#1745: a blank answer showed as nothing).
 pub fn ask_about(origin: &crate::model::Origin, question: &str) -> Result<String, String> {
-    ask_copy(origin, &side(question)).map(|a| a.text)
+    match ask_copy(origin, &side(question)) {
+        Ok(a) if !a.text.trim().is_empty() => Ok(a.text),
+        Ok(_) => Err(format!("{} gave no answer", agent_name(&origin.harness))),
+        Err(e) if e.trim().is_empty() => Err(format!("{} gave no answer, and no reason", agent_name(&origin.harness))),
+        Err(e) => Err(e),
+    }
+}
+
+/// The window's "By the way" about session `session_id`: `ask_about`, with a line in sends.log for each ask (which
+/// agent, where, how long, and the answer's length or why there was none), so an ask that went wrong can be traced.
+pub fn ask_session(hub: &crate::hub::Hub, session_id: &str, question: &str) -> Result<String, String> {
+    let start = crate::clock::now_ms();
+    let origin = hub.session_origin(session_id);
+    let r = origin.as_ref().ok_or_else(|| "that session is gone".to_string()).and_then(|o| ask_about(o, question));
+    let who = origin.map(|o| if o.machine.is_empty() { o.harness } else { format!("{}@{}", o.harness, o.machine) }).unwrap_or_default();
+    crate::send_timing::write(&log_line(session_id, &who, crate::clock::now_ms().saturating_sub(start), &r));
+    r
+}
+
+/// The sends.log line for one ask about `sid` (`who`: its agent, and machine) that took `ms`.
+fn log_line(sid: &str, who: &str, ms: u64, r: &Result<String, String>) -> String {
+    let how = match r {
+        Ok(a) => format!("answered ({} chars)", a.chars().count()),
+        Err(e) => format!("NO ANSWER: {}", e.replace('\n', " ")),
+    };
+    format!("{} btw {sid} {who} {:.1}s {how}", crate::send_timing::stamp(crate::clock::now_ms()), ms as f64 / 1000.0)
+}
+
+/// The agent by the name its errors give it.
+fn agent_name(harness: &str) -> &'static str {
+    match harness {
+        "pi" => "Pi",
+        "codex" => "Codex",
+        _ => "Claude Code",
+    }
 }
 
 /// `prompt` to a throwaway copy of a Pi session (its origin), with the model it last used: the answer and what
@@ -106,16 +145,13 @@ fn pi_line(side: &str, dir: &str, model: Option<&str>) -> String {
 }
 
 /// What Pi said: the answer and its cost, or why there isn't one.
-fn pi_reply(out: &std::process::Output) -> Result<Answer, String> {
-    let stdout = String::from_utf8_lossy(&out.stdout);
+fn pi_reply(a: &Asked) -> Result<Answer, String> {
+    let stdout = String::from_utf8_lossy(&a.out.stdout);
     if stdout.lines().any(|l| l.trim() == "NOLOG") {
         return Err("Cue can't find this Pi session's conversation".into());
     }
-    pi_answer(&stdout).ok_or_else(|| {
-        // Pi says why first ("No API key found for …"), then where its docs are.
-        let err = String::from_utf8_lossy(&out.stderr).lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_string();
-        if err.is_empty() { "no answer (it took too long, or Pi stopped)".into() } else { err }
-    })?
+    // Pi says why first ("No API key found for …"), then where its docs are.
+    pi_answer(&stdout).ok_or_else(|| no_answer(a, "Pi", false))?
 }
 
 /// The answer in Pi's `--mode json` output: its `agent_end` line's last assistant message, with what every
@@ -137,6 +173,10 @@ fn pi_answer(stdout: &str) -> Option<Result<Answer, String>> {
 /// `prompt`, as it is, to a throwaway copy of a Claude Code, Pi or Codex session (its origin), with the model it last
 /// used: the answer and what it cost. The session never sees it and nothing is saved.
 pub fn ask_copy(origin: &crate::model::Origin, prompt: &str) -> Result<Answer, String> {
+    #[cfg(test)]
+    if let Some(r) = stand::answer(origin, prompt) {
+        return r;
+    }
     if origin.harness == "pi" {
         return ask_pi(origin, prompt);
     }
@@ -156,7 +196,7 @@ pub fn ask_copy(origin: &crate::model::Origin, prompt: &str) -> Result<Answer, S
     let cd = if origin.cwd.trim().is_empty() { String::new() } else { format!("cd {} 2>/dev/null || {{ echo NODIR; exit 0; }}\n", crate::machines::remote_dir(&origin.cwd)) };
     let script = format!("{cd}{line}");
     let out = asked_for(&mut crate::machines::ssh_command_err(&m.host, &script), prompt, TIMEOUT_SECS).map_err(|e| format!("couldn't start ssh: {e}"))?;
-    if String::from_utf8_lossy(&out.stdout).trim() == "NODIR" {
+    if String::from_utf8_lossy(&out.out.stdout).trim() == "NODIR" {
         return Err(format!("{} isn't a folder on {}", origin.cwd, m.name));
     }
     reply_full(&out)
@@ -213,16 +253,31 @@ fn side(question: &str) -> String {
 
 /// Run Claude Code (`c`) with `prompt` as its input and wait for it, ended after `secs`: what it wrote. Through
 /// files, never pipes (cue_host::child::run_fed): over a pipe it never saw the prompt end, nor Cue the answer.
-fn asked_for(c: &mut Command, prompt: &str, secs: u64) -> std::io::Result<std::process::Output> {
-    cue_host::child::run_fed(c, prompt.as_bytes(), std::time::Duration::from_secs(secs)).map(|fed| fed.output)
+fn asked_for(c: &mut Command, prompt: &str, secs: u64) -> std::io::Result<Asked> {
+    cue_host::child::run_fed(c, prompt.as_bytes(), std::time::Duration::from_secs(secs)).map(|fed| Asked { too_long: fed.timed_out.then_some(secs), out: fed.output })
+}
+
+/// What an agent asked by `asked_for` wrote, and the limit it was ended at for running past it.
+pub(crate) struct Asked {
+    pub(crate) out: std::process::Output,
+    pub(crate) too_long: Option<u64>,
 }
 
 /// What it said: the answer and its cost, or why there isn't one.
-fn reply_full(out: &std::process::Output) -> Result<Answer, String> {
-    answer_full(&String::from_utf8_lossy(&out.stdout)).ok_or_else(|| {
-        let err = String::from_utf8_lossy(&out.stderr).lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_string();
-        if err.is_empty() { "no answer (it took too long, or Claude Code stopped)".into() } else { err }
-    })?
+fn reply_full(a: &Asked) -> Result<Answer, String> {
+    answer_full(&String::from_utf8_lossy(&a.out.stdout)).ok_or_else(|| no_answer(a, "Claude Code", true))?
+}
+
+/// Why `agent` wrote no answer: it ran out of time, else the line its error output ends with (`last`; else the first),
+/// else that it stopped.
+fn no_answer(a: &Asked, agent: &str, last: bool) -> String {
+    if let Some(secs) = a.too_long {
+        return format!("{agent} didn't answer within {secs} s, so Cue stopped it");
+    }
+    let err = String::from_utf8_lossy(&a.out.stderr);
+    let mut lines = err.lines().map(str::trim).filter(|l| !l.is_empty());
+    let why = if last { lines.next_back() } else { lines.next() };
+    why.map_or_else(|| format!("{agent} stopped without an answer"), str::to_string)
 }
 
 /// The answer in Claude Code's JSON result (its last line); an error result as Err.
@@ -339,7 +394,7 @@ mod tests {
         let line = claude_line("abc-123", Some("claude-opus-4-6[1m]")).unwrap();
         let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap_or_default());
         let out = asked_for(Command::new("/bin/sh").args(["-c", &line]).env("PATH", path), "why X?", 30).unwrap();
-        assert_eq!(reply_full(&out).map(|a| a.text), Ok("got: why X?".to_string()), "{}", String::from_utf8_lossy(&out.stderr));
+        assert_eq!(reply_full(&out).map(|a| a.text), Ok("got: why X?".to_string()), "{}", String::from_utf8_lossy(&out.out.stderr));
         let args = std::fs::read_to_string(&seen).unwrap();
         for flag in ["-p --resume abc-123 --fork-session --no-session-persistence", "--output-format json", "--model claude-opus-4-6[1m]"] {
             assert!(args.contains(flag), "{flag}: {args}");
@@ -372,7 +427,7 @@ mod tests {
         let mut c = Command::new("/bin/sh");
         c.args(["-c", &script]).env("PATH", path).env("HOME", &home).env("TMPDIR", &tmp).env("CUE_HOSTED", "1");
         let out = asked_for(&mut c, "a question", 30).unwrap();
-        assert_eq!(pi_reply(&out).map(|a| a.text), Ok("ok".to_string()), "{}", String::from_utf8_lossy(&out.stderr));
+        assert_eq!(pi_reply(&out).map(|a| a.text), Ok("ok".to_string()), "{}", String::from_utf8_lossy(&out.out.stderr));
         assert_eq!(std::fs::read_to_string(&log).unwrap(), before, "the session's own file is untouched");
         assert_eq!(std::fs::read_dir(&tmp).unwrap().count(), 0, "the copy's folder is removed");
         let args = std::fs::read_to_string(&seen).unwrap();
