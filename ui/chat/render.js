@@ -581,7 +581,7 @@ function chatWaitRows(s, page, K) {
   // A session's words for a Desk lead kept with yours (#831): never in your bubble, and alone, not in the chat (they
   // go as a message of their own, Activity's once sent).
   const relay = s?.held && typeof deskRelaySplit === "function" && deskRelaySplit(s.held.text);
-  let held = relay ? (relay.yours ? { ...s, held: { ...s.held, text: relay.yours, cue_parts: [] } } : null) : s;
+  let held = relay ? (relay.yours ? { ...s, held: chatKeptCue(s.held, relay.yours) } : null) : s?.held?.cue_parts?.length ? { ...s, held: chatKeptCue(s.held, deskSaid(s.held.text)) } : s;
   // A session's chat, on the Desk or the Board (#872, #905): Cue's messages leave it for Activity whether sent, kept or
   // queued; the lead's note is never a "Not sent yet" box in its holder's chat. Your words about an item that Cue
   // passes on (youHeadOf: from its page, a send-back) stay, as yours.

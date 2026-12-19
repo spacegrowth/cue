@@ -154,3 +154,14 @@ function chatPlace(e, chat) {
   if (CHAT_DESK_CHATS.has(chat)) return "activity";
   return CHAT_CUE_CARDS.has(kind) ? "card" : "line";
 }
+/** Kept message `h` as its row reads it (render.js chatWaitRows), its words now `text` (without the Desk's blocks, and
+ *  without the sessions' words for a lead, which go apart): Cue's parts of it (the hub's cue_parts) read the same way, so
+ *  Cue's words still in it stay Cue's (#1725: a band from another Desk's lead or the Desk's changes kept with a session's
+ *  words for the lead were drawn as yours), whatever summary the lead's block carried when each was kept. */
+function chatKeptCue(h, text) {
+  const plainOf = (p) => {
+    const r = typeof deskRelaySplit === "function" && deskRelaySplit(p);
+    return r ? r.yours : deskSaid(p).trim();
+  };
+  return { ...h, text, cue_parts: (h.cue_parts || []).map(plainOf).filter((p) => p && text.includes(p)) };
+}
