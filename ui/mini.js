@@ -80,12 +80,17 @@
   const once = (key, f) => (!memo ? f() : key in memo ? memo[key] : (memo[key] = f()));
   /** The Desks with something waiting on you or at work: deskGroups' { d, waiting, working… } (the island counts them). */
   const desks = () => once("desks", () => (state.desk?.projects || []).map((p) => deskGroups(p.project)).filter((g) => g.waiting.length || g.working.length));
-  /** A tab for each open Desk whose lead is running, { sid, d, n: how many wait on you there }, the most waiting first;
-   *  the open one first, so the five-tab cap never cuts the tab you're on. */
+  /** A tab for each open Desk whose lead is running, { sid, d, n: how many wait on you there }, in the Desks' own
+   *  order: a click or a new count never moves a tab (#1767). */
   function leadTabs() {
     return once("leads", () => (state.desk?.projects || []).filter((p) => !p.closed && sessionOf(deskLead(p)?.sid))
-      .map((p) => { const g = deskGroups(p.project); return { sid: deskLead(p).sid, d: g.d, n: g.waiting.length }; })
-      .sort((a, b) => (b.sid === m.open) - (a.sid === m.open) || b.n - a.n));
+      .map((p) => { const g = deskGroups(p.project); return { sid: deskLead(p).sid, d: g.d, n: g.waiting.length }; }));
+  }
+  /** The first `n` of `list`, the open tab kept: past the cap, it takes the last place there, so the cap never cuts
+   *  the tab you're on and the ones before it stay where they were. */
+  function capped(list, n) {
+    const i = list.findIndex((t) => t.sid === m.open);
+    return n <= 0 ? [] : i < n ? list.slice(0, n) : [...list.slice(0, n - 1), list[i]];
   }
   /** Session `sid` works on a Desk (its lead, one of its sessions, or one holding an open item there): no tab of its
    *  own, the Desk's tab is its lead's chat. */
@@ -119,7 +124,7 @@
    *  is full while it's your turn in conversation, striped while it's your turn otherwise (mini.css). A click
    *  switches; each keeps what you typed in it. */
   function tabsHtml() {
-    const dk = leadTabs().slice(0, MAX).map((l) => `<button class="m-tab m-dtab ${l.sid === m.open ? "on" : ""}" data-mopen="${esc(l.sid)}">${leadDotHtml(l.sid)}${deskKindIcon("tray")}${esc(deskName(l.d))}${l.n ? `<span class="m-tn">${esc(l.n)}</span>` : ""}</button>`);
+    const dk = capped(leadTabs(), MAX).map((l) => `<button class="m-tab m-dtab ${l.sid === m.open ? "on" : ""}" data-mopen="${esc(l.sid)}">${leadDotHtml(l.sid)}${deskKindIcon("tray")}${esc(deskName(l.d))}${l.n ? `<span class="m-tn">${esc(l.n)}</span>` : ""}</button>`);
     const ss = tabList().slice(0, MAX - dk.length).map((t) => `<button class="m-tab ${t.sid === m.open ? "on" : ""} ${t.talk ? "talk" : ""}" data-mopen="${esc(t.sid)}"><i class="m-dot ${t.cls}"></i>${esc(nameOf(t.sid, t.project))}</button>`);
     return [...dk, ...ss].join("");
   }

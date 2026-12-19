@@ -208,6 +208,25 @@ test("mini: the tabs are five at most, the Desks' leads first", async ({ cue, pa
   await expect(tabs.nth(1)).toHaveAttribute("data-mopen", "web-desk");
 });
 
+// #1767: a click on a Desk's tab moved it to the front; the chat's height is the same on every tab.
+test("mini: clicking each tab keeps the tabs' order and the chat's height", async ({ cue, page }) => {
+  await openDesk(cue, page);
+  await openDeskTab(page);
+  const order = () => page.locator(".m-tabs .m-tab").evaluateAll((els) => els.map((e) => e.dataset.mopen));
+  const height = () => page.locator(".m-chat").evaluate((e) => Math.round(e.getBoundingClientRect().height));
+  const was = await order(), tall = await height();
+  expect(was).toEqual(["lead", "web-desk", "notes"]);
+  expect(tall).toBe(WINDOW.notch.height);
+  for (const sid of [...was].reverse().concat(was)) {
+    await page.locator(`.m-tab[data-mopen="${sid}"]`).click();
+    await expect(page.locator(`.m-tab.on[data-mopen="${sid}"]`)).toHaveCount(1);
+    expect(await order()).toEqual(was);
+    expect(await height()).toBe(tall);
+    // The window asked for is the same height too.
+    expect((await cue.calls("mini_shape")).at(-1).args.h).toBe(tall);
+  }
+});
+
 test("mini: a Desk whose lead isn't running has no tab", async ({ cue, page }) => {
   await openDesk(cue, page);
   await cue.change((s) => { s.sessions = s.sessions.filter((x) => x.session_id !== "web-desk"); });
