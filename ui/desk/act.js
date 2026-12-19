@@ -14,7 +14,13 @@ function deskShow(what) {
     if (!deskTurnAt) { deskChatEnd = true; deskChatSent = true; }
     return renderMain();
   }
-  if (what?.kind === "item") deskSeeItem(what.id);
+  if (what?.kind === "item") {
+    // On the Desk it's on now (#1730): one moved to another Desk opens there, that Desk picked, never a page that
+    // can't find it here (which shut at once, leaving you where you were).
+    const home = deskItemHome(what.id, what.project);
+    if (home && home !== deskSelection()) { deskSelect(home); deskPick = null; view = "desk"; }
+    deskSeeItem(what.id);
+  }
   deskOpen = what && { ...what, project: deskSelection() };
   if (what?.kind !== "chat") deskTurnAt = 0;
   deskTurnLead = false;
@@ -291,6 +297,8 @@ function deskOpenItem(id) {
 /** The Desk on `project` (the header's project picked), item `itemId` open when given: a notification, a hand-off's
  *  item number, the lead's band and chip, a session opened where it lives (window.js openWhereItLives). */
 function openInDesk(project, itemId = "") {
+  // An item on the Desk it's on now (#1730), whatever Desk the link or record was made on.
+  if (itemId) project = deskItemHome(itemId, project);
   if (project) deskSelect(project);
   view = "desk";
   if (itemId) deskOpenItem(itemId);
@@ -477,7 +485,8 @@ deskClicks({
   deskSession: (el) => deskOpenChat(el.dataset.deskSession),
   // B2: its chat is the left card already; from All sessions the list stays beside it, its card lit.
   deskLeadChat: () => { deskPick = null; deskTab = "lead"; readerView = null; deskShow(deskOpen?.kind === "sessions" ? { kind: "sessions" } : null); },
-  deskChkItem: (el) => deskShow({ kind: "item", id: el.dataset.deskChkItem }),
+  // On the Desk it's on (#1730): the link's own Desk (desk/lead_lines.js deskRefs), else wherever it is now.
+  deskChkItem: (el) => deskShow({ kind: "item", id: el.dataset.deskChkItem, project: el.dataset.deskProject || "" }),
   deskDecision: (el) => {
     const it = state.items.find((i) => i.id === el.dataset.id && i.kind === "permission" && i.status === "pending");
     if (it && !answering.has(it.id)) return el.dataset.deskDecision === "allow" ? allow(it) : deny(it);

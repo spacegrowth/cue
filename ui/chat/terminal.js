@@ -42,6 +42,8 @@ function openSession(sid, id = null) {
 function openSessionHere(sid) {
   if (view === "desk" && typeof deskOpenChat === "function") return deskOpenChat(sid);
   if (view === "loops" && typeof lpOpenSession === "function") return lpOpenSession(sid);
+  // From the Inbox (#1730), where it lives: a Desk's on its Desk, any other on the Board.
+  if (view === "inbox" && typeof openWhereItLives === "function") return openWhereItLives(null, sid);
   return openSession(sid);
 }
 /** The terminals open now (Cue's own shells), to recolor when the window's colors change. */

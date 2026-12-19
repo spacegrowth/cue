@@ -52,7 +52,10 @@ const inbDoneHtml = (rec) => (rec.done_ms ? `<button class="btn primary" data-in
 /** When a record was archived, for its reader's line: by you, or by itself after three days. */
 const inbArchivedWords = (rec) => (!rec?.done_ms ? "" : rec.auto_archived ? "archived by itself after 3 days" : `archived ${inbWhen(rec.done_ms)}`);
 /** Words as paragraphs, plain. */
-const inbTextHtml = (t) => String(t || "").split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${esc(p)}</p>`).join("");
+/** Words of a message as paragraphs, each item number a link to the item on the Desk it's on now and each session's
+ *  name a link to its chat, as in the lead's chat (desk/lead_lines.js deskRefs, #1730). */
+const inbParaHtml = (p) => (typeof deskRefs === "function" ? deskRefs(esc(p)) : esc(p));
+const inbTextHtml = (t) => String(t || "").split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${inbParaHtml(p)}</p>`).join("");
 /** A round's last words as a list: one line each, its own bullets left off. */
 function inbDidHtml(said) {
   const lines = String(said || "").split("\n").map((l) => l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "").trim()).filter(Boolean);

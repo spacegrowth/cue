@@ -83,6 +83,31 @@ fn an_item_at_work_moves_to_another_desk_with_its_branch_and_its_sessions_hand_o
     assert!(sent_to(&w, &to).iter().any(|t| t.contains(&format!("Hand-off: #{id} was with "))), "{:?}", sent_to(&w, &to));
 }
 
+/// What a move says carries what the window's link to the item needs (#1730): the item's number in Cue's answer, in
+/// the old Desk's decision (its `item_id`, which Activity's chip opens) and in the band to the other lead; and the
+/// window finds the Desk to open it on by that number, so the item is on the other Desk's list and on no other.
+#[test]
+fn a_moves_words_name_the_item_and_the_window_finds_it_on_the_desk_it_went_to() {
+    let w = World::new();
+    let dir = main_repo(&w);
+    let (a, lead_a) = start_in(&w, &dir, "Feature A");
+    let (b, lead_b) = start_in(&w, &dir, "Feature B");
+    ends(&w, &lead_a, "ITEM: task | Tidy the docs");
+    w.advance(1000);
+    w.settle();
+    let id = find(&w, &a, "Tidy the docs").unwrap()["id"].as_str().unwrap().to_string();
+    let told = answer(&w, &lead_a, &format!("MOVE: #{id} -> Feature B | why: Feature B owns the docs"));
+    assert!(told.contains(&format!("Moved: #{id} to Feature B")), "{told}");
+    let moved = desk(&w, &a)["decisions"].as_array().unwrap().iter().find(|x| x["text"] == format!("Moved #{id} to Feature B").as_str()).cloned();
+    assert_eq!(moved.as_ref().map(|m| (m["item_id"].as_str(), m["project"].as_str())), Some((Some(id.as_str()), Some(a.as_str()))), "the old Desk's decision names the item: {moved:?}");
+    let band: Vec<String> = sent_to(&w, &lead_b).into_iter().filter(|t| t.contains("[From another Desk: Feature A")).collect();
+    assert!(band.iter().any(|t| t.contains(&format!(" · about #{id}]")) && t.contains(&format!("#{id} (Tidy the docs) moved to your Desk"))), "{band:?}");
+    // Every Desk the window has: the item's number is on Feature B's list alone.
+    let snap = w.snapshot();
+    let on: Vec<&str> = snap.0["desk"]["projects"].as_array().unwrap().iter().filter(|p| p["items"].as_array().is_some_and(|its| its.iter().any(|i| i["id"] == id.as_str()))).filter_map(|p| p["project"].as_str()).collect();
+    assert_eq!(on, [b.as_str()], "on the Desk it went to only");
+}
+
 #[test]
 fn moves_cue_cant_make_are_refused_with_what_to_do() {
     let w = World::new();

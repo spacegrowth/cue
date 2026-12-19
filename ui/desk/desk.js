@@ -77,6 +77,14 @@ const deskItem = (p, id) => {
   const its = deskOf(p).items, old = typeof deskDonePages === "undefined" ? [] : deskDonePages.get(p)?.items || [];
   return its.find((i) => deskIdIs(i, id)) || [...its, ...old].flatMap((i) => i.pieces || []).find((i) => deskIdIs(i, id)) || deskKeptItem(p, id);
 };
+/** The Desk item `id` is on now (#1730): `hint` (the Desk a link or a record names) or the Desk you're on when it's
+ *  there, else the Desk whose list has it: an item moved to another Desk keeps its number, so a link to it made
+ *  before the move, or with no Desk at all (a Cue line's chip, Activity), still opens it where it went. */
+function deskItemHome(id, hint = "") {
+  const cur = deskSelection();
+  const at = [hint, cur].find((p) => p && deskItem(p, id)) || (state.desk?.projects || []).find((d) => deskItem(d.project, id))?.project;
+  return at || hint || cur;
+}
 /** A dropped item's kept copy (#608) as an item: its page opens on the item as it was dropped (its holder's chat
  *  with it), `kept` its copy. null when Desk `p` keeps none for `id`. */
 const deskKeptItem = (p, id) => {
