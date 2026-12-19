@@ -142,7 +142,7 @@ tests/release/rust_tests.test.sh     run tests/release/rust_tests.test.sh
 tests/release/test_runner_lock.test.sh run tests/release/test_runner_lock.test.sh
 
 # ---- the window, by area
-set desk-window = desk-* screens
+set desk-window = desk-* screens loop-pins
 ui/desk/**                           window @desk-window
 ui/lands.js                          window @desk-window
 ui/lands_machines.js                 window @desk-window machine-pick

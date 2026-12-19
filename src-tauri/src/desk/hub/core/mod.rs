@@ -8,5 +8,6 @@ pub(crate) mod view;
 pub(crate) mod waits;
 pub(crate) mod members;
 pub(crate) mod steps;
+pub(crate) mod time_left;
 pub(crate) mod spaces;
 pub(crate) mod close;

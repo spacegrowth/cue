@@ -35,6 +35,16 @@ fn doing_on(st: &Store, it: &DeskItem) -> String {
     s.doing.clone()
 }
 
+/// Its holder changed a file since it picked this item up (#1756), while on this one: it's building, though the edit
+/// itself was over before Cue next looked at what it's doing ("Editing …" was caught on one item in ten).
+fn edited_on(st: &Store, it: &DeskItem) -> bool {
+    let Some(h) = it.holder.as_ref() else { return false };
+    let picked = it.steps.first().copied().unwrap_or(0);
+    picked > 0
+        && st.sessions.get(&h.sid).is_some_and(|s| s.state == "working" && s.edited_ms >= picked)
+        && crate::desk::hub::stall::stall::now_on(st, &h.sid).as_deref() == Some(it.id.as_str())
+}
+
 /// The step item `it` is at as Cue last heard it, or None when it hasn't started (new, queued, parked, done).
 fn step_now(st: &Store, it: &DeskItem) -> Option<usize> {
     // Its holder answering your question (#475): still where it was, not back at work (desk/hub/turn/asked.rs says otherwise).
@@ -49,7 +59,7 @@ fn step_now(st: &Store, it: &DeskItem) -> Option<usize> {
         }),
         "working" | "needs_resume" | "paused" => {
             let doing = doing_on(st, it);
-            Some(if runs_tests(&doing) { TESTS } else if doing.starts_with("Editing ") { BUILDING } else { 0 })
+            Some(if runs_tests(&doing) { TESTS } else if doing.starts_with("Editing ") || edited_on(st, it) { BUILDING } else { 0 })
         }
         _ => None,
     }

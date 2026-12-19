@@ -127,6 +127,17 @@ impl Sessions {
         }
     }
 
+    /// Session `session_id` changed a file at `at_ms` (#1756); true when that's later than the last one known.
+    pub fn set_edited(&mut self, session_id: &str, at_ms: u64) -> bool {
+        match self.0.get_mut(session_id) {
+            Some(s) if at_ms > s.edited_ms => {
+                s.edited_ms = at_ms;
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// What working session `session_id` is doing now in its own words (#1350); true when that changed.
     pub fn set_gist(&mut self, session_id: &str, gist: &str) -> bool {
         match self.0.get_mut(session_id) {

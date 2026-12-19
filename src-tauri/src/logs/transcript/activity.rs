@@ -43,6 +43,36 @@ pub fn activity(path: &str) -> Option<(String, u64)> {
     None
 }
 
+/// When a Claude Code or Pi session last changed a file this turn (#1756): its newest Edit or Write, from the same
+/// end of its transcript. An edit is done in well under a second, so `activity` almost never catches one as it runs.
+pub fn edited_at(path: &str) -> Option<u64> {
+    let len = std::fs::metadata(path).ok()?.len();
+    let text = read_from(path, len.saturating_sub(256 * 1024))?;
+    edited_in(&crate::logs::steps::shaped_lines(path, &text))
+}
+
+fn edited_in(entries: &[Value]) -> Option<u64> {
+    for e in entries.iter().rev() {
+        if e.get("isSidechain").and_then(Value::as_bool) == Some(true) {
+            continue;
+        }
+        let kind = e.get("type").and_then(Value::as_str);
+        let blocks = content_blocks(e);
+        let tool_result = blocks.iter().any(|b| b.get("type").and_then(Value::as_str) == Some("tool_result"));
+        if kind == Some("user") && !tool_result && e.get("isMeta").and_then(Value::as_bool) != Some(true) {
+            return None; // this turn only
+        }
+        let edits = |b: &&Value| {
+            let name = b.get("name").and_then(Value::as_str).unwrap_or("").to_ascii_lowercase();
+            b.get("type").and_then(Value::as_str) == Some("tool_use") && ["edit", "multiedit", "write", "notebookedit"].contains(&name.as_str())
+        };
+        if kind == Some("assistant") && blocks.iter().any(|b| edits(&b)) {
+            return Some(stamp(e)).filter(|at| *at > 0);
+        }
+    }
+    None
+}
+
 /// What a working session is doing now in its own plain words (#1350), read from this turn's newest entries
 /// without asking it anything: the description of its latest step that has one ("Run the sending tests"), or the
 /// last sentence it wrote ("Now wiring the receipts into the chat bubble"), whichever is newer. Steps with no words

@@ -150,6 +150,10 @@ pub struct Session {
     pub doing: String,
     #[serde(default)]
     pub doing_ms: u64,
+    /// When it last changed a file (an Edit or Write in its transcript, #1756): an edit is over in under the second
+    /// between two reads of `doing`, so "Editing …" is rarely seen there. Kept across turns.
+    #[serde(default)]
+    pub edited_ms: u64,
     /// What it's doing now in its own plain words (#1350, transcript::gist_of): its latest step's description or the
     /// last sentence it wrote this turn, read with `doing`; cleared when its state changes.
     #[serde(default, skip_serializing_if = "String::is_empty")]

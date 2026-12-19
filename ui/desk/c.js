@@ -183,9 +183,7 @@ function deskCSessions(project) {
     const sid = s.session_id, shut = cold.includes(s), [dot, line] = shut ? ["idle", deskCColdWords(sid)] : deskCSessWord(d, s), on = lit(sid);
     const team = (sessionOf(sid)?.team || []).filter((t) => deskMateLive(sid, t));
     const crew = team.map((t) => deskCMate(project, sid, t, o)).join("");
-    // At work on an item: its time left at the row's top right, as on the item's row (#1748).
-    const tlHtml = !shut && !one && dot === "work" ? deskTlRowHtml(deskSessItem(d, sid)) : "";
-    return `<button class="dkn-ss${one ? " one" : ""}${on ? " on" : ""}${shut ? " cold" : ""}${tlHtml ? " tl" : ""}" data-desk-chat-of="${esc(sid)}" aria-label="${esc(deskHolderName(sid))}"><span class="dkn-n"><i class="dkn-d ${dot}" aria-hidden="true"></i><span class="dkn-nm">${esc(deskHolderName(sid))}</span>${one ? itemNoHtml(sid) : ""}${deskCPinHtml(s)}${on ? '<span class="dkn-chev" aria-hidden="true">›</span>' : ""}</span><span class="dkn-s">${line}</span>${tlHtml}</button>${crew}`;
+    return `<button class="dkn-ss${one ? " one" : ""}${on ? " on" : ""}${shut ? " cold" : ""}" data-desk-chat-of="${esc(sid)}" aria-label="${esc(deskHolderName(sid))}"><span class="dkn-n"><i class="dkn-d ${dot}" aria-hidden="true"></i><span class="dkn-nm">${esc(deskHolderName(sid))}</span>${one ? itemNoHtml(sid) : ""}${deskCPinHtml(s)}${on ? '<span class="dkn-chev" aria-hidden="true">›</span>' : ""}</span><span class="dkn-s">${line}</span></button>${crew}`;
   };
   // Pinned, Working, then Idle, the one that stopped last first. On a Desk using more than one machine, each machine
   // is named once in each group, on a thin line over its rows (#1724); Idle names only machines with idle sessions,

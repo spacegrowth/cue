@@ -88,10 +88,12 @@ test("every row's ✓ sits in one spot and every strip starts and ends at the sa
   }
 });
 
-test("a command its session runs is in the sentence in full, with what's next; the open row grows nothing", async ({ page, cue }) => {
+test("a command its session runs is in the sentence by what it does, never the command itself (#1756), with what's next; the open row grows nothing", async ({ page, cue }) => {
   await open(page, cue, undefined, true);
+  await patchItem(cue, "d3", { act: { at_ms: NOW - 2 * MIN, now: 'Running: until ! pgrep -f "lead_chat_whole" >/dev/null; do sleep 5; done; echo done' } });
+  await expect(sentence(page, "d3")).toHaveText(/^Running a command · \S+\. Next: tests$/);
   await patchItem(cue, "d3", { act: { at_ms: NOW - 2 * MIN, now: "Running: git diff --cached --stat" } });
-  await expect(sentence(page, "d3")).toHaveText(/^Running: git diff --cached --stat · \S+\. Next: tests$/);
+  await expect(sentence(page, "d3")).toHaveText(/^Looking at changes · \S+\. Next: tests$/);
   const row = page.locator('.dkn-items .dkn-row[data-desk-item="d3"]');
   const before = await row.boundingBox();
   await row.locator(".dkn-tt").click();

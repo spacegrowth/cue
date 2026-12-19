@@ -146,7 +146,10 @@ function deskB2Status(i) {
     if (deskBusyUnseen(i)) return [esc(deskRemoteLine(i)), false];
     if (i.remote?.quiet_since > 0 || i.remote?.wait) return [esc(cap(deskRemoteLine(i))), false];
     const s = sessionOf(deskHolderSid(i));
-    const doing = s?.compacting_ms ? "Compacting…" : s?.running ? `Running: ${s.running}` : s?.doing || i.act?.now || "Thinking…";
+    // A command it runs is said by what it does ("Testing", "Building", "Running a command": desk/c.js), never the
+    // command itself (#1756); its other steps ("Editing c.js") as they are.
+    const step = s?.doing || i.act?.now || "";
+    const doing = s?.compacting_ms ? "Compacting…" : s?.running ? deskCBgWord(s.running) : /^Running: /.test(step) ? deskCCmdWord(step.slice(9)) : step || "Thinking…";
     const at = s?.compacting_ms || s?.doing_ms || s?.since_ms || i.act?.at_ms || 0;
     return [`${esc(doing)}${at ? ` · <span data-ago="${at}">${ago(at)}</span>` : ""}`, true];
   }

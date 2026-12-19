@@ -432,6 +432,23 @@ fn a_task_notification_handed_over_from_the_queue_is_not_yours() {
 }
 
 #[test]
+fn an_edit_this_turn_is_known_after_it_is_over() {
+    let said = |at: &str, block: Value| json!({"type":"assistant","timestamp":at,"message":{"content":[block]}});
+    let edit = json!({"type":"tool_use","id":"t","name":"Edit","input":{"file_path":"/x/ui/app.js"}});
+    // The edit is done and the session is thinking again (what `activity` sees): still known, with when.
+    let t = write_transcript(&[
+        json!({"type":"user","message":{"content":"fix it"}}),
+        said("2026-11-06T17:00:00.000Z", edit.clone()),
+        json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t","content":"ok"}]}}),
+        said("2026-11-06T17:00:05.000Z", json!({"type":"tool_use","id":"u","name":"Read","input":{"file_path":"/x/a.rs"}})),
+    ]);
+    assert_eq!(activity::edited_at(&t.0), iso_ms("2026-11-06T17:00:00.000Z"));
+    // Only this turn's: an edit before your latest prompt isn't this turn's work; nor is a read.
+    let t = write_transcript(&[said("2026-11-06T17:00:00.000Z", edit), json!({"type":"user","message":{"content":"and now look"}}), said("2026-11-06T17:01:00.000Z", json!({"type":"tool_use","id":"u","name":"Read","input":{"file_path":"/x/a.rs"}}))]);
+    assert_eq!(activity::edited_at(&t.0), None);
+}
+
+#[test]
 fn says_what_a_working_session_is_doing() {
     let tool = |name: &str, input: Value| json!({"type":"assistant","message":{"content":[{"type":"tool_use","id":"t","name":name,"input":input}]}});
     let t = write_transcript(&[
