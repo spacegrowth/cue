@@ -20,10 +20,14 @@ const holdVoice = (page) => page.evaluate(() => { window.__said = []; speechSynt
 /** The sentence being said ends: it goes on to the next. */
 const sayOn = (page) => page.evaluate(() => window.__said.at(-1).onend());
 const saidSoFar = (page) => page.evaluate(() => window.__said.map((u) => u.text));
-/** Every sentence to the end of the reply, then what was said. */
+/** The marks left on the page: each highlight's ranges (read gray, the sentence lime, the word underlined). */
+const marksLeft = (page) => page.evaluate(() => ["cue-said", "cue-say", "cue-word"].reduce((n, h) => n + (CSS.highlights.get(h)?.size || 0), 0));
+/** Every sentence to the end of the reply, then what was said. Once it has ended, no sentence stays marked. */
 async function sayAll(page) {
+  expect(await marksLeft(page), "a sentence marked while it reads").toBeGreaterThan(0);
   for (let k = 0; k < 20 && (await page.evaluate(() => !!listening)); k++) await sayOn(page);
   expect(await page.evaluate(() => listening)).toBe(null);
+  expect(await marksLeft(page), "no mark left once reading ends").toBe(0);
   return saidSoFar(page);
 }
 const noMarker = (said) => expect(said.join(" ")).not.toMatch(/<!--|full reply/);
@@ -58,6 +62,12 @@ async function readsWhatsShown(page, where) {
   said = await sayAll(page);
   expect(said).toEqual([...SHORT_SAID, ...FULL_SAID]);
   noMarker(said);
+  // Stopped partway: no mark left either.
+  await play.click();
+  await sayOn(page);
+  expect(await marksLeft(page)).toBeGreaterThan(0);
+  await page.evaluate(() => listenStop());
+  expect(await marksLeft(page), "no mark left after Stop").toBe(0);
 }
 
 test("a session's chat: Listen reads the short lines folded, and the full reply too once it's open", async ({ page, cue }) => {

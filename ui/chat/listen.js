@@ -9,6 +9,7 @@
 // that session's line says whose reply it is, a click goes back, and there the marks are where it got to.
 let listening = null;    // { sid, key, i (sentence), n, playing, reader (started there), html (the reply as last shown), all (the reader's replies), follow (the chat scrolls along), ahead (scrolled away, the reading above the mark) }
 let listenRun = 0;       // bumped on every start, pause and stop: an old sentence's end is ignored
+let listenUtter = null;  // the sentence the Mac's voice is saying
 const LISTEN_SPEEDS = [1, 1.1, 1.25, 1.4, 1.6];
 let listenSpeed = 0, listenThen = true, listenPlain = true;
 try { listenSpeed = Math.max(0, LISTEN_SPEEDS.indexOf(Number(localStorage.getItem("cue.listenRate")))); listenThen = localStorage.getItem("cue.listenThen") !== "0"; listenPlain = localStorage.getItem("cue.listenPlain") !== "0"; } catch {}
@@ -121,7 +122,9 @@ function listenWord(x, w) {
   r.setStart(...x.pos(x.a + w[0])); r.setEnd(...x.pos(x.a + w[0] + w[1]));
   return r;
 }
-function listenUnmark() { if (CSS.highlights) ["cue-said", "cue-say", "cue-word"].forEach((h) => CSS.highlights.delete(h)); }
+/** No marks: each emptied in place, as they move while it reads, never just taken out of the list. Cue's window
+ *  (WebKit) didn't always paint a highlight taken out, so a reply's last sentence stayed lit once reading ended (#1791). */
+function listenUnmark() { if (CSS.highlights) ["cue-said", "cue-say", "cue-word"].forEach((h) => { CSS.highlights.get(h)?.clear(); CSS.highlights.set(h, new Highlight()); }); }
 /** The chat scrolls along with what's read: the line being heard (the word, else the sentence's first line, a code
  *  block or table row as a whole) is held a third down, the chat moving up a line as the reading goes down one.
  *  Above that mark it's left where it is (the start of a reply near the top), unless it's out of view. A step is
@@ -181,7 +184,9 @@ function listenSay() {
   l.w = null;
   if (shown) { l.view = { root: roots[0], roots, sents }; listenMark(sents, l.i, null); listenFollow(l); } else listenUnmark();
   if (kokoroOn() && l.mac !== l.i) return kokoroSay(x, sents[l.i + 1], run);
-  const u = new SpeechSynthesisUtterance(x.say);
+  // Held till it's said: WebKit can let go of a sentence nothing holds before its end comes, and then the reading
+  // never goes on (or ends) from it.
+  const u = (listenUtter = new SpeechSynthesisUtterance(x.say));
   u.rate = LISTEN_SPEEDS[listenSpeed];
   u.onboundary = (e) => { if (run === listenRun && e.name === "word") { l.w = [e.charIndex, e.charLength || (x.say.slice(e.charIndex).match(/^\S+/)?.[0].length ?? 0)]; listenMarkNow(l); } };
   u.onend = () => { if (run !== listenRun) return; l.i++; listenSay(); };
@@ -393,6 +398,7 @@ function listenSkip(dir) {
 function listenStop() {
   listenRun++;
   if (window.speechSynthesis) speechSynthesis.cancel();
+  listenUtter = null;
   kokoroHush();
   const was = listening;
   listening = null;
