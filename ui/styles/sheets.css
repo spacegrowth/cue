@@ -98,7 +98,9 @@ kbd { font: 600 var(--type-label)/var(--type-label-lh) var(--mono); padding: 2px
 /* A Desk's settings in its lead's chat (#1734, option A1 of #1733): no pinned block. A new Desk's hello ends with
    Settings' seven questions in two columns, each with its answer, and Open Settings; a setting the lead changes is one
    Settings row, what it was struck through, with Undo. The gear on the header opens Settings (.dk-hgear). */
-.dk-hgear { display: inline-flex; align-items: center; justify-content: center; padding: 0 8px; }
+/* Icon only, no border, close to ⋯: the header has little room left for the lead's name. */
+.dk-hgear { display: inline-flex; align-items: center; justify-content: center; width: 26px; padding: 0; margin-right: -4px; border-color: transparent; background: none; box-shadow: none; color: var(--muted); }
+.dk-hgear:hover { color: var(--ink); background: var(--sel); }
 .dk-hset { margin-top: 8px; padding: 4px 6px 8px; border: 1px solid var(--line); border-radius: var(--radius-tray); background: var(--panel); }
 .dk-hset-h { display: flex; align-items: center; gap: 8px; padding: 6px 8px 4px; color: var(--accent); }
 .dk-hset-t { flex: 1; min-width: 0; color: var(--ink); font-weight: 600; font-size: var(--type-small); line-height: var(--type-small-lh); }

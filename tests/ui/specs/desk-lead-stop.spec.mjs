@@ -18,7 +18,9 @@ test("the lead chat's header has ⋯, btw, Stop and Close at its right; Stop sta
   await expect(stop).toHaveText("Stop");
   await expect(stop).toHaveClass(/\bbtn deny\b/);
   await expect(stop).toBeEnabled();
-  await expect(btns).toHaveText(["⋯", "btw", "Stop", "Close"]);
+  // The Desk's settings gear first, beside ⋯ (#1734): an icon, no words.
+  await expect(btns).toHaveText(["", "⋯", "btw", "Stop", "Close"]);
+  await expect(btns.first()).toHaveAttribute("aria-label", "Desk settings");
   await expect(acts.locator('[data-sv="close"]')).toBeDisabled();
   await expect(acts.locator("[title]")).toHaveCount(0);
   const head = await page.locator('.dk2b-chat [data-desk-head="desk"] .dkh-r').boundingBox();
@@ -42,7 +44,9 @@ test("the lead chat's header has ⋯, btw, Stop and Close at its right; Stop sta
   // At its prompt: Stop stays where it was, faded and not pressable; Close after it is pressable; nothing moved.
   await expect(stop).toBeVisible();
   await expect(stop).toBeDisabled();
-  await expect(btns).toHaveText(["⋯", "btw", "Stop", "Close"]);
+  // The Desk's settings gear first, beside ⋯ (#1734): an icon, no words.
+  await expect(btns).toHaveText(["", "⋯", "btw", "Stop", "Close"]);
+  await expect(btns.first()).toHaveAttribute("aria-label", "Desk settings");
   await expect(acts.locator('[data-sv="close"]')).toBeEnabled();
   expect((await more.boundingBox()).x).toBe(moreX);
   expect((await stop.boundingBox()).x).toBe(stopX);
