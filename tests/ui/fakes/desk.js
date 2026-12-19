@@ -462,6 +462,23 @@ CueBridge.area("desk", (w) => {
       w.changed();
       return { commit, files: files.length, waiting: [] };
     },
+    // Clear on Ready to check (#1785): the items the Desk's `clear.ids` names (the hub decides them) done as Looks
+    // right does; the rest stay to check. Undo puts the ones it closed back.
+    desk_clear_checks: ({ project }) => {
+      const d = deskOf(project), ids = (d.clear?.ids || []).filter((id) => itemOf(id)?.state === "to_check");
+      for (const id of ids) Object.assign(itemOf(id), { state: "done", done_at: secs(), updated: secs() });
+      const kept = d.items.filter((i) => i.state === "to_check").length;
+      d.clear = { ids: [], keep: kept, was: ids };
+      w.changed();
+      return { cleared: ids, kept };
+    },
+    desk_clear_undo: ({ ids }) => {
+      let back = 0;
+      for (const id of ids) { const it = itemOf(id); if (it?.state === "done") { Object.assign(it, { state: "to_check", done_at: null, updated: secs() }); back++; } }
+      for (const d of desk().projects) if (d.clear?.was) d.clear = { ids: d.clear.was, keep: d.clear.keep };
+      w.changed();
+      return back;
+    },
     // Files changed: a to-check or done item's files, each a small diff (+2 −1); a done item with no commit, none.
     desk_item_diff: ({ id }) => {
       const it = itemOf(id);

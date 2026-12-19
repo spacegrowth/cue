@@ -11,3 +11,4 @@ pub(crate) mod steps;
 pub(crate) mod time_left;
 pub(crate) mod spaces;
 pub(crate) mod close;
+pub(crate) mod clear;

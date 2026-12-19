@@ -317,6 +317,19 @@ pub(crate) async fn desk_looks_right(hub: State<'_, Arc<Hub>>, id: String) -> Re
     with_hub(&hub, move |h| h.desk_looks_right(&id)).await?
 }
 
+/// Clear on Ready to check (#1785, desk/hub/core/clear.rs): each item to check that needs nothing more from you closed
+/// as Looks right; the ones that need you stay. { cleared: [ids], kept: n }.
+#[tauri::command]
+pub(crate) async fn desk_clear_checks(hub: State<'_, Arc<Hub>>, project: String) -> Result<serde_json::Value, String> {
+    with_hub(&hub, move |h| h.desk_clear_checks(&project)).await?
+}
+
+/// Undo on Clear: the items it closed (`ids`) back to check. How many went back.
+#[tauri::command]
+pub(crate) async fn desk_clear_undo(hub: State<'_, Arc<Hub>>, ids: Vec<String>) -> Result<usize, String> {
+    with_hub(&hub, move |h| h.desk_clear_undo(&ids)).await?
+}
+
 /// Item `id`'s preview (#1484, desk/preview.rs): { ports, url, answering, moved }, a port on another machine carried to
 /// this Mac first. The window opens `url` (open_link) when something answers; else it says Preview stopped.
 #[tauri::command]

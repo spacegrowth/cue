@@ -899,8 +899,9 @@ let deskCQuietIds = new Set();
 // the card's grey.
 const DESK_C_GRP_SAY = { blocked: "it can't move till you answer", working: "a session has it · nothing for you", landing: "finished · on its way in", paused: "stopped · Resume picks them up", you: "done · yours to look at", kept: "copies of dropped work", away: "what the lead decided while you were away" };
 
-// One band of the list: its heading (folds it) and its rows, `extra` after them and `first` before; `n` its count.
-function deskCBand(key, label, list, extra = "", n = list.length, first = "", shown = n) {
+// One band of the list: its heading (folds it) and its rows, `extra` after them and `first` before; `n` its count;
+// `asideHtml` at the heading's right (Ready to check's Clear, desk/clear.js).
+function deskCBand(key, label, list, extra = "", n = list.length, first = "", shown = n, asideHtml = "") {
   if (!list.length && !extra && !first) return "";
   const open = !deskCFolds.has(key);
   const rows = first + list.map((i) => deskCRow(i, key === "working")).join("") + extra;
@@ -913,7 +914,7 @@ function deskCBand(key, label, list, extra = "", n = list.length, first = "", sh
   // Waiting on you's heading holds its order's arrow (#1437), a button of its own, so that heading is a row-button.
   const tagHtml = key === "you" ? "div" : "button", roleHtml = key === "you" ? ' role="button" tabindex="0"' : "";
   const orderHtml = key === "you" ? deskCOrderArrowHtml() : "";
-  return `<section class="dkn-band dkn-b-${key}" data-dkn-band="${key}"><${tagHtml} class="dkn-gh"${roleHtml} data-desk2b-group="${key}" data-desk-c-fold="${key}" aria-expanded="${open}"><i class="dkn-gdot" aria-hidden="true"></i>${label} <span>${n}</span>${orderHtml}${say}</${tagHtml}>${open ? `<div class="dkn-bb">${body}${all}</div>` : ""}</section>`;
+  return `<section class="dkn-band dkn-b-${key}" data-dkn-band="${key}"><${tagHtml} class="dkn-gh"${roleHtml} data-desk2b-group="${key}" data-desk-c-fold="${key}" aria-expanded="${open}"><i class="dkn-gdot" aria-hidden="true"></i>${label} <span>${n}</span>${orderHtml}${say}${asideHtml}</${tagHtml}>${open ? `<div class="dkn-bb">${body}${all}</div>` : ""}</section>`;
 }
 /** The small arrow beside Waiting on you's heading (#1437): down while the newest is at the top, up for oldest first;
  *  a click flips it. No hover text. */
@@ -937,7 +938,9 @@ function deskCWaitBands(d, s) {
   const blockedN = (aw.n || 0) + (ask ? 1 : 0) + (waits.length - hf.rest.length) + asking.length;
   const blocked = deskCBand("blocked", "ASKING YOU", asking, (ask?.one_way ? "" : leadAsk) + (aw.more || ""), blockedN, hf.html);
   // Items to try before they land (#1483) sit among the rest, a "not on main yet" tag on their row (deskCNotOnMain).
-  const you = deskCBand("you", "READY TO CHECK", checks, "", checks.filter((i) => !heldIds.has(i.id)).length);
+  // Clear at its heading's right closes the ones that need nothing more from you (#1785, desk/clear.js).
+  const youN = checks.filter((i) => !heldIds.has(i.id)).length;
+  const you = deskCBand("you", "READY TO CHECK", checks, "", youN, deskClearLineHtml(d), youN, deskClearHtml(d));
   return { blocked, you };
 }
 

@@ -64,7 +64,7 @@ fn extra(m: &Moment) -> Vec<(&'static str, &'static str)> {
     add(m.new_items, "title", "TITLE: #<id> | <short plain title>      (a title that isn't short and plain)");
     add(m.new_items, "split", "SPLIT: #<id> | <title> | <title>      (an item holding separate problems: Cue numbers the rest; route them all then)");
     add(m.new_items || m.to_check, "merge", "MERGE: #<id> into #<other id> | why: <reason>      (it repeats #<other id>, or changes an item still to check)");
-    add(m.to_check, "looks_right", "LOOKS RIGHT: #<id> | why: <reason>      (only when the owner says so in the message you're answering)");
+    add(m.to_check, "looks_right", "LOOKS RIGHT: #<id> | why: <reason>      (only when the owner says so in the message you're answering; \"clear all\" is their Clear button)");
     add(m.asks, "answer", "ANSWER: #<id> | <a choice's number, or your words>      (a holder's question you can answer: it goes to the holder as the owner's answer)");
     add(m.prompt, "allow", "ANSWER: #<id> | the owner said “<their words>”      (a holder waiting on a permission prompt: Cue answers Allow only when you quote the owner's yes from the message you're answering, never on your own judgment; a NOTE waits till the prompt is answered)");
     add(m.asks, "pass", "PASS: #<id> | why: <reason>      (a holder's question only the owner can decide)");

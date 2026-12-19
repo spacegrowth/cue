@@ -15,7 +15,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 
 | What | Count |
 |---|---|
-| `#[tauri::command]` | 225 (3 sync) |
+| `#[tauri::command]` | 227 (3 sync) |
 | Lock declarations (static or field) | 162 |
 | Lock acquisitions | 394 |
 | Lock-graph edges | 77 |
@@ -103,6 +103,8 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `desk_install_log` | async | `ipc/desk.rs::desk_install_log` | ipc::blocking |
 | `desk_install_now` | async | `ipc/desk.rs::desk_install_now` | ipc::with_hub |
 | `desk_looks_right` | async | `ipc/desk.rs::desk_looks_right` | ipc::with_hub |
+| `desk_clear_checks` | async | `ipc/desk.rs::desk_clear_checks` | ipc::with_hub |
+| `desk_clear_undo` | async | `ipc/desk.rs::desk_clear_undo` | ipc::with_hub |
 | `desk_preview` | async | `ipc/desk.rs::desk_preview` | ipc::with_hub |
 | `desk_item_diff` | async | `ipc/desk.rs::desk_item_diff` | ipc::with_hub |
 | `desk_commit_undo` | async | `ipc/desk.rs::desk_commit_undo` | ipc::with_hub |
