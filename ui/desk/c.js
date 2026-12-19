@@ -183,7 +183,9 @@ function deskCSessions(project) {
     const sid = s.session_id, shut = cold.includes(s), [dot, line] = shut ? ["idle", deskCColdWords(sid)] : deskCSessWord(d, s), on = lit(sid);
     const team = (sessionOf(sid)?.team || []).filter((t) => deskMateLive(sid, t));
     const crew = team.map((t) => deskCMate(project, sid, t, o)).join("");
-    return `<button class="dkn-ss${one ? " one" : ""}${on ? " on" : ""}${shut ? " cold" : ""}" data-desk-chat-of="${esc(sid)}" aria-label="${esc(deskHolderName(sid))}"><span class="dkn-n"><i class="dkn-d ${dot}" aria-hidden="true"></i><span class="dkn-nm">${esc(deskHolderName(sid))}</span>${one ? itemNoHtml(sid) : ""}${deskCPinHtml(s)}${on ? '<span class="dkn-chev" aria-hidden="true">›</span>' : ""}</span><span class="dkn-s">${line}</span></button>${crew}`;
+    // At work on an item: its time left at the row's top right, as on the item's row (#1748).
+    const tlHtml = !shut && !one && dot === "work" ? deskTlRowHtml(deskSessItem(d, sid)) : "";
+    return `<button class="dkn-ss${one ? " one" : ""}${on ? " on" : ""}${shut ? " cold" : ""}${tlHtml ? " tl" : ""}" data-desk-chat-of="${esc(sid)}" aria-label="${esc(deskHolderName(sid))}"><span class="dkn-n"><i class="dkn-d ${dot}" aria-hidden="true"></i><span class="dkn-nm">${esc(deskHolderName(sid))}</span>${one ? itemNoHtml(sid) : ""}${deskCPinHtml(s)}${on ? '<span class="dkn-chev" aria-hidden="true">›</span>' : ""}</span><span class="dkn-s">${line}</span>${tlHtml}</button>${crew}`;
   };
   // Pinned, Working, then Idle, the one that stopped last first. On a Desk using more than one machine, each machine
   // is named once in each group, on a thin line over its rows (#1724); Idle names only machines with idle sessions,
@@ -530,7 +532,7 @@ function deskCRow(i, working = false) {
   const where = working === true && deskCManyMachines(deskOf(i.project));
   const machHtml = where ? deskCMachLineHtml(i) || machWords("this Mac") : "", subHtml = deskCSub(i, where);
   const whereHtml = where ? `<span class="dkn-where">${machHtml}</span>` : "";
-  return `<div class="dk-it dkn-row${on ? " on" : ""}${i.state === "needs_you" ? " ask" : ""}${deskCQuietIds.has(i.id) ? " quiet" : ""}${(deskToCheck(i) && deskLooksSoon.has(i.id)) || deskCStays(i) ? " soon" : ""}${deskLeaveStyle(i.id)}" role="button" tabindex="0" data-desk-item="${esc(i.id)}"><div class="dkn-t"><span class="dkn-tt">${esc(i.title)}</span>${deskCLine(i)}<span class="dkn-sub">${subHtml}</span>${whereHtml}</div><div class="dkn-pl">${deskCStrip(i)}</div>${deskCOk(i)}${deskCRowMore(i)}${deskWaitedHtml(i)}</div>`;
+  return `<div class="dk-it dkn-row${on ? " on" : ""}${i.state === "needs_you" ? " ask" : ""}${deskCQuietIds.has(i.id) ? " quiet" : ""}${(deskToCheck(i) && deskLooksSoon.has(i.id)) || deskCStays(i) ? " soon" : ""}${deskLeaveStyle(i.id)}" role="button" tabindex="0" data-desk-item="${esc(i.id)}"><div class="dkn-t"><span class="dkn-tt">${esc(i.title)}</span>${deskCLine(i)}<span class="dkn-sub">${subHtml}</span>${whereHtml}</div><div class="dkn-pl">${deskTlRowHtml(i)}${deskCStrip(i)}</div>${deskCOk(i)}${deskCRowMore(i)}${deskWaitedHtml(i)}</div>`;
 }
 /** A row's ⋯ (#839): Start now, Park, Pause or Resume (#982; any state, #1727) and Drop (page.js deskRowMoreItems), without opening the item. Shown as you point
  *  at the row and on the open one (desk-c.css .dkn-rwrap); "" when nothing fits. */
@@ -820,7 +822,7 @@ function deskCList(project, taskApprovals) {
   const head = `<div class="dkn-th" aria-hidden="true"><span>Item and now</span><span>Progress</span><span></span><span></span></div>`;
   const low = deskCLowCols(project, d, g, s.heldIds);
   requestAnimationFrame(deskCFitLists);
-  return `<div class="dk-items dkn-items"><div class="dk-card dkn-card dkn-strip"><div class="dk2b-ih dkn-ih"><b>Items</b>${d.closed ? `<span class="dk-pz-tag dk-closed-tag">Closed</span>` : `${deskQuickAdd()}${deskAwaySwitch(d)}${deskPausedTag(d)}${deskAwakeHtml(d)}${deskPauseButton(d)}`}</div>${d.closed ? "" : deskPausedLine(d)}${body ? head : ""}<div class="dk-scroll dkn-body" data-scroll-key="desk-items:${esc(project)}" data-dkn-list="items"${deskCFitStyle("items")}>${body || `<div class="dk-empty">Nothing waits on you and nothing is working.</div>`}</div><button class="dkn-more" data-desk-c-all="items"${deskCFitBy.get("items") ? "" : " hidden"}>${deskCMoreBy.get("items") || ""}</button></div>${low}</div>`;
+  return `<div class="dk-items dkn-items"><div class="dk-card dkn-card dkn-strip"><div class="dk2b-ih dkn-ih"><b>Items</b>${d.closed ? `<span class="dk-pz-tag dk-closed-tag">Closed</span>` : `${deskQuickAdd()}${deskAwaySwitch(d)}${deskPausedTag(d)}${deskAwakeHtml(d)}${deskPauseButton(d)}${deskTlDeskHtml(project)}`}</div>${d.closed ? "" : deskPausedLine(d)}${body ? head : ""}<div class="dk-scroll dkn-body" data-scroll-key="desk-items:${esc(project)}" data-dkn-list="items"${deskCFitStyle("items")}>${body || `<div class="dk-empty">Nothing waits on you and nothing is working.</div>`}</div><button class="dkn-more" data-desk-c-all="items"${deskCFitBy.get("items") ? "" : " hidden"}>${deskCMoreBy.get("items") || ""}</button></div>${low}</div>`;
 }
 
 // The Desk's items sorted into the list's bands: what waits on you (asks and checks, with the rows kept in place),

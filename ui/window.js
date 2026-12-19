@@ -440,4 +440,6 @@ function tickAges() {
   document.querySelectorAll("[data-stalls]").forEach((el) => { if (+el.dataset.stalls <= now()) coldDone = true; });
   if (coldDone) renderMain();
   document.querySelectorAll("[data-helper-span]").forEach((el) => { el.textContent = helperSpan({ started_ms: +el.dataset.helperSpan }); });
+  // Time left on the Desk's rows and its Items card (#1748).
+  if (typeof deskTlTick === "function") deskTlTick();
 }
