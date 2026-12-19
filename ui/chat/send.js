@@ -115,19 +115,20 @@ function dropLanded() {
 // A copy of the conversation answers (see btw.rs): the session keeps working and its chat never shows them.
 // Kept in this window's storage, so a restart (an install) mid-ask leaves the question there, saying it went
 // unanswered, rather than an empty panel (#1745).
-const BTW_KEY = `cue.btw:${location.pathname}`;
+// Read when used, inside the guards: where send.js runs without a window (tests/box.test.js) there's no location.
+const btwKey = () => `cue.btw:${location.pathname}`;
 const BTW_LOST = "No answer: Cue restarted before it came. Ask again.";
 const btwLog = loadBtw();   // sid -> [{ q, a, err }]: this window's, newest last
 let btwFor = null;          // the session whose panel is open
 function loadBtw() {
   try {
-    const saved = JSON.parse(localStorage.getItem(BTW_KEY) || "[]");
+    const saved = JSON.parse(localStorage.getItem(btwKey()) || "[]");
     return new Map(saved.map(([sid, log]) => [sid, log.map((e) => (e.a == null && !e.err ? { ...e, err: BTW_LOST } : e))]));
   } catch { return new Map(); }
 }
 /** Each session's last 20 side questions, saved. */
 function saveBtw() {
-  try { localStorage.setItem(BTW_KEY, JSON.stringify([...btwLog].map(([sid, log]) => [sid, log.slice(-20)]))); } catch { /* full: kept in this window only */ }
+  try { localStorage.setItem(btwKey(), JSON.stringify([...btwLog].map(([sid, log]) => [sid, log.slice(-20)]))); } catch { /* full: kept in this window only */ }
 }
 function openBtw(sid, q = "") {
   btwFor = sid;
