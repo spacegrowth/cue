@@ -5,7 +5,7 @@
 // Recent, Starred (#1033: no limit) and New docs are the left list's tabs; Recent and New docs at most 15 files. Recent is your latest files opened
 // here (a longer list stored before is cut on load), newest first by when you first opened each (opening one again doesn't move
 // it), kept in this window's storage: a list of paths, nothing copied. The
-// file is read from disk each time it's opened, and again when Cue comes forward (an edit made meanwhile shows), by
+// file is read from disk each time it's opened, again when Cue comes forward and every 2s while Read shows it (an edit made meanwhile shows), by
 // read_doc (ipc/docs.rs). Opened from a session, its head has ‹ <session> chat back to it.
 const READ_KEEP = 15;
 let readDoc = null;       // { path, kind, text, img, size, modified_ms, sid, from }: the file open in Read; from "new" when picked in New docs
@@ -82,12 +82,17 @@ function readFetch(path, cwd = null, sid = null) {
 function readPick() {
   invoke("pick_file", { prompt: "Open a file in Read" }).then((path) => path && readOpen(path), (err) => toast(`Couldn't open the file picker: ${err}`));
 }
-/** The open file read again when Cue comes forward. Not while Listen reads it: its sentences would move under it. */
+/** The open file read again when Cue comes forward, and every READ_POLL ms while Read shows it (#1839: an edit made
+ *  with Cue in front shows within seconds; the page keeps its place, render.js SCROLLERS). Not while Listen reads it:
+ *  its sentences would move under it; not while your own save is on its way (it would come back as the old file). */
 function readRefresh() {
   const d = readDoc;
   if (!d || view !== "read" || listening?.key === readKeyOf(d.path)) return;
+  if (typeof rdeSaving !== "undefined" && rdeSaving) return;
+  const was = d.modified_ms;
   readFetch(d.path).then((g) => {
-    if (readDoc !== d || g.modified_ms === d.modified_ms) return;
+    // Your save landed meanwhile (it moved modified_ms on): what was read may be from before it.
+    if (readDoc !== d || d.modified_ms !== was || g.modified_ms === d.modified_ms) return;
     // Changed on disk while you have edits not saved yet: you're told, and choose (read_edit.js).
     if (typeof rdeOnRefresh === "function" && rdeOnRefresh(d, g)) return;
     if (typeof rdeFresh === "function") rdeFresh();
@@ -96,6 +101,9 @@ function readRefresh() {
   }, () => {});
 }
 addEventListener("focus", readRefresh);
+const READ_POLL = 2000;
+// Pictures are read again only when Cue comes forward: each read carries the whole picture.
+setInterval(() => { if (!document.hidden && readDoc && readDoc.kind !== "image") readRefresh(); }, READ_POLL);
 /** New docs: the markdown files made most recently in the repos of your sessions on this Mac (ipc/docs.rs
  *  recent_docs; another machine's folders are never looked at here). Asked for when Read shows, at most once a
  *  minute, and when Cue comes forward. */

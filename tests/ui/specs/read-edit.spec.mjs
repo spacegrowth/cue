@@ -13,8 +13,9 @@ async function openDoc(cue, page, text = DOC) {
   await page.evaluate(() => localStorage.removeItem("cue.readRecent"));
   await page.locator('[data-view="read"]').click();
   await cue.override("pick_file", (_, p) => p, PATH);
-  await cue.override("read_doc", ({ path }, t) => ({ path, text: t, modified_ms: 1000 }), text);
-  await cue.override("write_doc", () => ({ modified_ms: 2000 + (window.__saves = (window.__saves || 0) + 1) }));
+  // The file on disk keeps what was saved (Read reads it again every few seconds, #1839).
+  await cue.override("read_doc", ({ path }, t) => ({ path, text: window.__disk ?? t, modified_ms: window.__diskMs ?? 1000 }), text);
+  await cue.override("write_doc", ({ text: t }) => ({ modified_ms: (window.__disk = t, window.__diskMs = 2000 + (window.__saves = (window.__saves || 0) + 1)) }));
   await page.locator("[data-read-pick]").click();
   await expect(page.locator(".rde h4.dh1")).toHaveText("Trip plan");
 }
@@ -84,6 +85,25 @@ test("a table clicked is its text to edit in the page, drawn again when you leav
   await page.keyboard.press("Escape");
   await expect(page.locator(".rde .rde-tbl tbody tr")).toHaveCount(2);
   await expect.poll(() => saved(cue)).toBe(lines((ls) => { ls.splice(17, 0, "| 2 | Hills |"); }));
+});
+
+test("a file changed on disk while it's open shows by itself, the page where you had it (#1839)", async ({ cue, page }) => {
+  const long = (end) => ["# Trip plan", "", ...Array.from({ length: 60 }, (_, i) => `Day ${i + 1} is a long drive up the coast.\n`), end].join("\n");
+  await openDoc(cue, page, long("The end."));
+  const sc = page.locator(".rdv-scroll");
+  await sc.evaluate((el) => { el.scrollTop = 600; });
+  // Changed on disk with Cue in front (no focus event): read again within a few seconds.
+  await cue.override("read_doc", ({ path }, t) => ({ path, text: t, modified_ms: 9000 }), long("A new ending."));
+  await page.clock.runFor(2500);
+  await expect(page.locator(".rde")).toContainText("A new ending.");
+  await expect(page.locator(".rde")).not.toContainText("The end.");
+  expect(await sc.evaluate((el) => el.scrollTop)).toBe(600);
+  // Unchanged since: the page isn't drawn again.
+  const reads = (await cue.calls("read_doc")).length;
+  await page.evaluate(() => { document.querySelector(".rde").dataset.mark = "same"; });
+  await page.clock.runFor(4500);
+  expect((await cue.calls("read_doc")).length).toBeGreaterThan(reads);
+  await expect(page.locator(".rde[data-mark=same]")).toHaveCount(1);
 });
 
 test("a file changed on disk while you edit isn't written over: you're told, and choose", async ({ cue, page }) => {

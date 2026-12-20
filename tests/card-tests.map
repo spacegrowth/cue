@@ -156,6 +156,8 @@ ui/styles/mini.css                   window mini screens
 ui/machines.js                       window machines-window machine-pick new-session desk-machine
 ui/styles/machines.css               window machines-window screens
 ui/file_view.js                      window file-view
+ui/read.js                           window reader read-edit file-view handoff-band go-back screens
+ui/read_edit.js                      window reader read-edit screens
 ui/page_look.js                      window page-look text-size screens
 ui/diff.js                           window diff-colours screens
 ui/diff_overlay.js                   window diff-colours screens
