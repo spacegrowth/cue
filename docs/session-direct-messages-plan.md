@@ -144,14 +144,16 @@ In every option the lead's one line goes to the Desk's Activity, and a choice go
 
 ## Round 2: a colour for each kind of band
 
-Bands were picked. Round 2 asks whether a band between two sessions should look different from a band between a
-session and the lead. In every option the bands with the lead stay the soft moss they are today, and the lead's own
-messages keep the Cue mark on their tile.
+Bands were picked. Round 2 asks whether a band between two sessions should look different from a session's band to
+the lead. The mocks are screenshots of Cue's real item chat: the band that runs the chat's full width with the two-arrow
+tile, "To <lead> · #<id> <title>", the lead's reply and "Answered by <lead> · Open its chat". In every option the band
+with the lead stays as it is; only the "To <session>" and "From <session>" bands change.
 
-- **Today.** Both kinds are the same soft moss; only the head says "→ Desk lead" or "→ #1832".
+- **Today.** Both kinds are the same moss tint; only the name in the head says which.
 - **A. Grey for sessions.** Bands between sessions take the chat's second panel colour, a soft grey. No new colour,
   so moss keeps meaning "the lead". Cost: XS.
-- **B. Outline for sessions.** No fill, a hairline outline only. No new colour; the quietest. Cost: XS.
+- **B. Outline for sessions.** No fill, a hairline above and below across the chat. No new colour; the quietest.
+  Cost: XS.
 - **C. Blue for sessions.** A soft blue band with a blue tile, deep blue in dark. The clearest at a glance, but it adds
   a second hue to a design system that keeps to one, and needs a new colour pair checked for contrast. Cost: S.
 
