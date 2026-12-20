@@ -35,8 +35,10 @@ pub(crate) fn session_items(st: &mut Store, sid: &str, text: &str, now: u64, fx:
         // An item there already (#1583): it's told which, not left to think it filed one.
         reused.extend(crate::desk::hub::turn::said::reused_answer(st, sid, &id, &title, fresh, &mut seen));
         if fresh {
+            let repo = filer_repo(st, &project, sid);
             if let Some(it) = st.desk.item_mut(&id) {
                 it.why = why.trim().to_string();
+                it.in_repo = repo;
             }
         }
         if fresh && told {
@@ -50,6 +52,25 @@ pub(crate) fn session_items(st: &mut Store, sid: &str, text: &str, now: u64, fx:
     if !kept.is_empty() {
         fx.sends.push(crate::desk::hub::core::desk::kinded((sid.to_string(), kept.join("\n")), crate::sessions::Kind::Answer));
     }
+}
+
+/// The repository an item filed by session `sid` on Desk `project` works in (#1832): the other repository its own
+/// latest item there was routed to (`repo:`), else, for a session on this Mac, the one of the Desk's items in other
+/// repositories its folder is in. None: the Desk's own. Without it an other-repo session's item got a copy of the Desk's
+/// repository and needed a second route. Only names Cue has: no folder is looked at here.
+fn filer_repo(st: &Store, project: &str, sid: &str) -> Option<crate::desk::InRepo> {
+    let s = st.sessions.get(sid)?;
+    let of_desk = || st.desk.items.iter().filter(|i| i.project == project && i.in_repo.is_some());
+    let held = of_desk().filter(|i| i.holder.as_ref().is_some_and(|h| h.is(sid))).max_by_key(|i| i.updated);
+    if let Some(r) = held.and_then(|i| i.in_repo.clone()) {
+        return Some(r);
+    }
+    let cwd = s.origin.cwd.trim_end_matches('/');
+    let inside = |repo: &str| {
+        let repo = repo.trim_end_matches('/');
+        !repo.is_empty() && (cwd == repo || cwd.starts_with(&format!("{repo}/")))
+    };
+    s.origin.machine.is_empty().then(|| of_desk().filter_map(|i| i.in_repo.clone()).find(|r| inside(&r.repo))).flatten()
 }
 
 /// Session `sid` said what follows each option of the items it holds (IF PICKED: lines, #543): an item's lines in
