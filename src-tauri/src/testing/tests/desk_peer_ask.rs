@@ -94,6 +94,25 @@ fn a_related_ask_is_delivered_and_its_reply_comes_back() {
 }
 
 #[test]
+fn a_session_on_one_remote_machine_asks_one_on_another_and_the_answer_comes_back() {
+    let w = World::new();
+    let (project, _lead, asker, answerer, a, b) = pair(&w, true);
+    // #1835: neither session is on this Mac, and they're on two different machines.
+    w.hub().write(|st| {
+        st.sessions.get_mut(&asker).unwrap().origin.machine = "box-a".into();
+        st.sessions.get_mut(&answerer).unwrap().origin.machine = "box-b".into();
+    });
+    ends(&w, &asker, &format!("ASK ITEM: #{b} | Which file holds the retry state?"));
+    let got = last_to(&w, &answerer);
+    assert!(got.contains(&format!("· question for #{b} · round 1 of 3]\nWhich file holds the retry state?")), "{got}");
+    assert!(!last_to(&w, &asker).contains("not sent"), "{}", last_to(&w, &asker));
+    ends(&w, &answerer, &format!("REPLY ITEM: #{a} | send/retry.rs, the RetryState struct."));
+    assert!(last_to(&w, &asker).contains("send/retry.rs, the RetryState struct."), "{}", last_to(&w, &asker));
+    let bands = peer_bands(&w, &project);
+    assert_eq!((bands.len(), bands[0]["state"].as_str(), bands[0]["to_sid"].as_str()), (1, Some("answered"), Some(answerer.as_str())), "{bands:?}");
+}
+
+#[test]
 fn an_unrelated_item_and_asks_for_work_are_refused() {
     let w = World::new();
     let (project, _lead, asker, answerer, _a, b) = pair(&w, false);
