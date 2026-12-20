@@ -83,6 +83,8 @@ pub(crate) struct Effects {
     pub(crate) to_user: Vec<crate::desk::escalate::ToUser>,
     /// Ask me before steps your yes to the lead allows (#1293, desk/hub/away/yes_by_lead.rs): (cards, steps held away).
     pub(crate) allowed: Vec<(Vec<String>, Vec<String>)>,
+    /// A session's CHOICE: on a related item's question (#1824, desk/hub/turn/peer.rs): each asked of you as a card.
+    pub(crate) choices: Vec<crate::desk::hub::turn::peer::Choice>,
 }
 
 
@@ -140,6 +142,16 @@ pub(crate) fn rule_of(st: &Store, scope: &str) -> String {
     let rule = crate::desk::one_way::ask_first(&crate::desk::one_way::kinds(st.desk.project_of(scope)));
     let reach = reach_lead(st, scope);
     if rule.is_empty() { reach } else { format!("{}\n{reach}", rule.trim_end()) }
+}
+
+/// `rule_of`, for the session taking item `id`: then the related items it may ask facts of directly (#1824), when
+/// there are any (desk/hub/turn/peer.rs `brief_words`).
+pub(crate) fn rule_for(st: &Store, scope: &str, id: &str) -> String {
+    let rule = rule_of(st, scope);
+    match crate::desk::hub::turn::peer::brief_words(st, id) {
+        Some(peers) => format!("{rule}\n{peers}"),
+        None => rule,
+    }
 }
 
 /// How a session on Desk `scope` messages its lead (#474): the lead's name now, and the TO LEAD: line Cue delivers to
@@ -507,6 +519,10 @@ impl Hub {
 
     /// Card `id` answered with `d`: a lead's ASK is filed and its answer sent to the lead. False for any other.
     pub(crate) fn desk_answered(&self, id: &str, d: &Decision) -> bool {
+        // A session's CHOICE (#1824): your answer goes to both sessions (desk/hub/turn/peer.rs).
+        if self.desk_peer_choice_answered(id, d) {
+            return true;
+        }
         let Some((sid, question, using, about, old, lands, push, disk)) = self.read(|st| {
             st.items.iter().find(|i| i.id == id && i.desk).map(|i| {
                 let old = i.tool_input["desk_old"].as_str().map(str::to_string);
@@ -699,6 +715,9 @@ impl Hub {
         for q in std::mem::take(&mut fx.to_user) {
             self.desk_to_user_ask(&q);
         }
+        for c in std::mem::take(&mut fx.choices) {
+            self.desk_peer_choice_ask(&c);
+        }
         for (lsid, project, q, choices, item) in fx.asks {
             self.desk_ask(&lsid, &project, &q, &choices, None, item.as_deref());
         }
@@ -878,7 +897,7 @@ impl Hub {
 
 /// Whether a change left nothing for `desk_done` to do.
 fn left_nothing(fx: &Effects) -> bool {
-    fx.items.is_empty() && fx.said.is_empty() && fx.dropped.is_empty() && fx.decisions.is_empty() && fx.sends.is_empty() && fx.asks.is_empty() && fx.lands.is_empty() && fx.news.is_empty() && fx.starts.is_empty() && fx.joined.is_empty() && fx.uses.is_empty() && fx.stopped.is_empty() && fx.trees_gone.is_empty() && fx.closes.is_empty() && fx.on_main.is_empty() && fx.cleanup.is_empty() && !fx.land && fx.pause.is_empty() && fx.install.is_empty() && fx.to_lead.is_empty() && fx.holds.is_empty() && fx.tells.is_empty() && fx.bands.is_empty() && fx.to_user.is_empty() && fx.allowed.is_empty()
+    fx.items.is_empty() && fx.said.is_empty() && fx.dropped.is_empty() && fx.decisions.is_empty() && fx.sends.is_empty() && fx.asks.is_empty() && fx.lands.is_empty() && fx.news.is_empty() && fx.starts.is_empty() && fx.joined.is_empty() && fx.uses.is_empty() && fx.stopped.is_empty() && fx.trees_gone.is_empty() && fx.closes.is_empty() && fx.on_main.is_empty() && fx.cleanup.is_empty() && !fx.land && fx.pause.is_empty() && fx.install.is_empty() && fx.to_lead.is_empty() && fx.holds.is_empty() && fx.tells.is_empty() && fx.bands.is_empty() && fx.to_user.is_empty() && fx.allowed.is_empty() && fx.choices.is_empty()
 }
 
 /// Steps whose message goes now, by the send that carries it; the rest Cue keeps (a paused Desk, an item waiting

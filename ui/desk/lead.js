@@ -123,7 +123,7 @@ function deskToLeadBand(sid, body, at) {
   const iid = b?.item || item, it = iid ? desks.flatMap((x) => x.items || []).find((i) => deskIdIs(i, iid)) : null;
   const lsid = b?.lead_sid || (d && deskLead(d)?.sid);
   const open = lsid && lsid !== sid && sessionOf(lsid) ? `<button class="dk-band-open" data-peer-open="${esc(lsid)}">Open its chat</button>` : "";
-  return deskBand({ d, label: name, bare: true, to: true, id: iid, title: it?.title, at: b?.at ?? at ?? null, text: words, foot, replies: reply, openBtn: open,
+  return deskBand({ d, label: name, bare: true, to: true, id: iid, title: it?.title, at: b?.at ?? at ?? null, text: words, foot, replies: reply, openBtn: open, tone: "lead",
     attrsHtml: ` data-to-lead="sent" data-sent="${b?.why ? "failed" : b?.answered ? "answered" : b?.delivered ? "delivered" : "sending"}"` });
 }
 /** Cue's message `e` to the lead of the Desk session `sid` leads, passing on sessions' TO LEAD words (#1172,
@@ -142,6 +142,10 @@ function deskRelayBands(sid, e) {
  *  (#1172, chat/render.js chatRowHtml): a band each, the lead's answer under it in the chat; your words that went in the
  *  same message (#812) stay your bubble under them. null for any other message. */
 function deskRelayRowHtml(c, sid, e, n) {
+  // Another item's question Cue handed this session (#1824): its band, the answer under it. The answer Cue passed back
+  // to the asker is an empty mark: the asker's band has it under its question.
+  const pask = deskPeerAskRow(sid, e);
+  if (pask != null) return pask || `<i hidden data-ask-back></i>`;
   const relay = e?.role === "you" && deskRelayBands(sid, e);
   if (!relay) return null;
   const yours = deskRelaySplit(e.text)?.yours;
@@ -160,7 +164,105 @@ function deskRelayBand(own, { who, id, said, words }, e) {
     : `<span class="dk-band-st">Delivered · ${leadHtml} answers it below; you don't need to.</span>`;
   const from = b?.sid || (state.sessions || []).find((s) => nameOf(s.session_id, s.project) === who)?.session_id;
   const open = from && sessionOf(from) ? `<button class="dk-band-open" data-peer-open="${esc(from)}">Open its chat</button>` : "";
-  return deskBand({ d, label: who, bare: true, from: true, id, title: it?.title || said, at: e.at_ms, text: words, foot, dest: `<b>${leadHtml}</b>`, openBtn: open, attrsHtml: ' data-to-lead="got"' });
+  return deskBand({ d, label: who, bare: true, from: true, id, title: it?.title || said, at: e.at_ms, text: words, foot, dest: `<b>${leadHtml}</b>`, openBtn: open, tone: "lead", attrsHtml: ' data-to-lead="got"' });
+}
+// ---------- questions between two items' sessions (#1824, option A of the plan: bands in each chat) ----------
+/** The two-arrow tile of a band, drawn as an outline on the grey band (desk-lead.css .dk-band-peer). */
+const DESK_ASK_TILE = `<span class="dk-band-tile" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14l-3-3"/><path d="M20 16H6l3 3"/></svg></span>`;
+/** The states that end a thread (desk/tell.rs Band.state): the closing line goes after its band. */
+const DESK_ASK_ENDS = new Set(["done", "choice", "to_lead"]);
+/** The hub's question bands (kind "peer", desk/tell.rs Band): each Desk's, one per round. */
+const deskPeerAsks = () => (state.desk?.projects || []).flatMap((d) => d.bands || []).filter((b) => b.kind === "peer");
+/** "#d3 | words | done" (an ASK ITEM, REPLY ITEM or CHOICE line's body): { id, words }; null without an item. */
+function deskPeerAskParts(body) {
+  const t = String(body ?? "").trim();
+  const hd = /^#([A-Za-z0-9]+)/.exec(t);
+  if (!hd) return null;
+  const words = t.slice(hd[0].length).replace(/^[:,.)]+/, "").trim().replace(/^[|:\-—]+/, "").trim().replace(/\s*\|\s*done\s*$/i, "").trim();
+  return { id: hd[1].toLowerCase(), words };
+}
+/** The item `id` on any Desk, or null. */
+const deskPeerAskItem = (id) => (id ? (state.desk?.projects || []).flatMap((x) => x.items || []).find((i) => deskIdIs(i, id)) || null : null);
+/** Who holds item `id` now (its holder's name), "" for none. */
+const deskPeerAskHolder = (id) => { const h = deskPeerAskItem(id)?.holder; return h ? deskHolderName(h.sid, h.name) : ""; };
+/** How question band `b` went, in words (`mine`: the chat of the session that asked; else the one asked, named `me`). */
+function deskPeerAskState(b, mine, me) {
+  const st = b?.state || "sending", agoHtml = (t) => (t ? ` · <span data-ago="${esc(t)}">${ago(t)}</span> ago` : "");
+  const whyHtml = b?.why ? ` · ${esc(b.why)}` : "";
+  if (st === "choice") return `<span class="dk-band-ok"><i></i>Sent to you${whyHtml}</span>`;
+  if (st === "to_lead") return `<span class="dk-band-ok"><i></i>Sent to the lead${whyHtml}</span>`;
+  if (st === "answered" || ((st === "done" || st === "closed") && b.answered)) return `<span class="dk-band-ok"><i></i>Answered${agoHtml(b.answered)}</span>`;
+  if (st === "done" || st === "closed") return `<span class="dk-band-ok"><i></i>Done</span>`;
+  if (!mine) return `<span class="dk-band-st">${esc(me)} answers it here</span>`;
+  if (st === "machine_away") return `<span class="dk-band-st">Waiting for the machine${agoHtml(b.at)}${whyHtml}</span>`;
+  if (st === "delivered") return `<span class="dk-band-ok"><i></i>Delivered${agoHtml(b.delivered)}</span>`;
+  return `<span class="dk-band-st">Sending…</span>`;
+}
+/** The thin centred line after thread `b`'s last band once it ended: "Done · 2 rounds · the lead was told" when it
+ *  settled (the lead's Activity line), "· sent to you" for a CHOICE, "· went to the lead" for one handed to the lead. */
+function deskPeerAskEndHtml(b) {
+  if (!b || !DESK_ASK_ENDS.has(b.state)) return "";
+  const n = Math.max(1, ...deskPeerAsks().filter((x) => b.thread && x.thread === b.thread).map((x) => Number(x.round) || 1), Number(b.round) || 1);
+  const how = b.state === "choice" ? "sent to you" : b.state === "to_lead" ? "went to the lead" : "the lead was told";
+  return `<div class="dk-ask-end" data-ask-end="${esc(b.state)}">Done · ${esc(n)} round${n === 1 ? "" : "s"} · ${esc(how)}</div>`;
+}
+/** One question band (the grey kind, desk-lead.css .dk-band-peer): its head, the question, the answer under it, then
+ *  "Round N of 3" and how it went, Open its chat; the closing line after it when its thread ended. */
+function deskPeerAskBand({ b, out, headHtml, text, answerBy, footHtml, openHtml, at }) {
+  const round = Number(b?.round) || 1;
+  // The answer under it: the REPLY ("<name> replied"); for a CHOICE its question for you, then your answer (`user_answer`).
+  const said = (who, how, words) => `<div class="dk-band-re"><div class="dk-band-re-h"><b>${esc(who)}</b> ${esc(how)}</div><div class="dk-band-t dk-md">${md(words)}</div></div>`;
+  const reHtml = (b?.answer ? said(answerBy, b.state === "choice" ? "asked you" : "replied", b.answer) : "") + (b?.user_answer ? said("You", "answered", b.user_answer) : "");
+  const ageHtml = at != null ? `<span class="dk-band-age">${ago(at)}</span>` : "";
+  return `<div class="dk-band dk-band-peer ask-band${out ? " out" : ""}" data-ask="${out ? "sent" : "got"}" data-state="${esc(b?.state || "sending")}" data-round="${esc(round)}"><div class="dk-band-h">${DESK_ASK_TILE}${headHtml}${ageHtml}</div><div class="dk-band-t dk-md">${md(text || "")}</div>${reHtml}<div class="dk-band-f"><span class="dk-band-round">Round ${esc(round)} of 3</span>${footHtml}${openHtml}</div></div>${deskPeerAskEndHtml(b)}`;
+}
+/** A session's ASK ITEM, REPLY ITEM or CHOICE line (`word`, `body` its words; `at` its reply's time) in its own chat
+ *  (core/md.js cueLineHook, desk/lead_lines.js deskLineHtml). An ASK ITEM is the band "To #<item> <its holder>", the
+ *  question, the answer under it and how it went, from the hub's band of it (kind "peer", by this session). A REPLY ITEM
+ *  or CHOICE is never drawn as written: its words are under the band of the question it answers (deskPeerAskRow). */
+function deskPeerAskLine(sid, word, body, at) {
+  if (word !== "ASK ITEM") return "";
+  const p = deskPeerAskParts(body);
+  if (!p || !p.words) return "";
+  const w = deskBandWords(p.words);
+  const mine = deskPeerAsks().filter((x) => x.sid === sid && String(x.to_item || "").toLowerCase() === p.id);
+  const b = mine.filter((x) => deskBandWords(x.text) === w).sort((x, y) => Math.abs(x.at - at) - Math.abs(y.at - at))[0]
+    || mine.filter((x) => w.startsWith(deskBandWords(x.text).split("\n")[0])).sort((x, y) => Math.abs(x.at - at) - Math.abs(y.at - at))[0] || null;
+  const it = deskPeerAskItem(p.id), holder = b?.to_name || deskPeerAskHolder(p.id) || "its holder";
+  const head = `<span class="dk-band-desk">To #${esc(p.id)} ${esc(holder)}</span>${it?.title ? `<span class="dk-band-by">· <span class="dk-band-sub">${esc(it.title)}</span></span>` : ""}`;
+  const to = b?.to_sid || it?.holder?.sid;
+  const open = to && to !== sid && sessionOf(to) ? `<button class="dk-band-open" data-peer-open="${esc(to)}">Open its chat</button>` : "";
+  return deskPeerAskBand({ b, out: true, headHtml: head, text: p.words, answerBy: holder, footHtml: deskPeerAskState(b, true, ""), openHtml: open, at: b?.at ?? at ?? null });
+}
+/** Cue's message handing session `sid` another item's question (desk/tell.rs: "[From #<item> <name> · question for
+ *  #<item> · round N of 3]", the question, then how to answer), or what it passes on about a thread already drawn as
+ *  bands (desk/hub/turn/peer.rs, peer_hub.rs): the answer back to the asker ("[Reply from #<item> <name> · to your
+ *  question on #<item> · round N of 3]"), the asker closing it ("[Reply from #<item> <name> · thread closed]"), and
+ *  that it went to the lead ("[Question to #<item> · went to the lead]"). */
+const DESK_ASK_GOT = /^\[From #([A-Za-z0-9]+) (.*?) · question for #([A-Za-z0-9]+) · round (\d+) of 3\]\s*([\s\S]*)$/;
+const DESK_ASK_BACK = /^\[(?:Reply from #[A-Za-z0-9]+ .*? · (?:to your question on #[A-Za-z0-9]+ · round \d+ of 3|thread closed)|Question to #[A-Za-z0-9]+ · went to the lead)\]/;
+/** Message `e` in session `sid`'s chat when it is one of those (DESK_ASK_GOT): the band "From #<item> <name> → <this
+ *  session>", the question (Cue's line on how to answer left out), its REPLY ITEM under it, Round N of 3 and how it
+ *  went. The answer Cue passed back to the asker (DESK_ASK_BACK) is "": the asker's band already has it under its
+ *  question. null for any other message. */
+function deskPeerAskRow(sid, e) {
+  if (e?.role !== "you") return null;
+  const t = String(e.text || "").replace(/^\s*<desk\b[\s\S]*?<\/desk>\s*/, "").trim();
+  if (DESK_ASK_BACK.test(t)) return "";
+  const m = DESK_ASK_GOT.exec(t);
+  if (!m) return null;
+  const [, from, name, toId, roundN, rest] = m;
+  // The question, without Cue's closing line on how to answer (a paragraph naming REPLY ITEM or CHOICE, or in brackets).
+  const paras = rest.trim().split(/\n\s*\n/);
+  while (paras.length > 1 && /REPLY ITEM:|CHOICE:|^\(.*\)$/s.test(paras.at(-1).trim())) paras.pop();
+  const words = paras.join("\n\n").trim();
+  const fromId = from.toLowerCase(), round = Number(roundN);
+  const b = deskPeerAsks().filter((x) => String(x.item || "").toLowerCase() === fromId && String(x.to_item || "").toLowerCase() === toId.toLowerCase() && (Number(x.round) || 1) === round && (!x.to_sid || x.to_sid === sid))
+    .sort((x, y) => Math.abs(x.at - e.at_ms) - Math.abs(y.at - e.at_ms))[0] || { round, state: "delivered" };
+  const me = nameOf(sid, sessionOf(sid)?.project) || b.to_name || "This session";
+  const head = `<span class="dk-band-desk">From #${esc(fromId)} ${esc(b.by || name)}</span><span class="dk-band-to">→ <b>${esc(me)}</b></span>`;
+  const open = b.sid && b.sid !== sid && sessionOf(b.sid) ? `<button class="dk-band-open" data-peer-open="${esc(b.sid)}">Open its chat</button>` : "";
+  return deskPeerAskBand({ b, out: false, headHtml: head, text: words || b.text || "", answerBy: me, footHtml: deskPeerAskState(b, false, me), openHtml: open, at: e.at_ms ?? b.at ?? null });
 }
 /** The answer band `b` got (#1143): the TELL DESK its Desk's lead sent back (desk/tell.rs `send` marks `b` answered
  *  at that band's time), "<its lead> replied" and its words; the Desk's name too when it went to several (`many`). */
@@ -194,7 +296,7 @@ function deskLineFinding(k) {
  *  Loops Desk" for one this lead sent, `to`), `who` sent it, the item it's about (`id`, its `title`), its age; then
  *  the words; the answers it got (`replies`, #1143); then the foot (`foot`: whether it was answered) and Open <Desk>.
  *  One another Desk sent this lead says "From Loops Desk" (`from`, #1143). */
-function deskBand({ d, label, to = false, from = false, who = "", id = "", title = "", at = null, text = "", foot = "", dest = "", bare = false, replies = "", openBtn = null, attrsHtml = "" }) {
+function deskBand({ d, label, to = false, from = false, who = "", id = "", title = "", at = null, text = "", foot = "", dest = "", bare = false, replies = "", openBtn = null, attrsHtml = "", tone = "" }) {
   const name = `${esc(label)}${bare || /desks?$/i.test(label) || label.includes(",") ? "" : " Desk"}`;
   const tile = `<span class="dk-band-tile" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14l-3-3"/><path d="M20 16H6l3 3"/></svg></span>`;
   const sub = [who ? `<b class="dk-band-who">${esc(who)}</b>` : "", id ? `<span class="dk-band-sub">#${esc(id)}${title ? ` ${esc(title)}` : ""}</span>` : ""].filter(Boolean).join(" · ");
@@ -202,7 +304,8 @@ function deskBand({ d, label, to = false, from = false, who = "", id = "", title
   const where = dest ? `<span class="dk-band-to">→ ${dest}</span>` : "";
   const head = `${tile}<span class="dk-band-desk">${to ? "To " : from ? "From " : ""}${name}</span>${sub ? `<span class="dk-band-by">· ${sub}</span>` : ""}${where}${at != null ? `<span class="dk-band-age">${ago(at)}</span>` : ""}`;
   const open = openBtn ?? (d ? `<button class="dk-band-open" data-desk-hand="${esc(d.project)}">Open ${esc(deskName(d))} Desk</button>` : "");
-  return `<div class="dk-band${to ? " out" : ""}" data-band="${to ? "to" : "from"}" data-from-desk="${esc(d ? d.project : label)}"${attrsHtml}><div class="dk-band-h">${head}</div><div class="dk-band-t dk-md">${md(text || "")}</div>${replies}${foot || open ? `<div class="dk-band-f">${foot}${open}</div>` : ""}</div>`;
+  // `tone` (#1824): "lead" for a band to or from a Desk's lead, the deeper moss (desk-lead.css .dk-band-lead).
+  return `<div class="dk-band${tone ? ` dk-band-${esc(tone)}` : ""}${to ? " out" : ""}" data-band="${to ? "to" : "from"}" data-from-desk="${esc(d ? d.project : label)}"${attrsHtml}><div class="dk-band-h">${head}</div><div class="dk-band-t dk-md">${md(text || "")}</div>${replies}${foot || open ? `<div class="dk-band-f">${foot}${open}</div>` : ""}</div>`;
 }
 /** Notes on item `i` from another Desk's session or lead (#1123, desk/tell.rs note_band), each as the band between
  *  Desks (deskBand): the sender's Desk, who sent it and its project, the words; for the item's own chat, by time

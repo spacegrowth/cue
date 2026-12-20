@@ -250,6 +250,18 @@
 .dk-band-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-tag); }
 /* The same band for a message between two sessions (chat/thread.js peerMsgBand): one that couldn't go says so in red. */
 .dk-band-fail { color: var(--deny); font-weight: 600; }
+/* Two kinds of band (#1824, option A of #1823): one to or from a Desk's lead (a session's TO LEAD, Cue passing it on, a
+   message with the lead) a deeper moss; one between two sessions (a message straight, a question between two items'
+   sessions) the chat's second panel, its two-arrow tile drawn as an outline. Light and dark follow from the tokens. */
+.dk-band.dk-band-lead { background: color-mix(in oklch, var(--pc) 26%, var(--panel)); }
+.dk-band.dk-band-peer { background: var(--panel-2); }
+.dk-band-peer .dk-band-tile { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1.5px var(--muted); }
+.dk-band-peer .dk-band-re { border-top-color: var(--line); }
+/* A question between two items' sessions (desk/lead.js deskPeerAskBand): its round before how it went. */
+.dk-band-round { font-weight: 600; color: var(--ink); white-space: nowrap; }
+/* The thin centred line after a thread's last band: "Done · 2 rounds · the lead was told". */
+.dk-ask-end { align-self: stretch; display: flex; align-items: center; gap: 10px; margin: 4px 0 2px; font: var(--type-label)/var(--type-label-lh) var(--sans); color: var(--muted); white-space: nowrap; }
+.dk-ask-end::before, .dk-ask-end::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 /* The lead's own TELL DESK sits in its reply's words: the band still runs the chat's width. */
 .dk-chat .mg-text .dk-band { margin-block: 6px; }
 

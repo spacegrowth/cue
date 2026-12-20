@@ -70,6 +70,29 @@ pub struct Band {
     pub why: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub answer: String,
+    /// A session's question to a related item's session (#1824, kind "peer", desk/hub/turn/peer.rs): `item` the
+    /// asker's item, `by`/`sid` the asker, `text` its question, `at` when; `to_item` the item asked, `to_name`/`to_sid`
+    /// whoever held it then (the answerer); `thread` one per asker's and asked item while it's open, `round` 1 to 3;
+    /// `state` "sending" | "machine_away" | "delivered" | "answered" | "choice" | "to_lead" | "done"; `delivered`,
+    /// `answered`, `answer` (the REPLY, or the CHOICE's question) and `why` (why it went to the lead) as above;
+    /// `user_answer`: your answer to its CHOICE.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub to_item: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub to_name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub to_sid: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub thread: String,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub round: u64,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub state: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub user_answer: String,
+    /// A CHOICE's card you dismissed without answering (#1824): not raised again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dismissed: bool,
 }
 
 fn is_zero(n: &u64) -> bool {
@@ -87,13 +110,18 @@ impl Band {
         if self.kind == "lead" {
             return format!("lead:{}>{}@{}", self.sid, self.to, self.at);
         }
+        // A session's question to another (#1824): one a thread and round.
+        if self.kind == "peer" {
+            return format!("peer:{}#{}", self.thread, self.round);
+        }
         format!("{}>{}@{}", self.from, self.to, self.at)
     }
 
     /// Still kept (#1123): from the last day, or a note on an item, which its item's chat shows however old.
     pub fn kept(&self, now: u64) -> bool {
         // A finding given to a Desk counts from when it was given (#1129).
-        self.kind == "note" || self.held() || now.saturating_sub(self.at.max(self.given)) < BAND_KEEP_MS
+        // A question between sessions (#1824) too: both items' chats show it.
+        self.kind == "note" || self.kind == "peer" || self.held() || now.saturating_sub(self.at.max(self.given)) < BAND_KEEP_MS
     }
 
     /// A finding no Desk clearly owned, waiting for the user to give it to one (#1129).

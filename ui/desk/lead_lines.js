@@ -31,6 +31,8 @@ function deskLineHtml(line, inline, ctx = null) {
   const body = m[2].replace(MD_JOIN_G, "\n").trim().replace(/^\*\*/, "").trim().replace(/\*+$/, "").trim();
   if (!body || body.startsWith("<")) return "";
   if (m[1] === "ASK") return MD_DROP;
+  // A question to another item's session (#1824): its band, in the chat; a REPLY ITEM or CHOICE is under that band.
+  if (m[1] === "ASK ITEM" || m[1] === "REPLY ITEM" || m[1] === "CHOICE") return (ctx?.sid && deskPeerAskLine(ctx.sid, m[1], body, ctx.at)) || MD_DROP;
   const k = deskLineKit(m, body, inline, ctx);
   if (m[1] === "LOOP") return deskLineLoop(k);
   const kinds = { ITEM: deskLineItem, SEE: deskLineSee, ROUTE: deskLineRoute, DONE: deskLineDone, TITLE: deskLineTitle,
@@ -88,7 +90,7 @@ function deskRefs(h) {
   }).join("");
 }
 /** A session's own Desk lines (#685: CHECK, IF PICKED, TO LEAD…), drawn as the lead's are, each with its sign. */
-const DESK_SESS = /^[-*+ ]*(CHECK|IF PICKED|TO LEAD|USER VERIFY|NOT DONE|DECIDED \(minor\))\**\s*:(.*)$/;
+const DESK_SESS = /^[-*+ ]*(CHECK|IF PICKED|TO LEAD|USER VERIFY|NOT DONE|DECIDED \(minor\)|ASK ITEM|REPLY ITEM|CHOICE)\**\s*:(.*)$/;
 /** A Desk line's kind as its sign and mark name it: "TAKE COPY" → "take-copy", "DECIDED (minor)" → "minor". */
 const deskSignOf = (word) => (word === "DECIDED (minor)" ? "minor" : word.toLowerCase().replace(/ /g, "-"));
 /** Each kind's sign (option A of #676): a 14px stroke drawing in a small round tile. */

@@ -8,7 +8,7 @@
 
 use crate::desk::hub::prelude::*;
 use crate::desk::{DeskItem, Holder};
-use crate::desk::hub::core::desk::{Effects, decide, rule_of, secs};
+use crate::desk::hub::core::desk::{Effects, decide, rule_for, secs};
 use crate::desk::hub::landing::remote_item::{machine_cap, start_place};
 
 /// Whether item `it` takes one of its Desk's slots now.
@@ -117,7 +117,7 @@ pub(crate) fn sweep(st: &mut Store, now: u64, fx: &mut Effects) {
             continue;
         }
         let alive = it.holder.as_ref().is_some_and(|h| st.sessions.get(h.to()).is_some());
-        let rule = rule_of(st, &project);
+        let rule = rule_for(st, &project, &id);
         let Some(it) = st.desk.item_mut(&id) else { continue };
         it.slot_wait = false;
         it.updated = secs(now);

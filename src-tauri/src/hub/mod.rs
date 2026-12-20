@@ -36,6 +36,13 @@ pub(crate) fn machine_quiet_from(st: &mut Store, machine: &str, since: u64) {
     st.unreachable_since.insert(machine.to_string(), since);
 }
 
+/// `machine` answering again, as the sweep marks it (a test's).
+#[cfg(test)]
+pub(crate) fn machine_back(st: &mut Store, machine: &str) {
+    st.unreachable.remove(machine);
+    st.unreachable_since.remove(machine);
+}
+
 #[cfg(test)]
 pub(crate) fn desk_pause_words() -> &'static str {
     crate::desk::hub::away::pause::PAUSE_WORDS

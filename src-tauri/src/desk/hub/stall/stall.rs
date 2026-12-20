@@ -233,8 +233,15 @@ fn ends_on_a_question(text: &str) -> bool {
 /// `line`, the last of `text`, is a TO LEAD: line (#474), or the last of the lines under one (#1172): words for the
 /// Desk's lead.
 fn to_lead_line(text: &str, line: &str) -> bool {
-    matches!(crate::desk::parse::lines(line).first(), Some(crate::desk::parse::Line::ToLead { .. }))
-        || matches!(crate::desk::parse::lines(text).last(), Some(crate::desk::parse::Line::ToLead { text: words, .. }) if words.contains('\n') && words.trim_end().ends_with(line.trim()))
+    use crate::desk::parse::Line;
+    // Or a line to another item's session (#1824): ASK ITEM, REPLY ITEM, or a CHOICE Cue asks you itself.
+    let message = |l: &Line| matches!(l, Line::ToLead { .. } | Line::PeerAsk { .. } | Line::PeerReply { .. } | Line::PeerChoice { .. });
+    let words = |l: &Line| match l {
+        Line::ToLead { text, .. } | Line::PeerAsk { text, .. } | Line::PeerReply { text, .. } | Line::PeerChoice { text, .. } => Some(text.clone()),
+        _ => None,
+    };
+    crate::desk::parse::lines(line).first().is_some_and(message)
+        || crate::desk::parse::lines(text).last().and_then(words).is_some_and(|w| w.contains('\n') && w.trim_end().ends_with(line.trim()))
 }
 
 /// How long the Desk lead has to settle a cleanup card before it turns to you (desk/hub/lead/cleanup.rs).
@@ -364,6 +371,9 @@ pub(crate) fn stalls_asked(st: &mut Store, sid: &str, text: &str, on: &[String],
     let running = st.sessions.get(sid).is_some_and(|s| !s.running.is_empty());
     // Its TO LEAD: words just went to the lead (#474): it waits on the lead's answer, not stopped.
     let asked_lead = || crate::desk::parse::lines(text).iter().any(|l| matches!(l, crate::desk::parse::Line::ToLead { .. })).then(|| "waiting on the Desk lead's answer".to_string());
+    // Its ASK ITEM went to a related item's session (#1824): it waits on that answer.
+    let asked_peer = || crate::desk::parse::lines(text).into_iter().find_map(|l| if let crate::desk::parse::Line::PeerAsk { id, .. } = l { Some(format!("waiting on #{id}'s answer")) } else { None });
+    let asked_lead = || asked_lead().or_else(asked_peer);
     let waits = waits_line(text).or_else(asked_lead);
     let mut ask = Vec::new();
     // Its turn asks you something (#475): each item still at work with it waits on you with that, through its later

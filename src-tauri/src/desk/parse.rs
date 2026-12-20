@@ -3,6 +3,7 @@
 //! a line in a code block (``` or ~~~) or a `>` quote only shows one, so it's left alone. DECIDED lines are
 //! crew_log's `calls_in`.
 
+mod peer;
 mod work;
 use work::{install, work_line};
 
@@ -91,6 +92,12 @@ pub enum Line {
     /// A session's message for its Desk's lead (#474): `TO LEAD: [#<id>[ |]] <words>`. `id`: the item it's about, when
     /// named; without one, Cue takes the item the session is on.
     ToLead { id: Option<String>, text: String },
+    /// A session's question to whoever holds related item `id` (#1824, desk/hub/turn/peer.rs): `ASK ITEM: #<id> | <words>`.
+    PeerAsk { id: String, text: String },
+    /// Its answer to the open question from item `id`: `REPLY ITEM: #<id> | <words>`; a last `| done` ends the thread.
+    PeerReply { id: String, text: String, done: bool },
+    /// That question is a choice for the user (#1824): `CHOICE: #<id> | <the question>`.
+    PeerChoice { id: String, text: String },
     /// What you check on item `id` once it's done (#526), as its holder says next to its DONE:
     /// `CHECK: #<id> | Try: <one thing to do in the app>` (`kind` "try") or `CHECK: #<id> | Nothing to see: <why>`
     /// (`kind` "nothing"). `text`: the words after the label. Its three steps (#668):
@@ -187,7 +194,7 @@ pub fn lines(text: &str) -> Vec<Line> {
 /// under it (#1172). None for any other line.
 fn words_of(line: &mut Line) -> Option<&mut String> {
     match line {
-        Line::ToLead { text, .. } | Line::Note { text, .. } | Line::Answer { text, .. } | Line::Tell { text, .. } => Some(text),
+        Line::ToLead { text, .. } | Line::Note { text, .. } | Line::Answer { text, .. } | Line::Tell { text, .. } | Line::PeerAsk { text, .. } | Line::PeerReply { text, .. } | Line::PeerChoice { text, .. } => Some(text),
         _ => None,
     }
 }
@@ -317,7 +324,7 @@ pub fn unmarked(line: &str) -> &str {
 /// read in full there (#1597), as written: the lead is told each did nothing. A form shown with a blank (`<title>`,
 /// `…`) is an example and stays quiet; so does a holder's line it quotes (DONE, CHECK…) and INSTALL.
 pub fn blocked_lines(text: &str) -> Vec<String> {
-    const NOT_THE_LEADS: &[&str] = &["DONE", "NOT DONE", "CHECK", "DESIGNS", "PREVIEW", "IF PICKED", "PICKED", "TO LEAD", "INSTALL"];
+    const NOT_THE_LEADS: &[&str] = &["DONE", "NOT DONE", "CHECK", "DESIGNS", "PREVIEW", "IF PICKED", "PICKED", "TO LEAD", "INSTALL", "ASK ITEM", "REPLY ITEM", "CHOICE"];
     let mut fenced = false;
     let mut out = Vec::new();
     for line in text.lines() {
@@ -393,6 +400,7 @@ fn said_line(word: &str, body: &str) -> Option<Line> {
             _ => None,
         },
         "PASS" => pass(body),
+        "ASK ITEM" | "REPLY ITEM" | "CHOICE" => peer::peer_line(word, body),
         _ => work_line(word, body),
     }
 }

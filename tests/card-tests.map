@@ -142,7 +142,7 @@ tests/release/rust_tests.test.sh     run tests/release/rust_tests.test.sh
 tests/release/test_runner_lock.test.sh run tests/release/test_runner_lock.test.sh
 
 # ---- the window, by area
-set desk-window = desk-* screens loop-pins
+set desk-window = desk-* screens loop-pins peer-ask-band to-lead-band
 ui/desk/**                           window @desk-window
 ui/lands.js                          window @desk-window
 ui/lands_machines.js                 window @desk-window machine-pick
@@ -177,7 +177,7 @@ set asks    = desk_asked desk_spec_asks desk_approvals
 set away    = desk_away desk_pause desk_back_at_work
 set stall   = desk_stuck desk_unstick desk_stops desk_not_done
 set theirs  = desk_theirs desk_theirs_hunks
-set lead    = desk_lead desk_spec_lead_lines desk_to_lead desk_spec_handoff desk_check_line desk_spec_check desk_feed desk_lands desk_cleanup
+set lead    = desk_lead desk_spec_lead_lines desk_to_lead desk_peer_ask desk_spec_handoff desk_check_line desk_spec_check desk_feed desk_lands desk_cleanup
 set holds   = desk_hold_check desk_code_holds desk_held
 
 # the lead's skills (its own tests check them)
@@ -259,6 +259,9 @@ src-tauri/src/desk/hub/turn/route.rs           rust @routing
 src-tauri/src/desk/machine_pref.rs             rust @routing
 src-tauri/src/desk/model_pick.rs               rust @routing
 src-tauri/src/desk/hub/turn/pick.rs            rust desk_pick
+# sessions asking each other (#1824)
+src-tauri/src/desk/hub/turn/peer*.rs           rust desk_peer_ask desk_to_lead
+src-tauri/src/desk/parse/peer.rs               rust desk_peer_ask
 src-tauri/src/desk/hub/turn/queue.rs           rust @queue
 src-tauri/src/desk/hub/turn/asked.rs           rust @asks
 src-tauri/src/desk/hub/turn/features.rs        rust desk_features

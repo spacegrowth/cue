@@ -175,3 +175,26 @@ with the lead stays as it is; only the "To <session>" and "From <session>" bands
 - Sessions that aren't on a Desk item can't ASK. Without an item there's no place to show it.
 - Asks between Desks stay with the leads (TELL DESK). A later step could allow it for items linked across Desks.
 - Pictures and files in a question. Words only; a session can name a file path.
+
+## Where the build (#1824) differs
+
+- The lines are `ASK ITEM: #<id> | …` and `REPLY ITEM: #<id> | …`, not `ASK:` and `REPLY:`: `ASK:` is already the
+  lead's question for you. `CHOICE: #<id> | …` is as planned.
+- Cue doesn't answer "Asked #1832" on every question: only a refusal, or the machine-away notice, goes back to the
+  asker, so a delivered question costs it no turn.
+- Related also counts an item split from the other (SPLIT), and two pieces split from the same item ("halves"), on any
+  Desk. A question for an item nobody holds yet is refused (use TO LEAD).
+- A CHOICE is a card on Needs you in the asker's name, on the asker's item; your answer on that card goes to both
+  sessions. A CHOICE not yet answered is raised again if Cue restarted, and two CHOICEs on one item are two cards. One you
+  dismiss stays dismissed.
+- A thread ends without `| done` too: after 30 quiet minutes with no new question, or at once when either item is done,
+  dropped, held or paused. Each end writes the lead's one Activity line.
+- The 5 minutes count from when the question reaches the session, not when Cue queues it: a question kept for a busy
+  session shows "Sending…" until it's taken. Time the holder's machine is away doesn't count; the question waits and
+  goes again when the machine is back, never twice. A question not taken after 30 minutes goes to the lead.
+- An answer that comes after a question went to the lead is still shown and passed to the asker.
+- A REPLY answers the oldest open question asked of the sender; an answer already saved is never replaced.
+- The check against handing out work or actions covers questions, answers and choices ("can you push…", "you need to
+  run…"); a fact question such as "when will you push it?" still goes.
+- The window: bands with the lead are a deeper moss with a filled tile; bands between sessions are grey with an
+  outlined tile. The line after a thread says "the lead was told", "sent to you" or "went to the lead".

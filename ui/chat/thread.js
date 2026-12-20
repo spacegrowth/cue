@@ -295,7 +295,8 @@ function peerSender(sid, e) {
  *  as a message from another Desk is (#1171). One it got: "From <sender> · <project> → <this session>", the words,
  *  "<this session> answers it below; you don't need to.", its answer under it in the chat. One it sent
  *  (`to`, the .out band): "To <recipient>", the words, and how it went (Sending…, Waiting for its answer, Answered ·
- *  <age>, Didn't send: <why>). "Open its chat" when the other session is one Cue knows. */
+ *  <age>, Didn't send: <why>). "Open its chat" when the other session is one Cue knows. To or from a Desk's lead it is
+ *  the lead's band (.dk-band-lead); between two sessions the grey one (.dk-band-peer, #1824). */
 function peerMsgBand(sid, e) {
   const out = !!e.to;
   const other = out ? e.to_sid : e.from_sid;
@@ -313,7 +314,10 @@ function peerMsgBand(sid, e) {
     : e.sent === "waiting" ? `<span class="dk-band-st">Waiting for its answer</span>`
     : `<span class="dk-band-st">Sending…</span>`;
   const open = known ? `<button class="dk-band-open" data-peer-open="${esc(known)}">Open its chat</button>` : "";
-  return `<div class="dk-band peer-band${out ? " out" : ""}" data-peer="${out ? "sent" : "got"}"${out ? ` data-sent="${esc(e.sent || "sending")}"` : ""}><div class="dk-band-h">${head}</div><div class="dk-band-t dk-md">${md(e.text || "")}</div><div class="dk-band-f">${st}${open}</div></div>`;
+  // Its kind (#1824): with a Desk's lead on either side, the lead's deeper moss; between two sessions, the grey band.
+  const otherSid = other || (out ? "" : peerSender(sid, e));
+  const withLead = typeof isDeskLead === "function" && (isDeskLead(sid) || isDeskLead(otherSid));
+  return `<div class="dk-band ${withLead ? "dk-band-lead" : "dk-band-peer"} peer-band${out ? " out" : ""}" data-peer="${out ? "sent" : "got"}"${out ? ` data-sent="${esc(e.sent || "sending")}"` : ""}><div class="dk-band-h">${head}</div><div class="dk-band-t dk-md">${md(e.text || "")}</div><div class="dk-band-f">${st}${open}</div></div>`;
 }
 // ---------- steps: what the agent did between your message and its reply ----------
 // Read from the session's transcript by Cue on demand (only for the session open here), never saved.

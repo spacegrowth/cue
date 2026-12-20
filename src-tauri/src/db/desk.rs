@@ -49,8 +49,9 @@ pub fn desk_holds() -> Vec<crate::desk::holds::Hold> {
 /// shows however old, a finding still held (#1129), and the others since `since` (ms); older ones of those are deleted.
 pub fn desk_bands(since: u64) -> Vec<crate::desk::tell::Band> {
     with(|c| {
-        // Kept however old (#1123, #1129): notes on items, and findings still held for you to give to a Desk.
-        c.execute("DELETE FROM desk_bands WHERE at < ?1 AND data NOT LIKE '%\"kind\":\"note\"%' AND NOT (data LIKE '%\"kind\":\"finding\"%' AND data LIKE '%\"to\":\"\"%')", params![since as i64])?;
+        // Kept however old (#1123, #1129, #1824): notes on items, questions between sessions, and findings still held
+        // for you to give to a Desk.
+        c.execute("DELETE FROM desk_bands WHERE at < ?1 AND data NOT LIKE '%\"kind\":\"note\"%' AND data NOT LIKE '%\"kind\":\"peer\"%' AND NOT (data LIKE '%\"kind\":\"finding\"%' AND data LIKE '%\"to\":\"\"%')", params![since as i64])?;
         let mut q = c.prepare("SELECT data FROM desk_bands ORDER BY at, rowid")?;
         let rows = q.query_map([], |r| r.get::<_, String>(0))?;
         Ok(rows.flatten().filter_map(|data| serde_json::from_str(&data).ok()).collect())

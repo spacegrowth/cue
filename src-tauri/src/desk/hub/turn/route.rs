@@ -4,7 +4,7 @@
 use crate::desk::hub::prelude::*;
 use crate::desk::{DeskDecision, DeskItem, Holder, OnMachine};
 use crate::desk::hub::core::members::{added_to_desk, join, may_route};
-use crate::desk::hub::core::desk::{Effects, NewStart, ask_of, at_work, holder_of, resolve, rule_of, secs};
+use crate::desk::hub::core::desk::{Effects, NewStart, ask_of, at_work, holder_of, resolve, rule_for, secs};
 
 /// When items waiting on item `it` start (#808): "landed" or "checked", by its Desk's setting (desk/lands.rs "waits").
 pub(crate) fn waits_point(st: &Store, it: &DeskItem) -> &'static str {
@@ -46,7 +46,7 @@ pub(crate) fn release(st: &mut Store, id: &str, now: u64, fx: &mut Effects) {
         if crate::desk::hub::away::pause::is_paused(&project) {
             continue;
         }
-        let rule = rule_of(st, &project);
+        let rule = rule_for(st, &project, &wid);
         let lead = st.desk.lead.get(&project).cloned();
         // At once (#798): with no free slot where its session is, it waits there for one.
         let room = crate::desk::hub::turn::slots::free(st, &project, &wid);
@@ -193,7 +193,7 @@ pub(crate) fn route(st: &mut Store, project: &str, by: &By, id: &str, to: &str, 
 /// the item's session runs (#1259): a session Cue just started for it in the wrong place is moved then, not kept.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn route_placed(st: &mut Store, project: &str, by: &By, id: &str, to: &str, after: Option<String>, why: &str, elsewhere: bool, now: u64, fx: &mut Effects) -> Option<String> {
-    let rule = rule_of(st, project);
+    let rule = rule_for(st, project, id);
     if let Some(no) = unroutable(st, project, id) {
         return Some(no);
     }
@@ -932,7 +932,7 @@ fn give_to(st: &mut Store, id: &str, sid: &str, by: (&str, &str, &str), started:
     let project = st.sessions.get(sid).map(|s| s.project.clone()).unwrap_or_default();
     let scope = st.desk.item(id).ok_or("no such item")?.project.clone();
     let workspace = st.desk.project_of(&scope).to_string();
-    let rule = rule_of(st, &scope);
+    let rule = rule_for(st, &scope, id);
     if st.desk.lead_of(sid).is_some_and(|id| id != scope) {
         return Err("that session runs another Desk".into());
     }

@@ -30,7 +30,9 @@ const dkFromDesk = (sid, e) => (e?.role === "peer"
   ? ((state.desk?.projects || []).some((d) => deskLead(d)?.sid === sid) ? !e.to && typeof deskPeerBand === "function" && !!deskPeerBand(sid, e) : !!peerSender(sid, e))
   : e?.role === "you" && ((typeof deskToldBand === "function" && !!deskToldBand(sid, e))
     // TO LEAD words another Desk's session sent this lead, Cue passed on (#1172): the lead's chat's band, its answer under it.
-    || (typeof deskRelayBands === "function" && !!deskRelayBands(sid, e))));
+    || (typeof deskRelayBands === "function" && !!deskRelayBands(sid, e))
+    // Another item's question Cue handed this session, or the answer it passed back (#1824): the chat's, not Activity's.
+    || (typeof deskPeerAskRow === "function" && deskPeerAskRow(sid, e) != null)));
 /** A row of yours (your bubble), which ends a run. */
 const dkYours = (html) => /^\s*<[a-z0-9]+\b[^>]*\bclass="[^"]*\bmg-you\b/i.test(String(html || ""));
 /** The Desk's lines a reply's body gave up (dkReplyTake), kept in its row for dkFoldRows. */

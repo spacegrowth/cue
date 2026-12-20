@@ -4,7 +4,7 @@
 
 use crate::desk::hub::prelude::*;
 use crate::desk::{DeskItem, Holder};
-use crate::desk::hub::core::desk::{Effects, NewStart, decide, rule_of, secs};
+use crate::desk::hub::core::desk::{Effects, NewStart, decide, rule_for, secs};
 
 /// How long an item waits for the session it's next for before it goes to a fresh one.
 pub(crate) const WAIT_MS: u64 = crate::desk::lands::limits::QUEUE_WAIT.default as u64 * 60_000;
@@ -349,7 +349,7 @@ pub(crate) fn start_next_now(st: &mut Store, project: &str, id: &str, why: &str,
 
 /// Item `id` starts in `h`, the session it was next for, now free: held by it, at work, and sent it.
 fn start_in(st: &mut Store, project: &str, id: &str, h: &Holder, now: u64, fx: &mut Effects) {
-    let rule = rule_of(st, project);
+    let rule = rule_for(st, project, id);
     let lead = st.desk.lead.get(project).cloned();
     let h = crate::desk::hub::core::desk::holder_of(st, &h.sid).filter(|_| h.lead_sid.is_empty()).unwrap_or_else(|| h.clone());
     let Some(it) = st.desk.item_mut(id) else { return };

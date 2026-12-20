@@ -280,10 +280,10 @@ function mdRun(r, { lines, run, refs, inline, doc }) {
 const MD_JOIN = "\u001f";
 const MD_JOIN_G = /\u001f/g;
 /** The lines whose words go on over the lines under them (#1172, as the hub reads them): TO LEAD, NOTE, TELL DESK(S). */
-const MD_JOINS = /^[-*+ ]*(?:\d+[.)]\s+)?\**(TO LEAD|NOTE|TELL DESKS?)\**\s*:/;
+const MD_JOINS = /^[-*+ ]*(?:\d+[.)]\s+)?\**(TO LEAD|NOTE|TELL DESKS?|ASK ITEM|REPLY ITEM|CHOICE)\**\s*:/;
 /** The words that start one of the Desk's lines (desk/hub/turn/heard.rs DESK_WORDS, kept the same by its test): where a
  *  line's words stop, and what the lead's chat never shows as written (desk/lead_lines.js deskLineHtml, #1203). */
-const MD_DESK_WORDS = new Set(["ITEM", "ROUTE", "ASK", "DONE", "NOT DONE", "CHECK", "CONTEXT", "DESIGNS", "IF PICKED", "PICKED", "TITLE", "SEE", "SPLIT", "CUT", "MERGE", "NOTE", "FEATURE", "CLOSE", "LOOKS RIGHT", "TAKE COPY", "LAND FIRST", "COPY FIRST", "START", "PARK", "HOLD", "UNHOLD", "TELL DESK", "TELL DESKS", "FINDING", "DISAGREE", "UNPARK", "DROP", "PAUSE", "RESUME", "ANSWER", "PASS", "LANDS", "TO LEAD", "COPY", "LOOP", "MOVE", "SHOW", "INSTALL", "RUN AGAIN", "PREVIEW"]);
+const MD_DESK_WORDS = new Set(["ITEM", "ROUTE", "ASK", "DONE", "NOT DONE", "CHECK", "CONTEXT", "DESIGNS", "IF PICKED", "PICKED", "TITLE", "SEE", "SPLIT", "CUT", "MERGE", "NOTE", "FEATURE", "CLOSE", "LOOKS RIGHT", "TAKE COPY", "LAND FIRST", "COPY FIRST", "START", "PARK", "HOLD", "UNHOLD", "TELL DESK", "TELL DESKS", "FINDING", "DISAGREE", "UNPARK", "DROP", "PAUSE", "RESUME", "ANSWER", "PASS", "LANDS", "TO LEAD", "COPY", "LOOP", "MOVE", "SHOW", "INSTALL", "RUN AGAIN", "PREVIEW", "ASK ITEM", "REPLY ITEM", "CHOICE"]);
 function mdDeskLineStart(line) {
   const l = String(line).trim().replace(/^`+/, "").replace(/^(?:[-*+•]\s+|\d+[.)]\s+)/, "").replace(/^\*+/, "").replace(/^`+/, "");
   const at = l.indexOf(":");
@@ -313,8 +313,8 @@ function mdJoinDeskLines(t) {
  *  null for any other line, or one Cue wouldn't act on (an empty or "<…>" body, no item number where one goes).
  *  Also those shown in a place of their own (#1644): PREVIEW (the item's preview), INBOX and ATTACH (the Inbox,
  *  hub/inbox.rs), and a loop's DECISION (its decisions), FOUND (its findings) and NOTE FOR NEXT TIME (its notes). */
-const CUE_LINE = /^[-*+ ]*(?:\d+[.)]\s+)?\**(DONE|NOT DONE|CHECK|IF PICKED|PICKED|DESIGNS|SEE|ANSWER|PASS|ITEM|TO LEAD|USER VERIFY|DECIDED \(minor\)|PREVIEW|INBOX|ATTACH|DECISION(?: \([^)]*\))?|FOUND|NOTE FOR NEXT TIME)\**\s*:(.*)$/;
-const CUE_NUMBERED = new Set(["DONE", "NOT DONE", "CHECK", "IF PICKED", "PICKED", "DESIGNS", "SEE", "ANSWER", "PASS", "PREVIEW"]);
+const CUE_LINE = /^[-*+ ]*(?:\d+[.)]\s+)?\**(ASK ITEM|REPLY ITEM|CHOICE|DONE|NOT DONE|CHECK|IF PICKED|PICKED|DESIGNS|SEE|ANSWER|PASS|ITEM|TO LEAD|USER VERIFY|DECIDED \(minor\)|PREVIEW|INBOX|ATTACH|DECISION(?: \([^)]*\))?|FOUND|NOTE FOR NEXT TIME)\**\s*:(.*)$/;
+const CUE_NUMBERED = new Set(["DONE", "NOT DONE", "CHECK", "IF PICKED", "PICKED", "DESIGNS", "SEE", "ANSWER", "PASS", "PREVIEW", "ASK ITEM", "REPLY ITEM", "CHOICE"]);
 function cueLineOf(line) {
   const m = CUE_LINE.exec(String(line || "").trim());
   if (!m) return null;
@@ -334,7 +334,7 @@ const cueMocksBtn = (url) => `<a class="mg-btn cue-mocks" href="#" data-href="${
  *  left out: Cue shows it where it acts (CHECK on its item's check card). null when `text` has none. */
 function cueLineHook(text, ctx = null) {
   const t = String(text ?? "");
-  if (!/\b(?:DONE|CHECK|IF PICKED|PICKED|DESIGNS|SEE|ANSWER|PASS|ITEM|TO LEAD|USER VERIFY|DECIDED \(minor\)|PREVIEW|INBOX|ATTACH|DECISION|FOUND|NOTE FOR NEXT TIME)\b[^:\n]{0,40}:/.test(t)) return null;
+  if (!/\b(?:DONE|CHECK|IF PICKED|PICKED|DESIGNS|SEE|ANSWER|PASS|ITEM|TO LEAD|CHOICE|USER VERIFY|DECIDED \(minor\)|PREVIEW|INBOX|ATTACH|DECISION|FOUND|NOTE FOR NEXT TIME)\b[^:\n]{0,40}:/.test(t)) return null;
   const all = t.split(/```/).filter((_, i) => i % 2 === 0).join("\n").split("\n").map(cueLineOf).filter(Boolean);
   if (!all.length) return null;
   const picks = all.filter((c) => c.word === "IF PICKED");
@@ -346,6 +346,8 @@ function cueLineHook(text, ctx = null) {
     if (!c) return "";
     // A TO LEAD (#1172): the band saying which lead it reached, in the chat of the session that wrote it.
     if (c.word === "TO LEAD") return (ctx?.sid && typeof deskToLeadBand === "function" && deskToLeadBand(ctx.sid, c.body, ctx.at)) || MD_DROP;
+    // A question to another item's session (#1824): its band; its REPLY ITEM or CHOICE shows under that band, not here.
+    if (c.word === "ASK ITEM" || c.word === "REPLY ITEM" || c.word === "CHOICE") return (ctx?.sid && typeof deskPeerAskLine === "function" && deskPeerAskLine(ctx.sid, c.word, c.body, ctx.at)) || MD_DROP;
     if (c.word === "DESIGNS") { const url = cueDesignsUrl(c.body); return url ? `<div class="cue-ln">${cueMocksBtn(url)}</div>` : MD_DROP; }
     if (c.word !== "IF PICKED" || said) return MD_DROP;
     said = true;

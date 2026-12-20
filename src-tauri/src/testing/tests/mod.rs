@@ -35,6 +35,8 @@ mod desk_spec_messages;
 mod desk_spec_notes;
 mod desk_loop;
 mod desk_to_lead;
+mod desk_peer_ask;
+mod desk_peer_ask_time;
 mod desk_lead_rename;
 mod desk_approvals;
 mod desk_spaces;

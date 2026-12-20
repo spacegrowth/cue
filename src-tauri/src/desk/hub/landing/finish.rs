@@ -873,6 +873,8 @@ impl Hub {
         self.circle_check();
         // Desks' leads that can't settle it: a band unanswered 15 minutes, a hold an hour past its till (#540).
         self.desk_to_user_tick();
+        // Questions between sessions (#1824): unanswered ones to the lead, ones whose machine is back sent.
+        self.desk_peer_tick();
         // The change feed: what time raises (a finishing stuck, a holder gone), then its backstop: rows past "sent" go
         // once the lead is free (desk/hub/lead/feed.rs).
         self.desk_feed_watch();

@@ -375,6 +375,7 @@ impl Hub {
         if is_waiting {
             self.remove_waiting(id);
         } else {
+            self.desk_peer_choice_dismissed(id);
             self.finish(id, "gone", "dismissed in Cue (the agent is still asking in its terminal)");
         }
     }
