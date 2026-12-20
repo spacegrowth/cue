@@ -486,10 +486,6 @@ pub struct DeskItem {
     /// only 0.1 GB free…"). Only as shown (view.rs `shown`).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub machine_off: String,
-    /// Waiting for room on a machine under its limit for every Desk's items together (#1830), its own Desk having
-    /// room there: the machine's name ("This Mac"). Only as shown (view.rs `shown`).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub all_desks_wait: String,
     /// Its lead is giving it out right now (#948): new, nobody holds it, the row saying it's new went to the lead and
     /// the lead's turn with it is under way. Only as shown (view.rs `shown`), never saved true.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

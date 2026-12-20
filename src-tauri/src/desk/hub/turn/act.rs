@@ -920,14 +920,7 @@ impl Hub {
             if f.n >= f.max {
                 return Err(format!("{} already takes {} of this Desk's items at once, the most it can", f.on, f.n));
             }
-            if f.all_desks {
-                // The machine's limit for every Desk's items (#1830), as if set in Machines.
-                crate::config::update("machines.at_once", |c| {
-                    let mut all = c.pointer("/machines/at_once").cloned().filter(serde_json::Value::is_object).unwrap_or_else(|| serde_json::json!({}));
-                    all[f.machine.as_str()] = serde_json::json!(f.n + 1);
-                    Some(all)
-                })?;
-            } else if f.machine.is_empty() {
+            if f.machine.is_empty() {
                 let folder = self.read(|st| crate::desk::hub::core::view::desk_folder(st, &project));
                 let mut lands = crate::desk::lands::lands_known(&project, &folder).to_json();
                 lands["at_once"] = serde_json::json!(f.n + 1);

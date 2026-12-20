@@ -182,12 +182,7 @@ fn item_question(st: &Store, it: &DeskItem, full: bool, out: &mut String) {
 /// Item `it`'s own wait, said (#340): with nothing else shown it read as free to start, and was nudged by hand.
 /// Waiting for a slot with its session, or next for one (#798); one with no session yet is said as waiting for room.
 fn item_wait(st: &Store, it: &DeskItem, out: &mut String) {
-    if let Some(m) = crate::desk::hub::turn::all_desks::blocked_machine(st, it) {
-        // Its own Desk has room there; every Desk's items together are at the machine's limit (#1830).
-        let n = crate::desk::hub::turn::all_desks::limit(st, &m);
-        let on = if m.is_empty() { "this Mac".to_string() } else { crate::machines::display_name(&m) };
-        out.push_str(&format!(" | waiting for room on {on} (all Desks): {n} items of every Desk at work there, its limit (the owner's setting in Cue's Machines window); it starts by itself, oldest waiting first, whichever Desk"));
-    } else if crate::desk::hub::turn::slots::waits(st, it) && !(it.holder.is_none() && it.room_wait) {
+    if crate::desk::hub::turn::slots::waits(st, it) && !(it.holder.is_none() && it.room_wait) {
         let m = crate::desk::hub::turn::slots::machine_of(st, it);
         let n = crate::desk::hub::landing::remote_item::machine_cap(st, &it.project, &m).unwrap_or(0);
         let on = if m.is_empty() { "this Mac".to_string() } else { crate::machines::display_name(&m) };

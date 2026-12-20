@@ -59,8 +59,6 @@ fn round_trips() -> Vec<(&'static str, Value, Value)> {
         same("hosted.close_cold", json!(true)),
         same("updates.beta", json!(true)),
         same("voice.pick", json!("af_heart")),
-        // Items at once on each machine, every Desk's together (#1830): "" is this Mac.
-        same("machines.at_once", json!({"": 4, "box": 2})),
     ]
 }
 

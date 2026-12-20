@@ -136,9 +136,6 @@ pub struct StartFull {
     pub on: String,
     pub n: u32,
     pub max: u32,
-    /// The limit is the machine's own, for every Desk's items together (#1830, Machines), not this Desk's.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub all_desks: bool,
 }
 
 /// Where a new session for an item starts when not on this Mac: the machine and the folder of the clone there.

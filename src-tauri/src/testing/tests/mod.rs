@@ -71,7 +71,6 @@ mod desk_check_first;
 mod desk_try_matrix;
 mod desk_try_preview;
 mod desk_machine_slots;
-mod desk_all_desks;
 mod desk_machine_none;
 mod desk_model;
 mod desk_named_copy;

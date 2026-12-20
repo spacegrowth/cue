@@ -47,11 +47,6 @@ pub(crate) fn free_on(st: &Store, project: &str, machine: &str, id: &str) -> boo
     if st.desk.item(id).is_some_and(|i| takes(st, i)) {
         return true;
     }
-    desk_free_on(st, project, machine, id) && crate::desk::hub::turn::all_desks::room(st, machine, id)
-}
-
-/// `free_on` by Desk `project`'s own number alone, every Desk's limit on the machine left out (#1830).
-pub(crate) fn desk_free_on(st: &Store, project: &str, machine: &str, id: &str) -> bool {
     machine_cap(st, project, machine).is_none_or(|n| load(st, project, machine, id) < n)
 }
 
@@ -69,11 +64,6 @@ fn said(machine: &str) -> String {
 /// What the lead is told of a route that waits for a slot on `machine`.
 pub(crate) fn words(st: &Store, project: &str, machine: &str, id: &str, to: &str) -> String {
     let n = machine_cap(st, project, machine).unwrap_or(0);
-    // Its own Desk has room there, every Desk's items together don't (#1830).
-    if n > 0 && desk_free_on(st, project, machine, id) {
-        let all = crate::desk::hub::turn::all_desks::limit(st, machine);
-        return format!("Queued: #{id} goes to {to} once {} has room for it (all Desks: {all} items at once there across every Desk, the owner's setting in Cue's Machines window); it starts by itself, oldest waiting first.", said(machine));
-    }
     // 0 (#1667): it takes none of this Desk's new items until the owner raises it.
     if n == 0 {
         return format!("Queued: #{id} goes to {to} only once {} takes new items again (its items at once is 0, the owner's setting); route it to another session or new to start it elsewhere.", said(machine));

@@ -481,7 +481,6 @@ function deskCShort(i) {
   if (!i.holder && i.start_failed && (i.state === "new" || i.state === "queued")) return amber("Couldn't start");
   if (deskCopyWaits(i)) return ["Waits for a folder", ""];
   if (i.route_failed && !i.holder && !i.next_for) return amber("Couldn't give it out");
-  if (i.state === "queued" && i.all_desks_wait) return ["Waits for room (all Desks)", ""];
   if (i.state === "queued" && i.slot_wait) return ["Waits for a slot", ""];
   if (i.state === "queued" && i.after) return [esc(`Waits for ${deskAfterName(i)}`), ""];
   if (i.state === "queued" && !i.holder && i.machine_wait) return ["Waits for room", ""];
@@ -554,7 +553,7 @@ function deskCWhy(i) {
   if (i.state === "held") return "Parked: press Start to begin it";
   if (i.state !== "queued" && i.state !== "new") return "";
   // Every slot where it would work taken (#798, that machine's at once in Desk settings): it starts as one finishes.
-  if (i.slot_wait || i.all_desks_wait) return deskSlotWhy(i, true);
+  if (i.slot_wait) return deskSlotWhy(i, true);
   if (i.holder || i.start_failed || deskCopyWaits(i) || (i.route_failed && !i.next_for)) return "";
   // Its lead is giving it out now (#948): said with Cue's turning mark, till it's routed or the lead's turn ends.
   if (i.giving_out) return `Cue is giving it out${DESK_TURN}`;
@@ -574,8 +573,6 @@ function deskCWhy(i) {
 }
 /** Waiting for a free slot (#798), in words: "Waiting for a free slot" and, `full`, the session it goes to and why. */
 function deskSlotWhy(i, full) {
-  // Held by the machine's limit for every Desk's items together (#1830): starts oldest first, whichever Desk.
-  if (i.all_desks_wait) return full ? `Waiting for room on ${esc(i.all_desks_wait)} (all Desks): it starts by itself, oldest waiting first, whichever Desk it's on` : `waiting for room on ${i.all_desks_wait} (all Desks)`;
   if (!full) return "waiting for a free slot";
   const h = i.holder || i.next_for, to = h ? esc(deskHolderOf({ holder: h })) : "";
   return `Waiting for a free slot${to ? `, then goes to ${to}` : ""}: it starts by itself as one finishes`;
