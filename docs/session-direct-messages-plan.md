@@ -110,7 +110,7 @@ chat. So the exchange shows on both items even while a machine is offline.
 
 All three use the same lines, guards and delivery. They differ in where the exchange shows on an item.
 
-### A. Bands in each chat
+### A. Bands in each chat (picked 19 December 2026)
 
 Each question and its answer is a band in both items' chats, the same band TO LEAD and messages between Desks use
 today: "#1831 → #1832", the question, the answer under it, "Round 1 of 3". A choice shows as a band with "Sent to
@@ -141,6 +141,19 @@ The chat keeps only the session's own work and your words; threads live in the t
 - Weak spot: you have to open the tab to see that two sessions are talking.
 
 In every option the lead's one line goes to the Desk's Activity, and a choice goes to Needs you, as the mocks show.
+
+## Round 2: a colour for each kind of band
+
+Bands were picked. Round 2 asks whether a band between two sessions should look different from a band between a
+session and the lead. In every option the bands with the lead stay the soft moss they are today, and the lead's own
+messages keep the Cue mark on their tile.
+
+- **Today.** Both kinds are the same soft moss; only the head says "→ Desk lead" or "→ #1832".
+- **A. Grey for sessions.** Bands between sessions take the chat's second panel colour, a soft grey. No new colour,
+  so moss keeps meaning "the lead". Cost: XS.
+- **B. Outline for sessions.** No fill, a hairline outline only. No new colour; the quietest. Cost: XS.
+- **C. Blue for sessions.** A soft blue band with a blue tile, deep blue in dark. The clearest at a glance, but it adds
+  a second hue to a design system that keeps to one, and needs a new colour pair checked for contrast. Cost: S.
 
 ## What's new to build
 
