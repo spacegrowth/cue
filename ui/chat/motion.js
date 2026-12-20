@@ -115,6 +115,11 @@ function cmoBehind(el) {
   for (; el; el = el.parentElement) { const c = getComputedStyle(el).backgroundColor; if (!cmoClear(c)) return c; }
   return "Canvas";
 }
+/** Edges `r` lie whole inside chat `list`'s view, top to bottom (a copy flying to them stays over the chat). */
+function cmoFits(list, r) {
+  const v = list.getBoundingClientRect();
+  return r.top >= v.top - 1 && r.height <= v.height + 2;
+}
 /** A box's edges `r` as a style's. */
 const cmoEdges = (r) => ({ left: cmoPx(r.left), top: cmoPx(r.top), width: cmoPx(r.width), height: cmoPx(r.height) });
 /** The copy of `row`'s `bubble` (at `b`) that flies, put above the page at the bubble's place: a solid box (the
@@ -166,8 +171,10 @@ function cmoGlide(ghost, a, z, ms, ease, wait = 0) {
 function cmoFromBox(list, row, from) {
   const mine = ":scope > .mg-you:not(:has(~ .mg-you)) .mg-text";
   const bubble = row.querySelector(".mg-text");
-  if (!bubble) return;
-  const b = bubble.getBoundingClientRect(), edges = cmoEdges;
+  const b = bubble?.getBoundingClientRect(), edges = cmoEdges;
+  // A message taller than the chat (a long paste, #1822): its bubble starts above the chat's top, and a copy of it,
+  // drawn above the page, covered the chat's header and the window above it as it grew. It just shows, no flight.
+  if (!b || !cmoFits(list, b)) return;
   const ghost = cmoCopyOf(list, row, bubble, b);
   const hide = document.head.appendChild(document.createElement("style"));
   hide.textContent = `${cmoChatSel(list)} > .mg-you:not(:has(~ .mg-you)) > * { visibility: hidden; }`;
@@ -187,6 +194,7 @@ function cmoFromBox(list, row, from) {
   const aim = () => {
     const r = target();
     if (!r?.width || same(r) || ghost.classList.contains("cmo-landed")) return;
+    if (!cmoFits(list, r)) { flight?.inner.cancel(); flight?.cancel(); flight = null; return gone(); }   // moved past the chat's top
     const from = ghost.getBoundingClientRect(), was = flight;
     to = r;
     fly(from, r, Math.max(100, CMO_MS - (performance.now() - at)), cmoOut);
