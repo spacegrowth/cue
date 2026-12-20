@@ -32,6 +32,8 @@ pub(crate) fn shown(st: &Store, it: &DeskItem) -> DeskItem {
     out.giving_out = giving_out(st, it);
     // Waiting for a free slot (#798): the row says so first, not when a fresh session takes it.
     out.slot_wait = crate::desk::hub::turn::slots::waits(st, it);
+    // Held by the machine's limit for every Desk's items (#1830): "waiting for room on This Mac (all Desks)".
+    out.all_desks_wait = crate::desk::hub::turn::all_desks::blocked_on(st, it);
     // Start now would go past the limit on items at once (#712): the window warns first.
     out.start_full = crate::desk::hub::landing::remote_item::start_full(st, it);
     // Next for a busy session (#576): its name as shown now, and when it goes to a fresh session.
@@ -564,7 +566,7 @@ impl Hub {
                 v
             })
             .collect();
-        json!({ "projects": list, "installed_ms": crate::desk::hub::lead::checks::installed_ms(), "install_at": crate::desk::hub::landing::steps_queue::install_at(st), "install_due": crate::desk::hub::landing::steps_queue::install_due(st), "steps_due": crate::desk::hub::landing::steps_queue::steps_due(st), "install":st.desk.run.install_shown })
+        json!({ "projects": list, "installed_ms": crate::desk::hub::lead::checks::installed_ms(), "install_at": crate::desk::hub::landing::steps_queue::install_at(st), "install_due": crate::desk::hub::landing::steps_queue::install_due(st), "steps_due": crate::desk::hub::landing::steps_queue::steps_due(st), "install":st.desk.run.install_shown, "machine_caps": crate::desk::hub::turn::all_desks::view(st) })
     }
 }
 

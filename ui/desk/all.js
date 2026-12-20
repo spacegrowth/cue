@@ -103,6 +103,7 @@ function deskCLowCols(project, d, g, heldIds) {
 /** What an Up next item waits for, as its group: { key, labelHtml (escaped) }. Items waiting for the same thing share
  *  a key, so five waiting for one slot say it once. key "" for one Cue knows no wait for (it keeps its status line). */
 function deskCUpGroup(i) {
+  if (i.all_desks_wait) return { key: `all:${i.all_desks_wait}`, labelHtml: `Waiting for room on ${esc(i.all_desks_wait)} (all Desks)` };
   if (i.slot_wait) return { key: "slot", labelHtml: "Waiting for a free slot" };
   if (i.holder || i.start_failed || deskCopyWaits(i) || (i.route_failed && !i.next_for)) return { key: "", labelHtml: "" };
   if (i.giving_out) return { key: "giving", labelHtml: "Cue is giving these out" };

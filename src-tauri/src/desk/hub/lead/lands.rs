@@ -331,6 +331,8 @@ impl Hub {
             line.push_str(&format!("Finished work goes on the {onto} branch, not main (the owner's setting): each item lands there and its steps after landing run on {onto} by themselves (#1746), Cue's install from its tip too. Merging {onto} into main is the owner's.\n"));
         }
         line.push_str(&at_once_lines(desk, &folder, &spread, &p));
+        // Above those, each machine's limit for every Desk's items together (#1830).
+        line.push_str(&self.read(|st| crate::desk::hub::turn::all_desks::lead_line(st, desk)));
         line
     }
 

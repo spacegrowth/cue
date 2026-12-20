@@ -165,6 +165,11 @@ pub(crate) fn takes_slot(it: &DeskItem, machine: &str) -> bool {
 /// Whether one more of Desk `project`'s items may start on `machine` (#711): fewer than its number are at work there.
 pub(crate) fn has_room(st: &Store, project: &str, machine: &str) -> bool {
     // A machine taking no work now (#1398) has none, however few are at work there.
+    desk_has_room(st, project, machine) && crate::desk::hub::turn::all_desks::room(st, machine, "")
+}
+
+/// `has_room` by Desk `project`'s own number alone, every Desk's limit on the machine left out (#1830).
+pub(crate) fn desk_has_room(st: &Store, project: &str, machine: &str) -> bool {
     crate::desk::hub::landing::health::off(st, machine).is_none() && machine_cap(st, project, machine).is_none_or(|n| machine_load(st, project, machine) < n)
 }
 
@@ -199,24 +204,33 @@ pub(crate) fn start_full(st: &Store, it: &DeskItem) -> Option<crate::desk::Start
     };
     let n = machine_cap(st, &it.project, &machine)?;
     let full = if slot {
-        !slots::free_on(st, &it.project, &machine, &it.id)
+        !slots::desk_free_on(st, &it.project, &machine, &it.id)
     } else if it.tree_wait && !it.tree_wait_repo.is_empty() {
         // Its slots as the copies count them (desk/hub/landing/trees.rs `claim_tree`): every one of them taken.
         let used: Vec<u32> = st.desk.items.iter().filter_map(|i| i.tree.as_ref()).filter(|t| t.repo == it.tree_wait_repo && !t.in_place).map(|t| t.slot).collect();
         // Copies held by items waiting for you to try them aren't counted (#1483).
         (1..=n as u32 + crate::desk::hub::landing::try_first::trying(st, &it.tree_wait_repo)).all(|k| used.contains(&k))
     } else {
-        !has_room(st, &it.project, &machine) || !slots::free_on(st, &it.project, &machine, &it.id)
+        !desk_has_room(st, &it.project, &machine) || !slots::desk_free_on(st, &it.project, &machine, &it.id)
     };
     let on = if machine.is_empty() { THIS_MAC.to_string() } else { crate::machines::display_name(&machine) };
     let max = if machine.is_empty() { crate::desk::lands::AT_ONCE.1 } else { crate::desk::machine_pref::AT_ONCE.1 };
-    full.then_some(crate::desk::StartFull { machine, on, n: n as u32, max })
+    if full {
+        return Some(crate::desk::StartFull { machine, on, n: n as u32, max, all_desks: false });
+    }
+    // Room in its own Desk, none under the machine's limit for every Desk (#1830): asked the same way, raising that.
+    let tree = it.tree_wait && it.holder.is_some() && !slot;
+    let all = crate::desk::hub::turn::all_desks::limit(st, &machine);
+    (!tree && !crate::desk::hub::turn::all_desks::room(st, &machine, &it.id)).then(|| crate::desk::StartFull { machine, on, n: all as u32, max: crate::desk::hub::turn::all_desks::RANGE.1, all_desks: true })
 }
 
 /// What Start now says when it would go past the limit (#712).
 pub(crate) fn start_full_words(f: &crate::desk::StartFull) -> String {
     if f.n == 0 {
         return format!("{} takes no new items: its items at once is 0. Raise that number in Desk settings to start it there, or let it wait", f.on);
+    }
+    if f.all_desks {
+        return format!("{} already has {} items working at once from all Desks, the most it takes. Raise that number in Machines to start it now, or let it wait its turn", f.on, f.n);
     }
     format!("{} already has {} of this Desk's items working at once, the most it takes. Raise that number to start it now, or let it wait its turn", f.on, f.n)
 }

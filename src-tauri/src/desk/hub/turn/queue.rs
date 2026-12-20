@@ -216,16 +216,7 @@ pub(crate) fn sweep(st: &mut Store, now: u64, fx: &mut Effects) {
 pub(crate) fn machine_sweep(st: &mut Store, now: u64, fx: &mut Effects) {
     use crate::desk::hub::landing::remote_item::{machine_cap, machine_load, start_places, start_place};
     move_off_full_mac(st, now, fx);
-    for it in st.desk.items.iter_mut() {
-        // A save from before #776 named the machine: only that it waits is kept.
-        if !it.machine_wait.is_empty() {
-            it.machine_wait.clear();
-            it.room_wait = true;
-        }
-        if it.room_wait && (it.holder.is_some() || it.state != "queued" || it.next_for.is_some() || it.after.is_some()) {
-            it.room_wait = false;
-        }
-    }
+    room_waits_tidied(st);
     let mut waiting: Vec<(u32, u64, String)> = st.desk.items.iter()
         .filter(|i| i.room_wait && !st.desk.run.new_starts.contains(&i.id))
         .map(|i| (i.queue_order.unwrap_or(u32::MAX), i.queued_at, i.id.clone())).collect();
@@ -244,7 +235,9 @@ pub(crate) fn machine_sweep(st: &mut Store, now: u64, fx: &mut Effects) {
         let mine = |m: &str| sent.iter().filter(|(p, x)| *p == project && x == m).count();
         // A free slot there (#798: its items at work, every machine and this Mac alike), and on this Mac, when it takes
         // one, a free folder of its own too (#711: one that doesn't starts there and waits in line for a folder).
-        let slot = |m: &str| machine_cap(st, &project, m).is_none_or(|n| crate::desk::hub::turn::slots::load(st, &project, m, &id) + mine(m) < n);
+        // And room under the machine's limit for every Desk's items (#1830), counting every Desk's starts sent off here.
+        let sent_all = |m: &str| sent.iter().filter(|(_, x)| x == m).count();
+        let slot = |m: &str| machine_cap(st, &project, m).is_none_or(|n| crate::desk::hub::turn::slots::load(st, &project, m, &id) + mine(m) < n) && crate::desk::hub::turn::all_desks::room_plus(st, m, &id, sent_all(m));
         // Never a machine taking no work now (#1398), nor one without Pi for a Pi item (#1700): it waits for it.
         let room = |m: &str| slot(m) && crate::desk::hub::landing::no_pi::off_for(st, it, m).is_none() && (!crate::desk::hub::landing::remote_item::takes_slot(it, m) || machine_cap(st, &project, m).is_none_or(|n| machine_load(st, &project, m) + mine(m) < n));
         let places = start_places(st, it);
@@ -273,6 +266,21 @@ pub(crate) fn machine_sweep(st: &mut Store, now: u64, fx: &mut Effects) {
     }
 }
 
+/// Before the room sweep: an older save's named machine read as waiting for room, and one taken by other means
+/// meanwhile (routed, started, put after another) no longer waiting.
+fn room_waits_tidied(st: &mut Store) {
+    for it in st.desk.items.iter_mut() {
+        // A save from before #776 named the machine: only that it waits is kept.
+        if !it.machine_wait.is_empty() {
+            it.machine_wait.clear();
+            it.room_wait = true;
+        }
+        if it.room_wait && (it.holder.is_some() || it.state != "queued" || it.next_for.is_some() || it.after.is_some()) {
+            it.room_wait = false;
+        }
+    }
+}
+
 /// Items given to a session on this Mac and waiting in line for a folder of their own there, not begun (#711): with a
 /// machine ticked for the Desk that has room, each goes to a new session there instead (its session told to leave
 /// it), one per free slot. One you chose to start on this Mac, or sent back with your words, stays in line; so does one
@@ -296,7 +304,8 @@ fn move_off_full_mac(st: &mut Store, now: u64, fx: &mut Effects) {
         let ticked = crate::desk::hub::landing::fit::able(st, it, crate::desk::machine_pref::of(&project).spread());
         let room = |st: &Store, m: &String| {
             let mine = sent.iter().filter(|(p, x)| *p == project && x == m).count();
-            has_room(st, &project, m) && machine_cap(st, &project, m).is_none_or(|n| machine_load(st, &project, m) + mine < n)
+            let all = sent.iter().filter(|(_, x)| x == m).count();
+            has_room(st, &project, m) && machine_cap(st, &project, m).is_none_or(|n| machine_load(st, &project, m) + mine < n) && crate::desk::hub::turn::all_desks::room_plus(st, m, &id, all)
         };
         let Some(m) = ticked.iter().filter(|m| !m.is_empty()).find(|m| room(st, m)).cloned() else { continue };
         sent.push((project.clone(), m.clone()));

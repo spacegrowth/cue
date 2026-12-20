@@ -29,6 +29,9 @@ function deskNotStarted(i) {
     t = `${i.back_waiting ? "Sent back. " : ""}${wait}`;
     sub = n ? `<details class="dk-ns-by"><summary>${n > 1 ? "Show which" : "Show which one"}</summary><ul>${by.join("")}</ul></details>` : "";
     next = "It starts by itself when one is free.";
+  } else if (i.state === "queued" && i.all_desks_wait) {
+    t = `It waits for room on ${esc(i.all_desks_wait)} (all Desks).`;
+    next = "It starts by itself as an item there finishes, oldest waiting first, whichever Desk it's on.";
   } else if (i.state === "queued" && i.slot_wait) {
     t = "It waits for a free slot.";
     next = `It starts by itself as one finishes${to ? `, then goes to ${who}` : ""}.`;

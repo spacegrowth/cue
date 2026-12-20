@@ -8,6 +8,7 @@ pub(crate) mod pick;
 pub(crate) mod route;
 pub(crate) mod queue;
 pub(crate) mod slots;
+pub(crate) mod all_desks;
 pub(crate) mod said;
 pub(crate) mod heard;
 pub(crate) mod peer;

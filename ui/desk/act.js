@@ -374,7 +374,9 @@ function deskFullHtml() {
   const f = deskFullAsk;
   if (!f) return "";
   const can = f.n < f.max, id = esc(f.id);
-  const text = can ? `That's the most this Desk runs there at once. Raise it to ${f.n + 1} and #${id} starts now, or it waits its turn.` : `That's the most it can take, so #${id} waits its turn.`;
+  // The machine's own limit for every Desk's items (#1830): raising it is raising that, as in Machines.
+  const whose = f.all_desks ? "it runs at once from all Desks" : "this Desk runs there at once";
+  const text = can ? `That's the most ${whose}. Raise it to ${f.n + 1} and #${id} starts now, or it waits its turn.` : `That's the most it can take, so #${id} waits its turn.`;
   const yes = can ? `<button class="btn primary" data-act="desk-full-raise" data-id="${id}">Raise to ${f.n + 1} and start <kbd>↵</kbd></button>` : "";
   return `<div class="move-scrim"><div class="move-dialog end-dialog" role="alertdialog" aria-labelledby="dk-full-title">
     <div class="move-title" id="dk-full-title">${esc(f.on)} already has ${f.n} item${f.n === 1 ? "" : "s"} working</div>

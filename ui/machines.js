@@ -142,7 +142,35 @@ function machNewPaneHtml() {
 }
 
 function machMacPaneHtml() {
-  return `<h4 class="mw-h">${machDotHtml("ok")}This Mac</h4><div class="mw-hint">Ready</div>${machUsingHtml("")}`;
+  return `<h4 class="mw-h">${machDotHtml("ok")}This Mac</h4><div class="mw-hint">Ready</div>${machCapHtml("")}${machUsingHtml("")}`;
+}
+
+/** Machine `name`'s limit for every Desk's items together (#1830, desk/hub/turn/all_desks.rs): { n, set, default,
+ *  at_work, min, max }, or null before the Desk has said. */
+const machCapOf = (name) => (state.desk?.machine_caps || []).find((c) => (c.machine || "") === (name || "")) || null;
+/** Its "Items at once" row: − n +, and under it what it counts and the number it has when you haven't set one. */
+function machCapHtml(name) {
+  const c = machCapOf(name);
+  if (!c) return "";
+  const label = machLabelOf(name);
+  const stepHtml = `<div class="ld-step mw-cap"><button class="btn" data-mw="cap-less" aria-label="Fewer items at once on ${esc(label)}"${c.n <= c.min ? " disabled" : ""}>−</button><b class="ld-n">${esc(c.n)}</b><button class="btn" data-mw="cap-more" aria-label="More items at once on ${esc(label)}"${c.n >= c.max ? " disabled" : ""}>+</button></div>`;
+  const zero = c.n === 0 ? "No new items start here; those at work finish. " : "";
+  const hint = `${zero}Every Desk's items together, above each Desk's own number. ${c.at_work} at work now.${c.set ? "" : ` Not set by you: ${c.default}, the highest a Desk has here.`}`;
+  return `<div class="mw-det"><span class="mw-k">Items at once</span>${stepHtml}<span class="mw-k"></span><span class="mw-hint">${esc(hint)}</span></div>`;
+}
+/** − or + on machine `name`'s Items at once: saved at once with the numbers set for the other machines kept. */
+function machCapStep(name, by) {
+  const c = machCapOf(name);
+  if (!c) return;
+  const n = Math.min(c.max, Math.max(c.min, c.n + by));
+  if (n === c.n) return;
+  const all = {};
+  for (const x of state.desk?.machine_caps || []) if (x.set) all[x.machine || ""] = x.n;
+  all[name || ""] = n;
+  c.n = n;
+  c.set = true;
+  renderMain();
+  return setSetting("machines.at_once", all);
 }
 
 /** The sessions on machine `name` and the Desks that use it: those working now by name, every session there folded
@@ -175,7 +203,7 @@ function machEditPaneHtml(name) {
   const ed = machWin.edits || {};
   const f = { host: ed.host ?? m.host, label: ed.label ?? (m.label || ""), folder: ed.folder ?? (m.folder || ""), trust: !!m.trust };
   const connectHtml = st && st !== "checking" && !st.ok ? machConnectBoxHtml(name, m.host) : "";
-  return `${headHtml}${stateHtml}${machFieldsHtml(f, m.name)}${connectHtml}${machAgentsHtml(name)}${machUsingHtml(name)}<div class="mw-hint mw-foot">Each field saves as you leave it. A new address runs the first connection again.</div>`;
+  return `${headHtml}${stateHtml}${machFieldsHtml(f, m.name)}${connectHtml}${machAgentsHtml(name)}${machCapHtml(name)}${machUsingHtml(name)}<div class="mw-hint mw-foot">Each field saves as you leave it. A new address runs the first connection again.</div>`;
 }
 /** The agents found there, with how to install a missing one (Pi and Codex with npm there, Claude Code with its own
  *  installer: a button that does it), and
@@ -311,6 +339,7 @@ function machWinAct(act) {
     w.adding = null; w.form = { host: "", label: "", folder: "", trust: false };
     return gone ? machRemove(gone).then(renderMain) : renderMain();
   }
+  if ((act === "cap-less" || act === "cap-more") && w.pick !== null) return machCapStep(w.pick, act === "cap-more" ? 1 : -1);
   const name = w.pick === null ? w.adding : w.pick;
   if (!name) return;
   if (act === "check") return checkMachine(name);
