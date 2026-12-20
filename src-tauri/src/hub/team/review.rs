@@ -334,6 +334,10 @@ impl Hub {
     }
 }
 
+/// What every crew review is told (#1826): it reads the change only, as a person reviewing someone's work does. Tests
+/// run in the member's own session, at landing and in the full run after; a check that needs a run is named instead.
+const READ_ONLY: &str = "the review only reads the change: no builds, no test runs, no launching the app. A check that needs a run goes in the findings, named for the teammate to run (`1. file:line — should-fix — run <what>: <why>`).";
+
 /// The ask for member `name`'s review: a fresh agent on a smaller model in the background (a fork would start with the
 /// lead's whole context, often 300K+ tokens, for a job that needs only the diff), so the lead is free again at once, and a reply that
 /// names the member when the fork reports. Files Cue can't see in a git repository: the reviewer reads what it says it
@@ -343,7 +347,7 @@ fn review_words(name: &str, worktree: &str, what: &str, files: &[String]) -> Str
     let look = if files.is_empty() { "reads the files it says it changed".to_string() } else { format!("reads the diff of its files{place}") };
     let files = if files.is_empty() { "none Cue can see in a git repository".to_string() } else { files.join(", ") };
     format!(
-        "Review your teammate {name}'s work with a fresh agent in the background: one Agent call with `subagent_type: \"general-purpose\"`, `model: \"sonnet\"`, `run_in_background: true` and no `name` (it isn't a teammate), never a fork (a fork carries your whole context; this needs none of it), its prompt starting `Review your teammate {name}'s work` and holding all it needs: what was asked, its files and where they are. Then reply only `Reviewing {name} in the background.` and end your turn; don't wait for it. The reviewer {look} against what it was asked and runs its tests if it has any; it changes, commits and messages nothing. When it reports, reply with a first line `Review of {name}:`, then only findings that need a change, numbered (`1. file:line — should-fix — what`; no notes that something is fine), and a last line `Recommendation: commit` or `Recommendation: send fixes`.\nWhat it was asked: {what}\nIts files: {files}"
+        "Review your teammate {name}'s work with a fresh agent in the background: one Agent call with `subagent_type: \"general-purpose\"`, `model: \"sonnet\"`, `run_in_background: true` and no `name` (it isn't a teammate), never a fork (a fork carries your whole context; this needs none of it), its prompt starting `Review your teammate {name}'s work` and holding all it needs: what was asked, its files and where they are. Then reply only `Reviewing {name} in the background.` and end your turn; don't wait for it. The reviewer {look} against what it was asked; {READ_ONLY} It changes, commits and messages nothing. When it reports, reply with a first line `Review of {name}:`, then only findings that need a change, numbered (`1. file:line — should-fix — what`; no notes that something is fine), and a last line `Recommendation: commit` or `Recommendation: send fixes`.\nWhat it was asked: {what}\nIts files: {files}"
     )
 }
 
@@ -352,7 +356,7 @@ fn review_words(name: &str, worktree: &str, what: &str, files: &[String]) -> Str
 fn own_review_words(name: &str, what: &str, files: &[String]) -> String {
     let files = if files.is_empty() { "none Cue can see in a git repository: read the files its report names".to_string() } else { files.join(", ") };
     format!(
-        "Review your crew member {name}'s work: read the diff of its files against what it was asked, and run its tests if it has any; change, commit and message nothing. Reply with a first line `Review of {name}:`, then only findings that need a change, numbered (`1. file:line — should-fix — what`; no notes that something is fine), and a last line `Recommendation: commit` or `Recommendation: send fixes`.\nWhat it was asked: {what}\nIts files: {files}"
+        "Review your crew member {name}'s work: read the diff of its files against what it was asked; {READ_ONLY} Change, commit and message nothing. Reply with a first line `Review of {name}:`, then only findings that need a change, numbered (`1. file:line — should-fix — what`; no notes that something is fine), and a last line `Recommendation: commit` or `Recommendation: send fixes`.\nWhat it was asked: {what}\nIts files: {files}"
     )
 }
 
@@ -472,7 +476,7 @@ pub(in crate::hub) fn reviewed_member(team: &[Teammate], asks: &[String]) -> Opt
 
 #[cfg(test)]
 mod tests {
-    use super::{auto_next, AUTO_FIX_ROUNDS, background_member, background_of, in_repo, named_reviews, no_review, read_review, review_words, reviewed_member, unanswered, AutoNext, LeadTurn};
+    use super::{auto_next, AUTO_FIX_ROUNDS, background_member, background_of, in_repo, named_reviews, no_review, own_review_words, read_review, review_words, reviewed_member, unanswered, AutoNext, LeadTurn};
     use crate::model::TurnPart;
     use crate::sessions::team::{review_ask_name, Teammate};
 
@@ -578,6 +582,11 @@ mod tests {
         assert!(ask.contains("`run_in_background: true`") && ask.contains("`Review of rows:`") && ask.contains("Its files: ui/rows.js"));
         assert!(!ask.contains("not in the background"));
         assert!(ask.contains("no `name`") && ask.contains("its prompt starting `Review your teammate rows's work`"), "the reviewer is no crew member (sessions/team.rs `started`): {ask}");
+        for words in [ask.clone(), own_review_words("rows", "Fix the rows", &["ui/rows.js".into()])] {
+            assert!(words.contains("no builds, no test runs, no launching the app"), "a review reads the change only (#1826): {words}");
+            assert!(words.contains("goes in the findings, named for the teammate to run"), "a check that needs a run is named, not run: {words}");
+            assert!(!words.contains("run its tests") && !words.contains("runs its tests"), "{words}");
+        }
         let outside = review_words("mocks", "", "Draw 10 mocks", &[]);
         assert!(outside.contains("reads the files it says it changed") && !outside.contains("diff") && !outside.contains("(none yet)"), "{outside}");
     }

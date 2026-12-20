@@ -90,8 +90,9 @@ Mock: Cue Teams design canvas, https://claude.ai/artifact/AVfeQHx1NVTVqmDrrsKfyV
 ## 5. Review and commit
 
 - **Review** asks the lead to review that teammate's work through a fresh agent on Sonnet, never a fork
-  (a fork starts with the lead's whole context, often 300K+ tokens; changed 2026-11-14): read the teammate's files' diff against what it was asked, run its tests, return numbered findings and a
-  recommendation. Cue sends it only when the lead is free, one at a time (`Hub::review`'s queue, kept).
+  (a fork starts with the lead's whole context, often 300K+ tokens; changed 2026-11-14): read the teammate's files' diff against what it was asked, return numbered findings and a
+  recommendation. It only reads the change (#1826, 2026-12-19): no builds, test runs or launching the app, which the
+  teammate's own run, landing and the full run cover; a check that needs a run is named in its findings instead. Cue sends it only when the lead is free, one at a time (`Hub::review`'s queue, kept).
 - The findings come back as the lead's reply; Cue files them under the teammate (the reply to a Review request is
   its review) and the row turns **reviewed**.
 - **Commit** commits that teammate's files only, `git commit -- <its files>`, with a message from what it was asked
