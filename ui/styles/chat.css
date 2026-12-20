@@ -500,6 +500,15 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
 .cv-result.ask-done .sent-check { width: 18px; height: 18px; }
 .cv-result.ask-done.none .sent-check { background: var(--panel-2); color: var(--muted); }
 .ask-done .ask-said { color: var(--ink); font-weight: 600; flex: none; }
+/* A tool's ask (#1829, option A): as quiet as an answered question beside it. Small grey words, "Allowed" semibold grey,
+   a plain ✓ (✕ in deny, – unanswered) in the 18px column where the question's ? and ✓ sit, no filled circle. */
+.cv-ask.ask-done { align-items: baseline; gap: 6px; padding: 1px 0; font: var(--mg-meta); }
+.cv-ask.ask-done .sent-check { width: 18px; height: auto; margin-right: 2px; display: inline; text-align: center; background: none; color: var(--accent); font: inherit; font-weight: 700; }
+.cv-ask.ask-done.no .sent-check { color: var(--deny); }
+.cv-ask.ask-done.none .sent-check { background: none; color: var(--muted); }
+.cv-ask.ask-done .ask-said { color: var(--muted); }
+.cv-ask.ask-done.no .ask-said { color: var(--deny); }
+.cv-ask.ask-done .ask-dot, .cv-ask.ask-done .nowrap { flex: none; }
 /* An answer on its own line (its ask scrolled out, a terminal dialog's choice): drawn as an answered ask's foot
    (messages.css .mg-f .mg-st, #1475), one size and look for every answer of yours, its words wrapping. */
 .cv-result.ask-done:not(.cv-ask) { align-items: baseline; gap: 6px; font: var(--mg-meta); font-weight: 600; }

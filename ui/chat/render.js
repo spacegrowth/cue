@@ -873,7 +873,7 @@ function asksUp(sid) {
 const chatDecisionLine = ({ text, no }, at, cls = no ? "no" : "") => `<div class="cv-result ask-done ${cls}"><span class="sent-check">${no ? "✕" : "✓"}</span><span class="ask-said">${esc(text)}</span><span class="grow"></span><span class="dim nowrap">${ago(at)} ago</span></div>`;
 /** An ask the agent made, as the chat draws it. A tool's ask (#801) is one quiet line once it's settled: how you answered
  *  ("✓ Allowed", "✕ Denied", or "Not answered here" when it went unanswered in Cue), what it asked and the command's first
- *  line; while it waits, the card under the chat is that ask and the chat draws none (chatAsks). A question (#501,
+ *  line, "·" between them (#1829: small grey words, its ✓ plain in an answered question's ✓ column); while it waits, the card under the chat is that ask and the chat draws none (chatAsks). A question (#501,
  *  messages.css .mg.ask) stays a card, its words whole: "Claude Code · ASKS YOU · 6m ago" ("Desk lead" in its chat, `who`), what it asked, and your
  *  answer as its foot's status, the card back to plain. */
 function chatAskHtml(key, e, { ask, answer }, harness, machine, who = "") {
@@ -881,7 +881,7 @@ function chatAskHtml(key, e, { ask, answer }, harness, machine, who = "") {
     const mark = answer ? `<span class="sent-check">${answer.no ? "✕" : "✓"}</span>` : `<span class="sent-check none" aria-hidden="true">–</span>`;
     const line = String(ask.code || "").split("\n").find((l) => l.trim()) || "";
     const said = answer ? answer.text : "Not answered here";
-    return `<div class="cv-ask cv-result ask-done${answer?.no ? " no" : ""}${answer ? "" : " none"}">${mark}<span class="ask-said">${esc(said)}</span><span class="ask-head">${esc(ask.head)}</span>${line ? `<code class="ask-line">${esc(line)}</code>` : ""}<span class="grow"></span><span class="dim nowrap">${ago((answer || e).at_ms)} ago</span></div>`;
+    return `<div class="cv-ask cv-result ask-done${answer?.no ? " no" : ""}${answer ? "" : " none"}">${mark}<span class="ask-said">${esc(said)}</span><span class="ask-dot" aria-hidden="true">·</span><span class="ask-head">${esc(ask.head)}</span>${line ? `<code class="ask-line">${esc(line)}</code>` : ""}<span class="ask-dot" aria-hidden="true">·</span><span class="nowrap">${ago((answer || e).at_ms)} ago</span></div>`;
   }
   const headHtml = mgAgentHead(harness, machine, e.at_ms, who);
   if (answer) return askPairHtml(headHtml, askQHtml(ask.what), answer.text, answer.no, answer.at_ms);

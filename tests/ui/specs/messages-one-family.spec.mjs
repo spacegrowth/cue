@@ -81,9 +81,9 @@ for (const scheme of ["light", "dark"]) {
       await expect(chat.locator(".mg-agent").last().locator(".mg-text")).toHaveCSS("line-height", "20px");
       // Its name and age are on the turn's head line (#1156), the meta size.
       await expect(chat.locator(".mg-th").last()).toHaveCSS("font-size", META);
-      // A settled tool ask is one quiet line, at the body size, no card (#801).
+      // A settled tool ask is one quiet line, no card (#801), at the meta size since #1829 (as quiet as an answered question).
       await expect(chat.locator(".cv-ask.ask-done")).toHaveCount(1);
-      await expect(chat.locator(".cv-ask.ask-done")).toHaveCSS("font-size", BODY);
+      await expect(chat.locator(".cv-ask.ask-done")).toHaveCSS("font-size", META);
       await expect(chat.locator(".mg.ask")).toHaveCount(0);
       // Cue's card: out of the session's chat since #789, in its Activity tab, drawn as the family's.
       await expect(chat.locator(".mg.cue-msg")).toHaveCount(0);
