@@ -150,8 +150,10 @@ tile, "To <lead> · #<id> <title>", the lead's reply and "Answered by <lead> · 
 with the lead stays as it is; only the "To <session>" and "From <session>" bands change.
 
 - **Today.** Both kinds are the same moss tint; only the name in the head says which.
-- **A. Grey for sessions.** Bands between sessions take the chat's second panel colour, a soft grey. No new colour,
-  so moss keeps meaning "the lead". Cost: XS.
+- **A. Deeper moss for the lead, grey for sessions.** A grey alone was too close to today's moss tint, which is nearly
+  grey in light. So the band with the lead goes from a 16% to a 26% moss tint, and bands between sessions take the
+  chat's second panel colour, a neutral grey, with their two-arrow tile drawn as an outline. Two signs, no new colour.
+  Cost: XS.
 - **B. Outline for sessions.** No fill, a hairline above and below across the chat. No new colour; the quietest.
   Cost: XS.
 - **C. Blue for sessions.** A soft blue band with a blue tile, deep blue in dark. The clearest at a glance, but it adds
