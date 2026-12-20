@@ -293,3 +293,20 @@ fn a_desk_with_300_old_sessions_keeps_its_block_short() {
     let (_, all) = told.split_once(head).unwrap();
     assert_eq!(all.lines().take_while(|l| l.starts_with("- ")).count(), 300, "{told}");
 }
+
+/// A session on the Desk at work in another folder (an item routed with repo:, so its project is that folder's) is
+/// still one of the Desk's (#1820): the lead's routes list it at work, not "No Desk sessions available".
+#[test]
+fn a_desk_session_in_another_folder_is_among_its_routes() {
+    let w = World::new();
+    let (_, project, d) = off_desk(&w);
+    w.session("pb-one").in_project("other-repo").started().prompt("Build the list").named("pb-one");
+    // On the Desk as an item routed with repo: leaves it (a give checks the project, so it's put there directly).
+    w.hub().write(|st| st.desk.join(&project, "pb-one"));
+    w.settle();
+    assert!(members(&w, &project).contains(&"pb-one".to_string()), "{:?}", members(&w, &project));
+    let block = w.hub().desk_summary(&project, &d, false).0;
+    assert!(!block.contains("No Desk sessions available."), "{block}");
+    let (_, on) = block.split_once(&format!("{}\n", crate::desk::hub::lead::run::ROUTES_HEADING)).unwrap();
+    assert!(on.starts_with("- pb-one (sid:pb-one"), "{on}");
+}

@@ -123,9 +123,12 @@ pub(crate) fn crew_parts(h: &Holder) -> Option<(&str, &str)> {
     (h.kind == "crew" && !h.lead_sid.is_empty()).then_some((h.lead_sid.as_str(), h.sid.as_str()))
 }
 
-/// The sessions `project`'s items may go to: the project's own, live, oldest first.
+/// The sessions `project`'s items may go to: the project's own and the Desk's own, live, oldest first. One on the Desk
+/// working in another folder (an item routed with repo:) has that folder's project, and is the Desk's still (#1820).
 pub(crate) fn routable<'a>(st: &'a Store, project: &str) -> Vec<&'a Session> {
-    let mut ours: Vec<&Session> = st.sessions.iter().filter(|s| s.project == st.desk.project_of(project) && st.desk.lead_of(&s.origin.session_id).is_none_or(|id| id == project)).collect();
+    let ws = st.desk.project_of(project);
+    let mine = |s: &Session| s.project == ws || st.desk.on_desk(project, &s.origin.session_id);
+    let mut ours: Vec<&Session> = st.sessions.iter().filter(|s| mine(s) && st.desk.lead_of(&s.origin.session_id).is_none_or(|id| id == project)).collect();
     ours.sort_by_key(|s| s.since_ms);
     ours
 }

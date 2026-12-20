@@ -340,7 +340,7 @@ async function deskOpenAgain(project) {
 
 /** The project's sessions to run its Desk or take an item, leads first: [{ sid, name, sub, lead }]. */
 function deskSessionsOf(project, d = deskOf(project)) {
-  const rows = (state.sessions || []).filter((s) => s.project === deskWorkspace(d) && s.session_id && !(state.desk?.projects || []).some((other) => other.project !== project && other.lead?.sid === s.session_id)).map((s) => {
+  const rows = (state.sessions || []).filter((s) => deskOwns(d, s) && !(state.desk?.projects || []).some((other) => other.project !== project && other.lead?.sid === s.session_id)).map((s) => {
     const sid = s.session_id, crew = deskCrew(sid).length;
     const lead = crew > 0 || deskLead(d)?.sid === sid || d.items.some((i) => i.holder?.kind === "lead" && i.holder.sid === sid);
     return { sid, name: deskHolderName(sid), lead, work: deskHasWork(d, sid), sub: !lead ? "session" : crew ? `lead, crew of ${crew}` : "lead, on its own" };

@@ -18,7 +18,7 @@ function deskGoneApply(s) {
 
 /** A Desk's sessions (its lead among them) and their crew still in play. */
 function deskPeople(d) {
-  const ss = (state.sessions || []).filter((s) => s.project === deskWorkspace(d) && deskHasSession(d, s.session_id));
+  const ss = (state.sessions || []).filter((s) => deskHasSession(d, s.session_id));
   const crew = ss.reduce((n, s) => n + (sessionOf(s.session_id)?.team || []).filter((t) => deskMateLive(s.session_id, t)).length, 0);
   return { sessions: ss, crew };
 }

@@ -161,7 +161,7 @@ deskClicks({ deskPin: (el) => deskSetPin(el.dataset.deskPin, !sessionOf(el.datas
 /** The lead and the sessions already on this Desk, with their crew. */
 function deskSessions(project) {
   const d = deskOf(project), o = deskOpen, leadSid = deskLead(d)?.sid;
-  const sessions = (state.sessions || []).filter((s) => s.project === deskWorkspace(d) && s.session_id);
+  const sessions = (state.sessions || []).filter((s) => deskOwns(d, s));
   // B2: the lead's chat is always open on the left, so with only this list beside it, its card is the open one; back
   // from a session's chat (`o.was`), that session's row is.
   const leadShown = !o || (o.kind === "sessions" && !o.was && !o.crew);

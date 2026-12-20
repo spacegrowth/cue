@@ -150,7 +150,7 @@ function deskCMachines(d, sessions) {
 function deskCSessions(project) {
   const d = deskOf(project), o = deskOpen, leadSid = deskLead(d)?.sid;
   if (!d) return "";
-  const all = (state.sessions || []).filter((s) => s.project === deskWorkspace(d) && s.session_id);
+  const all = (state.sessions || []).filter((s) => deskOwns(d, s));
   const leadS = all.find((s) => s.session_id === leadSid);
   const mine = all.filter((s) => s !== leadS && deskHasSession(d, s.session_id));
   // At work, asking you, holding an open item, or still warm: shown. Cold ones holding nothing (#1604) fold under Cold
@@ -360,7 +360,7 @@ const deskCMach = (i) => (i?.machine === "This Mac" ? "" : deskMachTag(i));
 function deskCManyMachines(d) {
   if (!d) return false;
   if ((d.machines?.picked || []).length) return true;
-  if ((state.sessions || []).some((s) => s.machine && s.project === deskWorkspace(d) && deskHasSession(d, s.session_id))) return true;
+  if ((state.sessions || []).some((s) => s.machine && deskHasSession(d, s.session_id))) return true;
   return (d.items || []).some((i) => deskCMach(i));
 }
 /** The ways to land item `i`'s Desk holds (lands.js, #954), only when it holds more than one: else none, and an item

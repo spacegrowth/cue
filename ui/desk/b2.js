@@ -63,7 +63,7 @@ function deskB2Working(d, working) {
   return `<div class="dk2b-wlist">${rows || `<div class="dk2b-wnone">No session is at work right now.</div>`}<div class="dk2b-wfoot"><span class="dk2b-wsay">${esc(say)}</span><span class="grow"></span><button class="dk2b-alls" data-desk2b-sessions>All ${all} session${all === 1 ? "" : "s"} ›</button></div></div>`;
 }
 /** The sessions All N sessions lists: the lead and the Desk's sessions in its folder. */
-const deskB2SessionCount = (d) => (state.sessions || []).filter((s) => s.project === deskWorkspace(d) && s.session_id && deskHasSession(d, s.session_id)).length;
+const deskB2SessionCount = (d) => (state.sessions || []).filter((s) => deskHasSession(d, s.session_id)).length;
 
 // ---------- the list: tabs, groups, a row per item in four columns ----------
 

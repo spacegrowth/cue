@@ -21,6 +21,9 @@ function deskRecentPut(id) {
 }
 const deskHasSession = (d, sid) => !!sid && (deskLead(d)?.sid === sid || (d.members || []).includes(sid));
 const deskWorkspace = (d) => d.workspace_project || d.project;
+/** Session `s` is Desk `d`'s to list: of its project, or on it while it works in another folder (an item routed with
+ *  repo:, #1820), so its project is that folder's. */
+const deskOwns = (d, s) => !!s.session_id && (s.project === deskWorkspace(d) || deskHasSession(d, s.session_id));
 const deskName = (d) => d.name || projLabel(d.project);
 
 // Cue UI desk — the Desk view: the Desk's sessions, its items (a bug, a feature, a task), who holds each (a lead and its crew, a
