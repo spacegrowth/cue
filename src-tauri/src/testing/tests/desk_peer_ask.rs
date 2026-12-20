@@ -112,6 +112,39 @@ fn a_session_on_one_remote_machine_asks_one_on_another_and_the_answer_comes_back
     assert_eq!((bands.len(), bands[0]["state"].as_str(), bands[0]["to_sid"].as_str()), (1, Some("answered"), Some(answerer.as_str())), "{bands:?}");
 }
 
+/// #1840: a session on another machine is told that machine's name as Cue shows it (what you renamed it to), never
+/// the computer's own network name, so it answers "which machine are you on?" with the name on its item's row.
+#[test]
+fn a_remote_session_knows_its_machine_by_the_name_cue_shows() {
+    let w = World::new();
+    let (asker, project) = holder(&w);
+    let _lead = new_lead(&w, &project);
+    let answerer = second(&w, "web-two");
+    crate::machines::add("dev@box-7.lan", "box-7.lan").unwrap();
+    crate::machines::rename("box-7.lan", "studio").unwrap();
+    w.hub().write(|st| st.sessions.get_mut(&answerer).unwrap().origin.machine = "box-7.lan".into());
+    let a = w.hub().desk_add(&project, "task", "Send state words", "", None).unwrap().id;
+    let b = w.hub().desk_add(&project, "task", "Retry button", "", None).unwrap().id;
+    w.hub().write(|st| st.desk.item_mut(&b).unwrap().builds = a.clone());
+    w.hub().desk_give(&a, &asker).unwrap();
+    w.hub().desk_give(&b, &answerer).unwrap();
+    w.settle();
+    let brief = sent_to(&w, &answerer).into_iter().find(|t| t.contains(&format!("Desk item #{b}"))).unwrap_or_default();
+    assert!(brief.contains(&crate::desk::hub::core::machine_named::machine_line("studio")), "{brief}");
+    assert!(!brief.contains("box-7"), "never the computer's own name: {brief}");
+    // This Mac's session is told it's on this Mac, now that there's another machine to tell it from.
+    let here = sent_to(&w, &asker).into_iter().find(|t| t.contains(&format!("Desk item #{a}"))).unwrap_or_default();
+    assert!(here.contains(&crate::desk::hub::core::machine_named::machine_line("this Mac")), "{here}");
+    // Its item's row and the question between the two sessions name it the same way.
+    let row = desk(&w, &project)["items"].as_array().cloned().unwrap_or_default().into_iter().find(|i| i["id"] == b.as_str()).unwrap();
+    assert_eq!(row["machine"], "studio");
+    ends(&w, &asker, &format!("ASK ITEM: #{b} | Which machine are you on?"));
+    let got = last_to(&w, &answerer);
+    assert!(got.contains("Which machine are you on?") && !got.contains("box-7"), "{got}");
+    ends(&w, &answerer, &format!("REPLY ITEM: #{a} | I'm on studio."));
+    assert!(last_to(&w, &asker).contains("I'm on studio."), "{}", last_to(&w, &asker));
+}
+
 #[test]
 fn an_unrelated_item_and_asks_for_work_are_refused() {
     let w = World::new();

@@ -690,6 +690,8 @@ impl Hub {
             let starts = std::mem::take(&mut fx.starts);
             fx.starts = self.write(|st| starts.into_iter().filter(|s| st.desk.run.new_starts.insert(s.id.clone())).collect());
         }
+        // Each brief names its session's machine as Cue shows it (#1840), before copies add their lines to it.
+        self.read(|st| super::machine_named::name_machines(st, fx));
         self.desk_trees(fx);
     }
 
