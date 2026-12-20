@@ -126,6 +126,38 @@ fn a_band_unanswered_15_minutes_is_asked_about_once_and_an_answered_one_never() 
     assert!(decisions(&w, &a).contains(&"You answered: Tell Feature B's lead to answer".to_string()));
 }
 
+/// #1833: a TELL that asks nothing (a fix landed, an item moved) is delivered and never brought to the user; one that
+/// asks something still is, after 15 minutes.
+#[test]
+fn a_heads_up_that_asks_nothing_is_never_asked_about_and_a_question_still_is() {
+    let w = World::new();
+    let (_, lead_a) = start(&w, "Feature A");
+    let (_, lead_b) = start(&w, "Feature B");
+    let (_, lead_d) = start(&w, "Docs");
+    ends(&w, &lead_a, "TELL DESK: Feature B | The scraper fix landed. Nothing for you to do.");
+    ends(&w, &lead_a, "TELL DESKS: #4 moved to Loops; see https://example.com/x?id=4 for it.");
+    ends(&w, &lead_a, "TELL DESK: Docs | Can your item wait 30 min?");
+    assert!(sent_to(&w, &lead_b).iter().any(|t| t.contains("]\nThe scraper fix landed. Nothing for you to do.")), "the heads-up is delivered");
+    tick_in(&w, 16 * 60_000);
+    assert!(questions(&w, &lead_b).is_empty(), "a heads-up is never asked about: {:?}", questions(&w, &lead_b));
+    let (qa, qd) = (questions(&w, &lead_a), questions(&w, &lead_d));
+    assert!(qa.len() == 1 && qd.len() == 1, "{qa:?} {qd:?}");
+    assert_eq!(text(&qd[0]), "Feature A's lead asked Docs's lead: \"Can your item wait 30 min?\" No answer from Docs's lead in 15 min.");
+    tick_in(&w, 60 * 60_000);
+    assert!(questions(&w, &lead_b).is_empty() && questions(&w, &lead_a).len() == 1);
+}
+
+#[test]
+fn only_a_question_mark_ending_a_word_asks() {
+    use crate::desk::tell::words_ask;
+    for asks in ["Land it first?", "Land it first? I'll wait.", "ok (land first?)", "#4 \"first?\"", "really?!"] {
+        assert!(words_ask(asks), "{asks}");
+    }
+    for not in ["#12 landed.", "#4 moved to Loops", "see https://x.test/a?b=1", ""] {
+        assert!(!words_ask(not), "{not}");
+    }
+}
+
 #[test]
 fn a_hold_an_hour_past_its_till_is_asked_about_once_and_lift_the_hold_lifts_it() {
     let w = World::new();

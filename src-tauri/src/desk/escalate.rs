@@ -2,7 +2,8 @@
 //! docs/desk-coordination-plan.md, option B step 5, "When you hear"). Only three cases reach Waiting on you:
 //!
 //! 1. A lead writes `DISAGREE: <Desk> | <its side>`: its side, and the other Desk's last band to it as the other.
-//! 2. A band that asks (a TELL DESK or TELL DESKS, not one that answers another) has had no TELL back for 15 minutes.
+//! 2. A band that asks (a TELL DESK or TELL DESKS whose words ask something, not one that answers another; a
+//!    heads-up that asks nothing never is, #1833) has had no TELL back for 15 minutes.
 //! 3. A hold has stood more than an hour past its own till, when the till reads as a time ("14:30", "2 hours", an
 //!    ISO time; "it lands" never overstays).
 //!
@@ -90,7 +91,7 @@ pub(crate) fn due(st: &mut Store, now: u64, fx: &mut Effects) {
     let led = |st: &Store, d: &str| st.desk.lead_sid(d).is_some();
     let late: Vec<usize> = (0..st.desk.bands.len()).filter(|&i| {
         let b = &st.desk.bands[i];
-        b.ask && !b.reply && b.answered == 0 && b.asked == 0 && now.saturating_sub(b.at) >= UNANSWERED_MS && b.recent(now) && led(st, &b.from) && led(st, &b.to)
+        b.wants_answer() && b.answered == 0 && b.asked == 0 && now.saturating_sub(b.at) >= UNANSWERED_MS && b.recent(now) && led(st, &b.from) && led(st, &b.to)
     }).collect();
     for i in late {
         st.desk.bands[i].asked = now;
@@ -126,7 +127,7 @@ fn unanswered(st: &Store, b: &Band) -> ToUser {
 
 /// Whether any question is due now, read only (the tick's cheap look before it writes).
 pub(crate) fn any_due(st: &Store, now: u64) -> bool {
-    st.desk.bands.iter().any(|b| b.ask && !b.reply && b.answered == 0 && b.asked == 0 && now.saturating_sub(b.at) >= UNANSWERED_MS && b.recent(now))
+    st.desk.bands.iter().any(|b| b.wants_answer() && b.answered == 0 && b.asked == 0 && now.saturating_sub(b.at) >= UNANSWERED_MS && b.recent(now))
         || st.desk.holds.iter().any(|h| h.asked == 0 && till_at(&h.till, h.at).is_some_and(|t| now >= t + OVERSTAY_MS))
 }
 

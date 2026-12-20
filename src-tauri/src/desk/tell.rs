@@ -19,7 +19,8 @@ pub const BAND_KEEP_MS: u64 = 24 * 60 * 60 * 1000;
 
 /// One band sent: Desk `from`'s lead (`by`, its name then; `sid`, its session) told Desk `to`'s lead `text` (its own
 /// words), about `item` (an item of `from`'s, when the words start with its #id) at `at` (ms). `ask`: a TELL, which
-/// wants an answer (a HOLD's heads-up doesn't); `answered`: when `to`'s lead told `from` back (0: not yet).
+/// answers open TELLs and can be answered (a HOLD's heads-up isn't); it waits on an answer only when its words ask
+/// something (`wants_answer`, #1833);`answered`: when `to`'s lead told `from` back (0: not yet).
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Band {
     pub from: String,
@@ -129,6 +130,12 @@ impl Band {
         self.kind == "finding" && self.to.is_empty()
     }
 
+    /// Waits on an answer (#1833): a TELL whose words ask something (`words_ask`), not one that answers another. A
+    /// heads-up that asks nothing ("#12 landed", "#4 moved to Loops") is only delivered: never brought to the user.
+    pub fn wants_answer(&self) -> bool {
+        self.ask && !self.reply && words_ask(&self.text)
+    }
+
     /// Recent enough to ask the user about when it goes unanswered (desk/escalate.rs): one kept only for its Desk's
     /// band is past that.
     pub fn recent(&self, now: u64) -> bool {
@@ -149,6 +156,13 @@ pub(crate) fn parse(word: &str, body: &str) -> Option<Line> {
         _ => return None,
     };
     (!words.is_empty()).then(|| Line::Tell { to: Some(to), item: item_of(words), text: words.to_string() })
+}
+
+/// Whether a TELL's words ask something (#1833): a "?" ending a word ("Land it first?", "ok?)"), not one inside it
+/// (a link's "?q=1"). How the lead marks a question (lead_skills/other_desks.md).
+pub(crate) fn words_ask(words: &str) -> bool {
+    let c: Vec<char> = words.chars().collect();
+    c.iter().enumerate().any(|(i, &ch)| ch == '?' && c.get(i + 1).is_none_or(|n| n.is_whitespace() || matches!(n, ')' | '"' | '\'' | '*' | '`' | '?' | '!' | '.' | ',' | '’' | '”')))
 }
 
 /// The #id words start with ("#533 is half done…"), if they do.
