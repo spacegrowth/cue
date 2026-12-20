@@ -70,6 +70,26 @@ fn a_thread_closes_when_an_item_in_it_is_parked() {
     assert!(activity(&w).iter().any(|t| t.starts_with(&format!("#{a} asked #{b} · 1 round · settled"))), "{:?}", activity(&w));
 }
 
+/// #1835's live test: the lead paused the answerer's item to wait for the question; the question came, and the
+/// tick before its answer closed the thread, so the answer was refused.
+#[test]
+fn a_question_to_a_paused_item_stays_open_and_its_answer_reaches_the_asker() {
+    let w = World::new();
+    let (project, _lead, asker, answerer, a, b) = pair(&w, true);
+    w.hub().write(|st| st.desk.item_mut(&b).unwrap().paused = Some((1, "waiting for the question".into())));
+    ends(&w, &asker, &format!("ASK ITEM: #{b} | Which machine are you on?"));
+    assert!(last_to(&w, &answerer).contains("Which machine are you on?"), "{}", last_to(&w, &answerer));
+    tick(&w);
+    assert_eq!(band(&w, &project, &a, &b)["state"], "delivered", "still waiting for its answer");
+    ends(&w, &answerer, &format!("REPLY ITEM: #{a} | The one called box-b."));
+    assert!(last_to(&w, &asker).contains("The one called box-b."), "{}", last_to(&w, &asker));
+    assert!(!last_to(&w, &answerer).contains("not sent"), "{}", last_to(&w, &answerer));
+    assert_eq!(band(&w, &project, &a, &b)["state"], "answered");
+    // Answered, the paused item ends it on the next tick, as before.
+    tick(&w);
+    assert_eq!(band(&w, &project, &a, &b)["state"], "done");
+}
+
 #[test]
 fn a_question_to_a_busy_holder_counts_from_when_it_reaches_it_and_a_late_answer_still_counts() {
     let w = World::new();

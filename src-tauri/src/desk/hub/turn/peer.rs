@@ -43,9 +43,15 @@ fn open(it: &DeskItem) -> bool {
     !matches!(it.state.as_str(), "done" | "dropped")
 }
 
-/// Item `id` is done, dropped or parked (held, or paused): a thread it's in ends (peer_hub.rs).
+/// Item `id` is done, dropped or parked (held, or paused): a thread it's in ends (peer_hub.rs), once nothing in it
+/// waits on an answer (`item_closed` ends one at once).
 pub(super) fn item_stopped(st: &Store, id: &str) -> bool {
     st.desk.item(id).is_none_or(|it| !open(it) || it.state == "held" || it.paused.is_some())
+}
+
+/// Item `id` is done or dropped (or gone): a thread it's in ends at once, a question in it unanswered or not.
+pub(super) fn item_closed(st: &Store, id: &str) -> bool {
+    st.desk.item(id).is_none_or(|it| !open(it))
 }
 
 /// Items `a` and `b` are related (#1824): on the same Desk with one waiting `after:` the other or filed `from:` it (a

@@ -7,7 +7,7 @@
 
 use crate::desk::hub::core::desk::{kinded, Effects};
 use crate::desk::hub::prelude::*;
-use crate::desk::hub::turn::peer::{asker_to, away_since, deliver, end, item_stopped, latest, on_its_way, quiet_over, to_lead, Choice, OPEN};
+use crate::desk::hub::turn::peer::{asker_to, away_since, deliver, end, item_closed, item_stopped, latest, on_its_way, quiet_over, to_lead, Choice, OPEN};
 use crate::desk::hub::turn::route::decide_call;
 use crate::desk::tell::Band;
 use crate::sessions::Kind;
@@ -123,7 +123,11 @@ fn timers(st: &mut Store, now: u64) -> Effects {
         if latest(st, b.item.as_deref().unwrap_or(""), &b.to_item) != Some(i) {
             continue;
         }
-        let stopped = [b.item.as_deref().unwrap_or(""), b.to_item.as_str()].into_iter().find(|id| item_stopped(st, id)).map(str::to_string);
+        // A parked item (paused, held) ends only a thread that's answered: a question it was handed still waits for
+        // its answer (#1835: the lead paused the answerer's item to wait for the question, and the answer that came
+        // was refused). Done or dropped ends it at once.
+        let gone = |id: &&str| item_closed(st, id) || (b.state == "answered" && item_stopped(st, id));
+        let stopped = [b.item.as_deref().unwrap_or(""), b.to_item.as_str()].into_iter().find(gone).map(str::to_string);
         match (stopped, b.state.as_str()) {
             (Some(id), _) => end(st, &thread, "done", &format!("#{id} stopped"), now, &mut fx),
             (None, "answered") if quiet_over(&b, now) => end(st, &thread, "done", "", now, &mut fx),

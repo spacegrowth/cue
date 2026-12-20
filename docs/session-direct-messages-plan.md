@@ -187,8 +187,9 @@ with the lead stays as it is; only the "To <session>" and "From <session>" bands
 - A CHOICE is a card on Needs you in the asker's name, on the asker's item; your answer on that card goes to both
   sessions. A CHOICE not yet answered is raised again if Cue restarted, and two CHOICEs on one item are two cards. One you
   dismiss stays dismissed.
-- A thread ends without `| done` too: after 30 quiet minutes with no new question, or at once when either item is done,
-  dropped, held or paused. Each end writes the lead's one Activity line.
+- A thread ends without `| done` too: after 30 quiet minutes with no new question, at once when either item is done or
+  dropped, or when one is held or paused and nothing in the thread waits on an answer (a question already handed to
+  a paused item still takes its answer, #1835). Each end writes the lead's one Activity line.
 - The 5 minutes count from when the question reaches the session, not when Cue queues it: a question kept for a busy
   session shows "Sending…" until it's taken. Time the holder's machine is away doesn't count; the question waits and
   goes again when the machine is back, never twice. A question not taken after 30 minutes goes to the lead.
