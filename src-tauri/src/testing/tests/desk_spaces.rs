@@ -103,7 +103,7 @@ fn handoff_keeps_the_named_desk_and_its_memberships() {
     }).expect("the successor receives the handoff");
     assert_eq!(message.split_once("</desk>\n\n").unwrap().1, format!("{lead} now runs Feature A's Desk. Please route Fix the header."));
     let (_, summary) = message.split_once(">\n").unwrap();
-    assert!(summary.starts_with(&format!("Desk lead: {lead} (you)\nHow work lands now (yours: LANDS: to change): ")) && summary.contains(" · at once: 3\nLimits (yours: LANDS: limit <name> -> <n>): no new session on a machine under 10 GB free; a queued item waits 20 min for its busy session, then goes to new; a session of 200k+ whose cache ran out (cold) takes no new work; 12 sessions idle at most; a holder silent for 20 min is stuck; finishing still for 15 min with no step running is stuck; a check or after-landing step stops after 15 min; a run's steps stop after 30 min in all; the full test run waits up to 30 min for quiet; a full run on another machine gets 90 min, then runs here; shared build caches over 30 GB are cleared; or any size under 20 GB free.\nNew sessions start on: Claude Code's own pick (the Desk's default; name another on a route to new with | model: <name>).\nHow you write: Short + full.\n\nNeeds routing:\n"), "{message}");
+    assert!(summary.starts_with(&format!("Desk lead: {lead} (you)\nHow work lands now (yours: LANDS: to change): ")) && summary.contains(" · at once: 3\nLimits (yours: LANDS: limit <name> -> <n>): no new session on a machine under 10 GB free; a queued item waits 20 min for its busy session, then goes to new; a session of 200k+ whose cache ran out (cold) takes no new work; 12 sessions idle at most; a holder silent for 20 min is stuck; finishing still for 15 min with no step running is stuck; a check or after-landing step stops after 15 min; a run's steps stop after 30 min in all; the full test run waits up to 30 min for quiet; a full run on another machine gets 90 min, then runs here; shared build caches over 30 GB are cleared; or any size under 20 GB free.\nNew sessions start on: Claude Code's own pick, the Desk's default; | model: fable, opus, sonnet or haiku on a route to new.\nHow you write: Short + full.\n\nNeeds routing:\n"), "{message}");
     assert!(summary.lines().nth(7).unwrap().contains(&format!("#{} bug: Fix the header | new | done when: Header fits", item.id)), "{message}");
 }
 
@@ -318,7 +318,7 @@ fn a_new_desk_starts_its_lead_on_the_model_picked_and_keeps_it_as_its_default() 
     assert!(args(&w).contains("--model sonnet"), "{}", args(&w));
     assert_eq!(desk(&w, &id)["model"], "sonnet");
     let told = w.hub().desk_summary(&id, &lead, false).0;
-    assert!(told.contains("New sessions start on: sonnet (the Desk's default"), "{told}");
+    assert!(told.contains("New sessions start on: sonnet, the Desk's default"), "{told}");
 
     // None picked: no flag, and no default saved.
     let (plain, _) = start(&w, "Own pick");

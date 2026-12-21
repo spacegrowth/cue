@@ -60,6 +60,16 @@ reason = "hosted/host_link.rs unanswered (#1790): a held line's write that the h
 
 [[lock_order]]
 from = "typing gate"
+to = "LISTS"
+reason = "desk/model_pick.rs lead_line (#1851): the lead's Desk block, built under a send's typing gate, names Claude Code's models from the kept list (commands::for_folder, not fresh); LISTS is a leaf, held only to copy or put one folder's list, never with READING or another lock"
+
+[[lock_order]]
+from = "typing gate"
+to = "READING"
+reason = "desk/model_pick.rs lead_line (#1851): a list out of date is read again on its own thread; READING is a leaf, held only to mark a folder as being read, the read itself on that thread with no lock held"
+
+[[lock_order]]
+from = "typing gate"
 to = "sends under way"
 reason = "hub/cancel_send.rs (#1790): a send under its typing gate looks whether you cancelled it before it's handed over; sends under way is a leaf, held only to look up, add, mark or drop one entry"
 

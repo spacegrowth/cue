@@ -273,6 +273,18 @@ pub(crate) fn flag(model: &str) -> String {
     if model.is_empty() || model.eq_ignore_ascii_case(DEFAULT) || !plain(model) { String::new() } else { format!("--model {model}") }
 }
 
+/// What a route to new names after `| model: `, from Claude Code's models in `list` (value, label), its own pick left
+/// out (#1851): "fable, opus, sonnet or haiku"; "<name>" while the list isn't read yet. In the model's own slot, not a
+/// sentence of its own: every whole Desk block carries it, and the busy Desk's block has a size to keep.
+fn model_names(list: Option<Vec<(String, String)>>) -> String {
+    let mut names: Vec<String> = list.unwrap_or_default().into_iter().map(|(v, _)| v).filter(|v| !v.eq_ignore_ascii_case(DEFAULT)).collect();
+    match names.pop() {
+        None => "<name>".to_string(),
+        Some(last) if names.is_empty() => last,
+        Some(last) => format!("{} or {last}", names.join(", ")),
+    }
+}
+
 /// What the lead reads of the Desk's default in its <desk> block, with how to pick another. A Pi lead's new sessions
 /// are Pi (#1680): a Claude default isn't theirs, and with none they start on Pi's own default (#1709). A Codex lead's
 /// are Codex (#1713), on Codex's models.
@@ -289,12 +301,21 @@ pub(crate) fn lead_line(desk: &str, agent: crate::hosted::Agent) -> String {
         return format!("New sessions are Pi and start on: {now}. Name another on a route to new with | model: <provider/model>, as pi --list-models names it.");
     }
     let now = if d.is_empty() { "Claude Code's own pick".to_string() } else { d };
-    format!("New sessions start on: {now} (the Desk's default; name another on a route to new with | model: <name>).")
+    format!("New sessions start on: {now}, the Desk's default; | model: {} on a route to new.", model_names(listed()))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{for_codex, named_codex};
+    use super::{for_codex, model_names, named_codex};
+
+    #[test]
+    fn the_lead_reads_claude_codes_models_in_the_model_slot_or_a_placeholder_till_they_are_read() {
+        let l = |v: &[&str]| Some(v.iter().map(|s| (s.to_string(), String::new())).collect());
+        assert_eq!(model_names(l(&["default", "fable", "opus", "sonnet"])), "fable, opus or sonnet");
+        assert_eq!(model_names(l(&["default", "opus"])), "opus");
+        assert_eq!(model_names(l(&["default"])), "<name>");
+        assert_eq!(model_names(None), "<name>");
+    }
 
     fn codex_list() -> Vec<(String, String)> {
         vec![("gpt-5.5".into(), "GPT-5.5".into()), ("gpt-5.5-mini".into(), "GPT-5.5 mini".into())]

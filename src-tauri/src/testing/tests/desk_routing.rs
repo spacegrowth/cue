@@ -395,7 +395,7 @@ fn a_route_to_new_can_name_the_model_its_session_starts_on() {
     // Not named: the Desk's default.
     crate::desk::model_pick::set_default(&project, "fable").unwrap();
     let told = w.hub().desk_summary(&project, &l, false).0;
-    assert!(told.contains("New sessions start on: fable (the Desk's default"), "{told}");
+    assert!(told.contains("New sessions start on: fable, the Desk's default"), "{told}");
     ends(&w, &l, "ITEM: Footer colour\nROUTE: #new -> new | why: small");
     w.settle();
     assert_eq!(item(&desk(&w, &project), "Footer colour")["model"], "fable");
