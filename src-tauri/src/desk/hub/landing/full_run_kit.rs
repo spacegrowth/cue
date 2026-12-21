@@ -163,6 +163,32 @@ pub(crate) trait FullRunner: Send + Sync {
     fn slept_ms(&self) -> Option<u64> {
         crate::desk::hub::landing::full_run_sleep::slept_ms()
     }
+    /// The disk space free where a run on this machine keeps its files (Cue's own folder), in bytes; None when it
+    /// can't be told. A run that couldn't be made for want of space is made again once there's `ROOM_TO_RUN` (#1858).
+    fn free_bytes(&self) -> Option<u64> {
+        free_bytes_at(&crate::server::cue_dir())
+    }
+}
+
+/// How much free disk space a run that couldn't be made for want of it waits for before it's made again at the same
+/// commit (#1858): the clean copy's build is warm, so this is room for its build and tests, not a whole new one.
+pub(crate) const ROOM_TO_RUN: u64 = 10 * 1024 * 1024 * 1024;
+
+/// The disk space free to this user on the volume `dir` is on, in bytes; None when it can't be told.
+pub(crate) fn free_bytes_at(dir: &std::path::Path) -> Option<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = std::ffi::CString::new(dir.as_os_str().as_bytes()).ok()?;
+    let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
+    if unsafe { libc::statvfs(path.as_ptr(), &mut st) } != 0 {
+        return None;
+    }
+    Some((st.f_bavail as u64).saturating_mul(st.f_frsize as u64))
+}
+
+/// Whether a run's reason for not being made is the disk being full.
+pub(crate) fn no_space(why: &str) -> bool {
+    let why = why.to_ascii_lowercase();
+    why.contains("no space left") || why.contains("os error 28") || why.contains("disk full")
 }
 
 /// A run under way, as kept: the commits, where ("" this machine), when it began (ms), and why it runs on this
@@ -253,6 +279,12 @@ pub(crate) struct FullRunState {
     /// back ("": it wasn't taken back).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub back_after: String,
+    /// The commit a run on this machine couldn't be made on, the lead told once (#1858): it isn't asked for again
+    /// till main moves, or, when the disk was full (`not_made_space`), till there's room ("": none).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub not_made: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub not_made_space: bool,
 }
 
 impl FullRunState {
@@ -292,8 +324,20 @@ fn state_file() -> std::path::PathBuf {
     crate::server::cue_dir().join("full-run.json")
 }
 
+/// States that couldn't be written (the disk full, #1858), by Cue's folder and repository: what the next look goes
+/// by till a write goes through. Without it each look read the file's older state (a run still going), asked for
+/// that run again, and told the lead it couldn't be made again, every minute.
+static UNSAVED: std::sync::Mutex<Vec<(String, FullRunState)>> = std::sync::Mutex::new(Vec::new());
+
 fn load_all() -> HashMap<String, FullRunState> {
-    std::fs::read_to_string(state_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    let mut all: HashMap<String, FullRunState> = std::fs::read_to_string(state_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    let mine = look_key("");
+    for (key, s) in crate::locking::lock(&UNSAVED, "full run unsaved").iter() {
+        if let Some(repo) = key.strip_prefix(&mine) {
+            all.insert(repo.to_string(), s.clone());
+        }
+    }
+    all
 }
 
 /// `repo`'s state as kept (never with the hub's store held: it reads a file).
@@ -318,9 +362,15 @@ fn write_whole(file: &std::path::Path, text: &str) -> Result<(), String> {
 pub(crate) fn save(repo: &str, state: &FullRunState) {
     let mut all = load_all();
     all.insert(repo.to_string(), state.clone());
-    if let Err(e) = serde_json::to_string_pretty(&all).map_err(|e| e.to_string()).and_then(|t| write_whole(&state_file(), &t)) {
+    let written = serde_json::to_string_pretty(&all).map_err(|e| e.to_string()).and_then(|t| write_whole(&state_file(), &t));
+    let key = look_key(repo);
+    let mut unsaved = crate::locking::lock(&UNSAVED, "full run unsaved");
+    unsaved.retain(|(k, _)| *k != key);
+    if let Err(e) = written {
         eprintln!("cue: desk: couldn't keep the full run's state: {e}");
+        unsaved.push((key, state.clone()));
     }
+    drop(unsaved);
     write_result_file(repo, state);
 }
 

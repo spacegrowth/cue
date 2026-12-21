@@ -248,6 +248,24 @@ fn take_back_found(repo: &str, on: &str, s: &FullRunState, found: &[Found]) -> c
     back
 }
 
+/// Run `r` couldn't be made on this machine (`why`): not asked for again at its commit (its `started` stays) till
+/// main moves, or, when the disk was full, till it has room (#1858); the lead told once. Made again for room and still
+/// not made, it waits for main: never a try a minute.
+fn not_made_here(s: &mut FullRunState, r: &Running, why: &str) -> Told {
+    let again = s.not_made == r.at;
+    let space = kit::no_space(why) && !again;
+    (s.not_made, s.not_made_space) = (r.at.clone(), space);
+    let when = if space { "once main moves or the disk has room again" } else { "once main moves" };
+    let mut told = Told::line(ChangeKind::FullRunFailed, format!("Full run couldn't be made on main at {}: {}. Nothing was reopened; it's tried again {when}.", short(&r.at), why.trim()));
+    told.quiet = again;
+    told
+}
+
+/// Whether a run that couldn't be made at `head` for want of disk space is due again: there's room now (#1858).
+fn room_again(s: &FullRunState, head: &str, runner: &dyn FullRunner) -> bool {
+    head == s.not_made && head == s.started && s.not_made_space && runner.free_bytes().is_some_and(|b| b >= kit::ROOM_TO_RUN)
+}
+
 /// What Activity says of failed run `r` that this Mac slept through.
 fn slept_words(r: &Running, slept_now: Option<u64>) -> String {
     let ms = crate::desk::hub::landing::full_run_sleep::slept_between(r.slept, slept_now).unwrap_or(0);
@@ -403,9 +421,7 @@ impl Hub {
                 s.instead = format!("{} couldn't run it ({})", crate::machines::display_name(&r.on), why.trim());
                 return None;
             }
-            FullRunEnd::NotMade(why) => {
-                return Some(Told::line(ChangeKind::FullRunFailed, format!("Full run couldn't be made on main at {}: {}. Nothing was reopened; it's tried again once main moves.", short(&r.at), why.trim())));
-            }
+            FullRunEnd::NotMade(why) => return Some(not_made_here(s, r, &why)),
         };
         // It failed here and this Mac slept through it (#1652): its timeouts may be the sleep's, so it counts as not
         // run. Nothing is kept of it, no item is blamed, main isn't closed for it: it's made again at main's head.
@@ -418,6 +434,7 @@ impl Hub {
         // runs one after another can't keep both it and the four hours from ever being up.
         s.judged = r.at.clone();
         s.last = Some(res.clone());
+        (s.not_made, s.not_made_space) = (String::new(), false);
         if res.passed {
             s.told_failure.clear();
             s.passed_when = if res.ended == 0 { now } else { res.ended };
@@ -492,6 +509,9 @@ impl Hub {
             s.unrun_since = 0;
         } else if s.unrun_since == 0 {
             s.unrun_since = now;
+        }
+        if room_again(s, &head, runner) {
+            s.started = String::new();
         }
         if head == s.started || head == s.passed {
             s.wanted_since = 0;

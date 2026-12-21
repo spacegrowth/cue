@@ -16,8 +16,8 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | What | Count |
 |---|---|
 | `#[tauri::command]` | 228 (3 sync) |
-| Lock declarations (static or field) | 164 |
-| Lock acquisitions | 401 |
+| Lock declarations (static or field) | 165 |
+| Lock acquisitions | 403 |
 | Lock-graph edges | 81 |
 | Spawn sites | 110 |
 | External calls: fs / db / process / notify / login / socket | 776 / 567 / 89 / 4 / 1 / 5 |
@@ -288,6 +288,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `desk/hub/landing/disk.rs::ONE` | `std::sync::OnceLock<OkList>` | — |
 | `desk/hub/landing/follow_up.rs::SEEN` | `Mutex<Option<HashMap<String,String>>>` | "follow-up tips" (1 sites) |
 | `desk/hub/landing/full_run_kit.rs::LOOKS` | `std::sync::Mutex<Vec<(String,u64,bool)>>` | "full run looks" (2 sites) |
+| `desk/hub/landing/full_run_kit.rs::UNSAVED` | `std::sync::Mutex<Vec<(String,FullRunState)>>` | "full run unsaved" (2 sites) |
 | `desk/hub/landing/full_run_script.rs::ScriptRunner.runs` | `Mutex<HashMap<String,Run>>` | "full runs" (6 sites) |
 | `desk/hub/landing/full_run_script.rs::ONE` | `std::sync::OnceLock<Arc<ScriptRunner>>` | — |
 | `desk/hub/landing/lands_on.rs::BUSY` | `std::sync::Mutex<std::collections::BTreeSet<String>>` | "relay copies in use" (1 sites) |

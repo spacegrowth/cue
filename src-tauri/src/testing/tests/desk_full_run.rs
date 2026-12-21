@@ -23,6 +23,8 @@ pub(super) struct Runner {
     stopped: Mutex<Vec<String>>,
     /// How long the Mac has slept since it started, as this runner says (#1652).
     pub(super) slept: Mutex<Option<u64>>,
+    /// The disk space free, as this runner says (#1858); None: unknown.
+    pub(super) free: Mutex<Option<u64>>,
     /// Each run's end with its commits (at, since): asked for the same again without `again`, the script hands that
     /// end back at once, unrun (scripts/full-run.sh).
     made: Mutex<Vec<(String, String, FullRunEnd)>>,
@@ -69,6 +71,10 @@ impl FullRunner for Runner {
 
     fn slept_ms(&self) -> Option<u64> {
         *crate::locking::lock(&self.slept, "fake runner slept")
+    }
+
+    fn free_bytes(&self) -> Option<u64> {
+        *crate::locking::lock(&self.free, "fake runner free")
     }
 }
 
