@@ -56,6 +56,7 @@ mod desk_main_left;
 mod desk_remote;
 mod desk_remote_back;
 mod desk_remote_pr;
+mod desk_remote_pr_line;
 mod desk_throwaway;
 mod desk_lands_on;
 mod desk_line;

@@ -72,7 +72,8 @@ impl Hub {
             // Opened before (the landing run again): that one.
             let open = self.gh(&t.repo, &["pr", "list", "--head", &t.branch, "--state", "open", "--json", "url"]).map_err(|e| because("Cue couldn't look for its pull request".into(), &e))?;
             let found = serde_json::from_str::<Value>(&open).ok().and_then(|v| v.pointer("/0/url").and_then(Value::as_str).map(str::to_string)).filter(|u| !u.is_empty());
-            if let Some(url) = found {
+            // Merged into its line already with this very commit (its session's own pull request, #1841): that one.
+            if let Some(url) = found.or_else(|| self.merged_pr_into(&t.repo, None, &t.branch, onto, squash)) {
                 return Ok(url);
             }
             match self.gh(&t.repo, &["pr", "create", "--head", &t.branch, "--base", onto, "--title", title, "--body", &body]) {
@@ -152,6 +153,8 @@ impl Hub {
             // Through GitHub's merge queue (#1541), or no folder here (on another machine, #1542): done at the merge.
             "MERGED" if (!f.queue.is_empty() || t.repo.is_empty()) && !t.in_place => self.queue_merged(&it, &f, &v),
             "MERGED" => self.pr_merged(id, &f, &t, &v),
+            // Closed, its work on its line all the same (#1841, pr_landed.rs): landed, never failed.
+            "CLOSED" if self.pr_closed_landed(&it, &f, &t) => {}
             "CLOSED" => {
                 self.write(|st| st.desk.run.pr_looked.remove(id));
                 self.finish_failed(&it, PR_CLOSED, "pr_closed", "");
@@ -165,7 +168,7 @@ impl Hub {
 
     /// Item `id`'s pull request merged (`v`, gh's view of it; `f` its finishing, `t` its copy): landed once its merge
     /// is on main here, else in review saying why.
-    fn pr_merged(&self, id: &str, f: &crate::desk::Finish, t: &ItemTree, v: &Value) {
+    pub(crate) fn pr_merged(&self, id: &str, f: &crate::desk::Finish, t: &ItemTree, v: &Value) {
         // Its session mid-turn in its copy (#1369): finished once that turn ends, its copy never taken mid-edit.
         if !t.path.is_empty() && self.desk_copy_in_use(id) {
             return self.pr_wait(id, crate::desk::hub::landing::trees::AT_WORK);

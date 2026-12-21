@@ -80,7 +80,7 @@ impl Hub {
         }
         // gh runs in the project's folder here when there is one, else in none: the repository is named.
         let here = it.in_repo.as_ref().map(|x| x.repo.clone()).or_else(|| self.desk_folder(&it.project)).and_then(|l| main_checkout(&l)).map(|(f, _)| f).unwrap_or_default();
-        let url = match self.remote_pr_open(&here, &name, branch, &r.onto, &title, &body) {
+        let url = match self.remote_pr_open(&here, &name, (branch, &sha), &r.onto, &title, &body) {
             Ok(u) => u,
             Err(e) => return self.remote_stuck(id, &e),
         };
@@ -104,10 +104,11 @@ impl Hub {
 
     /// The pull request of `branch` onto `onto` in repository `name`, opened now with `title` and `body`, or the one
     /// open for that branch already: its link. gh run in `here` ("" for no folder of the project).
-    fn remote_pr_open(&self, here: &str, name: &str, branch: &str, onto: &str, title: &str, body: &str) -> Result<String, String> {
+    fn remote_pr_open(&self, here: &str, name: &str, (branch, sha): (&str, &str), onto: &str, title: &str, body: &str) -> Result<String, String> {
         let open = self.gh(here, &["pr", "list", "--repo", name, "--head", branch, "--state", "open", "--json", "url"]).map_err(|e| because("Cue couldn't look for its pull request".into(), &e))?;
         let found = serde_json::from_str::<Value>(&open).ok().and_then(|v| v.pointer("/0/url").and_then(Value::as_str).map(str::to_string)).filter(|u| !u.is_empty());
-        if let Some(url) = found {
+        // Merged into its line already with this very commit (its session's own pull request, #1841): that one.
+        if let Some(url) = found.or_else(|| self.merged_pr_into(here, Some(name), branch, onto, sha)) {
             return Ok(url);
         }
         let out = self.gh(here, &["pr", "create", "--repo", name, "--head", branch, "--base", onto, "--title", title, "--body", body]).map_err(|e| because("The pull request couldn't be opened".into(), &e))?;

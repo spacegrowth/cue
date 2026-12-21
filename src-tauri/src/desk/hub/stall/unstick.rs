@@ -514,6 +514,7 @@ impl Hub {
     pub(crate) fn desk_close_on_main(&self, o: OnMain) {
         // Its session stopped on it (#1244): a commit naming it, made since it went to work, holds its work too.
         let lines = desk_lines(self, &o);
+        self.read_lines(&o, &lines);
         if let Some((repo, branch, full, tip)) = named_on_line(&o, &lines).filter(|_| o.commit.is_empty() || commit_on_main(&o, &lines).is_err()) {
             return self.desk_close_found(o, repo, branch, full, tip);
         }
@@ -549,10 +550,23 @@ impl Hub {
         });
         let Some(o) = o else { return false };
         let lines = desk_lines(self, &o);
+        self.read_lines(&o, &lines);
         let found = commit_on_main(&o, &lines).ok().or_else(|| named_on_line(&o, &lines));
         let Some((repo, branch, full, tip)) = found else { return false };
         self.desk_close_found(o, repo, branch, full, tip);
         true
+    }
+
+    /// Its Desk's branches for finished work (`lines`) read from the remote of each repository CLOSE looks in (#1841):
+    /// work merged there by a pull request is found though nothing here fetched it yet.
+    fn read_lines(&self, o: &OnMain, lines: &[String]) {
+        let mut repos: Vec<String> = o.folders.iter().filter_map(|f| tree_repo(f)).collect();
+        repos.dedup();
+        for repo in &repos {
+            for line in lines {
+                self.fetch_line(repo, line);
+            }
+        }
     }
 
     /// Item `o.id` closed, its work found on `branch` of `repo` as commit `full` (`tip`: the branch's tip).

@@ -611,7 +611,14 @@ impl Hub {
             // project's own folder: going back to main keeps that folder's files as they are, its old inventory then
             // an uncommitted change there.
             let merged = if t.in_place { merged } else { crate::desk::hub::landing::inventory::fresh_tree(&t.repo, &merged).unwrap_or(merged) };
-            let diff = git("", &t.repo, &[], &["diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", &main, &merged]).unwrap_or_default();
+            // By pull request, its work on its line as the remote has it already (its session merged it, #1841): landed
+            // there, no empty pull request of Cue's beside it.
+            if !t.in_place && self.lands_by_pr(it, t) && rev(&t.repo, &format!("{main}^{{tree}}")).as_deref() == Some(merged.as_str()) {
+                let short = git("", &t.repo, &[], &["rev-parse", "--short", &main]).map(|s| s.trim().to_string()).unwrap_or_default();
+                self.finish_landed(id, &ItemTree { landed_work: work.to_string(), ..t.clone() }, &short);
+                return Landed::Done;
+            }
+            let diff =git("", &t.repo, &[], &["diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", &main, &merged]).unwrap_or_default();
             if let Some((w, at)) = word_in(&diff, words) {
                 self.finish_ask(id, "word", &format!("Not landed: \"{w}\" is in {at}"), "");
                 return Landed::Done;

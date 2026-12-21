@@ -279,8 +279,12 @@ impl Hub {
         if l.how == "owner" {
             return None;
         }
-        let remote = if p.machine.is_empty() || crate::desk::lands::by_pr(l.how) { remote_of(&p.machine, &p.folder, &p.onto).unwrap_or_default() } else { String::new() };
-        Some((p.onto, remote, p.machine))
+        // By pull request onto this Mac (#1841): its Desk's branch for finished work, as an item worked here goes there;
+        // the holder starts from it as the remote has it, and its pull request goes into it.
+        let line = crate::desk::hub::answer::desk_onto(repo.map_or(project, |r| r.project.as_str()));
+        let onto = if p.machine.is_empty() && crate::desk::lands::by_pr(l.how) && !line.is_empty() { line } else { p.onto.clone() };
+        let remote = if p.machine.is_empty() || crate::desk::lands::by_pr(l.how) { remote_of(&p.machine, &p.folder, &onto).or_else(|| remote_of(&p.machine, &p.folder, &p.onto)).unwrap_or_default() } else { String::new() };
+        Some((onto, remote, p.machine))
     }
 
     /// Where Desk `project`'s items land and how (item `id`'s answer, when it said DONE).

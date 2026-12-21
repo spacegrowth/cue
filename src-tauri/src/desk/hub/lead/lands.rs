@@ -329,6 +329,10 @@ impl Hub {
         let onto = crate::desk::lands::onto_of(desk);
         if !onto.is_empty() {
             line.push_str(&format!("Finished work goes on the {onto} branch, not main (the owner's setting): each item lands there and its steps after landing run on {onto} by themselves (#1746), Cue's install from its tip too. Merging {onto} into main is the owner's.\n"));
+            // By pull request (#1841): into that branch, from any machine; merged there is landed.
+            if crate::desk::lands::by_pr(lands.how) {
+                line.push_str(&format!("Pull requests go into {onto}, from every machine: merged into {onto} is landed, and CLOSE takes a commit on {onto} as well as on main.\n"));
+            }
         }
         line.push_str(&at_once_lines(desk, &folder, &spread, &p));
         line
