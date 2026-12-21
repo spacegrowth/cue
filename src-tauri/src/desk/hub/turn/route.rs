@@ -3,7 +3,7 @@
 
 use crate::desk::hub::prelude::*;
 use crate::desk::{DeskDecision, DeskItem, Holder, OnMachine};
-use crate::desk::hub::core::members::{added_to_desk, away_refuses, join, may_route};
+use crate::desk::hub::core::members::{added_to_desk, join, may_route};
 use crate::desk::hub::core::desk::{Effects, NewStart, ask_of, at_work, holder_of, resolve, rule_for, secs};
 
 /// When items waiting on item `it` start (#808): "landed" or "checked", by its Desk's setting (desk/lands.rs "waits").
@@ -201,7 +201,7 @@ pub(crate) fn route_placed(st: &mut Store, project: &str, by: &By, id: &str, to:
     // Its holder by the name or id its item saved, though not on the Desk's routes list (#784): left, or another Desk's.
     let holder = if fresh { None } else { resolve(st, project, to).or_else(|| saved_holder(st, id, to)) };
     let to_new = fresh || holder.as_ref().is_some_and(|h| h.sid == by.sid && h.lead_sid.is_empty());
-    if let Some(no) = holder.as_ref().filter(|_| !to_new).and_then(|h| built_refusal(st, id, h).or_else(|| away_refuses(st, project, by, id, h))) {
+    if let Some(no) = holder.as_ref().filter(|_| !to_new).and_then(|h| built_refusal(st, id, h)) {
         return Some(no);
     }
     let after = after.filter(|a| still_waits(st, a, holder.as_ref().filter(|_| !to_new)));

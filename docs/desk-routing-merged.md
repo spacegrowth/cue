@@ -8,16 +8,6 @@ being what the lead can see. It now carries a pointer at the top to rule 17 here
 sizes, but its ten rules are unchanged and still say 150 thousand. Nothing in Cue has been
 changed for this. You pick.
 
-**Superseded (2026-12-20, #1851): this is history, not the rules Cue runs.** The live rules are
-in the lead's own text (`src-tauri/src/desk/lead_skills/core.md`) and the Desk's Limits. What
-replaced the limits below: one item a session, at work or waiting for your check, kept until your
-Looks right (not two, rule 6); a queued item waits 20 minutes for its busy session, then goes to a
-new one with a hand-off, and the lead asks you nothing (not "ask after 30 minutes", rule 11); a
-session under 200 thousand is never too big, and only a cold one at the Limits' cold size (200
-unless you change it) takes no new work (no 340 or 370 thousand warm limits, rules 3 to 5). A
-session that isn't on the Desk joins it when the lead routes to it, with Undo (#1747), not after
-asking you.
-
 **Sizes refitted 2026-11-21 (#687).** Sessions now compact near 500 thousand, not 166, and Cue's
 hand-off mark is 400. Rules 3, 4, 5 and 17 below carry the new sizes: new work under 340, own
 send-backs up to 370, hand-off at 400. The cold limits (50, 60, 100) are about the price of a
@@ -112,7 +102,7 @@ The lead picks among sessions on the Desk. For any other session, Cue asks you f
    from memory. If that session was handed off, the session that took over has its record.
 2. When two sessions both have a record: the one with nothing open; then the one that finished
    there most recently; then a warm one over a cold one; then the smaller one.
-3. *(Superseded: no warm limit; cold at 200.)* A session takes new work only under 340 thousand while its cache is warm, and only under 200
+3. A session takes new work only under 340 thousand while its cache is warm, and only under 200
    thousand once it is cold (#1291): waking a cold session writes its whole context to the cache
    again, and from 200 thousand that costs more than a fresh session's first turn
    (work/handoff-numbers.md). Under 200 a session is never too big. Cue marks a session
@@ -122,7 +112,7 @@ The lead picks among sessions on the Desk. For any other session, Cue asks you f
    370 thousand.
 5. A session over 340 thousand finishes its item; the next item in that area goes to it once Cue
    has compacted it (rule 17), or to a fresh session if it is cold and over 200.
-6. *(Superseded: one item a session.)* A session holds at most two open items: one at work, one waiting. If the best fit has two,
+6. A session holds at most two open items: one at work, one waiting. If the best fit has two,
    take the next session with a record. Cue refuses a third and tells the lead to route it again.
 7. Start a new session when no session passes rules 1 to 6, when you ask, or when the work
    needs fresh eyes. Never wake a cold session for work it has no record in.
@@ -136,7 +126,7 @@ The lead picks among sessions on the Desk. For any other session, Cue asks you f
     one that will finish later. If the clash is with an item waiting for your check, the item
     starts and the lead names the clash in the why line. It asks you first only if the two
     would plainly undo each other.
-11. *(Superseded: it waits 20 minutes, then goes to a new session.)* If the item ahead has been open over 30 minutes, the lead asks you: wait, or start a smaller
+11. If the item ahead has been open over 30 minutes, the lead asks you: wait, or start a smaller
     piece on other files. With no answer, it waits.
 12. The why line names the record and the size. For example: "cue-125: built 160 and 165 on the
     item page, nothing open, 95 thousand."

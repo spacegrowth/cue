@@ -62,7 +62,8 @@ pub(crate) fn route_answers(st: &mut Store, project: &str, lsid: &str, answers: 
     if out.is_empty() || st.sessions.get(lsid).is_none() {
         return;
     }
-    let asking = fx.asks.iter().any(|a| a.0 == lsid)
+    let asking = fx.uses.iter().any(|u| u.lead == lsid)
+        || fx.asks.iter().any(|a| a.0 == lsid)
         || fx.lands.iter().any(|p| p.lsid == lsid)
         || st.sessions.state(lsid).as_deref() == Some("deciding");
     // Cue's answers to the lines of a reply that served requests of yours serve them too (#1534), but not answers

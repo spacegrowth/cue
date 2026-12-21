@@ -1,16 +1,14 @@
 //! A Desk's own list of sessions: the ones its lead routes to without asking you (and new). You add and remove them
 //! (a session's ⋯ menu, Add to Desk on the left); a session given an item joins, as does a lead. A ROUTE to another
-//! session of the project puts it on the Desk at once (#1747), listed in the Decisions with Undo, except while Away
-//! keeps that for you (#1851: refused); a card that asked you first, from before, still works: yes puts it on the Desk
-//! and makes the route.
+//! session of the project puts it on the Desk at once (#1747), listed in the Decisions with Undo; a card that asked
+//! you first, from before, still works: yes puts it on the Desk and makes the route.
 
 use crate::desk::hub::core::desk::{route, shown_name, By, Effects};
 use crate::desk::hub::prelude::*;
 use crate::desk::Holder;
 
-/// A lead routed item `item` to session `sid` (`name`), which isn't on the Desk, on a card that asked you first, as
-/// builds before #1747 opened one: a yes puts it on the Desk and makes the route (`desk_answered`). Cue opens no new
-/// ones, but such a card keeps what to route and outlives a restart, so its answer still works.
+/// A lead routed item `item` to session `sid` (`name`), which isn't on the Desk: you're asked to say yes first. A yes
+/// puts it on the Desk and makes the route (`desk_answered`); the card keeps what to route, so it outlives a restart.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct UseAsk {
     pub(crate) lead: String,
@@ -24,6 +22,9 @@ pub(crate) struct UseAsk {
     #[serde(default)]
     pub(crate) why: String,
 }
+
+/// The answer that puts a session on the Desk, in a use ask's choices.
+const USE_YES: &str = "Yes, add it to the Desk";
 
 /// Whether `project`'s lead may route to holder `h` without asking you: a session on the Desk, the lead itself (or
 /// its crew), or the one holding item `id` now.
@@ -50,15 +51,6 @@ pub(crate) fn added_to_desk(st: &mut Store, project: &str, by: &By, id: &str, h:
     if let Some(d) = st.desk.decisions.last_mut() {
         (d.call, d.act, d.change) = (true, MEMBER_ACT.into(), sid);
     }
-}
-
-/// The lead's route of item `id` to holder `h`, a session not on `project`'s Desk, refused while Away is in force with
-/// its "Pulling in a session that isn't on the Desk" rule off (#1851): that stays the owner's. None when it may go on.
-pub(crate) fn away_refuses(st: &Store, project: &str, by: &By, id: &str, h: &Holder) -> Option<String> {
-    let lead = st.desk.lead_sid(project) == Some(by.sid);
-    (lead && !may_route(st, project, h, id) && crate::desk::hub::away::away::away_keeps(st, project, "outside")).then(|| {
-        format!("Refused: #{id} can't go to {}: it isn't on the Desk, and while the owner is away pulling in a session stays theirs (Away rules). You can route it to a session on the Desk or to new, or leave it until they're back.", h.name)
-    })
 }
 
 /// A decision's `act` when it's a session the lead added to the Desk (#1747); its `change` is that session.
@@ -173,6 +165,15 @@ impl Hub {
             eprintln!("cue: desk: the lead wasn't told a session was taken back off its Desk: {e}");
         }
         Some(Ok("Taken back off the Desk".into()))
+    }
+
+    /// Routes waiting on your yes, each asked as a card of its lead's (`desk_ask`, with the route kept on it).
+    pub(crate) fn desk_ask_first(&self, uses: Vec<UseAsk>) {
+        for u in uses {
+            let title = self.read(|st| st.desk.item(&u.item).map(|i| i.title.clone())).unwrap_or_default();
+            let q = format!("Use {} for #{} {title}? It isn't on the Desk: yes adds it, and the item goes to it.", u.name, u.item);
+            self.desk_ask(&u.lead, &u.project, q.trim_end(), &[USE_YES.to_string(), "No".to_string()], Some(&u), None);
+        }
     }
 }
 

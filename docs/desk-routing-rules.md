@@ -10,10 +10,6 @@ rule 17). Since 2026-11-21 sessions compact near 500k (#687). Since 2026-12-02 (
 session takes new work in its own area under 200k, and Cue compacts sessions in place (from 200k as
 the cache runs out, a worker at 400k, the lead at 200k), handing off only when compacting fails.
 
-**The other limits here are superseded too (#1851).** The cap of two open items, the 30-minute ask
-and "Cue asks you first" for a session that isn't on the Desk are not what Cue does: see the
-Superseded note at the top of docs/desk-routing-merged.md.
-
 **Open** means at work or waiting in line. An item waiting for your check does not count toward
 the cap of two below: Cue won't queue anything behind it either. If you send it back, it is at
 work again and counts. This is narrower than Cue's hand-off note from 100k, which counts every
