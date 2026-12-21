@@ -659,3 +659,292 @@ within the hour" timing in P8. Suggest **Fix** for P5 and K3 (make them real or 
 4. Drop the cap of 3 landing notices per item (J14).
 5. Mark the old numbers in `docs/desk-routing-rules.md` and `docs/desk-routing-merged.md` as replaced (I20).
 6. Decide whether a red main should keep shutting landings on Desks that take back failures (A11).
+
+---
+
+## Fable's view (#1844)
+
+A second opinion on the list above, rule by rule. Read on 2026-12-20 at 33ac8b53, with the code behind each rule
+open. Nothing in the app was changed for this section. "The list" below means sections A to R above.
+
+### How I judged
+
+- **Rule** (fixed): breaking it loses work, mixes two items' work, sends private words out, or goes round your yes.
+  Nobody should be able to switch these off, the lead least of all.
+- **Setting**: it is about pace, cost or taste, projects really differ on it, and somebody would open Settings to
+  change it. A number nobody has ever wanted to change is not a setting, it is a fixed number.
+- **Go**: nothing enforces it, or it guards nothing that another rule doesn't already guard.
+- **Fix**: the words and the code disagree.
+
+### The short answer
+
+| Verdict | Rules | Which |
+|---|---|---|
+| Stay a rule | 150 | everything not named below |
+| Stay a setting, as it is | 26 | A1, A2, A13, A18, A20, C8, D1, E1, E2, E3, F2, F4, G7, H1, I2, I4, I7, I10, K1, K5, L3, N2, N8, P17, Q4, R6 |
+| Become a setting you can see | 1 | N3 (the compaction marks) |
+| Go | 4 | I8 and P5 (the 340k number), K3 (3 new sessions while away), I20 (old numbers in the routing docs) |
+| Fix | 2 | A15 and Q5 (the check at DONE that the brief promises and nothing runs) |
+
+So: almost everything stays. The list is long because Cue was built from real breaks, and each rule I traced still
+guards the break that made it.
+
+### Where I differ from the list
+
+1. **Don't turn the timers into settings** (L2, L4, O2, O4, E1's times, N1's days, I21). The list suggests about 15
+   new rows under Limits. Limits has 12 rows now (`desk/lands_limits.rs:46`), and each one there was added because a
+   value was wrong for somebody (#1551, #1580, #1715). None of these timers has an item saying its value was wrong.
+   Fifteen more rows make the screen harder to read and give the lead fifteen more numbers in every Desk block. Keep
+   them fixed, and move one to Limits the day an item says its number is wrong.
+2. **Keep main shut while red, with no switch** (A11). The list suggests a "keep landing while red" setting. The code
+   already opens main in every case where shutting only slows you down: a Desk with no full run never shuts
+   (`main_closed.rs:26`), a failure that was taken back opens it (`main_closed.rs:35`), flaky and documents-only
+   failures shut nothing, pull requests never wait, and LAND FIRST lets any item through. What is left is a main
+   that really is broken, and a switch to pile more onto it is the thing #1380 was filed against.
+3. **Drop the two text-only limits rather than build them** (I8 / P5, K3). The list offers "make it real or drop it".
+   Drop both. For the 340k number: the Desk block already tells the lead which sessions Cue is about to compact or
+   hand off (`lead/run.rs:561`), which is the fact the number stands in for. For "3 new sessions while away": Items
+   at once already caps how many work together, in code (A2, I4), and the Away budget caps the spend (K5). A third
+   cap in words only is one more thing to keep in step. K3's "(up to 3 new)" on the Away rules row you see
+   (`away.rs:13`) goes with it.
+4. **Keep the cap of 3 landing notices** (J14). The list says remove, as no reason was found. It is a bound on a list
+   a lead writes into, and the refusal says plainly why (`lead/inbox.rs:39`). It costs nothing, and you get one
+   message when an item lands however many were asked for.
+5. **I21 is described wrongly above, and should stay.** Only a session that is *closed* for a day comes off the Desk's
+   list; a live idle one stays (`core/members.rs:208`, #485). It closes nothing and a route to it puts it back with
+   Undo. It is list housekeeping: not a setting, not a remove.
+6. **I20 is half done already.** `docs/desk-routing-rules.md` says at its top that its sizes are superseded and that
+   nothing in it is built. Only `docs/desk-routing-merged.md` still states "at most two open items" (line 115) and
+   "ask after 30 minutes" (line 129) as if they were live.
+
+### Things the list missed
+
+1. **The lead is told two opposite things about a session that isn't on the Desk.** `core.md:25` says a route to one
+   adds it without asking you, with Undo (true since #1747, `turn/route.rs:214`). `core.md:54` still says "Cue asks
+   the user first (don't ask it yourself)". Nothing builds that question any more: `desk_ask_first`
+   (`core/members.rs:171`) is still there but nothing hands it a route to ask about. The sentence should go, and the
+   unused question with it. Worth a look at the same time: the Away rule "Pulling in a session that isn't on the
+   Desk" is off by default, and I found no code that holds the lead to it.
+2. **The check-at-DONE promise is made in three places, not one.** The brief (`desk/copies.rs:84`), the Desk-item
+   skill, and the top of `landing/code_first.rs` all say Cue checks "no value unescaped in the window's HTML" at
+   DONE. Nothing runs `tests/html_escape.test.js`: not the window check (`desk/lands.rs:117`), not Cue's own quick
+   checks (`landing/install.rs:54`), not `tests/run.sh card`. Make the promise true rather than soften it: an
+   unescaped value in the window is a real hole, the test takes seconds, and sessions are already told to run it. It
+   belongs beside the code check in the quick checks.
+3. **The lead is the one session the copy guard doesn't cover.** C1 stops only a session holding an item, and the
+   lead never holds one (I17). So "only dispatch" (P1) rests on words alone, and a lead that edits the main folder
+   does what #483 was filed to stop. I would not build anything for it today, as no item says a lead has done it. It
+   is the first text-only rule I would back with code if one does.
+4. **Three numbers say the same thing.** "Too big for new work" (I7, a Limit, 200k), the compact-as-the-cache-runs-out
+   mark (`hub/cache_tick.rs:55`, fixed, 200k) and the lead's compaction mark (`desk.lead_handoff_k`, config only,
+   200k) all come from one sum in #1291: past this size, waking costs more than starting fresh. Change the Limit and
+   the other two stay behind. If N3 goes on the Limits screen, it should be one row for that size and one for the
+   worker's 400k, not three.
+5. **P9 names a model in fixed words.** "A new session on a stronger model … model: fable" is typed into `core.md:12`.
+   The rule is right; the name will age. It should read the Desk's own model list.
+
+### Every rule
+
+"=" means I agree with the list. "≠" means I differ, and the reason is given.
+
+#### A. Where work lands
+
+| Rule | Verdict | Why |
+|---|---|---|
+| A1 | Setting (as is) = | Copy stays the default. The other two choices are needed for a folder that isn't git and for work kept on one branch. The list calls it a rule; it is a setting already and should stay one. |
+| A2 | Setting (as is) = | The same number as I4. How many builds a Mac can take is yours to say. |
+| A3 | Rule = | Fast-forward only is what makes every other landing rule hold. |
+| A4 | Rule = | A half-edited copy on main can't be undone cleanly. |
+| A5 | Rule = | Three tries is enough; the fourth is only a wait, and it tries again by itself. |
+| A6 | Rule = | Nothing to land on. |
+| A7 | Rule = | The repo is public. This one must never have a switch. |
+| A8 | Rule = | The hold is how two Desks avoid overwriting each other. |
+| A9 | Rule = | Came from four lost-work items. |
+| A10 | Rule = | Stops the same work landing twice. |
+| A11 | Rule ≠ | No switch: see "Where I differ" 2. |
+| A12 | Rule = | Fails before main moves instead of after. |
+| A13 | Setting (as is) = | What the check runs is the project's own. |
+| A14 | Rule = | Cue installs itself from main; an unbuilt main stops every install. |
+| A15 | Rule, and Fix = | Run the HTML check at DONE, so the brief is true: see "Things the list missed" 2. |
+| A16 | Rule = | #1254 left main unbuildable. |
+| A17 | Rule = | Keeps the inventory true to what landed. |
+| A18 | Setting (as is) = | It lives in the repo's own file, read from main only, which is the right place. |
+| A19 | Rule = | Other sessions' unsaved edits are never Cue's to lose. |
+| A20 | Setting (as is) = | Per way, as now. |
+| A21, A22 | Rule = | A landing that changes under you mid-finish can't be reasoned about. |
+
+#### B. Commits
+
+| Rule | Verdict | Why |
+|---|---|---|
+| B1 to B6 | Rule = | Each one is "only this item's work, all of it, and nothing private". None is taste. |
+
+#### C. Copy guard and the hook
+
+| Rule | Verdict | Why |
+|---|---|---|
+| C1 to C4 | Rule = | Telling sessions was tried first and wasn't enough (#483). |
+| C5 | Rule = | It covers every session, rightly: a stale index undoes other people's commits. |
+| C6, C7 | Rule = | These loosen. They are safe only because the command is read word for word, so the strict reading is the rule to keep. |
+| C8 | Setting (as is) = | How much to test is cost against confidence, per Desk. |
+| C9 | Rule = | Your yes has to work once it's given. |
+
+#### D. Push, pull requests, branches
+
+| Rule | Verdict | Why |
+|---|---|---|
+| D1 | Setting (as is) = | "Ask" is the right default. |
+| D2 | Rule = | The most important rule on the list. Every guard that is yours rests on the lead not being able to turn it off. |
+| D3 to D6 | Rule = | A push can't be taken back from a public remote. |
+| D7, D8 | Rule = | The name is a setting; that it can never be main or one of Cue's own branches is fixed. |
+
+#### E. Install and after landing
+
+| Rule | Verdict | Why |
+|---|---|---|
+| E1 | Setting (as is); times stay fixed ≠ | The 2 h, 45 min and 4 h only apply to "after the full run passes", on Cue's own project. They exist so that choice can never stop installs for good. See "Where I differ" 1. |
+| E2, E3 | Setting (as is) = | |
+| E4 | Rule = | An install of an app that wasn't built. |
+| E5 | Rule = | Ten steps is plenty, and the times are Limits already. |
+| E6 to E9 | Rule = | Each keeps "to check" meaning the app in front of you has the work. |
+
+#### F. Full runs, checks, disk
+
+| Rule | Verdict | Why |
+|---|---|---|
+| F1, F3, F5 | Rule = | |
+| F2, F4 | Setting (as is) = | Already Limits. |
+
+#### G. Other machines
+
+| Rule | Verdict | Why |
+|---|---|---|
+| G1, G2 | Rule = | Cue is the only place the private-words check runs, so only Cue pushes. |
+| G3 | Rule = | The disk number is a Limit; the rest is "can this machine do the work at all". |
+| G4 | Rule = | A lead must not put your code on a machine unasked. |
+| G5, G6 | Rule = | Combinations that can't work. |
+| G7 | Setting (as is) = | They are your own allow rules. |
+| G8 | Rule = | |
+
+#### H. Ask me before and your yeses
+
+| Rule | Verdict | Why |
+|---|---|---|
+| H1 | Setting (as is) = | Yours only (D2). |
+| H2 | Rule = | Fixed because the other machine has no word check. |
+| H3, H4 | Rule = | |
+| H5 | Rule = | Leave the gap as it is. A call falls to the agent's own prompt only when Cue was never reached; if Cue goes mid-wait the call is refused (`hook/mod.rs:498`). Refusing whenever Cue isn't running would break every push from a plain terminal. |
+| H6, H7 | Rule = | The 2 minutes, 1 hour and 12 hours each came from a counted annoyance (#1219, #1297). Not settings. |
+| H8 | Rule = | With D2, what keeps a yes yours. |
+| H9 | Rule = | |
+
+#### I. Routing, queue, cold sessions
+
+| Rule | Verdict | Why |
+|---|---|---|
+| I1 | Rule = | Two items in one chat can't be checked apart. |
+| I2, I4, I7, I10 | Setting (as is) = | I7 is right to be shown, not refused: a session's own send-backs still go to it. |
+| I3, I5, I6 | Rule = | |
+| I8 | Go ≠ | Drop the number; don't build it. See "Where I differ" 3. |
+| I9 | Rule = | |
+| I11 | Rule = | A review by the builder isn't one. |
+| I12 to I16 | Rule = | Each is a route that was once taken and lost, or made twice. I16's 10 minutes is fine fixed. |
+| I17 | Rule = | No item was found for it, but it is the one piece of code behind "the lead only dispatches". |
+| I18 | Rule = | And fix the lead's text that says the opposite: see "Things the list missed" 1. |
+| I19 | Rule = | |
+| I20 | Go = | One file is marked already; mark the two lines in the other. |
+| I21 | Rule ≠ | Described wrongly above; see "Where I differ" 5. |
+
+#### J. Lead lines, DONE, CHECK, picks
+
+| Rule | Verdict | Why |
+|---|---|---|
+| J1 to J13 | Rule = | These are the lead's lines refused in states where they would lose work or speak for you. J13 and the "your words only" parts are D2 again. |
+| J14 | Rule ≠ | Keep the cap; see "Where I differ" 4. |
+| J15, J16 | Rule = | J16's numbers are Cue's own token cost, not a choice for you. |
+
+#### K. Away, pause, park
+
+| Rule | Verdict | Why |
+|---|---|---|
+| K1, K5 | Setting (as is) = | |
+| K2 | Rule = | |
+| K3 | Go ≠ | Drop the words and the "(up to 3 new)" label; see "Where I differ" 3. |
+| K4 | Rule = | Five minutes is a fair reading of "you're here". |
+| K6 to K10 | Rule = | |
+| K11 | Rule = | Parked means you put it away; only you bring it back. |
+
+#### L. Stalls and stuck sessions
+
+| Rule | Verdict | Why |
+|---|---|---|
+| L1, L5 | Rule = | |
+| L2, L4 | Rule ≠ | Keep 10 and 5 minutes fixed; see "Where I differ" 1. |
+| L3 | Setting (as is) = | |
+
+#### M. Other sessions' edits
+
+| Rule | Verdict | Why |
+|---|---|---|
+| M1 to M3 | Rule = | M2 came from a main that stopped building. M3's numbers are a CPU bound. |
+
+#### N. Closing, hand-off, compaction
+
+| Rule | Verdict | Why |
+|---|---|---|
+| N1 | Rule ≠ | Keep 3 days and 1 day fixed. Your one yes and the idle cap (N2) are the controls that matter, and both are yours already. |
+| N2, N8 | Setting (as is) = | |
+| N3 | Setting (show it) = | The one new thing worth putting on the Limits screen: it is real money, it is a setting already that you can't see, and its sibling (I7) is there. As two rows, not three: see "Things the list missed" 4. |
+| N4 to N7 | Rule = | |
+
+#### O. Between Desks and between sessions
+
+| Rule | Verdict | Why |
+|---|---|---|
+| O1, O3, O5 | Rule = | |
+| O2 | Rule ≠ | Keep 15 minutes and 1 hour fixed. |
+| O4 | Rule ≠ | What may be asked stays fixed, as the list says. The timers too: #1824 is new and nothing yet says they're wrong. |
+
+#### P. Lead skill text
+
+| Rule | Verdict | Why |
+|---|---|---|
+| P1 | Rule = | Words only, and the lead is outside the copy guard: see "Things the list missed" 3. |
+| P2 to P4 | Rule = | |
+| P5 | Go ≠ | The 340k sentence only; "under 200k is never too big" stays. |
+| P6 to P8 | Rule = | |
+| P9 | Rule = | Don't name the model in fixed words: see "Things the list missed" 5. |
+| P10 to P16 | Rule = | |
+| P17 | Setting (as is) = | |
+| P18 to P22 | Rule = | |
+
+#### Q. Item brief text
+
+| Rule | Verdict | Why |
+|---|---|---|
+| Q1, Q2 | Rule = | |
+| Q3 | Rule = | A workaround for how the allow list reads a chain. Keep it for as long as that is so. |
+| Q4 | Setting (as is) = | |
+| Q5 | Fix = | With A15. |
+| Q6 to Q10 | Rule = | |
+
+#### R. Crew lead text
+
+| Rule | Verdict | Why |
+|---|---|---|
+| R1 to R5 | Rule = | |
+| R6 | Setting (as is) = | |
+
+### What I would do, in order
+
+A short list. Each is small, and none changes how work lands.
+
+1. Run the HTML check at DONE on Cue's own Desk, so what the brief promises is true (A15, Q5).
+2. Take out the sentence that tells the lead Cue asks you before adding a session to the Desk, and the unused
+   question behind it (I18).
+3. Take out "warm, up to 340k" and "3 new sessions while away", from the lead's text and the Away rules row (I8, P5, K3).
+4. Mark the two old lines in `docs/desk-routing-merged.md` as replaced (I20).
+5. Show the compaction sizes under Limits as two rows, and make the fixed 200k follow the same number (N3).
+
+And what I would leave alone, against the list: the timers (follow-up 2 above), the red-main switch (follow-up 6),
+and the cap of 3 landing notices (follow-up 4).
