@@ -7,6 +7,8 @@
 //! - Its Desk's `trim` folders (shared caches) are trimmed only when nothing is landing, checking, building or
 //!   installing, nor running all the tests (`busy`), every `TRIM_EVERY` (`desk_disk_tick`): one over `CAP_KB`, or any on
 //!   a disk with under `LOW_KB` free, is cleared; under it, only what cargo builds leave that none reads again.
+//! - Cue's own build folders (its copies', its checks', the full run's) are counted together against the same limit
+//!   and cleared oldest first, busy or not, each one in use left (disk_own.rs, #1861).
 //!
 //! Whatever the list says, a folder is never cleared when it's a link (what it points at isn't the copy's), a checkout,
 //! git keeps or sees files in it, a build holds it (cargo's lock), or, with no lock to tell, anything in it changed
@@ -144,6 +146,11 @@ cue_clear() {
 
 fn common() -> String {
     COMMON.replace("RECENT", RECENT)
+}
+
+/// Why a folder is left when something changed in it just now, for disk_own.rs's part of the script.
+pub(crate) fn recent() -> &'static str {
+    RECENT
 }
 
 /// A path for the script: quoted for the shell.
@@ -328,6 +335,8 @@ pub(crate) struct Place {
     pub mains: Vec<(String, Vec<String>)>,
     /// (project folder, the build folders cleared in its teammates' copies), once `resolved` (#1503).
     pub agents: Vec<(String, Vec<String>)>,
+    /// The project folders there whose Cue build folders (its copies', its checks') are counted as one (disk_own.rs).
+    pub own: Vec<String>,
     /// (Desk, its folder on this Mac) not looked at yet; (Desk, its project folder there as a shell word, its folder on
     /// this Mac: "" none).
     pub here: Vec<(String, String)>,
@@ -391,6 +400,9 @@ pub(crate) fn resolved(mut p: Place) -> Place {
 }
 
 fn add_main(p: &mut Place, main: String, b: BuildFiles, agents: Vec<String>) {
+    if !p.own.contains(&main) {
+        p.own.push(main.clone());
+    }
     add_to(&mut p.agents, main.clone(), agents);
     add_to(&mut p.mains, main, b.trim);
 }
@@ -552,7 +564,11 @@ impl Hub {
     pub(crate) fn desk_disk_place(&self, p: &Place) {
         let ok = allowed(&p.machine);
         let trim = ok && !self.read(busy) && !self.desk_disk_full_run_going();
-        let script = trim_script(&p.mains, &p.agents, trim, crate::desk::lands::limits::COPIES_CAP.kb(&p.desk), crate::desk::lands::limits::COPIES_LOW.kb(&p.desk));
+        let (cap, low) = (crate::desk::lands::limits::COPIES_CAP.kb(&p.desk), crate::desk::lands::limits::COPIES_LOW.kb(&p.desk));
+        // Cue's own build folders (#1861): cleared with your yes even while the Desk is busy, as each one in use is
+        // left (a build's lock, the full run's, or a change in the last ten minutes); a busy Desk never got trimmed.
+        let checks = if p.machine.is_empty() { crate::server::cue_dir().join("checks").to_string_lossy().to_string() } else { String::new() };
+        let script = format!("{}{}", trim_script(&p.mains, &p.agents, trim, cap, low), crate::desk::hub::landing::disk_own::pool_script(&p.own, &checks, ok, cap, low));
         let out = match run_at(&p.machine, &script, LIMIT) {
             Ok(o) => o,
             Err(e) => return self.desk_disk_cant(&p.machine, &p.desk, &format!("Cue couldn't reach it ({})", e.trim())),
@@ -563,7 +579,8 @@ impl Hub {
         }
         self.desk_disk_saw(&p.machine, &s, now_ms());
         if !ok && s.size() > 0 {
-            let names: Vec<String> = p.mains.iter().flat_map(|(_, es)| es.iter().cloned()).collect();
+            let mut names: Vec<String> = p.mains.iter().flat_map(|(_, es)| es.iter().cloned()).collect();
+            names.push("Cue's own build folders down to its limit".into());
             let what = format!("{} ({} now) whenever nothing is building, and each finished item's copy's build folders as it lands", names.join(", "), size(s.size()));
             self.desk_disk_ask_for(&p.machine, Some(&p.desk), &what);
         }
