@@ -115,9 +115,10 @@ function inbMsgHtml(row, fresh) {
   const who = lead ? (d ? deskName(d) : "") : rec.session_id && recordOf(rec.session_id) ? nameOf(rec.session_id, "") : "";
   // The Desk lead's: answered in its Desk's chat, which Open Desk chat opens (its own box sends as the Desk does).
   const openHtml = lead && d ? `<button class="btn" data-inb-chat="${esc(rec.session_id)}">Open Desk chat</button>` : "";
-  return `${inbHeadHtml(row, `${openHtml}${inbDoneHtml(rec)}`, [lead ? "Desk lead" : "Message", inbWhen(rec.at_ms), who])}
-    <div class="inb-body"><div class="inb-meta inb-asked">${lead ? "From the Desk lead" : "You asked it to send this"}</div><div class="inb-msg">${inbTextHtml(rec.body)}</div>${inbFilesHtml(rec)}${inbEarlierHtml(rec)}</div>
-    <div class="inb-rf">${lead ? "" : inbBoxHtml(rec.session_id, "Reply…")}${rec.done_ms ? "" : inbFootHtml(row, fresh, "Archive puts it away and opens the next one")}</div>`;
+  const cue = inbFromCue(rec), from = lead ? "From the Desk lead" : cue ? "From Cue" : "You asked it to send this";
+  return `${inbHeadHtml(row, `${openHtml}${inbDoneHtml(rec)}`, [lead ? "Desk lead" : cue ? "Cue" : "Message", inbWhen(rec.at_ms), who])}
+    <div class="inb-body"><div class="inb-meta inb-asked">${esc(from)}</div><div class="inb-msg">${inbTextHtml(rec.body)}</div>${inbFilesHtml(rec)}${inbEarlierHtml(rec)}</div>
+    <div class="inb-rf">${lead || cue ? "" : inbBoxHtml(rec.session_id, "Reply…")}${rec.done_ms ? "" : inbFootHtml(row, fresh, "Archive puts it away and opens the next one")}</div>`;
 }
 /** An ask already answered, kept in the Archive: what it was and what you said. */
 function inbPastAskHtml(row) {

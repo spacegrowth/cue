@@ -170,6 +170,7 @@ mod hosted_once;
 mod inbox;
 mod inbox_desk;
 mod inbox_desk_risk;
+mod inbox_settle;
 mod insights;
 mod kept_race;
 mod launching;

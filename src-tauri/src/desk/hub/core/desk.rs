@@ -549,6 +549,10 @@ impl Hub {
         let to_user = self.read(|st| st.items.iter().find(|i| i.id == id).and_then(|i| serde_json::from_value::<crate::desk::escalate::ToUser>(i.tool_input["desk_to_user"].clone()).ok()));
         self.write(|st| st.waiters.remove(id));
         self.finish(id, "answered", &format!("answered: {answer}"));
+        // Answering the lead here is answering it (#1855): its Inbox messages that asked you go, as your words in its chat do.
+        if let Some(desk) = self.read(|st| st.desk.lead_of(&sid)) {
+            self.desk_inbox_replied(&desk);
+        }
         if let Some(q) = to_user {
             self.desk_to_user_answered(id, q, &answer);
             return true;
@@ -668,6 +672,7 @@ impl Hub {
         let (went_with, kept_back) = went_with(&mut fx);
         self.desk_done_save(&mut fx);
         self.desk_inbox_check(&fx.items, &fx.decisions);
+        self.desk_inbox_closed(&[], &fx.dropped);
         if !kept_back.is_empty() {
             self.desk_went(&kept_back, &Ok("kept in Cue".into()));
         }

@@ -72,11 +72,16 @@ fn desks_on(st: &Store, machine: &str) -> Vec<String> {
 /// Desks gets one row saying so. Whether anything was said.
 pub(crate) fn set(st: &mut Store, machine: &str, now_off: Option<(&'static str, String)>, now: u64) -> bool {
     let was = st.desk.run.machine_off.get(machine).map(|o| o.kind);
+    // Cue's own Inbox message for it put in step (machine_inbox.rs, #1855): the first word of it since Cue started,
+    // or a change.
+    let first = st.desk.run.machine_heard.insert(machine.to_string());
+    st.desk.run.machine_inbox_due |= first || now_off.as_ref().map(|(k, _)| *k) != was;
     let words = match (&now_off, was) {
         (None, None) => return false,
-        (None, Some(_)) => {
+        (None, Some(k)) => {
             st.desk.run.machine_off.remove(machine);
-            format!("{} is taking work again: new sessions may start there.", shown(machine))
+            let inbox = if crate::desk::hub::landing::machine_inbox::to_inbox(k) { " Cue archives its message in the user's Inbox itself." } else { "" };
+            format!("{} is taking work again: new sessions may start there.{inbox}", shown(machine))
         }
         (Some((kind, why)), w) => {
             let (since, asked) = match st.desk.run.machine_off.get(machine) {
@@ -86,7 +91,8 @@ pub(crate) fn set(st: &mut Store, machine: &str, now_off: Option<(&'static str, 
             };
             let o = Off { kind, why: why.clone(), since, asked };
             let same = w == Some(*kind);
-            let said = format!("{}. New sessions go to the next machine this Desk's settings allow, or wait for it; it's asked again every minute and takes work again by itself.", words(machine, &o));
+            let inbox = if crate::desk::hub::landing::machine_inbox::to_inbox(kind) { format!(" {}", crate::desk::hub::landing::machine_inbox::LEAD_WORDS) } else { String::new() };
+            let said = format!("{}. New sessions go to the next machine this Desk's settings allow, or wait for it; it's asked again every minute and takes work again by itself.{inbox}", words(machine, &o));
             st.desk.run.machine_off.insert(machine.to_string(), o);
             if same {
                 return false;
@@ -159,6 +165,7 @@ pub(crate) fn due(st: &mut Store, now: u64) -> Vec<(String, String)> {
 impl Hub {
     /// Rows `set` added to the Desks' feeds go out now.
     pub(crate) fn desk_health_said(&self) {
+        self.desk_machine_inbox();
         self.desk_feed_flush();
         self.later(0, |h| h.desk_feed_send());
     }
@@ -167,6 +174,8 @@ impl Hub {
     /// (asking takes up to 20 seconds); it takes work again by itself once it answers with room.
     pub(crate) fn desk_health_tick(&self) {
         let now = now_ms();
+        // A failed start's change (lead/new_start.rs) goes out with this tick.
+        self.desk_machine_inbox();
         for (m, desk) in self.write(|st| due(st, now)) {
             self.later(0, move |h| h.desk_learn_fit(&desk, Some(&m), true));
         }

@@ -41,6 +41,7 @@ pub(crate) mod remote_setup;
 pub(crate) mod lands_on;
 pub(crate) mod fit;
 pub(crate) mod health;
+pub(crate) mod machine_inbox;
 pub(crate) mod no_pi;
 pub(crate) mod disk;
 pub(crate) mod push_check;

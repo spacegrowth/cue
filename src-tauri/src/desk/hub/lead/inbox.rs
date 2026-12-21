@@ -101,6 +101,7 @@ impl Hub {
     /// marked read there once you've dealt with them (risk_inbox.rs, #1610).
     pub(crate) fn desk_inbox_check(&self, ids: &[String], calls: &[String]) {
         self.desk_risk_inbox(calls);
+        self.desk_inbox_closed(ids, &[]);
         let waits = self.read(|st| ids.iter().any(|id| st.desk.item(id).is_some_and(|it| !it.inbox_when.is_empty())));
         if !waits {
             return;
@@ -116,6 +117,35 @@ impl Hub {
     }
 }
 
+/// The Inbox's sender and thing (db/inbox_fold.rs `fold_key`) of each item of `ids` that's closed (done or dropped):
+/// its Desk's lead's messages naming it have nothing left to say.
+pub(crate) fn closed_keys(st: &Store, ids: &[String]) -> Vec<(String, String)> {
+    let closed = |it: &&DeskItem| matches!(it.state.as_str(), "done" | "dropped");
+    ids.iter().filter_map(|id| st.desk.item(id)).filter(closed).map(|it| (format!("desk:{}", it.project), format!("#{}", it.id))).collect()
+}
+
+impl Hub {
+    /// Items `ids` just changed, and `dropped` were dropped (off the list): the Desk lead's messages still in your Inbox
+    /// about one now closed are archived (#1855), all but the one saying it's done (`due`), which is news of its own.
+    pub(crate) fn desk_inbox_closed(&self, ids: &[String], dropped: &[String]) {
+        let keys = self.read(|st| closed_keys(st, ids));
+        if keys.is_empty() && dropped.is_empty() {
+            return;
+        }
+        let now = crate::clock::now_ms();
+        let keep = |w: &InboxMsg| w.id.contains(":when:");
+        let mut moved = keys.iter().fold(false, |m, k| !crate::db::inbox_settle(k, keep, now).is_empty() || m);
+        // A dropped item's Desk is gone with it: its number is the Desk's alone, so any Desk lead's message naming it.
+        let gone = |(from, about): &(String, String)| from.starts_with("desk:") && dropped.iter().any(|d| about.strip_prefix('#') == Some(d.as_str()));
+        if !dropped.is_empty() {
+            moved |= !crate::db::inbox_settle_where(gone, keep, now).is_empty();
+        }
+        if moved {
+            self.inbox_changed();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -125,5 +155,15 @@ mod tests {
         let it = DeskItem { id: "12".into(), kind: "bug".into(), title: "Header jumps.".into(), state: "to_check".into(), ..Default::default() };
         assert_eq!(done_words(&it), ("Bug #12 is done".to_string(), "Header jumps. It's ready for your check.".to_string()));
         assert!(is_done(&it) && !is_done(&DeskItem { state: "finishing".into(), ..it }));
+    }
+
+    #[test]
+    fn only_a_closed_items_messages_have_nothing_left_to_say() {
+        let mut st = Store::default();
+        for (id, state) in [("1", "done"), ("2", "to_check"), ("3", "working")] {
+            st.desk.items.push(DeskItem { id: id.into(), project: "p".into(), state: state.into(), ..Default::default() });
+        }
+        let ids: Vec<String> = ["1", "2", "3", "9"].map(String::from).to_vec();
+        assert_eq!(closed_keys(&st, &ids), [("desk:p".to_string(), "#1".to_string())]);
     }
 }

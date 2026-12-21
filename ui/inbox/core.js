@@ -58,6 +58,8 @@ const inbOwnCalls = (r) => (r.decisions || []).filter((d) => d.status !== "askin
 const inbOnDesk = (sid) => typeof deskForSession === "function" && !!deskForSession(sid);
 /** A message the Desk lead sent (desk/hub/lead/inbox.rs): not one you asked a session for. */
 const inbFromLead = (rec) => String(rec?.id || "").startsWith("desk:");
+/** Cue's own message about a machine (#1855): one per machine, archived by Cue once it's fixed; no one to reply to. */
+const inbFromCue = (rec) => String(rec?.id || "").startsWith("cue:");
 
 /** When, in a few characters: minutes within the hour, the time today, else the day. */
 function inbWhen(ms) {
@@ -87,7 +89,7 @@ function inbLastWords(sid, ms) {
 function inbRecRow(rec) {
   const r = rec.kind === "loop" ? inbRunOf(rec) : null;
   const sub = rec.kind === "loop" ? (r ? inbRunLine(r) : firstLine(rec.body))
-    : rec.kind === "msg" ? [inbFromLead(rec) ? "From the Desk lead" : "You asked it to send this", rec.earlier?.length ? `${rec.earlier.length + 1} messages` : "", rec.attachments?.length ? lpPlural(rec.attachments.length, "file") : "", rec.done_ms ? "" : firstLine(rec.body)].filter(Boolean).join(" · ")
+    : rec.kind === "msg" ? [inbFromLead(rec) ? "From the Desk lead" : inbFromCue(rec) ? "From Cue" : "You asked it to send this", rec.earlier?.length ? `${rec.earlier.length + 1} messages` : "", rec.attachments?.length ? lpPlural(rec.attachments.length, "file") : "", rec.done_ms ? "" : firstLine(rec.body)].filter(Boolean).join(" · ")
     : [rec.said, firstLine(rec.body)].filter(Boolean).join(" · ");
   // A message from the Desk lead that asks you something is a question while it waits (inbox/questions.js).
   const kind = rec.kind === "ask" ? "ask" : rec.kind !== "msg" ? "loop" : !rec.done_ms && inbLeadAsks(rec) ? "q" : "msg";

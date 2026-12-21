@@ -66,6 +66,11 @@ fn a_machine_with_a_nearly_full_disk_gets_no_new_session_says_why_once_and_comes
     let rows = health_rows(&w, &project, &lead);
     assert_eq!(rows.len(), 1, "told once: {rows:?}");
     assert!(rows[0].contains("box isn't taking work") && rows[0].contains("takes work again by itself"), "{rows:?}");
+    // One message in your Inbox, from Cue, for the machine (#1855): its lead is told so, and not to send its own.
+    assert!(rows[0].contains(crate::desk::hub::landing::machine_inbox::LEAD_WORDS), "{rows:?}");
+    let machine_msgs = || w.hub().inbox_list().into_iter().filter(|m| m.id.starts_with(crate::db::MACHINE_MSG)).collect::<Vec<_>>();
+    let got = machine_msgs();
+    assert_eq!(got.iter().map(|m| (m.id.as_str(), m.title.as_str(), m.done_ms.is_none())).collect::<Vec<_>>(), [("cue:machine:box", "box is nearly out of disk space", true)]);
     // A second item, and Cue asking box again while it's still full: nothing said again.
     ends(&w, &lead, "ITEM: bug | Menu jumps | done when: it stays put\nROUTE: #new -> new | why: next");
     w.advance(61_000);
@@ -73,6 +78,7 @@ fn a_machine_with_a_nearly_full_disk_gets_no_new_session_says_why_once_and_comes
     w.advance(1000);
     assert!(item(&w, &project, "Menu jumps")["holder"].is_null());
     assert_eq!(health_rows(&w, &project, &lead).len(), 1, "still told once: {:?}", health_rows(&w, &project, &lead));
+    assert_eq!(machine_msgs().iter().map(|m| (m.at_ms, m.done_ms)).collect::<Vec<_>>(), [(got[0].at_ms, None)], "still the one message, not again");
     // Room again on box: asked again a minute on, it's back, said once, and the waiting items start there by themselves.
     free_on_box(&ssh, 50 * 1024 * 1024);
     w.advance(61_000);
@@ -82,7 +88,9 @@ fn a_machine_with_a_nearly_full_disk_gets_no_new_session_says_why_once_and_comes
     w.advance(1000);
     let rows = health_rows(&w, &project, &lead);
     assert_eq!(rows.len(), 2, "back, said once: {rows:?}");
-    assert!(rows[1].contains("box is taking work again"), "{rows:?}");
+    assert!(rows[1].contains("box is taking work again") && rows[1].contains("Cue archives its message"), "{rows:?}");
+    let gone = machine_msgs();
+    assert!(gone.len() == 1 && gone[0].done_ms.is_some() && gone[0].read_ms.is_some(), "archived by Cue once it has room: {gone:?}");
     assert!(w.hub().read(|st| health::off(st, "box").is_none()));
     let it = item(&w, &project, "Footer jumps");
     assert_eq!(it["machine"].as_str(), Some("box"), "started there by itself: {it}");

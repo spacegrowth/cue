@@ -15,7 +15,7 @@ const FILES_KEPT: usize = 12;
 
 /// Who sent message `m` and what it's about, as folding reads them; None for one that never folds.
 pub fn fold_key(m: &InboxMsg) -> Option<(String, String)> {
-    if m.kind != "msg" {
+    if m.kind != "msg" || m.id.starts_with(super::inbox::MACHINE_MSG) {
         return None;
     }
     let (from, rest) = match m.id.strip_prefix("desk:") {
@@ -78,6 +78,27 @@ pub fn inbox_put_folding(m: &InboxMsg, now: u64) -> bool {
     true
 }
 
+/// Every message still in the Inbox about `key` (`fold_key`: one sender, one thing) archived at `now`, read too, with no
+/// new message for it (#1855: `INBOX DONE:`, an item closed). `keep` leaves those it says to keep. The ids it moved.
+pub fn inbox_settle(key: &(String, String), keep: impl Fn(&InboxMsg) -> bool, now: u64) -> Vec<String> {
+    inbox_settle_where(|k| k == key, keep, now)
+}
+
+/// The same for every message whose sender and thing `about` says.
+pub fn inbox_settle_where(about: impl Fn(&(String, String)) -> bool, keep: impl Fn(&InboxMsg) -> bool, now: u64) -> Vec<String> {
+    let ids: Vec<String> = open_msgs().into_iter().filter(|m| fold_key(m).is_some_and(|k| about(&k)) && !keep(m)).map(|m| m.id).collect();
+    ids.into_iter()
+        .filter(|id| {
+            inbox_change(id, |was| {
+                let mut m = was.filter(|m| m.done_ms.is_none())?;
+                m.done_ms = Some(now);
+                m.read_ms.get_or_insert(now);
+                Some(m)
+            })
+        })
+        .collect()
+}
+
 /// Every message still in the Inbox (not archived), as kept.
 fn open_msgs() -> Vec<InboxMsg> {
     with(|c| {
@@ -108,6 +129,7 @@ mod tests {
         assert_eq!(fold_key(&lead("msg:s1:5:0", "hi", 1)), Some(("msg:lead".into(), "title:hi".into())));
         assert_eq!(fold_key(&InboxMsg { kind: "loop".into(), ..lead("loop:r1", "x", 1) }), None);
         assert_eq!(fold_key(&InboxMsg { kind: "ask".into(), ..lead("ask:1", "x", 1) }), None);
+        assert_eq!(fold_key(&lead("cue:machine:box", "box is nearly out of disk space", 1)), None, "one per machine already");
     }
 
     #[test]

@@ -65,7 +65,7 @@ impl Hub {
     }
 
     /// The window told the Inbox changed: the whole list, as `inbox_list` gives it.
-    pub(super) fn inbox_changed(&self) {
+    pub(crate) fn inbox_changed(&self) {
         if let Some(app) = &self.app {
             let _ = app.emit("inbox", &self.inbox_list());
         }
@@ -117,11 +117,12 @@ impl Hub {
     pub(super) fn inbox_said(&self, origin: &Origin, texts: &[&str], again: bool) {
         let sid = origin.session_id.as_str();
         let desk = self.read(|st| st.desk.lead_of(sid));
+        let from = desk.as_ref().map_or_else(|| format!("msg:{sid}"), |d| format!("desk:{d}"));
+        self.inbox_done_said(&from, sid, texts);
         let lines: Vec<Said> = texts.iter().filter(|t| t.contains("INBOX:")).flat_map(|t| inbox_lines(t)).filter(|s| desk.is_none() || when_item(&s.title).is_none()).take(PER_TURN).collect();
         if lines.is_empty() {
             return;
         }
-        let from = desk.map_or_else(|| format!("msg:{sid}"), |d| format!("desk:{d}"));
         let run_id = db::runs().into_iter().find(|r| r.session_id == sid && !r.closed()).map(|r| r.id).unwrap_or_default();
         let at_ms = now_ms();
         let kept: Vec<InboxMsg> = db::inbox_list(at_ms).into_iter().filter(|m| m.kind == "msg").collect();
@@ -135,6 +136,22 @@ impl Hub {
             added |= db::inbox_put_folding(&InboxMsg { id, kind: "msg".into(), run_id: run_id.clone(), session_id: sid.to_string(), title: s.title, body: s.body, at_ms, attachments, ..Default::default() }, at_ms);
         }
         if added {
+            self.inbox_changed();
+        }
+    }
+
+    /// Each `INBOX DONE: <title>` line in `texts`, written by session `sid` (sender `from`: `desk:<Desk>` for a Desk's
+    /// lead, else `msg:<sid>`): its own messages still in the Inbox about that thing (the item its title names, else
+    /// that title; db/inbox_fold.rs `fold_key`) archived, with no new message (#1855).
+    fn inbox_done_said(&self, from: &str, sid: &str, texts: &[&str]) {
+        let now = now_ms();
+        let mut moved = false;
+        for title in texts.iter().filter(|t| t.contains("INBOX DONE")).flat_map(|t| inbox_done_lines(t)) {
+            let probe = InboxMsg { id: format!("{from}:0:0"), kind: "msg".into(), session_id: sid.to_string(), title, ..Default::default() };
+            let Some(key) = db::fold_key(&probe) else { continue };
+            moved |= !db::inbox_settle(&key, |_| false, now).is_empty();
+        }
+        if moved {
             self.inbox_changed();
         }
     }
@@ -280,9 +297,36 @@ pub(crate) fn inbox_lines(text: &str) -> Vec<Said> {
     out
 }
 
+/// The titles of the `INBOX DONE: <title>` lines of a reply `text` (#1855): read as `inbox_lines` reads `INBOX:` ones,
+/// at a line's start and never inside a code fence; one with no title, or still `<title>`, is none.
+pub(crate) fn inbox_done_lines(text: &str) -> Vec<String> {
+    let mut fenced = false;
+    let mut out = vec![];
+    for line in text.lines() {
+        let l = line.trim();
+        if l.starts_with("```") || l.starts_with("~~~") {
+            fenced = !fenced;
+            continue;
+        }
+        let Some(rest) = l.trim_start_matches(['-', '*', '>', ' ']).strip_prefix("INBOX DONE:").filter(|_| !fenced) else { continue };
+        let title = cut(rest.trim_start_matches('*').trim().trim_end_matches("**"), TITLE_MAX);
+        if !title.is_empty() && !title.starts_with('<') {
+            out.push(title);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inbox_done_lines_name_what_they_settle_and_are_no_inbox_lines() {
+        let text = "INBOX DONE: Task #12 waits on you\n- **INBOX DONE:** Disk is full\nsaid INBOX DONE: mid-line\n```\nINBOX DONE: in code\n```\nINBOX DONE: <title>\nINBOX DONE:";
+        assert_eq!(inbox_done_lines(text), ["Task #12 waits on you", "Disk is full"]);
+        assert!(inbox_lines(text).is_empty(), "it sends nothing");
+    }
 
     #[test]
     fn inbox_lines_are_read_at_a_lines_start_outside_code() {

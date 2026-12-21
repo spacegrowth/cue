@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 401 |
 | Lock-graph edges | 81 |
 | Spawn sites | 110 |
-| External calls: fs / db / process / notify / login / socket | 776 / 557 / 89 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 776 / 567 / 89 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -1313,7 +1313,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::save` | write | 1 |
 | `voice/talk.rs::set` | write | 1 |
 
-### db (557)
+### db (567)
 
 | In | Call | Times |
 |---|---|---|
@@ -1411,6 +1411,10 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `db/inbox_fold.rs::inbox_put_folding` | db::inbox_change | 3 |
 | `db/inbox_fold.rs::inbox_put_folding` | db::inbox_waits_on_you | 2 |
 | `db/inbox_fold.rs::inbox_put_folding` | db::open_msgs | 1 |
+| `db/inbox_fold.rs::inbox_settle` | db::inbox_settle_where | 1 |
+| `db/inbox_fold.rs::inbox_settle_where` | db::fold_key | 1 |
+| `db/inbox_fold.rs::inbox_settle_where` | db::inbox_change | 1 |
+| `db/inbox_fold.rs::inbox_settle_where` | db::open_msgs | 1 |
 | `db/inbox_fold.rs::open_msgs` | db::with | 1 |
 | `db/insights.rs::auto_compacts` | db::with | 1 |
 | `db/insights.rs::insight_counts` | db::with | 1 |
@@ -1573,6 +1577,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/core/view.rs::Hub::desk_moves_page` | db::desk_moves_page | 1 |
 | `desk/hub/landing/commit.rs::Hub::desk_change_sources` | db::ended_session | 1 |
 | `desk/hub/landing/left_over.rs::Hub::desk_waiting_copies` | db::desk_drop_kept | 1 |
+| `desk/hub/landing/machine_inbox.rs::Hub::desk_machine_inbox` | db::inbox_mark | 1 |
+| `desk/hub/landing/machine_inbox.rs::put` | db::inbox_change | 1 |
 | `desk/hub/landing/remote_item.rs::Hub::remote_drop` | db::desk_put_item | 1 |
 | `desk/hub/landing/trees.rs::Hub::desk_tree_dropped` | db::desk_put_kept | 1 |
 | `desk/hub/landing/trees.rs::Hub::desk_tree_ready` | db::desk_drop_kept | 1 |
@@ -1583,6 +1589,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/lead/feed.rs::Hub::desk_feed_save` | db::desk_save | 1 |
 | `desk/hub/lead/handoff.rs::Hub::desk_hand_on` | db::handoff | 1 |
 | `desk/hub/lead/handoff.rs::Hub::desk_hand_on_now` | db::handoff_continued | 1 |
+| `desk/hub/lead/inbox.rs::Hub::desk_inbox_closed` | db::inbox_settle | 1 |
+| `desk/hub/lead/inbox.rs::Hub::desk_inbox_closed` | db::inbox_settle_where | 1 |
 | `desk/hub/lead/risk_inbox.rs::Hub::desk_risk_inbox` | db::inbox_get | 1 |
 | `desk/hub/lead/run.rs::Hub::desk_lead_candidate` | db::ended_session | 1 |
 | `desk/hub/theirs/theirs.rs::Hub::theirs` | db::ended_session | 1 |
@@ -1611,6 +1619,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/hand_off_note.rs::record_insight` | db::insight_event | 1 |
 | `hub/inbox.rs::Hub::inbox_add` | db::inbox_put_folding | 1 |
 | `hub/inbox.rs::Hub::inbox_clear` | db::inbox_clear | 1 |
+| `hub/inbox.rs::Hub::inbox_done_said` | db::fold_key | 1 |
+| `hub/inbox.rs::Hub::inbox_done_said` | db::inbox_settle | 1 |
 | `hub/inbox.rs::Hub::inbox_list` | db::inbox_list | 1 |
 | `hub/inbox.rs::Hub::inbox_mark` | db::inbox_mark | 1 |
 | `hub/inbox.rs::Hub::inbox_restore` | db::inbox_restore | 1 |

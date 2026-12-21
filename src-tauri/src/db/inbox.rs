@@ -25,6 +25,9 @@ CREATE INDEX IF NOT EXISTS inbox_at ON inbox(at_ms);
 pub const INBOX_ARCHIVE_MS: u64 = 3 * 24 * 3600 * 1000;
 /// The most archived messages the window is handed, the newest first: older ones stay kept, only not listed.
 pub const ARCHIVE_SHOWN: usize = 500;
+/// The start of the id of Cue's own message about a machine (#1855, desk/hub/landing/machine_inbox.rs): one per
+/// machine, archived by Cue once what it says clears, never by itself after three days.
+pub const MACHINE_MSG: &str = "cue:machine:";
 
 /// One message in the Inbox (the inbox table).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -149,7 +152,8 @@ pub fn inbox_waits_on_you(m: &InboxMsg) -> bool {
 }
 
 /// Every message left in the Inbox three days (since it came, or since you restored it) archived by itself at `now`,
-/// but a question still waiting on you. The ids it moved.
+/// but a question still waiting on you and Cue's own message about a machine (it goes once the machine's fixed). The
+/// ids it moved.
 pub fn inbox_sweep(now: u64) -> Vec<String> {
     let before = now.saturating_sub(INBOX_ARCHIVE_MS);
     let old = with(|c| {
@@ -158,7 +162,7 @@ pub fn inbox_sweep(now: u64) -> Vec<String> {
         rows.collect::<rusqlite::Result<Vec<_>>>()
     })
     .unwrap_or_default();
-    let due = |m: &InboxMsg| m.done_ms.is_none() && m.restored_ms.unwrap_or(m.at_ms).max(m.at_ms) < before && !inbox_waits_on_you(m);
+    let due = |m: &InboxMsg| m.done_ms.is_none() && m.restored_ms.unwrap_or(m.at_ms).max(m.at_ms) < before && !inbox_waits_on_you(m) && !m.id.starts_with(MACHINE_MSG);
     let ids: Vec<String> = old.iter().filter_map(|d| serde_json::from_str::<InboxMsg>(d).ok()).filter(|m| due(m)).map(|m| m.id).collect();
     ids.into_iter()
         .filter(|id| {
@@ -287,10 +291,11 @@ mod tests {
         assert!(inbox_put(&lead("desk:p:1:0", "Release 0.2?", "")) && inbox_put(&lead("desk:p:2:0", "Release ready", "Ship it now? Or wait for #12.")));
         assert!(inbox_put(&lead("desk:p:3:0", "Release shipped", "What changed: see notes.md?x=1")));
         assert!(inbox_put(&lead("msg:s1:4:0", "Can I go on?", "")), "a session's question is a message: it archives");
+        assert!(inbox_put(&lead("cue:machine:box", "box is nearly out of disk space", "")), "Cue's own about a machine: it goes once fixed");
         let moved = inbox_sweep(now);
         assert_eq!(moved.iter().map(String::as_str).collect::<std::collections::BTreeSet<_>>(), ["desk:p:3:0", "msg:s1:4:0", "old"].into());
         let open: Vec<_> = inbox_list(now).into_iter().filter(|m| m.done_ms.is_none()).map(|m| m.id).collect();
-        assert_eq!(open, ["fresh", "desk:p:2:0", "desk:p:1:0"]);
+        assert_eq!(open, ["fresh", "desk:p:2:0", "desk:p:1:0", "cue:machine:box"]);
         assert!(inbox_get("old").unwrap().auto_archived && inbox_get("old").unwrap().read_ms.is_none(), "archived, not read");
         assert!(inbox_sweep(now).is_empty(), "once");
         // Restored: in the Inbox again for three days from now, then it goes again.
