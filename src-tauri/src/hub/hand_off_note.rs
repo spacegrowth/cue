@@ -470,6 +470,10 @@ mod tests {
         std::fs::write(&log3, prompt("2098-01-01T00:00:00.000Z", "tidy the notes") + &tool("2098-01-01T00:00:05.000Z", "e3", "Edit", "/r/HANDOFF.md")).unwrap();
         assert!(!notice_handoff_in("s3", log3.to_str().unwrap()));
         assert!(db::handoff("s3").is_none());
+        // Nor is a doc named for a hand-off written whole in normal work (#1854): no Continue, nothing for the Desk.
+        append(&log3, &tool("2098-01-01T00:00:07.000Z", "w3", "Write", "/r/docs/mac-security-handoff.md"));
+        assert!(!notice_handoff_in("s3", log3.to_str().unwrap()));
+        assert!(db::handoff("s3").is_none());
         std::env::remove_var("CUE_HOME");
         db::reset();
         std::fs::remove_dir_all(&dir).ok();

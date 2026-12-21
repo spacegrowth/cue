@@ -4,7 +4,7 @@
 use super::feed::Feed;
 use super::helper::{in_background, resumed_agent};
 use super::model::{Item, Turn};
-use super::queries::{is_handoff_note, HANDOFF_ASK_START};
+use super::queries::{is_cue_note, is_handoff_note, tells_to_hand_off, HANDOFF_ASK_START};
 use super::step_line::{outcome, result_text, step_of};
 use crate::logs::transcript::{content_blocks, cut, stamp};
 use serde_json::Value;
@@ -123,6 +123,10 @@ impl Feed {
         }
         // A local command (/rename, /model) and its output: no turn of work.
         if text.starts_with("<command-") || text.starts_with("<local-command") {
+            // /handoff typed (by you, or by Cue for a host with the skill): what it writes next is its note.
+            if text.contains("<command-name>/handoff</command-name>") {
+                self.handing_off = true;
+            }
             return ended;
         }
         self.close_open("");
@@ -133,6 +137,7 @@ impl Feed {
             self.note = None;
             self.note_calls.clear();
             self.prompted = (at, prompt.starts_with(HANDOFF_ASK_START));
+            self.handing_off = tells_to_hand_off(&prompt);
             self.answered = false;
         }
         self.turns.push(Turn::starting(at, prompt));
@@ -188,8 +193,15 @@ impl Feed {
                 return;
             }
         }
-        let asked = self.turns.last().is_some_and(|t| t.prompt.starts_with(HANDOFF_ASK_START));
-        if !self.helper && (tool == "Write" || (asked && matches!(tool, "Edit" | "MultiEdit"))) && is_handoff_note(file) {
+        // The hand-off skill run by the agent itself: handing off from here.
+        if tool == "Skill" && b.pointer("/input/skill").and_then(Value::as_str).is_some_and(|s| s == "handoff" || s.ends_with(":handoff")) {
+            self.handing_off = true;
+        }
+        // A note only when it's handing off, or Cue's own note's name (#1854): a doc named for a hand-off written in
+        // normal work ("docs/mac-security-handoff.md") isn't the session handing off.
+        let handing = self.handing_off;
+        let counts = handing || is_cue_note(file);
+        if !self.helper && counts && (tool == "Write" || (handing && matches!(tool, "Edit" | "MultiEdit"))) && is_handoff_note(file) {
             self.note_calls.insert(b.get("id").and_then(Value::as_str).unwrap_or("").to_string(), file.to_string());
         }
         self.push(step_of(b, at));

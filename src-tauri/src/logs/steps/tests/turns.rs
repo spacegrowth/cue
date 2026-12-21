@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// A name can be a note's (a session told to hand off may write docs/mac-security-handoff.md), but the name alone
+/// is no hand-off since #1854: a doc so named, written in normal work, set off Continue and the Desk's hand-off.
+/// Only Cue's own note's name counts whatever the turn.
 #[test]
 fn a_hand_off_note_is_known_by_its_name() {
     for yes in ["/r/HANDOFF.md", "handoff.md", "/r/docs/mac-security-handoff.md", "/r/handoff-2026-10-18.md", "/r/Hand-Off.MD", "/r/next_hand_off.md"] {
@@ -10,6 +13,47 @@ fn a_hand_off_note_is_known_by_its_name() {
     for no in ["/r/src/handoff.rs", "/r/handoff/notes.md", "/r/handoff/", "/r/HANDOFF.txt", "/r/README.md", ""] {
         assert!(!is_handoff_note(no), "{no}");
     }
+    for cue in ["/r/HANDOFF-3081f22f.md", "HANDOFF-s1.md"] {
+        assert!(crate::logs::steps::queries::is_cue_note(cue), "{cue}");
+    }
+    for not_cue in ["/r/HANDOFF.md", "/r/docs/mac-security-handoff.md", "/r/HANDOFF-2026-10-18.md", "/r/handoff-3081f22f.md"] {
+        assert!(!crate::logs::steps::queries::is_cue_note(not_cue), "{not_cue}");
+    }
+}
+
+#[test]
+fn a_prompt_tells_it_to_hand_off_only_by_its_first_words() {
+    for yes in ["hand off", "Hand off: write a short note", "handoff please", "/handoff", "Hand-off now.", "handoff."] {
+        assert!(crate::logs::steps::queries::tells_to_hand_off(yes), "{yes}");
+    }
+    for no in ["handoff.rs fails its test", "fix the handoff note bug", "write docs/mac-security-handoff.md", "handoffs are broken", ""] {
+        assert!(!crate::logs::steps::queries::tells_to_hand_off(no), "{no}");
+    }
+}
+
+/// #1854: a doc named for a hand-off, written in normal work, isn't the session handing off; the same doc written
+/// after /handoff, the hand-off skill, or a prompt telling it to hand off is.
+#[test]
+fn a_doc_named_for_a_hand_off_counts_only_when_its_session_hands_off() {
+    let call = |id: &str, tool: &str, input: &str| format!(r#"{{"type":"assistant","timestamp":"2026-10-04T10:00:05.000Z","message":{{"content":[{{"type":"tool_use","id":"{id}","name":"{tool}","input":{input}}}]}}}}"#);
+    let write = |id: &str, file: &str| call(id, "Write", &format!(r#"{{"file_path":"{file}"}}"#));
+    let result = |id: &str| format!(r#"{{"type":"user","timestamp":"2026-10-04T10:00:06.000Z","message":{{"content":[{{"type":"tool_result","tool_use_id":"{id}","content":"ok"}}]}}}}"#);
+    let user = |text: &str| format!(r#"{{"type":"user","timestamp":"2026-10-04T10:00:00.000Z","message":{{"content":"{text}"}}}}"#);
+    let note = |log: Vec<String>| feed_of(&log.join("\n")).note.map(|(p, _)| p);
+    let doc = "/r/docs/mac-security-handoff.md";
+    // Normal work: no hand-off, nor for HANDOFF.md.
+    assert_eq!(note(vec![user("review the mac security setup"), write("w1", doc), result("w1")]), None);
+    assert_eq!(note(vec![user("fix the handoff note bug"), write("w2", "/r/HANDOFF.md"), result("w2")]), None);
+    // Told to hand off, /handoff typed, or the skill run by the agent: its note.
+    assert_eq!(note(vec![user("hand off"), write("w3", doc), result("w3")]).as_deref(), Some(doc));
+    let typed = user(r"<command-message>handoff</command-message>\n<command-name>/handoff</command-name>");
+    assert_eq!(note(vec![user("go on"), typed.clone(), write("w4", doc), result("w4")]).as_deref(), Some(doc));
+    let skill = call("s1", "Skill", r#"{"skill":"handoff"}"#);
+    assert_eq!(note(vec![user("wrap up"), skill, write("w5", doc), result("w5")]).as_deref(), Some(doc));
+    // Cue's own note's name is the note it asked for, whatever the turn.
+    assert_eq!(note(vec![user("go on"), write("w6", "/r/HANDOFF-ab12cd34.md"), result("w6")]).as_deref(), Some("/r/HANDOFF-ab12cd34.md"));
+    // A prompt of yours after /handoff: back to normal work.
+    assert_eq!(note(vec![typed, user("now fix the test"), write("w7", doc), result("w7")]), None);
 }
 
 #[test]
@@ -29,7 +73,7 @@ fn a_hand_off_note_counts_when_written_whole_and_it_went_through() {
     assert_eq!(note(vec![call("w3", "Write", "/r/HANDOFF.md"), result("w3", "2026-10-04T10:00:06.000Z", true)]), None);
     assert_eq!(note(vec![call("w4", "Write", "/r/HANDOFF.md")]), None);
     // The newest one counts.
-    let two = note(vec![call("w5", "Write", "/r/HANDOFF.md"), result("w5", "2026-10-04T10:00:06.000Z", false), call("w6", "Write", "/r/b-handoff.md"), result("w6", "2026-10-04T10:00:09.000Z", false)]);
+    let two = note(vec![prompt("hand off"), call("w5", "Write", "/r/HANDOFF.md"), result("w5", "2026-10-04T10:00:06.000Z", false), call("w6", "Write", "/r/b-handoff.md"), result("w6", "2026-10-04T10:00:09.000Z", false)]);
     assert_eq!(two.map(|(p, _)| p).as_deref(), Some("/r/b-handoff.md"));
     // You gave it more to do after it: that note isn't where it stopped.
     assert_eq!(note(vec![call("w7", "Write", "/r/HANDOFF.md"), result("w7", "2026-10-04T10:00:06.000Z", false), prompt("now fix the test")]), None);

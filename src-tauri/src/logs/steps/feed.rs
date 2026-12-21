@@ -64,6 +64,9 @@ pub(super) struct Feed {
     pub(super) note: Option<(String, u64)>,
     /// Your latest prompt: when (by the log), and whether it was Cue's hand-off ask (HANDOFF_ASK_START).
     pub(super) prompted: (u64, bool),
+    /// Since your latest prompt it's handing off (#1854): that prompt was Cue's hand-off ask or told it to hand off,
+    /// or /handoff ran. Only then does a .md named for a hand-off count as its note (besides Cue's own note's name).
+    pub(super) handing_off: bool,
 }
 
 /// How far into a log to look for its first reply's context (the start a feed opened mid-file misses).
@@ -126,7 +129,7 @@ impl Feed {
 
     /// A feed reading `kind`'s log from `offset`, with nothing read yet. No file is touched.
     pub(super) fn blank(path: &str, kind: Kind, version: u64, offset: u64) -> Feed {
-        Feed { path: path.to_string(), meta: Meta::default(), kind, patches: HashMap::new(), offset, align: offset > 0, turns: Vec::new(), max_turns: MAX_TURNS, partial: offset > 0, version, generation: 0, used: Instant::now(), helper: false, ended_ms: 0, answered: false, last_line: (0, crate::sessions::quiet::Last::Result), helpers: Vec::new(), tokens: 0, failures: Vec::new(), last_reply: String::new(), codex_total: 0, note_calls: HashMap::new(), note: None, prompted: (0, false), max_helpers: MAX_HELPERS }
+        Feed { path: path.to_string(), meta: Meta::default(), kind, patches: HashMap::new(), offset, align: offset > 0, turns: Vec::new(), max_turns: MAX_TURNS, partial: offset > 0, version, generation: 0, used: Instant::now(), helper: false, ended_ms: 0, answered: false, last_line: (0, crate::sessions::quiet::Last::Result), helpers: Vec::new(), tokens: 0, failures: Vec::new(), last_reply: String::new(), codex_total: 0, note_calls: HashMap::new(), note: None, prompted: (0, false), handing_off: false, max_helpers: MAX_HELPERS }
     }
 
     /// A background agent's log, read from its start (it's small: one task).

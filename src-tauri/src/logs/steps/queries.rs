@@ -236,10 +236,27 @@ pub fn last_say(path: &str) -> Option<String> {
 }
 
 /// A hand-off note: a file named HANDOFF.md, or any .md whose name says hand-off ("handoff", "hand-off" or
-/// "hand_off", in any case), wherever it is. Only the name counts: another file in a handoff/ folder doesn't.
+/// "hand_off", in any case), wherever it is. Only the name counts: another file in a handoff/ folder doesn't. The
+/// name alone doesn't make it the session's hand-off: only one written while it hands off does (take.rs, #1854).
 pub fn is_handoff_note(path: &str) -> bool {
     let name = path.rsplit(['/', '\\']).next().unwrap_or("").to_lowercase();
     name.ends_with(".md") && ["handoff", "hand-off", "hand_off"].iter().any(|w| name.contains(w))
+}
+
+/// The name Cue's hand-off ask gives a session's note (hub/hand_off_note.rs note_file): HANDOFF- and the start of
+/// its id (up to 8 letters or digits), .md. Written, it's the note Cue asked for, whatever the turn (#1854).
+pub(super) fn is_cue_note(path: &str) -> bool {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or("");
+    name.strip_prefix("HANDOFF-").and_then(|n| n.strip_suffix(".md")).is_some_and(|id| (1..=8).contains(&id.len()) && id.chars().all(|c| c.is_ascii_alphanumeric()))
+}
+
+/// A prompt that tells the session to hand off (#1854): Cue's hand-off ask, or one of yours that starts "hand off",
+/// "hand-off", "handoff" or "/handoff" as its own word ("Hand off to a fresh session", not "handoff.rs fails").
+pub(super) fn tells_to_hand_off(prompt: &str) -> bool {
+    let p = prompt.trim_start().to_lowercase();
+    ["hand off", "hand-off", "handoff", "/handoff"].iter().filter_map(|w| p.strip_prefix(w)).any(|rest| {
+        rest.is_empty() || rest == "." || rest.starts_with(char::is_whitespace) || rest.starts_with(". ") || rest.starts_with([':', ',', '!', '?', ';'])
+    })
 }
 
 /// Your latest prompt in a session's log: when, by its clock (0: none read), and whether it was Cue's hand-off ask.
@@ -256,7 +273,8 @@ pub fn ask_answered(path: &str) -> bool {
 }
 
 /// The hand-off note the session wrote itself, if its last work did: its newest Write of a hand-off note
-/// (`is_handoff_note`) that went through, with no prompt of yours after it. Its path as the log names it
+/// (`is_handoff_note`) that went through, with no prompt of yours after it, written while handing off (Cue's ask,
+/// /handoff, or told to) or under Cue's own note's name (#1854). Its path as the log names it
 /// (on the session's machine: a string to pass on, never looked up here), and when, by the log's clock.
 pub fn handoff_note(path: &str) -> Option<(String, u64)> {
     caught_up(path, |feed, _| {
