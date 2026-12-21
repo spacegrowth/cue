@@ -115,6 +115,34 @@ fn an_unescaped_html_value_goes_back_to_its_holder_at_done_not_at_landing() {
     assert!(landed_check.exists(), "checked in the line this time");
 }
 
+/// #1852: the brief promises the HTML escape test at DONE on every Desk on Cue, so it's one of Cue's own quick checks,
+/// not only a step a Desk saved. A Desk with no check steps of its own still sends an unescaped value back at DONE.
+#[test]
+fn cues_own_quick_checks_send_an_unescaped_html_value_back_at_done_with_no_step_saved() {
+    use crate::desk::hub::landing::install::{CUE_QUICK, HTML_CHECK};
+    assert!(CUE_QUICK.contains(&HTML_CHECK), "beside the code check in Cue's quick checks");
+    let w = World::new();
+    let (_, dir, project, _, _, _) = in_cue_passed(&w);
+    let landed_check = w.home().join("landing-check-seen.txt");
+    // Cue's quick checks as the app gives them, the build and the code check stood in for (no cargo here).
+    quick(&w, vec![format!("[Build check] echo x >> '{}'", landed_check.display()), "[Code check] true".to_string(), HTML_CHECK.to_string()]);
+    with_escape_test(&dir);
+    let start = head(&dir);
+    let (footer, fh) = another(&w, &project, "Footer");
+    let copy = copy_of(&w, &project, "Footer");
+    std::fs::write(copy.join("ui/footer.js"), "const footer = (it) => `<b>${it.title}</b>`;\n").unwrap();
+    ends(&w, &fh, &format!("Fixed.\nDONE: #{footer}"));
+    tick(&w);
+    assert_eq!(head(&dir), start, "nothing landed");
+    assert!(!landed_check.exists(), "sent back at DONE: the landing line's checks never ran on it");
+    back_from(&w, &project, "Footer", &footer, &fh, "HTML escaped");
+    assert!(sent_to(&w, &fh).join("\n").contains("ui/footer.js"), "{:?}", sent_to(&w, &fh));
+    std::fs::write(copy.join("ui/footer.js"), "const footer = (it) => `<b>${esc(it.title)}</b>`;\n").unwrap();
+    ends(&w, &fh, &format!("Escaped.\nDONE: #{footer}"));
+    tick(&w);
+    assert_eq!(subject(&dir, "HEAD"), format!("Footer (#{footer})"), "{}", item(&w, &project, "Footer"));
+}
+
 /// Main in `dir` with Cue's HTML escape test and an escaper in its window, committed.
 fn with_escape_test(dir: &std::path::Path) {
     std::fs::create_dir_all(dir.join("tests")).unwrap();

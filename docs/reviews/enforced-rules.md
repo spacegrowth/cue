@@ -725,7 +725,8 @@ guards the break that made it.
    (`core/members.rs:171`) is still there but nothing hands it a route to ask about. The sentence should go, and the
    unused question with it. Worth a look at the same time: the Away rule "Pulling in a session that isn't on the
    Desk" is off by default, and I found no code that holds the lead to it.
-2. **The check-at-DONE promise is made in three places, not one.** The brief (`desk/copies.rs:84`), the Desk-item
+2. **The check-at-DONE promise is made in three places, not one.** (Done in #1852: `html_escape` is now one of
+   Cue's own quick checks beside the code check, `landing/install.rs` `CUE_QUICK`.) The brief (`desk/copies.rs:84`), the Desk-item
    skill, and the top of `landing/code_first.rs` all say Cue checks "no value unescaped in the window's HTML" at
    DONE. Nothing runs `tests/html_escape.test.js`: not the window check (`desk/lands.rs:117`), not Cue's own quick
    checks (`landing/install.rs:54`), not `tests/run.sh card`. Make the promise true rather than soften it: an

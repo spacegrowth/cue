@@ -14,6 +14,13 @@ const LOG_LINES: usize = 40;
 /// Cue's code check as a step of a landing's check, as scripts/full-run.sh runs it.
 pub(crate) const CODE_CHECK: &str = "[Code check] cd src-tauri && cargo run -q -p xtask -- check";
 
+/// Cue's window-escaping check as a step (#1852): no value put into the window's HTML unescaped, as every Desk item's
+/// brief, the Desk-item skill and code_first.rs say Cue checks at DONE.
+pub(crate) const HTML_CHECK: &str = "[HTML escaped] node tests/html_escape.test.js";
+
+/// Cue's own quick checks but the build, beside it in `quick`: the code check and the window-escaping check.
+pub(crate) const CUE_QUICK: [&str; 2] = [CODE_CHECK, HTML_CHECK];
+
 /// The app's own installer: self_install.rs.
 struct AppInstaller;
 
@@ -49,14 +56,16 @@ impl Installer for AppInstaller {
         (crate::desk::hub::lead::checks::builds_this_cue(repo) && crate::desk::hub::landing::partial_build::cue_buildable(repo)).then(|| crate::desk::hub::landing::tree_files::check_steps_on(repo, commit, &steps, &|_| {}).map_err(|e| format!("{}\n{}", e.why, e.said).trim().to_string()))
     }
 
-    /// Cue's own source (#1380): its Rust built and its code check (the code inventory, the size limits, the rules
-    /// scripts/full-run.sh's "code check" step runs), so a landing never leaves main unbuilt or failing that check.
+    /// Cue's own source (#1380): its Rust built, its code check (the code inventory, the size limits, the rules
+    /// scripts/full-run.sh's "code check" step runs) and its window-escaping check (#1852), so a landing never leaves
+    /// main unbuilt or failing either check.
     fn quick(&self, repo: &str) -> Vec<String> {
         if !(crate::desk::hub::lead::checks::builds_this_cue(repo) && crate::desk::hub::landing::partial_build::cue_buildable(repo)) {
             return Vec::new();
         }
         // Named apart from a project step called "Build": a step that passed on this tree isn't run again (#1127).
-        vec![crate::desk::hub::landing::partial_build::cue_build(repo).replacen("[Build]", "[Build check]", 1), CODE_CHECK.to_string()]
+        let build = crate::desk::hub::landing::partial_build::cue_build(repo).replacen("[Build]", "[Build check]", 1);
+        std::iter::once(build).chain(CUE_QUICK.iter().map(|s| s.to_string())).collect()
     }
 
     /// Cue's own repository is checked before a landing (the step 1 check, docs/desk-landing-design.md part 7): its
