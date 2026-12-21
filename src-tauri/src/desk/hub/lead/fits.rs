@@ -51,6 +51,7 @@ const BASIC: &[(&str, &str)] = &[
     ("see", "SEE: #<id> | <what the owner sees when it's done> | done when: <the check>"),
     ("done", "DONE: #<id>"),
     ("ask", "ASK: <question> | choices: <A> / <B>"),
+    ("rename", "RENAME: <session or #<n>> -> <new name>"),
 ];
 
 /// The other forms, each with the moment it fits.
@@ -126,13 +127,13 @@ mod tests {
         forms(m).into_iter().map(|(k, _)| k).collect()
     }
 
-    const ALWAYS: [&str; 6] = ["route", "note", "item", "see", "done", "ask"];
+    const ALWAYS: [&str; 7] = ["route", "note", "item", "see", "done", "ask", "rename"];
 
     #[test]
     fn a_quiet_desk_gets_only_the_basic_lines() {
         assert_eq!(keys(&Moment::default()), ALWAYS.to_vec());
         let lines: Vec<String> = forms(&Moment::default()).into_iter().map(|(_, l)| l).collect();
-        for word in ["ROUTE: #<id>", "NOTE: #<id>", "ITEM: ", "SEE: #<id>", "DONE: #<id>", "ASK: "] {
+        for word in ["ROUTE: #<id>", "NOTE: #<id>", "ITEM: ", "SEE: #<id>", "DONE: #<id>", "ASK: ", "RENAME: "] {
             assert!(lines.iter().any(|l| l.starts_with(&format!("- {word}"))), "{word} in {lines:?}");
         }
     }

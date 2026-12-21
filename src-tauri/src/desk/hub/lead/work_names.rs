@@ -48,7 +48,7 @@ pub(crate) fn moved_on(st: &Store) -> Vec<(String, String, String, String)> {
     }
     st.sessions
         .iter()
-        .filter(|s| !s.item_no.is_empty() && !s.name.is_empty() && st.desk.lead_of(&s.origin.session_id).is_none())
+        .filter(|s| !s.item_no.is_empty() && !s.name.is_empty() && !s.you_named && st.desk.lead_of(&s.origin.session_id).is_none())
         .filter_map(|s| {
             let sid = s.origin.session_id.as_str();
             if working(st, sid).any(|i| i.id == s.item_no) {

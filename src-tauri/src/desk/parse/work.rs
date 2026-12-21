@@ -37,8 +37,19 @@ pub(super) fn work_line(word: &str, body: &str) -> Option<Line> {
         "MOVE" => crate::desk::move_desk::parse(body),
         "SHOW" => show(body),
         "RUN AGAIN" => run_again(body),
+        "RENAME" => rename(body),
         _ => None,
     }
+}
+
+/// `RENAME: <session> -> <new name>` (or → / =>), a why after a "|" left out (#1849): Line::Rename. Quotes or
+/// backticks around either side go; neither may be empty.
+fn rename(body: &str) -> Option<Line> {
+    let (head, _) = body.split_once(" | ").unwrap_or((body, ""));
+    let (who, name) = ["->", "→", "=>"].iter().find_map(|a| head.split_once(a))?;
+    let bare = |s: &str| s.trim().trim_matches(['`', '*', '"', '“', '”', '\'']).trim().to_string();
+    let (who, name) = (bare(who), bare(name));
+    (!who.is_empty() && !name.is_empty() && !who.starts_with('<') && !name.starts_with('<')).then_some(Line::Rename { who, name })
 }
 
 /// `INSTALL: main`, `INSTALL: main | why: …` or a plain `INSTALL:` (#867): Line::Install; `INSTALL: #<id>` is RUN

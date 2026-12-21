@@ -21,6 +21,7 @@ pub(crate) use item_said::{item_said, reused_answer};
 mod new_ids;
 mod routing;
 mod show;
+mod rename_said;
 use new_ids::{new_or_canon, with_new};
 use routing::{copy_line, route_line};
 use show::{rules_said, show_said};
@@ -293,6 +294,7 @@ fn work_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, (repos, loops
             let id = new_or_canon(st, &id, r.last_new.as_deref());
             r.answers.push(crate::desk::move_desk::move_said(st, project, name, lsid, &id, &to, &why, now, fx));
         }
+        Line::Rename { who, name } => r.answers.extend(rename_said::rename_said(st, project, lsid, &who, &name, fx)),
         // Read for any session (any_session_said), or a holder's (heard.rs).
         Line::Designs { .. } | Line::Preview { .. } | Line::IfPicked { .. } | Line::Picked { .. } | Line::ToLead { .. } | Line::Check { .. } | Line::NotDone { .. } | Line::PeerAsk { .. } | Line::PeerReply { .. } | Line::PeerChoice { .. } => {}
         // Read already (item_line_said).

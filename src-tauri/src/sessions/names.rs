@@ -27,6 +27,14 @@ impl Sessions {
     pub fn cue_named(&mut self, session_id: &str) {
         if let Some(s) = self.0.get_mut(session_id) {
             s.cue_name = s.name.clone();
+            s.you_named = false;
+        }
+    }
+
+    /// The name it goes by now is one you gave it (#1849): items it's put to keep it.
+    pub fn you_named(&mut self, session_id: &str) {
+        if let Some(s) = self.0.get_mut(session_id) {
+            s.you_named = true;
         }
     }
 

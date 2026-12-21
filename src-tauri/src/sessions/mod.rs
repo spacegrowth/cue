@@ -140,6 +140,10 @@ pub struct Session {
     /// it's put to renames it for that item's work; a name you (or its agent) gave it is kept.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub cue_name: String,
+    /// Its name is one you gave it (✎, or the Desk lead's RENAME: on your word, #1849), not Cue's for an item: the
+    /// items it's put to never rename it. Cue's own name for an item (`cue_named`) clears it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub you_named: bool,
     /// A rename Cue typed into Claude Code, until its list shows it: the name, and by when it must.
     #[serde(skip)]
     pub rename_check: Option<(String, u64)>,

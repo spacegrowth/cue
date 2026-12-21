@@ -14,6 +14,9 @@ impl Hub {
     pub fn rename(&self, session_id: &str, name: &str) -> Result<String, String> {
         let name = clean_name(name);
         let (harness, state, origin) = self.write(|st| st.sessions.set_name(session_id, &name)).ok_or("that session is gone")?;
+        // Yours from here on (#1849): an item it's put to never renames it. Cue's own renames for an item clear this
+        // straight after (`cue_named`).
+        self.write(|st| st.sessions.you_named(session_id));
         self.desk_lead_renamed(session_id, &name);
         // The items it holds or held say its new name too (#1722), so a closed holder isn't shown by its old one.
         self.desk_holder_renamed(session_id);
