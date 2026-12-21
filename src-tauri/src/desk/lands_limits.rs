@@ -1,8 +1,9 @@
 //! A Desk's limits (#1551): numbers Cue waits or stops on, each the Desk's own setting, saved with how work lands
 //! (`project.lands.<desk>`), shown in its settings under Limits and in its lead's <desk> block. Each starts at the value
 //! Cue always had. Readers: free disk a machine needs for a new session (desk/hub/landing/health.rs), how long a
-//! queued item waits for its session (desk/hub/turn/queue.rs), the size from which a cold session takes no new work
-//! (desk/hub/lead/run.rs), how many idle sessions stay open (hub/close_cold.rs), how long a quiet session takes to count as stuck (desk/hub/stall/stuck.rs), how long an item's
+//! queued item waits for its session (desk/hub/turn/queue.rs), the size from which a fresh session is cheaper (a cold
+//! session takes no new work, desk/hub/lead/run.rs; a holder or the lead is compacted, hub/cache_tick.rs) and the
+//! size a holder is compacted at whatever its cache (hub/cache_tick.rs), how many idle sessions stay open (hub/close_cold.rs), how long a quiet session takes to count as stuck (desk/hub/stall/stuck.rs), how long an item's
 //! finishing may sit still before the lead is told and how long a step of a check or after landing may run (#1580:
 //! desk/hub/lead/feed.rs, desk/lands.rs `caps_for`), the full run's
 //! quiet wait and time limit on another machine (desk/hub/landing/full_run.rs), and when item copies' shared build
@@ -30,7 +31,12 @@ pub struct Limit {
 
 pub const NEW_SESSION_DISK: Limit = Limit { key: "new_session_disk_gb", label: "Free disk for a new session", unit: "GB", default: 10, min: 1, max: 200, by: 5, help: "A machine with less free takes no new session; its items go to the next machine or wait.", lead: "no new session on a machine under {} free" };
 pub const QUEUE_WAIT: Limit = Limit { key: "queue_wait_min", label: "A queued item waits", unit: "minutes", default: 20, min: 1, max: 240, by: 5, help: "For the busy session it's next for; then a fresh session takes it.", lead: "a queued item waits {} for its busy session, then goes to new" };
-pub const COLD_MAX: Limit = Limit { key: "cold_max_k", label: "Too big for new work", unit: "k", default: 200, min: 50, max: 1000, by: 25, help: "A session this size or bigger whose cache ran out takes no new work: waking it costs more than a fresh one.", lead: "a session of {}+ whose cache ran out (cold) takes no new work" };
+/// The size past which a fresh session is cheaper than waking an old one (#1291, #1853): its one value is read where a
+/// cold session takes no new work (desk/hub/lead/run.rs, hub/close_cold.rs), where a holder or the lead is compacted
+/// as its cache runs out, and where the lead is compacted whatever its cache (hub/cache_tick.rs desk_role).
+pub const COLD_MAX: Limit = Limit { key: "cold_max_k", label: "A fresh session is cheaper from", unit: "k", default: 200, min: 50, max: 1000, by: 25, help: "From this size, waking a session costs more than starting a fresh one: one whose cache ran out takes no new work, one holding an item is compacted in place as its cache runs out, and the lead is compacted in place at once.", lead: "fresh session cheaper from {}" };
+/// The size at which a session holding an item is compacted in place whatever its cache (#1291, hub/cache_tick.rs).
+pub const COMPACT_AT: Limit = Limit { key: "compact_at_k", label: "A holder is compacted at", unit: "k", default: 400, min: 100, max: 2000, by: 25, help: "A session holding an item is compacted in place once it reaches this size, its cache warm or not.", lead: "holders compact at {}" };
 /// Idle sessions a Desk keeps open (#1715): past it, the longest idle close (hub/close_cold.rs `over_cap`).
 pub const IDLE_MAX: Limit = Limit { key: "idle_max", label: "Idle sessions kept open", unit: "sessions", default: 12, min: 3, max: 50, by: 1, help: "Past this many, the longest idle close by themselves (never one at work or asking you); an item to check keeps its place, and Send back reopens its session.", lead: "{} idle at most" };
 pub const STUCK: Limit = Limit { key: "stuck_after_min", label: "Stuck after", unit: "minutes", default: 20, min: 5, max: 240, by: 5, help: "A session at work that writes nothing this long counts as stuck, and the lead is told.", lead: "a holder silent for {} is stuck" };
@@ -43,7 +49,7 @@ pub const COPIES_CAP: Limit = Limit { key: "copies_cap_gb", label: "Shared build
 pub const COPIES_LOW: Limit = Limit { key: "copies_low_gb", label: "Clear them when free is under", unit: "GB", default: 20, min: 1, max: 500, by: 5, help: "Under this free on a machine's disk, they're cleared whatever their size.", lead: "or any size under {} free" };
 
 /// Every limit, in Settings' order.
-pub const ALL: [&Limit; 12] = [&NEW_SESSION_DISK, &QUEUE_WAIT, &COLD_MAX, &IDLE_MAX, &STUCK, &LANDING_STUCK, &STEP_CAP, &STEPS_CAP, &FULL_QUIET, &FULL_LIMIT, &COPIES_CAP, &COPIES_LOW];
+pub const ALL: [&Limit; 13] = [&NEW_SESSION_DISK, &QUEUE_WAIT, &COLD_MAX, &COMPACT_AT, &IDLE_MAX, &STUCK, &LANDING_STUCK, &STEP_CAP, &STEPS_CAP, &FULL_QUIET, &FULL_LIMIT, &COPIES_CAP, &COPIES_LOW];
 
 impl Limit {
     /// The number in `v`, when it's in range.
