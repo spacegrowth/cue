@@ -56,7 +56,8 @@ fn answer(w: &World, id: &str, question: &str, choice: &str) {
 /// item `id` to cue-teams (`h`). Its (id, question).
 fn asked_before(w: &World, project: &str, d: &str, h: &str, id: &str) -> (String, String) {
     let u = crate::desk::hub::core::members::UseAsk { lead: d.into(), project: project.into(), sid: h.into(), name: "cue-teams".into(), item: id.into(), to: "cue-teams".into(), after: None, why: "it made the header".into() };
-    w.hub().desk_ask_first(vec![u]);
+    let q = "Use cue-teams for #".to_string() + id + " Header jumps? It isn't on the Desk: yes adds it, and the item goes to it.";
+    w.hub().desk_ask(d, project, &q, &["Yes, add it to the Desk".to_string(), "No".to_string()], Some(&u), None);
     w.settle();
     asks(w, d).into_iter().find(|(_, q)| q.starts_with("Use cue-teams")).expect("the card")
 }
@@ -87,6 +88,30 @@ fn a_route_to_a_session_off_the_desk_adds_it_at_once_with_undo() {
     assert!(!crate::db::desk_members().contains(&(project.clone(), h.clone())), "saved off");
     assert!(sent_to(&w, &d).iter().any(|t| t.starts_with("The user undid: Added cue-teams to the Desk")), "{:?}", sent_to(&w, &d));
     assert!(w.hub().desk_undo(call["id"].as_str().unwrap()).is_err(), "undone once");
+}
+
+/// While you're away with "Pulling in a session that isn't on the Desk" off (its default), the lead's route to one is
+/// refused and the item stays put (#1851); with that rule on, the route adds it as when you're here.
+#[test]
+fn while_away_a_route_off_the_desk_waits_unless_the_rule_lets_the_lead_pull_it_in() {
+    let w = World::new();
+    let (h, project, d) = off_desk(&w);
+    w.hub().desk_away_set(&project, &json!({ "on": true, "budget": null, "rules": {} })).unwrap();
+    w.settle();
+    ends(&w, &d, "ITEM: bug | Header jumps | done when: it stays put\nROUTE: #new -> cue-teams | why: it made the header");
+    let it = header(&w, &project);
+    let id = it["id"].as_str().unwrap().to_string();
+    assert_eq!(it["state"], "new", "{it}");
+    assert_eq!(members(&w, &project), vec![d.clone()], "not pulled in");
+    let refused = format!("Refused: #{id} can't go to cue-teams: it isn't on the Desk");
+    let told = sent_to(&w, &d).into_iter().chain([w.hub().desk_summary(&project, &d, false).0]).any(|t| t.contains(&refused));
+    assert!(told, "the lead is told why: {:?}", sent_to(&w, &d));
+
+    w.hub().desk_away_set(&project, &json!({ "on": true, "budget": null, "rules": { "outside": true } })).unwrap();
+    w.settle();
+    ends(&w, &d, &format!("ROUTE: #{id} -> cue-teams | why: it made the header"));
+    assert_eq!(members(&w, &project), vec![d.clone(), h.clone()]);
+    assert_eq!(header(&w, &project)["holder"]["name"], "cue-teams");
 }
 
 /// A card from before #1747 still works: yes adds the session and routes.

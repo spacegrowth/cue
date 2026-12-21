@@ -273,6 +273,13 @@ pub(crate) fn flag(model: &str) -> String {
     if model.is_empty() || model.eq_ignore_ascii_case(DEFAULT) || !plain(model) { String::new() } else { format!("--model {model}") }
 }
 
+/// Claude Code's models in `list` (value, label), as the lead names them on a route (#1851): " Claude Code's models
+/// here: fable, opus, sonnet, haiku.", its own pick left out; "" while the list isn't read yet.
+fn models_line(list: Option<Vec<(String, String)>>) -> String {
+    let names: Vec<String> = list.unwrap_or_default().into_iter().map(|(v, _)| v).filter(|v| !v.eq_ignore_ascii_case(DEFAULT)).collect();
+    if names.is_empty() { String::new() } else { format!(" Claude Code's models here: {}.", names.join(", ")) }
+}
+
 /// What the lead reads of the Desk's default in its <desk> block, with how to pick another. A Pi lead's new sessions
 /// are Pi (#1680): a Claude default isn't theirs, and with none they start on Pi's own default (#1709). A Codex lead's
 /// are Codex (#1713), on Codex's models.
@@ -289,7 +296,7 @@ pub(crate) fn lead_line(desk: &str, agent: crate::hosted::Agent) -> String {
         return format!("New sessions are Pi and start on: {now}. Name another on a route to new with | model: <provider/model>, as pi --list-models names it.");
     }
     let now = if d.is_empty() { "Claude Code's own pick".to_string() } else { d };
-    format!("New sessions start on: {now} (the Desk's default; name another on a route to new with | model: <name>).")
+    format!("New sessions start on: {now} (the Desk's default; name another on a route to new with | model: <name>).{}", models_line(listed()))
 }
 
 #[cfg(test)]

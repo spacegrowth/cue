@@ -53,6 +53,12 @@ pub(crate) fn on_desk(st: &Store, desk: &str, sid: &str) -> bool {
     desk_sids(st, desk).iter().any(|s| s == sid)
 }
 
+/// Whether Desk `desk`'s Away is in force with rule `key` switched off: that call stays the owner's till they're back.
+pub(crate) fn away_keeps(st: &Store, desk: &str, key: &str) -> bool {
+    let a = Away::read(st, desk);
+    a.active() && !a.rules.get(key).and_then(Value::as_bool).unwrap_or(false)
+}
+
 /// Whether Desk `desk`'s Away is on and in force at `now` (not past its end time or budget).
 pub(crate) fn away_in_force(st: &Store, desk: &str) -> bool {
     saved(desk).get("on").and_then(Value::as_bool).unwrap_or(false) && Away::read(st, desk).active()
