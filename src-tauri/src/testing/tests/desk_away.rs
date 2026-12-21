@@ -38,7 +38,7 @@ fn away_mode_turns_on_tells_the_lead_has_no_end_time_and_turns_off() {
     assert_eq!(desk(&w, &project)["away"], v);
     let s = summary(&w, &project);
     assert!(s.contains("The owner is away, with a $20.00 budget") && !s.contains("away until"), "{s}");
-    assert!(s.contains("- Route, split and merge items; wake or start sessions (up to 3 new)") && s.contains("DECIDED: <what you chose> — <why>"), "{s}");
+    assert!(s.contains("- Route, split and merge items; wake or start sessions\n") && !s.contains("new sessions while the owner is away") && s.contains("DECIDED: <what you chose> — <why>"), "{s}");
     let may = s.split("Don't write ASK").next().unwrap();
     assert!(!may.contains("'How' questions") && !may.contains("'What' questions"), "switched off: not decided alone: {s}");
     assert!(s.contains("- Picking a mock") && s.contains("- 'What' questions") && s.contains("don't ASK about it"), "{s}");
@@ -206,9 +206,9 @@ fn away_keeps_its_limits_honest_a_zero_budget_is_none_routing_off_starts_nothing
     // $0 is no budget: Away doesn't end before it begins.
     let v = w.hub().desk_away_set(&project, &json!({ "on": true, "until": null, "budget": 0, "rules": { "route": false } })).unwrap();
     assert_eq!((v["budget"].clone(), v["active"].clone()), (json!(null), json!(true)), "{v}");
-    // Routing off: no word about starting sessions.
+    // Routing off: routing waits for the owner.
     let s = summary(&w, &project);
-    assert!(s.contains("with no budget set") && !s.contains("new sessions while the owner is away"), "{s}");
+    assert!(s.contains("with no budget set") && s.split("These stay the owner's").nth(1).is_some_and(|w| w.contains("- Route, split and merge items")), "{s}");
 
     // Ended by its budget at the lead's turn end; a rule changed after (same budget): still ended, the lead not told
     // "paused" again.

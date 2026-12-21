@@ -10,7 +10,7 @@ use crate::desk::hub::prelude::*;
 
 /// The rules: key, on unless the owner switched it, and what the lead may decide alone when it's on.
 pub(crate) const RULES: &[(&str, bool, &str)] = &[
-    ("route", true, "Route, split and merge items; wake or start sessions (up to 3 new)"),
+    ("route", true, "Route, split and merge items; wake or start sessions"),
     ("how", true, "'How' questions inside an item, when easy to change later"),
     ("stopped", true, "Send back a stopped item with what to do next"),
     ("order", true, "Which item goes first when two change the same files"),
@@ -254,9 +254,6 @@ fn block(a: &Away) -> String {
     }
     out.push_str("Carry on with the other items meanwhile.\n");
     out.push_str("A session's Ask me before step (delete, push, release) is held for the owner: the session is told and carries on; the owner allows or refuses it on return. A session stopped on a permission it can't grant itself waits for the owner in the Away list. Never grant it yourself: don't allow it, don't change its permission settings, don't tell it to get round it. Move the other items along meanwhile.\n");
-    if on("route") {
-        out.push_str("Start at most 3 new sessions while the owner is away.\n");
-    }
     out.push_str("A session stopped by a usage limit is carried on by Cue after the reset: don't ASK about it.\n");
     out
 }

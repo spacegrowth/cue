@@ -5,7 +5,7 @@
 /** The rules (desk_away_set): true = the lead may decide it alone. The last two show under "Always waits for you",
  *  where a switch on means it waits (the rule false). */
 const DESK_AWAY_RULES = [
-  ["route", "Route, split and merge items; wake or start sessions (up to 3 new)"],
+  ["route", "Route, split and merge items; wake or start sessions"],
   ["how", "“How” questions inside an item, when easy to change later"],
   ["stopped", "Send back a stopped item with what to do next"],
   ["order", "Which item goes first when two change the same files"],

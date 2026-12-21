@@ -25,8 +25,7 @@ give it an end time ("until 18:00"). When that time comes, away mode ends and th
 
 ## What the lead may decide alone
 
-1. **Routing**, as today: route, re-route, split, merge, wake a cold session, start a new session (up to 3 new
-   while away).
+1. **Routing**, as today: route, re-route, split, merge, wake a cold session, start a new session.
 2. **"How" questions inside an item**, when either answer is easy to change later: a name, a layout detail, which of
    two equal approaches. It answers the session and writes `DECIDED: #id <what> — <why>`.
 3. **A stopped item**: send it back with what to do next, or route it on.
