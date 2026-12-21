@@ -199,3 +199,13 @@ with the lead stays as it is; only the "To <session>" and "From <session>" bands
   run…"); a fact question such as "when will you push it?" still goes.
 - The window: bands with the lead are a deeper moss with a filled tile; bands between sessions are grey with an
   outlined tile. The line after a thread says "the lead was told", "sent to you" or "went to the lead".
+
+## A session's messages with its lead, in its own chat (#1847)
+
+- Why they didn't show: on the item's page, a reply to one of Cue's nudges ("Done?") goes to Activity whole (#1644),
+  and its TO LEAD band went with it; and the lead's NOTE, like every message of Cue's in a Desk chat, went to Activity.
+  So a session that wrote to the lead while answering a nudge showed neither its message nor the answer.
+- Now a reply with a TO LEAD or ASK ITEM stays in the chat, whatever it answered. The lead's NOTE is the lead's band,
+  "From <lead> → <session>", the item, the words, "<session> answers it below", on the item's page and the Board alike
+  (and still Cue's line in the Desk's Activity, which keeps every message Cue passed to a session).
+  A NOTE that answered the session's TO LEAD isn't drawn again: it's under that band as "<lead> replied".

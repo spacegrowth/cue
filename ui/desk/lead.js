@@ -146,10 +146,51 @@ function deskRelayRowHtml(c, sid, e, n) {
   // to the asker is an empty mark: the asker's band has it under its question.
   const pask = deskPeerAskRow(sid, e);
   if (pask != null) return pask || `<i hidden data-ask-back></i>`;
+  // The lead's NOTE to this session (#1847): the lead's band; one that answered its TO LEAD is under that band instead.
+  const note = deskLeadNoteRow(sid, e);
+  if (note != null) return note || `<i hidden data-note-back></i>`;
   const relay = e?.role === "you" && deskRelayBands(sid, e);
   if (!relay) return null;
   const yours = deskRelaySplit(e.text)?.yours;
   return yours ? relay + chatYouHtml(c, { ...e, text: yours }, n) : relay;
+}
+/** How the lead's NOTE reaches its holder (desk/hub/turn/route.rs note): "[For your teammate <name>: ]Note from <the
+ *  Desk lead | the lead of the <name> Desk> on Desk item #<id> (<title>[, <stage>]): <words>", then Cue's own lines. */
+const DESK_NOTE_GOT = /^(?:For your teammate .+?: )?Note from (the Desk lead|the lead of the (.+?) Desk) on Desk item #([\w.-]+) \(/;
+/** Cue's lines after the lead's words in a NOTE (desk/mod.rs not_done_words, landing/trees.rs wait_words): not its words. */
+const DESK_NOTE_TAIL = /\n+(?:If there's more to do on it after all|It waits for a free copy of )[\s\S]*$/;
+/** The lead's NOTE `e` in session `sid`'s chat (#1847): { id, words, d (its lead's Desk) }; null for any other message. */
+function deskLeadNoteOf(sid, e) {
+  if (e?.role !== "you" || isDeskLead(sid)) return null;
+  const t = String(e.text || "").replace(/^\s*<desk\b[\s\S]*?<\/desk>\s*/, "").trim();
+  const m = DESK_NOTE_GOT.exec(t);
+  if (!m) return null;
+  const desks = state.desk?.projects || [], id = m[3].toLowerCase(), it = deskPeerAskItem(id);
+  // Past its title (the item's own, so a title with "): " in it is read whole) and stage, to the words.
+  let rest = t.slice(m[0].length);
+  if (it?.title && rest.startsWith(it.title)) rest = rest.slice(it.title.length);
+  const cut = rest.indexOf("): ");
+  if (cut < 0) return null;
+  const words = rest.slice(cut + 3).replace(DESK_NOTE_TAIL, "").trim();
+  const d = m[2] ? desks.find((x) => deskName(x).toLowerCase() === m[2].toLowerCase()) : desks.find((x) => (x.items || []).some((i) => deskIdIs(i, id)));
+  return words ? { id, words, d: d || deskForSession(sid), title: it?.title || "" } : null;
+}
+/** The lead's NOTE `e` in session `sid`'s chat, on the Board and on its item's page alike (#1847): the lead's band (the
+ *  deeper moss, #1824), "From <lead> → <this session>", the item, the words, "<this session> answers it below". ""
+ *  when it answered a TO LEAD of this session's on that item: its words are under that band (deskToLeadBand) already.
+ *  null for any other message. */
+function deskLeadNoteRow(sid, e) {
+  const n = deskLeadNoteOf(sid, e);
+  if (!n) return null;
+  const w = deskBandWords(n.words);
+  const answered = (state.desk?.projects || []).flatMap((d) => d.bands || [])
+    .some((b) => b.kind === "lead" && b.sid === sid && String(b.item || "").toLowerCase() === n.id && b.answered && deskBandWords(b.answer) === w);
+  if (answered) return "";
+  const lsid = n.d && deskLead(n.d)?.sid, lead = (n.d && deskLeadName(n.d)) || "the lead";
+  const me = nameOf(sid, sessionOf(sid)?.project) || "This session";
+  const open = lsid && lsid !== sid && sessionOf(lsid) ? `<button class="dk-band-open" data-peer-open="${esc(lsid)}">Open its chat</button>` : "";
+  const foot = `<span class="dk-band-st">${esc(me)} answers it below</span>`;
+  return deskBand({ d: n.d, label: lead, bare: true, from: true, id: n.id, title: n.title, at: e.at_ms, text: n.words, foot, dest: `<b>${esc(me)}</b>`, openBtn: open, tone: "lead", attrsHtml: ' data-lead-note="got"' });
 }
 /** One session's words Cue passed on to Desk `own`'s lead (deskRelayBands). */
 function deskRelayBand(own, { who, id, said, words }, e) {

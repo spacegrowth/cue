@@ -33,6 +33,8 @@ const dkFromDesk = (sid, e) => (e?.role === "peer"
     || (typeof deskRelayBands === "function" && !!deskRelayBands(sid, e))
     // Another item's question Cue handed this session, or the answer it passed back (#1824): the chat's, not Activity's.
     || (typeof deskPeerAskRow === "function" && deskPeerAskRow(sid, e) != null)));
+// (The lead's NOTE to a session, #1847, is the chat's band, desk/lead.js deskLeadNoteRow, and still Activity's line too:
+// Activity keeps every message Cue passed to the session.)
 /** A row of yours (your bubble), which ends a run. */
 const dkYours = (html) => /^\s*<[a-z0-9]+\b[^>]*\bclass="[^"]*\bmg-you\b/i.test(String(html || ""));
 /** The Desk's lines a reply's body gave up (dkReplyTake), kept in its row for dkFoldRows. */
@@ -159,8 +161,12 @@ function dkChoreReply(s, ex, n) {
   if (e?.answers !== "cue" || (typeof lpLeads === "function" && lpLeads(s?.session_id))) return null;
   const turn = chatTook(ex, n);
   if (!turn || !turn.every((k) => DK_CHORES.has(chatCueKind(ex[k])))) return null;
+  // One that wrote to the lead or another item's session (#1847: TO LEAD, ASK ITEM) stays: its band is the chat's.
+  if (dkSaysToOthers(e.text)) return null;
   return { turn, stays: false, only: true };
 }
+/** Whether reply text `text` has a line that is a band in its chat (#1847): TO LEAD, ASK ITEM (core/md.js cueLineOf). */
+const dkSaysToOthers = (text) => mdJoinDeskLines(String(text || "")).split("\n").some((l) => { const w = cueLineOf(l)?.word; return w === "TO LEAD" || w === "ASK ITEM"; });
 /** Reply text `text` with the "TO YOU:" mark a lead once put on a line taken off (#1624: never drawn as text), its
  *  words kept where they are. */
 const dkNoToYou = (text) => String(text ?? "").replace(/^([-*+ ]*)\**TO YOU\**\s*:\**\s*/gm, "$1");
