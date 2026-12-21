@@ -47,23 +47,32 @@ pub(super) fn stamp(thread: &mut [Exchange]) {
     if !thread[n].answers.is_empty() {
         return;
     }
-    let (prev, took) = turn_took(thread, n);
-    let (answers, at, reqs): (&str, Vec<u64>, Vec<u64>) = if took.is_empty() {
-        match prev {
-            Some(p) => (thread[p].answers.as_str(), thread[p].took.clone(), thread[p].reqs.clone()),
-            None => return,
-        }
-    } else {
-        let took: Vec<&Exchange> = took.iter().map(|i| &thread[*i]).collect();
-        let yours = took.iter().any(|e| e.role == "you" && !e.cue);
-        let reqs = reqs_of(&took);
-        (if yours || !reqs.is_empty() { YOU } else { CUE }, took.iter().map(|e| e.at_ms).collect(), reqs)
-    };
-    let answers = answers.to_string();
+    let Some((answers, at, reqs)) = answer_at(thread, n) else { return };
     let reply = &mut thread[n];
     reply.answers = answers;
     reply.took = at;
     reply.reqs = reqs;
+}
+
+/// Who the turn whose reply would be at `n` answers, the moments of what it took in and the requests it serves, as
+/// `stamp` writes them; None with nothing to go by (nothing taken, no stamped reply before).
+fn answer_at(thread: &[Exchange], n: usize) -> Option<(String, Vec<u64>, Vec<u64>)> {
+    let (prev, took) = turn_took(thread, n);
+    if took.is_empty() {
+        return prev.map(|p| (thread[p].answers.clone(), thread[p].took.clone(), thread[p].reqs.clone()));
+    }
+    let took: Vec<&Exchange> = took.iter().map(|i| &thread[*i]).collect();
+    let yours = took.iter().any(|e| e.role == "you" && !e.cue);
+    let reqs = reqs_of(&took);
+    Some(((if yours || !reqs.is_empty() { YOU } else { CUE }).to_string(), took.iter().map(|e| e.at_ms).collect(), reqs))
+}
+
+/// The turn a session is at work on now (#1848), as its reply will be stamped once it ends: who it answers ("you" |
+/// "cue", "" when nothing says) and the moments of the messages it took in. The lead's chat says "Thinking" only on
+/// a turn that answers you; on one Cue or a session started it says, quietly, what it's handling, and keeps that
+/// turn's words out of the chat from its first one, not only once the reply is stamped.
+pub(super) fn live(thread: &[Exchange]) -> (String, Vec<u64>) {
+    answer_at(thread, thread.len()).map(|(a, at, _)| (a, at)).unwrap_or_default()
 }
 
 /// The requests of yours (#1534) what a turn took in serves: each message of yours opens one (tagged by its `at_ms`),
@@ -133,6 +142,24 @@ mod tests {
         t.extend([cue(4), ex("you", 5), ex("agent", 6)]);
         stamp(&mut t);
         assert_eq!((t[5].answers.as_str(), t[5].took.clone()), (YOU, vec![4, 5]));
+    }
+
+    #[test]
+    fn the_turn_at_work_answers_as_its_reply_will_be_stamped() {
+        // At work on Cue's notice: Cue's, with the notice it took; your message still on its way isn't this turn's.
+        let mut t = vec![ex("you", 1), ex("agent", 2)];
+        stamp(&mut t);
+        t.extend([cue(3), Exchange { pending: true, ..ex("you", 4) }]);
+        assert_eq!(live(&t), (CUE.to_string(), vec![3]));
+        // Your message taken mid-turn: the turn answers you now, as its reply will.
+        t[3].pending = false;
+        assert_eq!(live(&t), (YOU.to_string(), vec![3, 4]));
+        // Nothing new since its reply (its background agent woke it): the turn before's.
+        let mut t = vec![cue(1), ex("agent", 2)];
+        stamp(&mut t);
+        assert_eq!(live(&t), (CUE.to_string(), vec![1]));
+        // Nothing to go by: nothing said.
+        assert_eq!(live(&[]), (String::new(), vec![]));
     }
 
     #[test]

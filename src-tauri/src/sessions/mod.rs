@@ -104,6 +104,12 @@ pub struct Session {
     pub segments: Vec<Segment>,
     /// The last few exchanges (how many: Settings → Context).
     pub thread: Vec<Exchange>,
+    /// While it works, for the window only (#1848, answers.rs live): who the turn it's on answers, "you" | "cue".
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub turn_answers: String,
+    /// While it works, for the window only: the moments (`at_ms`) of the messages that turn took in.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub turn_took: Vec<u64>,
     /// When the newest message of yours that `thread` has let go was written (#1625): the thread keeps only its last
     /// few exchanges, and Cue's notices soon push yours out, but "you wrote it a few minutes ago" still counts.
     #[serde(skip)]
@@ -577,7 +583,8 @@ impl Sessions {
             .values()
             .map(|s| {
                 let segments = bar::shown(&s.segments, from, now);
-                Session { segments, ..s.clone() }
+                let (turn_answers, turn_took) = if s.state == "working" { answers::live(&s.thread) } else { Default::default() };
+                Session { segments, turn_answers, turn_took, ..s.clone() }
             })
             .collect();
         out.sort_by_key(|s| s.since_ms);

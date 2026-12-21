@@ -358,6 +358,32 @@ function deskOpenActivity() {
   deskTab = "moves";
   renderMain();
 }
+/** What Cue's kinds of message are, for the lead's line while it handles one with no item or words of its own. */
+const DK_KIND_WORDS = { desk: "the Desk's changes", answer: "Cue's answer to its lines", question: "a question for it", crew: "its crew", nudge: "a nudge", followup: "a follow-up", handoff: "a hand-off", route: "a route", note: "a note", brief: "an item", saved: "a saved change" };
+/** Message `e` that the lead's turn took in, as its line says it (#1848): "Answering #1847's session, cue-1847" for a
+ *  session's words, "Answering <name>" for another Desk's, else "Handling Cue's message on #1840 · not done: …". The
+ *  item number opens the item. */
+function dkTurnWhatHtml(sid, e) {
+  const item = (id) => (id ? cueItemLink(id, sid) : "");
+  const r = typeof deskRelaySplit === "function" ? deskRelaySplit(e.text)?.relays?.[0] : null;
+  if (r) return r.id ? `Answering ${item(r.id)}'s session, ${esc(r.who)}` : `Answering session ${esc(r.who)}`;
+  if (e.role === "peer" || e.kind === "peer") return `Answering ${esc(e.from || "another Desk's lead")}`;
+  const c = typeof cueMsgOf === "function" ? cueMsgOf(e.text) : null;
+  const id = c?.id || /#([\w.-]*\d[\w.-]*)/.exec(deskSaid(String(e.text || "")).split("\n")[0])?.[1] || "";
+  const what = c?.what ? plain(c.what) : DK_KIND_WORDS[e.kind] || "";
+  return `Handling Cue's message${id ? ` on ${item(id)}` : ""}${what ? ` · ${esc(what.length > 70 ? what.slice(0, 70).replace(/\s+\S*$/, "") + "…" : what)}` : ""}`;
+}
+/** The line under the lead's chat while it works on a turn Cue or a session started (#1848), in place of "Thinking"
+ *  (that's for a turn on your words): quietly, what it's handling, which item and from whom, and for how long. Whose
+ *  the turn is comes from the hub, as it will stamp the reply (sessions/answers.rs live). "" for any other turn or
+ *  session. */
+function deskLeadOnCueLine(s) {
+  if (s?.turn_answers !== "cue" || !isDeskLead(s.session_id)) return "";
+  const took = (s.thread || []).filter((e) => e.role !== "agent" && (s.turn_took || []).includes(e.at_ms));
+  const more = took.length > 1 ? ` <span class="dim">and ${took.length - 1} more</span>` : "";
+  const whatHtml = took.length ? dkTurnWhatHtml(s.session_id, took[0]) + more : "Carrying on with Cue's message";
+  return `<div class="mg-status cv-status dk-lead-on" data-lead-on="cue"><span class="cv-what">${whatHtml}</span><span class="dim"> · <span data-ago="${s.since_ms}">${ago(s.since_ms)}</span></span></div>`;
+}
 /** In a Desk chat, whether turn `t` of session `sid`'s steps left the chat with its messages (#914): what started it
  *  (chat/who.js chatTurnOf; Cue's hand-off ask, a notice, a failed run) and every reply in it gone to Activity (`rows`,
  *  the chat's message rows, dkRow). Its steps go too, or they'd sit in the chat with no words under them; a turn of
@@ -375,6 +401,11 @@ function dkTurnLeft(sid, ex, rows, t, lead) {
   // took in, as stamped.
   const first = replies[0] ?? ex.length;
   const left = (n) => !rows[n] || dkRow(rows[n]);
+  // The lead's turn at work now (#1848): whose it is as the hub will stamp its reply (sessions/answers.rs live), not
+  // guessed from the thread's order. Guessed, a busy Desk's queue paired it with the wrong message, so its words were
+  // drawn here as they came, then moved to Activity once the reply was stamped.
+  const live = lead && !replies.length && t === turns.at(-1) ? sessionOf(sid) : null;
+  if (live?.state === "working" && live.turn_answers) return live.turn_answers === "cue" && ex.every((e, n) => !(live.turn_took || []).includes(e.at_ms) || e.role === "agent" || left(n));
   // The lead at work on nothing new (its background work, a crew member's report, woke it): its reply goes as the reply
   // before went (#1762, as the hub stamps it, sessions/answers.rs), so its steps and words go there now, not drawn in
   // the chat and then moved to Activity as its reply comes in.
