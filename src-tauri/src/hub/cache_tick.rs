@@ -48,11 +48,11 @@ fn ahead_by(ticked: bool, all: bool, desk: Option<&DeskRole>, tokens: u64, start
     }
 }
 
-/// The Desk's rule (#1291, work/handoff-numbers.md): from the Desk's "fresh session is cheaper" size (its Limits'
-/// COLD_MAX, 200k unless set; DeskRole.fresh) a session holding an item not done, or the lead, is compacted in place
-/// as its cache runs out (waking it whole would cost more than a fresh session's first turn); under it nothing: it's
-/// simply woken when there's work. No note is asked: Claude Code's own idle compaction was not happening, and the notes
-/// under 200k were never used. A failed compaction hands off from FAILED_MIN.
+/// The Desk's rule (#1291, work/handoff-numbers.md): from DESK_COMPACT a session holding an item not done, or the lead,
+/// is compacted in place as its cache runs out (waking it whole would cost more than a fresh session's first turn);
+/// under it nothing: it's simply woken when there's work. No note is asked: Claude Code's own idle compaction was
+/// not happening, and the notes under 200k were never used. A failed compaction hands off from FAILED_MIN.
+const DESK_COMPACT: u64 = 200_000;
 const FAILED_MIN: u64 = 100_000;
 
 /// What the Desk does with a session now, whatever its cache (desk_now).
@@ -70,7 +70,7 @@ pub(crate) const COMPACT_ASK: &str = "/compact Keep: the goal; where it stands a
 /// A session's part on its project's Desk, which has a live lead (`desk_role`): the lead itself, holding an item
 /// not done (`open`), one at work (`working`), and when the lead last said to keep its context (0: it didn't;
 /// u64::MAX: said while it worked, so it holds through the idle stretch after that turn).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub(super) struct DeskRole {
     pub(super) lead: bool,
     pub(super) open: bool,
@@ -79,18 +79,6 @@ pub(super) struct DeskRole {
     /// On the Desk's own list of sessions (members), and its compacting failed since its turn last ended.
     pub(super) member: bool,
     pub(super) compact_failed: bool,
-    /// Its Desk's Limits, in tokens (#1853): the size from which a fresh session is cheaper (COLD_MAX: a holder is
-    /// compacted from it as its cache runs out, the lead whatever its cache), and the size a holder is compacted at
-    /// whatever its cache (COMPACT_AT). On more than one Desk: the smaller of each.
-    pub(super) fresh: u64,
-    pub(super) compact_at: u64,
-}
-
-impl Default for DeskRole {
-    fn default() -> Self {
-        let k = |l: &crate::desk::lands::limits::Limit| l.default as u64 * 1000;
-        Self { lead: false, open: false, working: false, kept_at: 0, member: false, compact_failed: false, fresh: k(&crate::desk::lands::limits::COLD_MAX), compact_at: k(&crate::desk::lands::limits::COMPACT_AT) }
-    }
 }
 
 impl DeskRole {
@@ -102,21 +90,21 @@ impl DeskRole {
 
 /// Whether the Desk's rule compacts a session with `tokens` of context in place ahead of its cache running out.
 pub(super) fn desk_due(role: &DeskRole, tokens: u64) -> bool {
-    tokens >= role.fresh && (role.open || role.lead)
+    tokens >= DESK_COMPACT && (role.open || role.lead)
 }
 
-/// The Desk's mark for a session, whatever its cache: the lead's is the fresh-session size (it takes the most turns,
-/// so its size costs the most), a holder's the Desk's COMPACT_AT.
-pub(super) fn desk_mark(role: &DeskRole) -> u64 {
-    if role.lead { role.fresh } else { role.compact_at }
+/// The Desk's mark for a session (`marks`: the workers', the lead's; config::desk_handoff_tokens and
+/// desk_lead_handoff_tokens, 0: off).
+pub(super) fn desk_mark(role: &DeskRole, (worker, lead): (u64, u64)) -> u64 {
+    if role.lead { lead } else { worker }
 }
 
 /// What the Desk does with a session now, whatever its cache, if anything: the lead, or one holding an item not done,
 /// whose compacting failed with enough context to be worth a note is handed off; one whose context reached its mark
 /// (desk_mark) is compacted in place, unless the lead said to keep it for this idle stretch (`last`). One holding
 /// nothing (on the Desk's list only, or its items done) is never touched: there's no work to carry on (#1132).
-pub(super) fn desk_now(role: &DeskRole, tokens: u64, last: u64) -> Option<DeskNow> {
-    let mark = desk_mark(role);
+pub(super) fn desk_now(role: &DeskRole, tokens: u64, last: u64, marks: (u64, u64)) -> Option<DeskNow> {
+    let mark = desk_mark(role, marks);
     if !(role.lead || role.open) {
         None
     } else if role.compact_failed && tokens >= FAILED_MIN {
@@ -140,9 +128,7 @@ pub(super) fn desk_role(st: &Store, sid: &str) -> Option<DeskRole> {
     let member = scopes.iter().any(|id| st.desk.on_desk(id, sid));
     let compact_failed = st.desk.run.compact_failed.contains_key(sid);
     let lead = scopes.iter().any(|id| st.desk.lead_sid(id) == Some(sid));
-    let least = |l: &crate::desk::lands::limits::Limit| scopes.iter().map(|id| l.tokens(id)).min().unwrap_or(l.default as u64 * 1000);
-    let (fresh, compact_at) = (least(&crate::desk::lands::limits::COLD_MAX), least(&crate::desk::lands::limits::COMPACT_AT));
-    let mut role = DeskRole { lead, kept_at, member, compact_failed, fresh, compact_at, ..Default::default() };
+    let mut role = DeskRole { lead, kept_at, member, compact_failed, ..Default::default() };
     let held = |i: &&crate::desk::DeskItem| scopes.contains(&i.project) && !matches!(i.state.as_str(), "done" | "dropped") && i.holder.as_ref().is_some_and(|h| h.is(sid));
     for it in st.desk.items.iter().filter(held) {
         role.open = true;
@@ -312,11 +298,12 @@ fn full_wanted(it: &Item, state: &InsightState, role: &DeskRole, now: u64) -> Op
     if it.kind != "waiting" || !desk_compacts(&it.origin.harness) {
         return None;
     }
-    let step = desk_now(role, state.tokens, state.last_ms)?;
+    let marks = (crate::config::desk_handoff_tokens(), crate::config::desk_lead_handoff_tokens());
+    let step = desk_now(role, state.tokens, state.last_ms, marks)?;
     let handing = crate::db::handoff(sid).is_some_and(|k| !k.next.is_empty() || k.ahead > 0 || k.sent_ms >= state.last_ms);
     let until = state.last_ms.max(1) + 24 * 3_600_000 + u64::from(step == DeskNow::HandOff);
     let k = crate::desk::hub::lead::run::context_k(state.tokens);
-    let compact = (step == DeskNow::Compact).then(|| format!("{k}, over the {}k mark", desk_mark(role) / 1000));
+    let compact = (step == DeskNow::Compact).then(|| format!("{k}, over the {}k mark", desk_mark(role, marks) / 1000));
     (!handing && until > now).then(|| Ahead { origin: it.origin.clone(), until, tokens: state.tokens, by: crate::hub::AHEAD_FULL, compact })
 }
 
@@ -419,27 +406,27 @@ mod tests {
     #[test]
     fn over_its_mark_a_session_compacts_in_place_and_hands_off_only_when_compacting_failed() {
         use super::{desk_now, DeskNow, DeskRole};
+        let marks = (400_000, 200_000);
         let role = |keep: bool, failed: bool| DeskRole { open: true, compact_failed: failed, kept_at: if keep { 20 } else { 0 }, ..Default::default() };
-        // A worker: compacted in place from 400k (its Desk's COMPACT_AT unless set), not before.
-        assert_eq!(desk_now(&role(false, false), 400_000, 10), Some(DeskNow::Compact));
-        assert_eq!(desk_now(&role(false, false), 390_000, 10), None);
-        assert_eq!(desk_now(&DeskRole { compact_at: 300_000, ..role(false, false) }, 310_000, 10), Some(DeskNow::Compact), "its Desk set 300k");
-        assert_eq!(desk_now(&role(true, false), 450_000, 10), None, "the lead said keep");
+        // A worker: compacted in place from 400k, not before.
+        assert_eq!(desk_now(&role(false, false), 400_000, 10, marks), Some(DeskNow::Compact));
+        assert_eq!(desk_now(&role(false, false), 390_000, 10, marks), None);
+        assert_eq!(desk_now(&role(false, false), 450_000, 10, (0, 0)), None, "0: no mark");
+        assert_eq!(desk_now(&role(true, false), 450_000, 10, marks), None, "the lead said keep");
         // Its compacting failed: handed off, kept or not.
-        assert_eq!(desk_now(&role(true, true), 120_000, 10), Some(DeskNow::HandOff));
-        assert_eq!(desk_now(&role(false, true), 450_000, 10), Some(DeskNow::HandOff));
-        assert_eq!(desk_now(&role(false, true), 20_000, 10), None, "too small to matter");
-        // The lead: the fresh-session size, 200k unless its Desk set another.
+        assert_eq!(desk_now(&role(true, true), 120_000, 10, marks), Some(DeskNow::HandOff));
+        assert_eq!(desk_now(&role(false, true), 450_000, 10, marks), Some(DeskNow::HandOff));
+        assert_eq!(desk_now(&role(false, true), 20_000, 10, marks), None, "too small to matter");
+        // The lead: its own mark, 200k.
         let lead = DeskRole { lead: true, ..Default::default() };
-        assert_eq!(desk_now(&lead, 200_000, 10), Some(DeskNow::Compact));
-        assert_eq!(desk_now(&lead, 199_000, 10), None);
-        assert_eq!(desk_now(&DeskRole { fresh: 300_000, ..lead }, 250_000, 10), None, "its Desk set 300k");
-        assert_eq!(desk_now(&DeskRole { compact_failed: true, ..lead }, 210_000, 10), Some(DeskNow::HandOff));
+        assert_eq!(desk_now(&lead, 200_000, 10, marks), Some(DeskNow::Compact));
+        assert_eq!(desk_now(&lead, 199_000, 10, marks), None);
+        assert_eq!(desk_now(&DeskRole { compact_failed: true, ..lead }, 210_000, 10, marks), Some(DeskNow::HandOff));
         // Holding nothing: never touched (#1132).
-        assert_eq!(desk_now(&DeskRole { compact_failed: true, ..Default::default() }, 450_000, 10), None, "not on a Desk");
+        assert_eq!(desk_now(&DeskRole { compact_failed: true, ..Default::default() }, 450_000, 10, marks), None, "not on a Desk");
         let member = DeskRole { member: true, ..Default::default() };
-        assert_eq!(desk_now(&member, 450_000, 10), None, "on the Desk's list, holding nothing (#1132)");
-        assert_eq!(desk_now(&DeskRole { compact_failed: true, ..member }, 450_000, 10), None, "holding nothing, its compacting failed");
+        assert_eq!(desk_now(&member, 450_000, 10, marks), None, "on the Desk's list, holding nothing (#1132)");
+        assert_eq!(desk_now(&DeskRole { compact_failed: true, ..member }, 450_000, 10, marks), None, "holding nothing, its compacting failed");
     }
 
     #[test]

@@ -425,36 +425,3 @@ fn a_big_cold_session_is_marked_for_no_new_work() {
     assert!(line("idle01").ends_with("sid:idle01, idle, 205k, cold: no new work)"), "{s}");
     assert!(crate::desk::LEAD_SKILL.contains("A session marked cold takes no new work"), "the lead's rules say what the mark means");
 }
-
-/// #1853: one Limits value, the size from which a fresh session is cheaper, moves the lead's compaction mark and the
-/// cold mark together; the holder's own row moves the size it's compacted at whatever its cache.
-#[test]
-fn the_desks_limits_move_where_sessions_are_compacted_and_marked_cold() {
-    let w = World::new();
-    shop_session(&w, "lead01", 40 * 60_000, 250_000);
-    shop_session(&w, "webui1", 40 * 60_000, 450_000);
-    let a = w.session("idle01").in_folder(&shop_dir(&w)).in_tmux("%idle01");
-    a.transcript().cached_reply(2 * 3_600_000, 260_000, 3600);
-    a.stop("Done.");
-    w.terminal.pane("idle01", |p| p.screen = Some("────────\n❯ \n────────".into()));
-    let project = shop_desk(&w);
-    no_prompt_hook(&w, "lead01");
-    no_prompt_hook(&w, "webui1");
-    let too_big = |w: &World| w.hub().desk_summary(&project, "lead01", false).0.contains("Also 1 cold sessions too big for new work");
-
-    // Raised: 250k is under the fresh-session size, 450k under the holder's mark.
-    w.hub().desk_lands_set(&project, &json!({ "cold_max_k": 300, "compact_at_k": 500 })).unwrap();
-    w.tick(true);
-    w.settle();
-    assert!(w.terminal.typed("lead01").is_empty() && w.terminal.typed("webui1").is_empty(), "under both marks: left as they are");
-    assert!(!too_big(&w), "a 260k cold session isn't too big at 300k");
-
-    // Lowered: the one value compacts the lead and marks the cold session; the holder's row compacts the holder.
-    w.hub().desk_lands_set(&project, &json!({ "cold_max_k": 250, "compact_at_k": 425 })).unwrap();
-    w.tick(true);
-    assert!(compacted(&w, "lead01").is_some(), "the lead at the fresh-session size");
-    assert!(compacted(&w, "webui1").is_some(), "the holder at its own mark");
-    assert!(too_big(&w), "the cold session at the fresh-session size");
-    let why: Vec<String> = decisions(&w, &project).into_iter().filter_map(|d| d["why"].as_str().map(String::from)).collect();
-    assert!(why.iter().any(|y| y == "450k, over the 425k mark") && why.iter().any(|y| y == "250k, over the 250k mark"), "{why:?}");
-}

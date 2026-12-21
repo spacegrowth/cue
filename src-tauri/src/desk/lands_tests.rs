@@ -514,7 +514,7 @@ fn a_desks_install_wait_is_five_minutes_unless_saved_and_only_in_range() {
 fn each_desk_limit_starts_at_todays_value_and_a_saved_one_holds() {
     // #1551: the numbers Cue always had, each now the Desk's own.
     let none = json!({});
-    let todays = [("new_session_disk_gb", 10), ("queue_wait_min", 20), ("cold_max_k", 200), ("compact_at_k", 400), ("idle_max", 12), ("stuck_after_min", 20), ("landing_stuck_min", 15), ("step_cap_min", 15), ("steps_cap_min", 30), ("full_run_quiet_min", 30), ("full_run_limit_min", 90), ("copies_cap_gb", 30), ("copies_low_gb", 20)];
+    let todays = [("new_session_disk_gb", 10), ("queue_wait_min", 20), ("cold_max_k", 200), ("idle_max", 12), ("stuck_after_min", 20), ("landing_stuck_min", 15), ("step_cap_min", 15), ("steps_cap_min", 30), ("full_run_quiet_min", 30), ("full_run_limit_min", 90), ("copies_cap_gb", 30), ("copies_low_gb", 20)];
     assert_eq!(limits::ALL.iter().map(|l| (l.key, l.in_config(&none, "p"))).collect::<Vec<_>>(), todays);
     assert_eq!(crate::desk::hub::landing::health::DISK_LIMIT_GB, 10);
     assert_eq!(crate::desk::hub::turn::queue::WAIT_MS, 20 * 60_000);
@@ -540,13 +540,9 @@ fn each_desk_limit_starts_at_todays_value_and_a_saved_one_holds() {
     limits::to_save(&Value::Null, Some(&json!({ "stuck_after_min": 10, "cold_max_k": 150 })), &mut out).unwrap();
     assert_eq!(Value::Object(out), json!({ "stuck_after_min": 45, "cold_max_k": 150 }));
     // Settings is sent each row; the lead's block says the values it uses.
-    assert_eq!(desk_view("p", "", "p", "")["limits"].as_array().map(Vec::len), Some(13));
+    assert_eq!(desk_view("p", "", "p", "")["limits"].as_array().map(Vec::len), Some(12));
     let c = json!({ "project": { "lands": { "p": { "cold_max_k": 150 } } } });
     let line = limits::lead_line_in(&c, "p");
-    assert!(line.contains("fresh session cheaper from 150k; holders compact at 400k") && line.contains("a machine under 10 GB free"), "{line}");
-    assert!(limits::lead_line_in(&none, "p").contains("fresh session cheaper from 200k"));
-    // The lead's rules say what those words of the line do (#1853).
-    for said in ["\"fresh session cheaper from\"", "\"holders compact at\""] {
-        assert!(crate::desk::LEAD_SKILL.contains(said), "{said}");
-    }
+    assert!(line.contains("a session of 150k+ whose cache ran out (cold) takes no new work") && line.contains("a machine under 10 GB free"), "{line}");
+    assert!(limits::lead_line_in(&none, "p").contains("of 200k+"));
 }
