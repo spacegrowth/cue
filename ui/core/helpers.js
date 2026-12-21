@@ -38,7 +38,9 @@ const REPLY_FOLD_LINES = /^[ \t]*<!--\s*full reply\s*-->[ \t]*$/gm;
 /** A reply split at its fold line (the first): { short: the lines before it, trimmed; full: the reply after it, or null
  *  when it has none }. One split for every place a reply shows (the chats' fold, Copy, Read, Listen). */
 function replyFold(text) {
-  const t = String(text ?? "");
+  // A Desk reply's "#new" as the item it filed, read over the whole reply (#1842): its ITEM lines are below the fold,
+  // so its short lines, drawn alone, would have none to go by.
+  const t = typeof deskFillNew === "function" ? deskFillNew(text) : String(text ?? "");
   // Only a line outside a ``` block: one shown inside code is the code's (as md() keeps it there).
   let at = 0, fence = false, m = null;
   for (const line of t.split("\n")) {

@@ -405,14 +405,37 @@ test("the lead's words say the number of each item it files, where it wrote #new
     d.items.push({ id: "q8", project: "cue", kind: "task", title: "Footer gap", state: "todo", created: Date.now(), updated: Date.now() });
     renderMain();
   });
-  // Words above the ITEM lines are the first item; words under an ITEM line are that one.
-  await expect(words).toContainText("Filed it as Bug #q7; the footer one is #q7 too.");
+  // Words above the ITEM lines are each item in turn (#1842); words under an ITEM line are that one.
+  await expect(words).toContainText("Filed it as Bug #q7; the footer one is #q8 too.");
   await expect(words).toContainText("Then #q8 waits on nothing.");
   await expect(words).not.toContainText("#new");
   await expect(words.locator("a.dk-ref").first()).toHaveText("Bug #q7");
   // Its ROUTE line is that item too.
   const l = (await deskActivityOpen(page)).locator(".dk-ln");
   await expect(l.filter({ hasText: "Gave" }).first().locator(".mg-lh")).toHaveText("Gave Bug #q7 to a new session");
+});
+
+test("a Short + full reply that files items says their numbers in its short lines and its Full reply too (#1842)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  const msg = page.locator(".dk-chat .cv-agent").last();
+  await page.evaluate(() => {
+    const d = state.desk.projects.find((p) => p.project === "cue");
+    d.items.push({ id: "q7", project: "cue", kind: "bug", title: "Header jumps", state: "working", created: Date.now(), updated: Date.now() });
+    d.items.push({ id: "q8", project: "cue", kind: "task", title: "Footer gap", state: "todo", created: Date.now(), updated: Date.now() });
+    sessionOf("lead").thread.push({ at_ms: Date.now(), role: "agent", text: [
+      "Filed Task #new for the footer and Bug #new for the header.", "Both go to new sessions.", "", "<!-- full reply -->", "",
+      "What each is:", "", "ITEM: bug | Header jumps | done when: it stays put", "Bug #new moves when you scroll.", "",
+      "ITEM: task | Footer gap | done when: none", "Then #new closes the gap, and Bug #new stays as it is."].join("\n") });
+    renderMain();
+  });
+  // The short lines, above the fold, have no ITEM line of their own: each "Kind #new" is the item of that kind.
+  await expect(msg.locator(".cv-text").first()).toContainText("Filed Task #q8 for the footer and Bug #q7 for the header.");
+  await msg.locator(".rf-btn").click();
+  const full = msg.locator(".rf-full");
+  await expect(full).toContainText("Bug #q7 moves when you scroll.");
+  await expect(full).toContainText("Then #q8 closes the gap, and Bug #q7 stays as it is.");
+  await expect(msg).not.toContainText("#new");
 });
 
 test("a reply of only routing lines is short lines at the left: TITLE and ROUTE, its title and why on a click (#157)", async ({ page, cue }) => {

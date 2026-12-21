@@ -190,26 +190,35 @@ function deskItemTitle(p) {
   return rest.find((s) => !/^done when\s*:/i.test(s) && deskSeeOf(s) === null && !/^why\s*:/i.test(s)) || "";
 }
 /** Reply `text` with each "#new" as the number Cue gave the item it means (#934), so "filed it as Bug #new" reads
- *  "filed it as Bug #933", and a ROUTE, START or FEATURE line's #new is that item too: the ITEM line nearest above it,
- *  as parse.rs reads #new (the reply's first ITEM, for words above them all). Left as it is until the Desk has the item,
- *  and in a reply with no ITEM line. */
+ *  "filed it as Bug #933". "Bug #new" is the reply's one bug ITEM, when it has one (#1842); any other #new under an ITEM
+ *  line is the ITEM nearest above it (a ROUTE, START or FEATURE line's too, as parse.rs reads it), and above them all
+ *  (the short lines, a summary first) the next ITEM not named yet, in order, so "Bug #new and #new" with two filed is
+ *  each. Callers fill the whole reply before splitting it at its fold (replyFold): the short lines have no ITEM line.
+ *  Left as it is until the Desk has the item, and in a reply with no ITEM line. */
 function deskFillNew(text) {
   const t = String(text ?? "");
   if (!/#new\b/i.test(t)) return t;
   const lines = t.split("\n");
-  const ids = lines.map((l) => {
+  const said = lines.map((l) => {
     const m = /^[-*+ ]*\**ITEM\**\s*:(.*)$/.exec(l.trim());
     if (!m) return null;
     const body = m[1].trim().replace(/^\*\*/, "").trim().replace(/\*+$/, "").trim();
-    return body && !body.startsWith("<") ? deskNewlySaid(deskItemTitle(body.split("|").map((x) => x.trim())))?.id || "" : null;
+    if (!body || body.startsWith("<")) return null;
+    const p = body.split("|").map((x) => x.trim()), kind = (p[0] || "").toLowerCase();
+    return { id: deskNewlySaid(deskItemTitle(p))?.id || "", kind: DESK_KINDS.includes(kind) ? kind : "" };
   });
-  const first = ids.find((x) => x !== null);
-  if (first === undefined) return t;
+  const items = said.filter(Boolean);
+  if (!items.length) return t;
+  const named = new Set();
+  const ofKind = (w) => { const k = (w || "").toLowerCase(), of = items.filter((x) => x.kind === k); return k && of.length === 1 ? of[0] : null; };
   let above = null;
   return lines.map((l, i) => {
-    if (ids[i] !== null) above = ids[i];
-    const id = above ?? first;
-    return id ? l.replace(/#new\b/gi, `#${id}`) : l;
+    if (said[i]) { above = said[i]; return l; }
+    return l.replace(/(\b([A-Za-z]+)(\**\s+\**))?#new\b/gi, (all, pre, word, gap) => {
+      const it = ofKind(word) || above || items.find((x) => !named.has(x)) || items.at(-1);
+      named.add(it);
+      return it.id ? `${pre || ""}#${it.id}` : all;
+    });
   }).join("\n");
 }
 /** A SEE line (deskLineHtml): "Said what you'll see for Bug #12". */
