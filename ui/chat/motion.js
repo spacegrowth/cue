@@ -98,7 +98,14 @@ function cmoArrived(all) {
   cmoAir = all ? 0 : Math.max(0, cmoAir - 1);
   if (!cmoAir && typeof heldDraw !== "undefined" && heldDraw) { heldDraw = false; render(); }
 }
-addEventListener("pointerdown", () => { if (cmoAir) cmoArrived(true); }, true);
+// A press ends the wait too, but what waited is drawn once the press is over, not under it: drawn as the pointer goes
+// down, it swapped the button being pressed for a copy and the browser dropped the click (Queue in the lead's box sent
+// nothing right after a Send at, #1856). On a button, ui/window.js draws it after the click; else it's drawn here.
+addEventListener("pointerdown", () => {
+  if (!cmoAir) return;
+  cmoAir = 0;
+  addEventListener("pointerup", () => setTimeout(() => { if (typeof heldDraw !== "undefined" && heldDraw && !(typeof onPress !== "undefined" && onPress)) { heldDraw = false; render(); } }), { capture: true, once: true });
+}, true);
 addEventListener("keydown", (e) => { if (cmoAir && (e.metaKey || e.ctrlKey || ["Enter", "Escape", "Tab"].includes(e.key))) cmoArrived(true); }, true);
 /** A copy takes to the air: what to call once it's there, or gone (called for it if it never says so). */
 function cmoTakeOff() {
