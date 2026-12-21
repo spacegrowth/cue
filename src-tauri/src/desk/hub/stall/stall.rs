@@ -219,15 +219,25 @@ pub(crate) fn question_for_you(text: &str) -> Option<String> {
     }
     // Its last line says it waits on you (#511: only its last line, as the question is; a line before it, a list of
     // what its teammates do, isn't what it ends on). "Waiting on you" mid-line is Cue's list of that name, not you.
-    let w = waits_line(last)?;
-    let at = w.chars().next().map_or(0, char::len_utf8);
-    let t = format!("{}{}", &w[..at], w[at..].replace("Waiting on you", "")).to_lowercase().replace('\u{2019}', "'");
-    ["for your ", "on your ", "for you ", "on you ", "for you.", "on you.", "for you to", "until you "].iter().any(|y| t.contains(y)).then_some(w)
+    if let Some(w) = waits_line(last) {
+        let at = w.chars().next().map_or(0, char::len_utf8);
+        let t = format!("{}{}", &w[..at], w[at..].replace("Waiting on you", "")).to_lowercase().replace('\u{2019}', "'");
+        if ["for your ", "on your ", "for you ", "on you ", "for you.", "on you.", "for you to", "until you "].iter().any(|y| t.contains(y)) {
+            return Some(w);
+        }
+    }
+    // Or it waits on you in other plain words (#1846): "Let me know which you want.", "Your call."
+    super::plain_wait::waits_on_you(last, crate::owner::first_name().as_deref()).then(|| plain_line(last))
 }
 
-/// The turn ends on a question for you: nothing to ask it this time.
+/// Line `line` as an item shows it: its list mark and Markdown off, one line of at most 200 characters.
+fn plain_line(line: &str) -> String {
+    line.trim_start_matches(['-', '*', '>', ' ']).replace("**", "").replace('`', "").trim().chars().take(200).collect()
+}
+
+/// The turn ends on a question for you, or waits on you in plain words (#1846): nothing to ask it this time.
 fn ends_on_a_question(text: &str) -> bool {
-    text.lines().map(str::trim).rfind(|l| !l.is_empty()).is_some_and(|l| l.ends_with('?') && !to_lead_line(text, l))
+    text.lines().map(str::trim).rfind(|l| !l.is_empty()).is_some_and(|l| l.ends_with('?') && !to_lead_line(text, l)) || question_for_you(text).is_some()
 }
 
 /// `line`, the last of `text`, is a TO LEAD: line (#474), or the last of the lines under one (#1172): words for the
@@ -281,11 +291,12 @@ pub(crate) enum Stop {
 pub(crate) fn stop_shown(st: &Store, it: &DeskItem, s: &Session, now: u64) -> Stop {
     let last = s.thread.iter().rev().find(|e| e.role == "agent").map(|e| e.text.as_str()).unwrap_or("");
     // It said what it waits on: waiting, not stopped, its work committed or not (#249).
-    if let Some((_, w)) = it.waits.as_ref().filter(|(u, _)| *u == it.updated && question_in(last).is_none()) {
+    let asks = question_in(last);
+    if let Some((_, w)) = it.waits.as_ref().filter(|(u, _)| *u == it.updated && asks.is_none()) {
         return Stop::Waits(w.clone());
     }
     // In line for a free copy (#633): waiting for it, not stopped, unless its turn asks you something.
-    if in_line(it) && question_in(last).is_none() {
+    if in_line(it) && asks.is_none() {
         return Stop::Waits(copy_wait_line(st, it));
     }
     // Its work isn't committed: it isn't in your app, so it isn't yours yet. The lead has it, its question too (#213).
@@ -295,7 +306,7 @@ pub(crate) fn stop_shown(st: &Store, it: &DeskItem, s: &Session, now: u64) -> St
             false => Stop::Asks(format!("{}, and this Desk has no lead to settle it: say what's next", not_committed(&it.loose))),
         };
     }
-    if let Some(q) = question_in(last) {
+    if let Some(q) = asks {
         return Stop::Asks(q);
     }
     if !lead_live(st, &it.project) {

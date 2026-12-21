@@ -109,6 +109,37 @@ fn running_words_say_what_runs() {
     assert_eq!(s(&[]), "");
 }
 
+/// #1846: a turn that ends waiting on you in plain words, with no "?", waits on you with those words: not asked
+/// "Done?", no stop notice to the lead, so nothing for it to ask you about. A later turn that asks nothing is a stop.
+#[test]
+fn a_turn_that_waits_on_you_in_plain_words_waits_on_you_and_a_real_stop_is_still_a_stop() {
+    for (reply, line) in [
+        ("Put two looks on the canvas.\n\nLet me know which one you want.", "Let me know which one you want."),
+        ("The old files are still there.\nDECIDED (minor): kept them.\n\nI'll hold here until you confirm I can delete them.", "I'll hold here until you confirm I can delete them."),
+        ("Both ways work.\n\n**Your call.**", "Your call."),
+    ] {
+        let w = World::new();
+        let (h, project, l, id) = routed(&w);
+        let words = format!("Done? Write DONE: #{id}, or say what's left");
+        turn(&w, &h, "Header", reply);
+        let it = item(&desk(&w, &project), "Header").clone();
+        assert_eq!((it["state"].as_str(), it["latest"].as_str()), (Some("needs_you"), Some(line)), "{reply}: {it}");
+        assert!(!it["stopped"].as_bool().unwrap_or(false), "{reply}: not stopped: {it}");
+        assert!(!sent_to(&w, &h).contains(&words), "{reply}: not asked Done?");
+        assert!(sent_to(&w, &l).iter().all(|t| !t.contains(") stopped")), "{reply}: no stop notice to the lead: {:?}", sent_to(&w, &l));
+        // Still so once the lead's time to settle a stop has passed: it was never a stop.
+        w.advance(11 * 60_000);
+        assert_eq!(item(&desk(&w, &project), "Header")["state"], "needs_you", "{reply}");
+        // You answer, and its next turn asks nothing and says nothing of what's left: that's a real stop.
+        w.hub().send_yours(&h, "The first one", &[], false).unwrap();
+        w.settle();
+        turn(&w, &h, "The first one", "Built the first one.");
+        let it = item(&desk(&w, &project), "Header").clone();
+        assert_eq!((it["state"].as_str(), it["stopped"].as_bool()), (Some("working"), Some(true)), "{reply}: a stop: {it}");
+        assert_eq!(sent_to(&w, &h).iter().filter(|t| **t == words).count(), 1, "{reply}: asked Done? once");
+    }
+}
+
 #[test]
 fn every_stop_goes_to_the_lead_and_none_waits_on_you() {
     let w = World::new();

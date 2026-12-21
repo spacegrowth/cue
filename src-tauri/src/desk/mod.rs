@@ -332,7 +332,7 @@ pub fn handed_words(it: &DeskItem, why: &str, rule: &str) -> String {
     out.push_str(&format!("\n{COMMANDS_RULE}"));
     out.push_str(&format!("\nSay DONE: #{} on a line of its own when it's done.", it.id));
     out.push_str(&format!("\n{}", check_words(&it.id)));
-    out.push_str("\nTo ask the owner something (a pick, a yes or no, something only they can tell you), end your reply with that question as its last line, ending in \"?\".");
+    out.push_str("\nTo ask the owner something (a pick, a yes or no, something only they can tell you), end your reply with that question as its last line, ending in \"?\". Waiting on them without a question, say so on that last line in plain words (\"Waiting for your go-ahead to delete the old files.\"): Cue shows the item as waiting on them with it. A last line that asks nothing reads as stopped.");
     out.push_str(&own_copy_words(it, tests));
     if !rule.is_empty() {
         out.push_str(&format!("\n{}", rule.trim_start_matches("- ")));
