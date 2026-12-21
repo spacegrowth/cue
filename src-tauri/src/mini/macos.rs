@@ -102,17 +102,49 @@ unsafe fn give_back(pid: i32) -> bool {
     msg_send![&*app, activateWithOptions: 0usize]
 }
 
-/// Move and size the window to `(x, y, w, h)` (points, from the top left of the main display), at once: the
-/// window is see-through, and its page slides the panel in (mini.css), which is smooth where animating the
-/// window's own frame wasn't (the page redrew at its final size every frame). `main_h`: the main display's
-/// height (AppKit's frames count up from its bottom).
-pub(super) fn frame(w: &tauri::WebviewWindow, (x, y, wd, ht): (f64, f64, f64, f64), main_h: f64) {
+/// Move and size the window to `r` (points, from the top left of the main display), at once: the window is
+/// see-through, and its page slides the panel in (mini.css), which is smooth where animating the window's own frame
+/// wasn't (the page redrew at its final size every frame). Flipped against AppKit's own first screen, read on the
+/// main thread as the frame is set (#1857: flipped against a height read elsewhere, during a display change, the bar
+/// landed halfway down the screen).
+pub(super) fn frame(w: &tauri::WebviewWindow, r: super::Rect) {
     let Ok(ns) = w.ns_window() else { return };
     let win = Win(ns as *mut AnyObject);
-    let rect = objc2_foundation::NSRect::new(objc2_foundation::NSPoint::new(x, main_h - y - ht), objc2_foundation::NSSize::new(wd, ht));
     let _ = w.run_on_main_thread(move || unsafe {
+        let Some(main_h) = main_height() else { return };
+        let (x, y, wd, ht) = super::flip(r, main_h);
+        let rect = objc2_foundation::NSRect::new(objc2_foundation::NSPoint::new(x, y), objc2_foundation::NSSize::new(wd, ht));
         let _: () = msg_send![&*win.ptr(), setFrame: rect, display: true];
     });
+}
+
+/// Where the window is now, in points from the top left of the main display (None: not answered in half a second).
+pub(super) fn frame_now(w: &tauri::WebviewWindow) -> Option<super::Rect> {
+    let ns = w.ns_window().ok()?;
+    let win = Win(ns as *mut AnyObject);
+    let (tx, rx) = std::sync::mpsc::channel();
+    let _ = w.run_on_main_thread(move || unsafe {
+        let f: objc2_foundation::NSRect = msg_send![&*win.ptr(), frame];
+        let _ = tx.send(main_height().map(|h| super::flip((f.origin.x, f.origin.y, f.size.width, f.size.height), h)));
+    });
+    rx.recv_timeout(std::time::Duration::from_millis(500)).ok().flatten()
+}
+
+/// The height of AppKit's first screen (the one with the menu bar, whose bottom left is AppKit's origin). Main
+/// thread only.
+unsafe fn main_height() -> Option<f64> {
+    let cls = objc2::runtime::AnyClass::get(c"NSScreen")?;
+    let screens: *mut AnyObject = msg_send![cls, screens];
+    if screens.is_null() {
+        return None;
+    }
+    let n: usize = msg_send![&*screens, count];
+    if n == 0 {
+        return None;
+    }
+    let s: *mut AnyObject = msg_send![&*screens, objectAtIndex: 0usize];
+    let f: objc2_foundation::NSRect = msg_send![&*s, frame];
+    (f.size.height > 0.0).then_some(f.size.height)
 }
 
 /// In front of other windows without becoming the key window or activating Cue (`orderFrontRegardless`), and

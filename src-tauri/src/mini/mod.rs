@@ -131,6 +131,7 @@ fn reconcile(app: &AppHandle) -> bool {
         let had = slots(|s| s.get(&label).copied());
         let open = app.get_webview_window(&label).is_some();
         if open && had.is_some_and(|h| h.display == *d && h.bar == bar) {
+            keep_in_place(app, &label);
             continue;
         }
         if open && had.is_some_and(|h| h.display == *d) {
@@ -229,9 +230,35 @@ fn open_window(app: &AppHandle, label: &str, display: Rect, bar: Option<f64>) ->
     Ok(())
 }
 
-#[cfg(target_os = "macos")]
-fn primary_height(w: &tauri::WebviewWindow) -> f64 {
-    w.primary_monitor().ok().flatten().map(|m| points(&m).3).unwrap_or(0.0)
+/// A frame between Cue's coordinates (from the main display's top left, down) and AppKit's (from its bottom left,
+/// up), either way: `main_h` is the main display's height.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn flip((x, y, w, h): Rect, main_h: f64) -> Rect {
+    (x, main_h - y - h, w, h)
+}
+
+/// A window is somewhere other than where it was put (macOS moved it: a display gone and back, waking, a Space
+/// change), by more than a point.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn moved(want: Rect, now: Rect) -> bool {
+    let far = |a: f64, b: f64| (a - b).abs() > 1.0;
+    far(want.0, now.0) || far(want.1, now.1) || far(want.2, now.2) || far(want.3, now.3)
+}
+
+/// The window `label` back where it was put, when macOS has moved it since (#1857: placed once, the island was
+/// never looked at again until its size changed, and stayed halfway down the screen).
+fn keep_in_place(app: &AppHandle, label: &str) {
+    let Some(want) = slots(|s| s.get(label).and_then(|x| x.frame)) else { return };
+    let Some(w) = app.get_webview_window(label) else { return };
+    #[cfg(target_os = "macos")]
+    if let Some(now) = macos::frame_now(&w) {
+        if moved(want, now) {
+            eprintln!("[cue] mini window {label}: found at {now:?}, not {want:?}: placed again");
+            macos::frame(&w, want);
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (w, want);
 }
 
 fn points(m: &tauri::Monitor) -> Rect {
@@ -247,6 +274,11 @@ fn room(m: &tauri::Monitor) -> Rect {
     (a.position.x as f64 / s, a.position.y as f64 / s, a.size.width as f64 / s, a.size.height as f64 / s)
 }
 
+/// A window's display is no longer one of the displays there are now (none at all: asleep, so kept as it is).
+fn stale(display: Rect, now: &[Rect]) -> bool {
+    !now.is_empty() && !now.contains(&display)
+}
+
 /// Where a window `w` wide goes on `display`: centred at its top, under the notch.
 fn place((x, y, sw, _): Rect, w: f64) -> (f64, f64) {
     (x + (sw - w) / 2.0, y)
@@ -255,7 +287,7 @@ fn place((x, y, sw, _): Rect, w: f64) -> (f64, f64) {
 /// Move and size a mini window, in points.
 fn set_frame(win: &tauri::WebviewWindow, r: Rect) -> Result<(), String> {
     #[cfg(target_os = "macos")]
-    macos::frame(win, r, primary_height(win));
+    macos::frame(win, r);
     #[cfg(not(target_os = "macos"))]
     {
         win.set_size(tauri::LogicalSize::new(r.2, r.3)).map_err(|e| e.to_string())?;
@@ -287,7 +319,14 @@ fn shape(app: &AppHandle, window: &tauri::WebviewWindow, w: f64, h: f64, show: b
         hide(&window)?;
         return Ok(serde_json::json!({}));
     }
-    let display = slots(|s| s.get(&label).map(|x| x.display)).ok_or("not a mini window")?;
+    let mut display = slots(|s| s.get(&label).map(|x| x.display)).ok_or("not a mini window")?;
+    // The displays changed since the window was given its own (one gone, the arrangement moved, waking): taken
+    // again first, so the island is never placed by a display's old place (#1857).
+    let now: Vec<Rect> = displays(&app).iter().map(|(d, _)| *d).collect();
+    if stale(display, &now) {
+        reconcile(&app);
+        display = slots(|s| s.get(&label).map(|x| x.display)).ok_or("not a mini window")?;
+    }
     let (w, h) = (w.clamp(1.0, display.2), h.clamp(1.0, display.3));
     let (x, y) = place(display, w);
     #[cfg(debug_assertions)]
@@ -606,6 +645,44 @@ mod tests {
         let external = top((2560.0, 1440.0), 0.0, (0.0, 0.0), (0.0, 0.0), None);
         assert_eq!(notch_from(&external), Notch::None);
         assert_eq!(island_size(Notch::None, 24.0), serde_json::json!({ "w": OWN_NOTCH_W, "h": 24.0, "real": false, "above": false }));
+    }
+
+    /// #1857: a 14-inch Pro (1800×1125) beside a 3008×1692 display that has the menu bar, the built-in's top 567
+    /// points below the other's. Flipped against the built-in's own height instead of the main display's, the island
+    /// went 567 points down: about halfway down the built-in screen. Against the main display's, it's at the top.
+    #[test]
+    fn the_island_is_flipped_against_the_main_displays_height() {
+        let built_in = (-1800.0, 567.0, 1800.0, 1125.0);
+        let (x, y) = place(built_in, 186.0);
+        let island = (x, y, 186.0, 38.0);
+        let main_h = 1692.0;
+        // AppKit's: the built-in spans 0..1125 from the bottom; the island's top edge is the built-in's top.
+        let appkit = flip(island, main_h);
+        assert_eq!(appkit.1 + appkit.3, 1125.0, "its top edge is the built-in screen's top");
+        assert_eq!(flip(appkit, main_h), island, "read back, the same place");
+        let wrong = flip(island, 1125.0);
+        assert_eq!(1125.0 - (wrong.1 + wrong.3), 567.0, "the old mistake: 567 points down, half the screen");
+    }
+
+    /// #1857: a window macOS moved (a display gone and back, waking) is found and put back; a point's rounding isn't.
+    #[test]
+    fn a_window_moved_by_macos_is_put_back() {
+        let want = (807.0, 0.0, 186.0, 38.0);
+        assert!(!moved(want, want));
+        assert!(!moved(want, (807.5, 0.4, 186.0, 38.0)), "rounding");
+        assert!(moved(want, (807.0, 543.0, 186.0, 38.0)), "halfway down");
+        assert!(moved(want, (2000.0, 0.0, 186.0, 38.0)), "on another display");
+    }
+
+    /// #1857: a window whose display has moved or gone takes its display again before it's placed; while the
+    /// displays sleep (none at all) it's left as it is.
+    #[test]
+    fn a_display_that_moved_is_taken_again_before_placing() {
+        let (built_in, wide) = ((0.0, 0.0, 1800.0, 1125.0), (1800.0, -567.0, 3008.0, 1692.0));
+        assert!(!stale(built_in, &[built_in, wide]));
+        assert!(stale(built_in, &[(-1800.0, 567.0, 1800.0, 1125.0), (0.0, 0.0, 3008.0, 1692.0)]), "rearranged");
+        assert!(stale(wide, &[built_in]), "unplugged");
+        assert!(!stale(built_in, &[]), "asleep");
     }
 
     #[test]
