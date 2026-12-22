@@ -60,6 +60,11 @@ impl Hub {
             if !t.branch.starts_with("desk/") || t.branch == onto {
                 return Err(format!("Its branch is {}, not one of the Desk's own, so nothing was pushed", t.branch));
             }
+            // Into its Desk's branch for finished work when it has one, never the main line (#1887).
+            let line = crate::desk::hub::answer::onto_in(it);
+            if t.addon_of.is_empty() && !line.is_empty() && onto != line {
+                return Err(format!("This Desk's finished work goes to {line}, but this was made on {onto}, so nothing was pushed"));
+            }
             let remote = remote_of("", &t.repo, onto).ok_or("This project has no remote to push to, so no pull request was opened")?;
             // Nothing goes out before the check of every commit the remote doesn't have yet (push_check.rs), and of
             // what the pull request says besides (its branch's name, title and text, #1538).

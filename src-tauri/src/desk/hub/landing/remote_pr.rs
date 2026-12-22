@@ -59,8 +59,13 @@ impl Hub {
         let Some(sha) = git(m, dir, &[], &["rev-parse", &format!("refs/heads/{branch}")]).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) else {
             return self.remote_wait(id, NOT_ANSWERING);
         };
+        // Into its Desk's line as its answer at DONE says, not the one kept from its start (#1887).
+        let onto = pr_line_of(it, r);
+        if onto != r.onto {
+            self.remote_set(id, |x| x.onto = onto.clone());
+        }
         // Only ever an item's own branch.
-        if !branch.starts_with("desk/") || branch == r.onto {
+        if !branch.starts_with("desk/") || branch == onto {
             return self.finish_ask(id, "remote", &format!("Its branch is {branch}, not one of the Desk's own, so nothing was pushed"), "");
         }
         let title = format!("{} (#{id})", it.title);
@@ -75,18 +80,23 @@ impl Hub {
             return self.finish_ask(id, "remote", &format!("Cue can't tell which repository {there} on {shown} is, so it can't open a pull request for it"), "");
         };
         let env = [("GIT_TERMINAL_PROMPT", "0"), ("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")];
+        // gh runs in the project's folder here when there is one, else in none: the repository is named.
+        let here = it.in_repo.as_ref().map(|x| x.repo.clone()).or_else(|| self.desk_folder(&it.project)).and_then(|l| main_checkout(&l)).map(|(f, _)| f).unwrap_or_default();
+        // Its work on its line already (a pull request of its branch merged by hand while it was at work, #1887):
+        // landed there, nothing pushed and no second pull request.
+        if let Some(tip) = landed_there((m, dir), there, (&onto, &r.onto), &sha) {
+            let merged = self.merged_pr_into(&here, Some(&name), branch, &onto, "");
+            return self.remote_landed(it, (&here, &onto), (&sha, &tip), merged);
+        }
         if let Err(e) = git_said(m, dir, &env, &["push", "-q", there, &format!("+refs/heads/{branch}:refs/heads/{branch}")]) {
             return self.remote_stuck(id, &because(format!("Its branch couldn't be pushed from {shown} to {there}"), &e));
         }
-        // gh runs in the project's folder here when there is one, else in none: the repository is named.
-        let here = it.in_repo.as_ref().map(|x| x.repo.clone()).or_else(|| self.desk_folder(&it.project)).and_then(|l| main_checkout(&l)).map(|(f, _)| f).unwrap_or_default();
-        let url = match self.remote_pr_open(&here, &name, (branch, &sha), &r.onto, &title, &body) {
+        let url = match self.remote_pr_open(&here, &name, (branch, &sha), &onto, &title, &body) {
             Ok(u) => u,
             Err(e) => return self.remote_stuck(id, &e),
         };
         let now = now_ms();
         self.remote_set(id, |x| (x.wait, x.fails, x.sha, x.pushed_at) = (String::new(), 0, sha.clone(), now));
-        let onto = r.onto.clone();
         self.finish_set(id, |i| {
             i.updated = crate::desk::hub::core::desk::secs(now);
             if let Some(f) = i.finish.as_mut() {
@@ -119,6 +129,62 @@ impl Hub {
     fn remote_by_queue(&self, it: &DeskItem) -> bool {
         self.remote_lands(&it.project, it.in_repo.as_ref(), Some(&it.id)).is_some_and(|(_, l)| l.how == "merge_queue")
     }
+
+    /// Item `it`'s work (`sha`) found on line `onto` (at `tip`, as the remote has it) before anything was pushed: done as
+    /// a merged pull request is (pr_queue.rs `queue_merged`), with `merged`'s link when a pull request of its branch
+    /// was merged there. `here`: the project's folder on this Mac ("" for none).
+    fn remote_landed(&self, it: &DeskItem, (here, onto): (&str, &str), (sha, tip): (&str, &str), merged: Option<String>) {
+        let (id, now) = (it.id.as_str(), now_ms());
+        eprintln!("cue: desk: #{id}'s work is on {onto} already: no pull request opened");
+        self.remote_set(id, |x| (x.wait, x.fails, x.sha) = (String::new(), 0, sha.to_string()));
+        let (pr, base, commit, repo) = (merged.unwrap_or_default(), onto.to_string(), sha.to_string(), here.to_string());
+        self.finish_set(id, |i| {
+            i.updated = crate::desk::hub::core::desk::secs(now);
+            if let Some(f) = i.finish.as_mut() {
+                (f.step, f.at, f.pr, f.base, f.commit, f.repo, f.wait, f.wait_from, f.question) = ("review".into(), now, pr, base, commit, repo, String::new(), 0, String::new());
+            }
+        });
+        let Some((it, f)) = self.read(|st| st.desk.item(id).and_then(|i| i.finish.clone().map(|f| (i.clone(), f)))) else { return };
+        self.queue_merged(&it, &f, &json!({ "state": "MERGED", "mergeCommit": { "oid": tip } }));
+    }
+}
+
+/// The line item `it`'s pull request goes into (#1887): its Desk's branch for finished work, as its answer at DONE says
+/// (with none, as its Desk is set now); else the line its holder started from (`r.onto`). An item started before its
+/// Desk sent pull requests to a branch of its own (#1841) kept `main` there, and its pull request went into main.
+pub(crate) fn pr_line_of(it: &DeskItem, r: &RemoteWork) -> String {
+    let line = crate::desk::hub::answer::onto_in(it);
+    if line.is_empty() {
+        r.onto.clone()
+    } else {
+        line
+    }
+}
+
+/// Whether commit `sha` in folder `dir` on `machine` is on line `onto` as its remote `there` has it (fetched there
+/// now): in its history, or merging it changes nothing (squashed or merged by hand). Measured from where it meets
+/// `from` too (the line it started from) when that's another: only its own commits count. The line's tip, or None.
+pub(crate) fn landed_there((machine, dir): (&str, &str), there: &str, (onto, from): (&str, &str), sha: &str) -> Option<String> {
+    let theirs = format!("refs/remotes/{there}/{onto}");
+    let env = [("GIT_TERMINAL_PROMPT", "0"), ("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")];
+    git_said(machine, dir, &env, &["fetch", "-q", "--no-tags", there, &format!("+refs/heads/{onto}:{theirs}")]).ok()?;
+    let rev = |what: &str| git(machine, dir, &[], &["rev-parse", "-q", "--verify", what]).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let tip = rev(&format!("{theirs}^{{commit}}"))?;
+    if matches!(crate::safe_git::run(machine, dir, &[], &["merge-base", "--is-ancestor", sha, &tip]), Ok((_, 0))) {
+        return Some(tip);
+    }
+    let tree = rev(&format!("{tip}^{{tree}}"))?;
+    let filters = crate::safe_git::no_repo_filters(machine, dir);
+    let same = |extra: &[&str]| {
+        let args: Vec<&str> = ["merge-tree", "--write-tree"].into_iter().chain(extra.iter().copied()).chain([tip.as_str(), sha]).collect();
+        matches!(crate::safe_git::run(machine, dir, &filters, &args), Ok((out, 0)) if out.lines().next().map(str::trim) == Some(tree.as_str()))
+    };
+    if same(&[]) {
+        return Some(tip);
+    }
+    let start = (!from.is_empty() && from != onto).then(|| rev(&format!("refs/remotes/{there}/{from}^{{commit}}"))).flatten();
+    let meet = start.and_then(|s| git(machine, dir, &[], &["merge-base", sha, &s]).map(|m| m.trim().to_string()).filter(|m| !m.is_empty()));
+    meet.filter(|m| same(&["--merge-base", m])).map(|_| tip)
 }
 
 #[cfg(test)]

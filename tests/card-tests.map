@@ -244,7 +244,7 @@ src-tauri/src/desk/hub/landing/steps_queue.rs  rust desk_steps_queue desk_combos
 src-tauri/src/desk/hub/landing/other_repo.rs   rust desk_other_repo other_repo::tests
 src-tauri/src/desk/hub/landing/other_repo_tests.rs rust other_repo::tests
 src-tauri/src/desk/hub/landing/own_work.rs     rust desk_own_work
-src-tauri/src/desk/hub/landing/pr.rs           rust desk_pr desk_push_passed desk_pr_queue desk_pr_trouble desk_remote_pr desk_main_same
+src-tauri/src/desk/hub/landing/pr.rs           rust desk_pr desk_landed_before_pr desk_push_passed desk_pr_queue desk_pr_trouble desk_remote_pr desk_main_same
 src-tauri/src/desk/hub/landing/pr_line.rs      rust desk_pr desk_pr_trouble desk_branch desk_pr_queue
 src-tauri/src/desk/hub/landing/pr_landed.rs    rust desk_remote_pr_line desk_pr desk_remote_pr
 src-tauri/src/desk/hub/landing/pr_queue.rs     rust desk_pr_queue desk_pr desk_pr_trouble desk_remote_pr desk_main_same
@@ -259,7 +259,7 @@ src-tauri/src/desk/hub/landing/remote_item.rs  rust desk_remote desk_remote_pr
 # a copy gone on while it lands (#1369), and work on another machine moved since it was fetched (#1877)
 src-tauri/src/desk/hub/landing/went_on.rs      rust @copies desk_remote
 src-tauri/src/testing/tests/desk_remote_moved.rs rust desk_remote_moved
-src-tauri/src/desk/hub/landing/remote_pr.rs    rust desk_remote_pr desk_remote
+src-tauri/src/desk/hub/landing/remote_pr.rs    rust desk_remote_pr desk_remote desk_landed_before_pr desk_remote_pr_line
 src-tauri/src/desk/hub/landing/remote_setup.rs rust desk_remote
 
 # a turn: who gets an item, and in what order (act.rs, heard.rs, said.rs and mod.rs have no line: wide)
