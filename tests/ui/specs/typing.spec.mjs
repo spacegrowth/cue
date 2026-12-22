@@ -53,18 +53,32 @@ test("A hosted Claude lead's crew settings are in its head once it has a crew (C
   await expect(box(page, "relay")).toHaveAttribute("placeholder", "Reply…");
   await expect(page.locator('[data-crew-menu="head:relay"]'), "no crew yet: not in the head").toHaveCount(0);
   await expect(page.locator(".crew-tray"), "no drawer").toHaveCount(0);
-  // No crew yet: ⋯ → Cue Crew: Handle it opens the same settings.
+  // No crew yet: ⋯ → "Cue Crew: Handle it", one plain row (no hover text, no line under it), opens the same settings
+  // in a pop-up (#1869), never inside the menu.
   await page.locator('.ap-head [data-more="relay"]').click();
-  await page.locator('.more-menu [data-crew-menu="more:relay"]').click();
-  await expect(page.locator(".more-menu [data-crew-menu]")).toContainText("Cue Crew: Handle it");
-  await page.locator('.more-menu [data-crew-commit="relay"][data-crew-mode="wait"]').click();
+  const row = page.locator('.more-menu [data-crew-pop="relay"]');
+  await expect(row).toHaveText("Cue Crew: Handle it");
+  await expect(row).not.toHaveAttribute("title", /./);
+  await row.click();
+  await expect(page.locator(".more-menu"), "⋯ closes as the pop-up opens").toHaveCount(0);
+  const pop = page.locator(".crew-dialog");
+  await expect(pop).toBeVisible();
+  await expect(pop).toContainText("How work splits into the crew");
+  await expect(pop.locator(".crew-q")).toHaveText(["Split work into the crew", "Review crew members' work", "When a review comes back"]);
+  await pop.locator('[data-crew-commit="relay"][data-crew-mode="wait"]').click();
   expect((await cue.called("crew_commit", { sessionId: "relay" })).args.mode).toBe("wait");
-  await expect(page.locator(".more-menu [data-crew-menu]")).toContainText("Cue Crew: Ask me");
-  await expect(page.locator(".more-menu .crew-menu"), "it stays open while you pick").toBeVisible();
-  // A click in the chat beside the menu (it opens leftwards from ⋯, over the chat's left side) closes it.
-  const chat = page.locator(".ap-chat").first();
-  await chat.click({ position: { x: (await chat.boundingBox()).width - 20, y: 20 } });
-  await expect(page.locator(".more-menu")).toHaveCount(0);
+  await pop.locator('[data-crew-review="relay"][data-crew-mode="always"]').click();
+  expect((await cue.called("crew_review", { sessionId: "relay" })).args.mode).toBe("always");
+  await expect(pop, "it stays open while you pick").toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(pop, "Esc closes it").toHaveCount(0);
+  await expect(page.locator(".active-pane"), "and only it").toBeVisible();
+  await page.locator('.ap-head [data-more="relay"]').click();
+  await expect(page.locator('.more-menu [data-crew-pop="relay"]'), "the row says the choice").toHaveText("Cue Crew: Ask me");
+  await page.locator('.more-menu [data-crew-pop="relay"]').click();
+  // A click outside the pop-up closes it.
+  await page.mouse.click(10, 10);
+  await expect(pop).toHaveCount(0);
   await cue.change((st) => { st.sessions.find((s) => s.session_id === "relay").team = [{ call: "c1", agent_id: "a1", name: "docs", state: "working", started_ms: st.now_ms, files: [] }]; });
   await expect(page.locator(".active-pane .foot .team-sw, .active-pane .foot [data-crew-menu]"), "nothing of the crew's on the box").toHaveCount(0);
   await expect(page.locator(".crew-tray"), "a crew: still no drawer").toHaveCount(0);

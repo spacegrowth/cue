@@ -344,15 +344,53 @@ async function deskMember(project, sid, on) {
     toast(String(e));
   }
 }
-/** ⋯ → Add to Desk / Remove from Desk, for a session of a project (not the Desk's lead, which is always on it). */
+/** The Desks session `sid` can be put on (#1869): its project's open Desks, and any it's on already. None for a Desk's
+ *  lead (of any Desk): a lead runs its own Desk and is never another's session. */
+function deskJoinDesks(sid, s) {
+  if (!sid || !s?.project || isDeskLead(sid)) return [];
+  return (state.desk?.projects || []).filter((d) => (d.members || []).includes(sid) || (!d.closed && deskWorkspace(d) === s.project));
+}
+const deskJoinOn = (sid, desks) => desks.filter((d) => (d.members || []).includes(sid));
+/** ⋯ → one row: "Add to a Desk…", or "On <Desk>" once it's on one, opening the Desks' pop-up (deskJoinHtml). "" when
+ *  its project has no Desk, and for a Desk's lead. */
 function deskMemberItem(sid, s) {
-  const workspace = s?.project;
-  if (!workspace || !sid) return "";
-  const matches = (state.desk?.projects || []).filter((d) => deskWorkspace(d) === workspace);
-  const targets = matches.length ? matches : [deskOf(workspace)];
-  return targets.filter((d) => deskLead(d)?.sid !== sid).map((d) => {
-    const on = (d.members || []).includes(sid);
-    const label = targets.length > 1 ? deskName(d) : "Desk";
-    return `<button data-desk-member-set="${esc(sid)}" data-project="${esc(d.project)}" data-on="${on ? "0" : "1"}">${on ? "Remove from" : "Add to"} ${esc(label)}<span>${on ? "Its lead asks before giving it work again" : "Its lead can give it work without asking you"}</span></button>`;
-  }).join("");
+  const desks = deskJoinDesks(sid, s);
+  if (!desks.length) return "";
+  const on = deskJoinOn(sid, desks), words = on.length ? `On ${on.map(deskName).join(", ")}` : "Add to a Desk…";
+  return `<button data-desk-join="${esc(sid)}">${esc(words)}</button>`;
+}
+/** The session whose Desks' pop-up is open (from ⋯), or null. */
+let deskJoinFor = null;
+/** The Desks' pop-up: what being on a Desk means, said once; that it stays on the one it's on too; each of its project's
+ *  Desks with Add, or On and Take off. Esc, a click on Esc or outside closes it. */
+function deskJoinHtml() {
+  const sid = deskJoinFor, s = sid && sessionOf(sid), desks = s ? deskJoinDesks(sid, s) : [];
+  if (!desks.length) { deskJoinFor = null; return ""; }
+  const on = deskJoinOn(sid, desks);
+  const staysHtml = on.length && on.length < desks.length ? `<div class="end-text">Added to another, it stays on ${esc(on.map(deskName).join(", "))} too; either lead can give it work, one item at a time.</div>` : "";
+  const rowHtml = (d) => {
+    const is = on.includes(d);
+    return `<div class="dj-row"><span class="dj-name">${esc(deskName(d))}</span>${is ? `<span class="dj-on">On</span>` : ""}<button class="btn small" data-desk-member-set="${esc(sid)}" data-project="${esc(d.project)}" data-on="${is ? "0" : "1"}">${is ? "Take off" : "Add"}</button></div>`;
+  };
+  return `<div class="move-scrim dj-scrim" data-desk-join-scrim><div class="move-dialog dj-dialog" role="dialog" aria-labelledby="dj-title">
+    <div class="move-title" id="dj-title">Add to a Desk<span class="grow"></span><kbd data-desk-join-close role="button" aria-label="Close">Esc</kbd></div>
+    <div class="end-text">Its lead can give it work without asking you.</div>${staysHtml}
+    <div class="dj-rows">${desks.map(rowHtml).join("")}</div></div></div>`;
+}
+if (typeof document !== "undefined") {
+  document.addEventListener("click", (e) => {
+    if (!deskJoinFor) return;
+    const set = e.target.closest?.(".dj-dialog [data-desk-member-set]");
+    const close = e.target.closest?.("[data-desk-join-close]") || e.target.matches?.("[data-desk-join-scrim]");
+    if (!set && !close) return;
+    e.stopPropagation();
+    if (close) { deskJoinFor = null; return renderMain(); }
+    deskMember(set.dataset.project, set.dataset.deskMemberSet, set.dataset.on === "1");
+  }, true);
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !deskJoinFor) return;
+    e.stopPropagation(); e.preventDefault();
+    deskJoinFor = null;
+    renderMain();
+  }, true);
 }

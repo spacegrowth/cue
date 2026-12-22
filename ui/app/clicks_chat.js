@@ -62,7 +62,8 @@ const MORE_MENU_CLICKS = [
   rule("[data-new-proj]", (np) => { newProjFor = np.dataset.newProj; newProjNote = ""; draft(`newproj:${newProjFor}`).text = ""; renderMain(); document.querySelector(".pm-new-in")?.focus(); }),
   rule("[data-move-proj]", (mvp) => { moreFor = null; movingProj = false; moveToProject(mvp.dataset.sid, mvp.dataset.moveProj); renderMain(); }),
   rule("[data-restart]", (rsb) => moreRestart(rsb.dataset.restart)),
-  rule(".more-menu [data-desk-member-set]", (dm) => { moreFor = null; renderMain(); deskMember(dm.dataset.project, dm.dataset.deskMemberSet, dm.dataset.on === "1"); }),
+  // ⋯ → Add to a Desk… (or On <Desk>): the project's Desks in their pop-up (desk/sessions.js deskJoinHtml).
+  rule(".more-menu [data-desk-join]", (dj) => { moreFor = null; deskJoinFor = dj.dataset.deskJoin; renderMain(); }),
   rule("[data-cmd]", (mc) => moreCommand(mc.dataset.cmd, mc.dataset.sid)),
   (t) => { if (moreFor && !t.closest(".more-wrap")) { moreFor = newProjFor = null; movingProj = mcpPicking = false; renderMain(); } return false; },
   // Decide later: done with the menu too.

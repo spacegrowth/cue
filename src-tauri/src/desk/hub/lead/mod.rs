@@ -265,7 +265,8 @@ fn desk_start_here(h: &Arc<Hub>, folder: &str, trust: bool, name: Option<&str>, 
     }
     let dir = std::fs::canonicalize(&dir).map_err(|e| e.to_string())?.to_string_lossy().into_owned();
     // Always a new Desk (#1183), even with a closed one on this folder: that one opens again only by its Reopen.
-    let workspace = crate::model::project_at(&dir, "");
+    // Its repository looked up first (#1869): read before that, a folder put in a project above it reached into it.
+    let workspace = crate::model::project_at_known(&dir).ok_or_else(|| format!("Cue couldn't read {dir}'s repository in time: try again"))?;
     let name = name.unwrap_or(&workspace).split_whitespace().collect::<Vec<_>>().join(" ");
     if name.is_empty() || name.chars().count() > 80 {
         return Err("a Desk needs a name of 1–80 characters".into());

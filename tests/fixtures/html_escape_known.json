@@ -2251,7 +2251,7 @@
  "ui/team_send.js go": 1,
  "ui/team_send.js label": 1,
  "ui/team_send.js list": 1,
- "ui/team_send.js open": 3,
+ "ui/team_send.js open": 2,
  "ui/team_send.js seg(CREW_COMMITS, commit, (v) => `data-crew-commit=\"${esc(sid)}\" data-crew-mode=\"${v}\"`)": 1,
  "ui/team_send.js seg(CREW_REVIEWS, review, (v) => `data-crew-review=\"${esc(sid)}\" data-crew-mode=\"${v}\"`)": 1,
  "ui/team_send.js seg(TEAM_MODES, teamMode(sid), (v) => `data-team-sw=\"${esc(sid)}\" data-team-mode=\"${v}\"`)": 1,
