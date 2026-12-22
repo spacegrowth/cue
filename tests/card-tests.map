@@ -266,7 +266,7 @@ src-tauri/src/desk/hub/landing/remote_setup.rs rust desk_remote
 src-tauri/src/desk/hub/turn/route.rs           rust @routing
 src-tauri/src/desk/machine_pref.rs             rust @routing
 src-tauri/src/desk/model_pick.rs               rust @routing
-src-tauri/src/desk/hub/turn/pick.rs            rust desk_pick
+src-tauri/src/desk/hub/turn/pick.rs            rust desk_pick desk_follow_repo
 # sessions asking each other (#1824)
 src-tauri/src/desk/hub/turn/peer*.rs           rust desk_peer_ask desk_to_lead
 src-tauri/src/desk/parse/peer.rs               rust desk_peer_ask

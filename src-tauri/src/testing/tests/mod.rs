@@ -80,6 +80,7 @@ mod desk_other_repo;
 mod desk_pi;
 mod desk_other_repo_landed;
 mod desk_other_repo_filed;
+mod desk_follow_repo;
 mod desk_own_work;
 mod desk_clear_land;
 mod desk_copy_guard;

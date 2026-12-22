@@ -275,7 +275,8 @@ fn canvas_of(it: &DeskItem) -> String {
 }
 
 /// Files what follows `option` picked on `it`: the follow-ups its holder named, or, with none named and a canvas,
-/// one "Build: <topic> (option X)" item. Each: (its id, whom it names to take it; empty for the lead).
+/// one "Build: <topic> (option X)" item. Each works in `it`'s repository (#1886: one picked from an add-on app's mocks
+/// started in a copy of the Desk's own). Each: (its id, whom it names to take it; empty for the lead).
 fn file_follow_ups(st: &mut Store, it: &DeskItem, option: &str, canvas: &str, now: u64) -> Vec<(String, String)> {
     let id = &it.id;
     let named: Vec<crate::desk::model::FollowUp> = it.next.iter().filter(|n| n.option == "any" || n.option.eq_ignore_ascii_case(option)).cloned().collect();
@@ -284,7 +285,7 @@ fn file_follow_ups(st: &mut Store, it: &DeskItem, option: &str, canvas: &str, no
     for n in &named {
         let mut b = new_item(st, &it.project, &n.kind, &n.title, &n.done_when, "you", now);
         b.see = n.see.trim().to_string();
-        (b.builds, b.from_pick) = (id.clone(), option.to_string());
+        (b.builds, b.from_pick, b.in_repo) = (id.clone(), option.to_string(), it.in_repo.clone());
         b.why = format!("You picked option {option} on #{id}{on}");
         filed.push((b.id.clone(), n.by.clone()));
         st.desk.items.push(b);
@@ -294,7 +295,7 @@ fn file_follow_ups(st: &mut Store, it: &DeskItem, option: &str, canvas: &str, no
         let title = format!("Build: {} (option {option})", topic_of(&it.title));
         let done_when = format!("option {option} of #{id} is in the app and works as #{id} shows it; where #{id} shows its options ({canvas}), it says \"Picked: {option}\"");
         let mut b = new_item(st, &it.project, kind, &title, &done_when, "you", now);
-        (b.builds, b.from_pick) = (id.clone(), option.to_string());
+        (b.builds, b.from_pick, b.in_repo) = (id.clone(), option.to_string(), it.in_repo.clone());
         b.why = format!("You picked option {option} on #{id}{on}");
         filed.push((b.id.clone(), String::new()));
         st.desk.items.push(b);

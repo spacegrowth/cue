@@ -61,8 +61,13 @@ pub(crate) fn follow_on(st: &mut Store, project: &str, id: &str, from: &str, pic
         f.picked = picked.clone();
     }
     let option = f.picked.clone();
+    let repo = f.in_repo.clone();
     f.updated = secs(now);
     let b = st.desk.item_mut(id).ok_or("no such item")?;
+    // It works where the item it follows did (#1886), unless it has a repository already or has started.
+    if b.in_repo.is_none() && b.holder.is_none() && b.tree.is_none() {
+        b.in_repo = repo;
+    }
     if b.builds.is_empty() {
         b.builds = from.clone();
         b.from_pick = if picked.is_empty() { option } else { picked.clone() };

@@ -26,7 +26,7 @@ pub(crate) fn session_items(st: &mut Store, sid: &str, text: &str, now: u64, fx:
     let mine = st.desk.items.iter().filter(on).max_by_key(|i| i.updated).map(|i| i.id.clone());
     let (mut kept, mut reused, mut seen) = (Vec::new(), Vec::new(), Vec::new());
     for line in parse::lines(text) {
-        let Line::Item { kind, title, see, done_when, why, .. } = line else { continue };
+        let Line::Item { kind, title, see, done_when, why, follows, .. } = line else { continue };
         if let Some(mine) = mine.as_ref().filter(|_| why.trim().is_empty()) {
             kept.push(format!("Not added as a new item: {}. Its fix or next step stays in #{mine}, the item you're on: do it there, or say it in your reply.", title.trim()));
             continue;
@@ -35,7 +35,9 @@ pub(crate) fn session_items(st: &mut Store, sid: &str, text: &str, now: u64, fx:
         // An item there already (#1583): it's told which, not left to think it filed one.
         reused.extend(crate::desk::hub::turn::said::reused_answer(st, sid, &id, &title, fresh, &mut seen));
         if fresh {
-            let repo = filer_repo(st, &project, sid);
+            // Filed to follow another item (`from: #<id>`, #1886): it works where that one did.
+            let source = st.desk.item(follows.trim()).filter(|f| f.project == project).map(|f| f.in_repo.clone());
+            let repo = source.unwrap_or_else(|| filer_repo(st, &project, sid));
             if let Some(it) = st.desk.item_mut(&id) {
                 it.why = why.trim().to_string();
                 it.in_repo = repo;
