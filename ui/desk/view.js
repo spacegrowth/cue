@@ -221,7 +221,7 @@ function deskRightChat(d, taskApprovals) {
   // Agents and Scripts (its own session's background work, as the Board's tabs list it), Away.
   const tabs = chatTabs(CHAT_TAB_LEAD, [{ id: "lead", as: "chat", page: () => (ended ? deskEndedLine(d) : deskChat(d)) }, "decisions", { id: "moves", as: "activity", page: () => deskMoves(d) }, chatTabDeskPane("agents"), chatTabDeskPane("scripts"), "away"], { d, sid: deskLead(d)?.sid || "" }, { look: "lead" });
   const main = tabs.page();
-  // Items' groups, worked out once for the line, Needs you and the strip's waits.
+  // Items' groups, worked out once for the line and Needs you.
   const groups = deskGroups(d.project, taskApprovals);
   // Where things are (#1625, desk/where_line.js): one quiet line under the header, over its chat only.
   const whereHtml = deskTab === "lead" && !ended && !d.closed ? deskWlHtml(groups) : "";
@@ -229,12 +229,10 @@ function deskRightChat(d, taskApprovals) {
   // Decisions at the left, the box (or the lead's ask) under them; in the panel its state and Activity (the columns
   // either side show what waits and who works).
   const open = d.items.filter((i) => i.state !== "done" && i.state !== "dropped").length;
-  const working = deskWorkingFor(d), atWork = deskAtWorkItems(d).length;
+  const atWork = deskAtWorkItems(d).length;
   // At the quiet line's right end (#1030), leaving its start to the model, context and cache. Its count is Items'
   // Working's (#1444).
   const meta = ["The Desk lead", `${open} ${open === 1 ? "item" : "items"}`, atWork ? `${atWork} working` : "", deskTryWaitWords(d)].filter(Boolean).join(" · ");
-  // What Items' WAITING ON YOU holds (questions, then what's ready to check), so the strip matches it.
-  const waits = deskWaitSorted([...groups.asks, ...groups.check]);
   // Its agents and crew on the box, as every chat has them (agents.js boardAgents, #1285); not while Agents or Scripts lists them.
   const agentsOnBox = ls && deskTab === "lead" ? boardAgents(ls.session_id) : "";
   // Needs you (#1625, desk/needs_you.js): the lead's open asks and the items that wait on you, a row each over the box;
@@ -247,8 +245,6 @@ function deskRightChat(d, taskApprovals) {
   // what you type stays in it till you've answered (chat/compose.js data-held).
   const hold = leadAsks.some((a) => !a.desk && a.kind !== "permission");
   const foot = d.closed ? (deskTab === "lead" ? deskClosedLine(d) : "") : ended || deskTab !== "lead" ? "" : agentsOnBox + nyHtml + deskBox(d, null, hold);
-  // B2: with the panel hidden (Hide panel; it opens shown), Now and Waits on you are the strip over the chat (deskB2Strip).
-  const strip = deskPanelHidden("dispatcher");
   // Activity at the panel's foot (#688): its last 3 rows, the rest a click away.
   const activity = deskPanelActivity(deskActivity(d), d);
   // At its header's right, a session chat's own buttons (#1200): ⋯ with its menu, btw, Stop while it works, Close when it
@@ -260,32 +256,7 @@ function deskRightChat(d, taskApprovals) {
   // ✎ by its name renames it, as a session's page does (#1495): while its session is live and the Desk open.
   const renSid = !d.closed && sessionOf(deskLead(d)?.sid) ? deskLead(d).sid : null;
   return `<div class="${card}">${deskPage({ page: "dispatcher", kind: "desk", activity, back: "", mark: "Dispatcher · ", title: esc(deskLeadName(d)), meta: chatMetaLine(deskLead(d)?.sid), side: esc(meta), ...deskLeadHeadState(d),
-    now: strip ? deskB2Strip(d, waits, working, ask, taskApprovals) : deskLeadNow(d, waits, working, ask), panel: "", acts, main: `${tabs.row}${readyHtml}${whereHtml}${main}`, foot, renSid, coverHtml: ls ? restartCoverOf(ls.session_id, deskLeadName(d)) : "" })}</div>`;
-}
-/** What's at work for Desk `d`: [{ sid, name, on }], `on` the item each is on (list.js deskAtWork, #1444, so the strip,
- *  the header and Items' Working agree). Not a session whose turn is over with only its background work left: its row
- *  says "your turn" (#867). */
-const deskWorkingFor = (d) => deskAtWork(d);
-/** The Dispatcher's NOW (Lead chats pick 1 + D, as a panel since #200): its state's dot and word; a sentence: what it
- *  routes ("Routing #125"), what waits on you, how many items are with sessions; Check #131 opening the first that
- *  waits on you. Folded: "· 4 items · 6 sessions working". */
-function deskLeadNow(d, waits, working, ask = null) {
-  const resume = d.items.filter((i) => i.state === "needs_resume").length, paused = d.items.filter((i) => i.state === "paused").length;
-  const fold = `${waits.length + (ask ? 1 : 0)} waiting · ${working.length} ${working.length === 1 ? "session" : "sessions"} working${resume ? ` · ${resume} to resume` : ""}${paused ? ` · ${paused} paused` : ""}`;
-  if (d.closed) return deskPnow({ dot: "stop", word: "Closed", say: "Nothing runs here until you open it again.", fold });
-  if (deskLeadEnded(d)) return deskPnow({ dot: "stop", word: "Ended", say: "Items stay here: resume it or pick another.", fold });
-  const lead = deskLead(d), s = sessionOf(lead.sid);
-  const [dot, word] = deskPstate(s);
-  const fresh = d.items.filter((i) => i.state === "new" && !i.holder);
-  const routing = word === "Working" && fresh.length === 1 ? fresh[0] : null;
-  const held = d.items.filter((i) => i.holder && (deskMoving(i) || i.stopped || i.state === "queued" || i.state === "needs_resume" || i.state === "paused") && deskGroupKey(i.holder) !== lead.sid).length;
-  const num = (i) => `${deskKindIcon(i)}<b class="dk-inum">#${esc(i.id)}</b>`;
-  const say = [ask ? "It asks you something: its question is in Needs you, over the box." : "", routing ? `Routing ${num(routing)} to a session.` : "", waits.length === 1 ? `${num(waits[0])} waits on you.` : waits.length ? `${waits.length} items wait on you.` : "",
-    resume ? `${resume} ${resume === 1 ? "item needs" : "items need"} to resume.` : "",
-    paused ? `${paused} ${paused === 1 ? "item is" : "items are"} paused.` : "",
-    held ? `${held} ${held === 1 ? "item is" : "items are"} with sessions.` : ""].filter(Boolean).join(" ") || "Nothing to route right now.";
-  const check = waits.length ? `<button class="btn small primary dk-pgo" data-desk-chk-item="${esc(waits[0].id)}">Check #${esc(waits[0].id)}</button>` : "";
-  return deskPnow({ dot, word, say, acts: check, fold });
+    panel: "", acts, main: `${tabs.row}${readyHtml}${whereHtml}${main}`, foot, renSid, coverHtml: ls ? restartCoverOf(ls.session_id, deskLeadName(d)) : "" })}</div>`;
 }
 /** The lead's own open ask (an ASK line's question, a permission, a prompt), not a crew member's (those are in its
  *  crew's Needs you): while it's open the lead takes no message, so its card (choices, Decline, Type answer…) stands

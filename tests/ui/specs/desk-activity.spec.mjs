@@ -86,11 +86,12 @@ for (const scheme of ["light", "dark"]) {
   });
 }
 
-test("the lead's chat: no panel, Now and Waits on you in its strip, its routes in Activity newest first", async ({ page, cue }) => {
+test("the lead's chat: no panel and no strip over it, its routes in Activity newest first", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
-  // The lead's chat has no panel and no Hide/Show panel (692dc421): the strip over the chat instead.
-  await expect(page.locator(".dk2b-chat .dk2b-strip")).toBeVisible();
+  // The lead's chat has no panel and no Hide/Show panel (692dc421), and no strip over it (#1895).
+  await expect(page.locator(".dk2b-chat .dk-chat")).toBeVisible();
+  await expect(page.locator(".dk2b-chat .dk2b-strip")).toHaveCount(0);
   await expect(page.locator('.dk2b-chat [data-desk-panel="dispatcher-hidden"]')).toHaveCount(0);
   await expect(page.locator(".dk2b-chat .dk-pact")).toBeHidden();
   for (const id of ["d2", "d3", "d4", "d5"]) await push(page, "lead", { role: "agent", text: `ROUTE: #${id} -> web-lead | why: it knows it` });

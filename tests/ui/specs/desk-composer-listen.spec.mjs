@@ -1,7 +1,7 @@
 // The Desk lead's box and Listen / Read are the Board's (#688): the session chat's composer (two lines, Queue while the
 // lead works, the "/" menu, Send at), Listen's line over the box while a reply is read out, the Board's reader, and
 // Listen and Read under a reply where a session's chat has them.
-import { test, expect, openDesk, deskShowStrip } from "./cue.mjs";
+import { test, expect, openDesk } from "./cue.mjs";
 
 const LONG = "Here is what I found in the footer code. ".repeat(3) + "\n\n" + "The layout breaks because the grid has no minimum width, so the columns collapse on narrow windows and the links wrap under each other. ".repeat(4) + "\n\n" + "I changed the grid to keep a minimum width and let the links wrap as a row instead. Tests pass and the screenshots look right. ".repeat(2);
 /** Questions and long replies (long enough for Listen and Read, and to fill the chat) at the end of session `sid`'s chat. */
@@ -70,8 +70,6 @@ test("the lead's box, Listen and Read sit where a session's chat on the Board ha
   await cue.change(reply, { sid: "lead", LONG });
   await cue.change(working, "lead");
   await openDesk(page);
-  // As wide as the Board's chat: the panel folded to the strip (B2 opens with it shown beside the chat, #666).
-  await deskShowStrip(page);
   await deskCard(page).locator("[data-listen]").first().waitFor();
   const desk = await layout(deskCard(page));
   // The lead's foot is taller by its "To the Desk lead" band, the box's top edge (#1789, #1898), and only by that: the

@@ -433,9 +433,6 @@ body.dk-dragging .dkn-nx:not(.dk-drag):hover { background: none; }
 .dkn-nx.on .dkn-rmore { color: var(--on-sel); }
 .dkn-nx.on .dkn-rmore:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--on-sel) 18%, transparent); color: var(--on-sel); }
 
-/* The strip over the lead's chat (panel hidden, or a narrow chat): its item chips as full capsules, as every small label. */
-.dk-c .dk2b-chip { border-radius: var(--radius-pill); }
-
 /* An item opened is its session's chat (desk/c.js deskCItemChat) under the item's own head (#865, the headers' option B
    with #851's D3): kind, number, where it stands and title on one line at the Dispatcher's size (muted, the number and
    title in ink), its buttons at that line's right, a line of what it is under it; then its session's head. */
