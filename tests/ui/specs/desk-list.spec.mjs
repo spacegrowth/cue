@@ -49,7 +49,8 @@ test("the lead's chat in the middle, the items at the right; All N sessions puts
   expect(await xs()).toEqual([x0, x1]);
   // A Desk member with no item.
   await cue.change((st) => st.sessions.push({ ...st.sessions.find((x) => x.session_id === "site"), session_id: "spare", project: "cue", name: "spare", thread: [] }));
-  // The Desk's lead as a card in the head strip (a "Lead" pill by its name, #446), with no crew, not even old ones; the list under it: Working
+  // The Desk's lead as a card in the head strip (a "Lead" pill by its name, #446), its crew under it, a finished one folded
+  // (#1864); the list under it: Working
   // first (host-lead), then Idle.
   await cue.change((st) => { const l = st.sessions.find((x) => x.session_id === "lead"); l.team.push({ ...l.team[0], agent_id: "id-old", call: "id-old", name: "old", state: "committed" }); });
   await cue.change((st) => st.desk.projects.find((d) => d.project === "cue").members.push("spare"));
@@ -69,8 +70,8 @@ test("the lead's chat in the middle, the items at the right; All N sessions puts
   const items = page.locator(".dk-items");
   await expect(items.locator('[data-desk-item="d1"] .dkn-sub .dkn-id')).toHaveText("#d1");
   await openSessions(page);
-  await expect(left.locator(".dk-srow.crew")).toHaveCount(0);
-  await expect(left.locator("[data-desk-done-fold]")).toHaveCount(0);
+  await expect(left.locator(".dk-strip .dk-srow.crew")).toHaveCount(2);
+  await expect(left.locator('[data-desk-done-fold="lead"]')).toHaveText("1 done · show");
   await expect(left.locator(".dk-strip .dk-sub")).toHaveText("2 sessions · 1 working");
   const rows = await left.locator(".dk-scroll > *").evaluateAll((els) => els.map((el) => el.matches(".dk-sdiv") ? "—" : el.matches(".dk-gh") ? `# ${el.textContent.trim()}`
     : `${el.matches(".crew") ? "  " : ""}${el.dataset.deskLeadChat || el.dataset.deskChatOf || el.dataset.deskCrew}${el.querySelector(".dk-pill") ? ` [${el.querySelector(".dk-pill").textContent}]` : ""}`));

@@ -15,7 +15,7 @@ function deskSessState(s) {
 const deskSessBusy = (s) => s?.state === "working" || (!!s?.running && ["waiting", "stopped"].includes(s.state));
 /** deskSessState, but a session idle itself while its own helpers ("agent") or crew work says so (#457), as the
  *  Working group and the head's count take it: ["", "working · 2 helpers"]. Asking you still comes first. Without
- *  `crew`, its crew isn't counted: the Desk's own lead shows none (they aren't the Desk's). */
+ *  `crew`, its crew isn't counted. */
 function deskSessWithHelpers(s, crew = true) {
   const st = deskSessState(s);
   if (st[0] === "ask" || s.state === "working") return st;
@@ -215,7 +215,8 @@ function deskSessions(project) {
 function deskSessionsRow(x, s, card) {
   const { d, leadSid, lit } = x;
   const sid = s.session_id, shut = false;
-  const [dot, w0] = deskSessWithHelpers(s, sid !== leadSid);
+  // The lead too counts as working while its crew does (#1864: it hands quick checks to crew members).
+  const [dot, w0] = deskSessWithHelpers(s);
   // Idle on an item its turn ended on: the item's state, as its head and row say it (#1147, desk/item_state.js).
   const itNow = dot === "idle" && !shut ? deskSessNow(sid) : null;
   const word = dot === "idle" && !shut ? (itNow ? itNow.sess : w0) + bgPills(s, false) : w0;   // "your turn" and what runs on (#867)
@@ -229,13 +230,13 @@ function deskSessionsRow(x, s, card) {
   const rank = (t) => (deskMateBusy(t) ? 0 : mateNeeds(sid, t) ? 1 : 2);
   const live = team.filter((t) => deskMateLive(sid, t)).sort((a, b) => rank(a) - rank(b)), done = team.filter((t) => !deskMateLive(sid, t)), open = deskFoldOpen.has(sid);
   const fold = done.length ? `<button class="dk-sfold" data-desk-done-fold="${esc(sid)}" aria-expanded="${open}">${done.length} done · ${open ? "hide" : "show"}</button>${open ? done.map((t) => mate(t, true)).join("") : ""}` : "";
-  // The Desk's own lead shows no crew (it routes; any teammates it had, even old ones, aren't the Desk's).
-  const crew = sid === leadSid ? "" : live.map((t) => mate(t, false)).join("") + fold;
+  // The lead's crew too, under its card (#1864: the members its CREW: lines start), as every session's shows.
+  const crew = live.map((t) => mate(t, false)).join("") + fold;
   // The card always carries a second line, as every row under it does (#269): the item it's on, else the first line
   // of its latest reply, else how many items it has open; a one-line card read as the strip's header.
   if (card) {
     const cItem = deskSessItem(d, sid), open = d.items.filter((i) => i.state !== "done").length;
-    return deskSessRow({ name: deskHolderName(sid), sid, cls: "dk-lcard", mark: "desk", harness: s.harness, mach: s.machine, tag: "Lead", dot, word, item: cItem, line: cItem ? "" : deskSessSaid(sid) || (open ? `${open} open item${open === 1 ? "" : "s"} on this Desk` : "No open items on this Desk"), on: lit(sid), attrs, step: deskStepLine(dot === "", s.compacting_ms ? "Compacting…" : s.doing, s.compacting_ms || s.doing_ms), size: deskSessCache(sid, !cItem && dot !== "", true) });
+    return deskSessRow({ name: deskHolderName(sid), sid, cls: "dk-lcard", mark: "desk", harness: s.harness, mach: s.machine, tag: "Lead", dot, word, item: cItem, line: cItem ? "" : deskSessSaid(sid) || (open ? `${open} open item${open === 1 ? "" : "s"} on this Desk` : "No open items on this Desk"), on: lit(sid), attrs, step: deskStepLine(dot === "", s.compacting_ms ? "Compacting…" : s.doing, s.compacting_ms || s.doing_ms), size: deskSessCache(sid, !cItem && dot !== "", true) }) + crew;
   }
   // On no item: the first line of its latest reply, and when it came beside its size (#185).
   const item = deskSessItem(d, sid), idle = dot !== "" && !item;

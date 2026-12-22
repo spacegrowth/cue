@@ -169,9 +169,11 @@ function deskCSessions(project) {
   let lead = "";
   if (leadSid) {
     // Its live state, on its own line under the name (#884: no hold; with the state below, nothing jumps).
-    const s = sessionOf(leadSid), [dot, word] = s ? deskSessWithHelpers(s, false) : ["idle", "ended"], giving = deskGivingOut(d);
+    // Working while its crew is (#1864: it hands quick checks to crew members, listed under it as any session's are).
+    const s = sessionOf(leadSid), [dot, word] = s ? deskSessWithHelpers(s) : ["idle", "ended"], giving = deskGivingOut(d);
     const on = !o && deskPick !== project;
     lead = `<button class="dkn-lead${on ? " on" : ""}" data-desk-c-lead aria-label="${esc(deskLeadName(d))}, the Desk lead"><span class="dkn-n">${deskKindIcon("desk")}<span class="dkn-nm">${esc(deskLeadName(d))}</span><span class="dkn-lp">Lead</span>${on ? '<span class="dkn-lo" aria-hidden="true">›</span>' : ""}</span><span class="dkn-ls">${dot === "" ? '<i class="dkn-d work" aria-hidden="true"></i>' : ""}${dot === "" && giving ? `giving out ${esc(giving)}${DESK_TURN}` : esc(dot === "ask" ? "asks you" : word.split(" · ")[0])}${dot === "idle" && s && deskCBgWords(s) ? ` · ${esc(deskCBgWords(s))}` : ""}</span></button>`;
+    lead += (s?.team || []).filter((t) => deskMateLive(leadSid, t)).map((t) => deskCMate(project, leadSid, t, o)).join("");
   }
   // A machine's busy count: its sessions at work (the Working rows from there), of as many as it runs at once (Desk
   // settings, #711). One holding an item that's landing, or waiting on you, sits idle and isn't counted (#1028). 0 is

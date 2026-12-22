@@ -101,7 +101,7 @@ test("Run by gives idle and its icons contrasting colors in both themes", async 
   await openSessions(page);  // the sessions open on the right, from All N sessions (#666)
   await cue.change((st) => {
     const lead = st.sessions.find((s) => s.session_id === "lead");
-    Object.assign(lead, { state: "idle", harness: "codex" });
+    Object.assign(lead, { state: "idle", harness: "codex", team: [] });   // no crew at work, so idle (#1864)
     st.items = st.items.filter((item) => item.session_id !== lead.session_id);
   });
   const card = page.locator(".dk-lcard");
@@ -131,6 +131,8 @@ test("the lead's card in the strip: a Lead pill, its state and the item it holds
   await cue.open("desk");
   await openDesk(page);
   await openSessions(page);  // the sessions open on the right, from All N sessions (#666)
+  // The card alone at the strip's foot: its crew rows, when it has some, come after it (#1864, desk-lead-crew.spec).
+  await cue.change((st) => { st.sessions.find((s) => s.session_id === "lead").team = []; });
   const lead = page.locator('.dk-strip .dk-lcard[data-desk-lead-chat="lead"]');
   await expect(lead.locator(".dk-larrow")).toHaveText("›");   // open, so it has the › (#219)
   // Pick M1 (#446): no "Run by" head; "Lead" in a pill (an outline since #932) right after its name, before its state.
