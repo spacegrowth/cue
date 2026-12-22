@@ -392,3 +392,60 @@ test("the box's mic keeps what came before a pause too, and a whole text at the 
   await hear(page, { text: "Fix the header, then the footer.", final: true });
   await expect(box).toHaveValue("Fix the header, then the footer.");
 });
+
+test("the speaker reads new replies with the mic off, pauses a video only while it reads, and a tap ends it (#1902)", async ({ page, cue }) => {
+  await page.setViewportSize({ width: 1500, height: 950 });
+  await cue.open("desk");
+  await openDesk(page);
+  await handsFreeOn(page);
+  const spk = page.locator(".field-lead [data-hfr]"), hf = page.locator(".field-lead [data-hf]");
+  // Off: the speaker alone, just left of the headset.
+  await expect(spk).toHaveAttribute("aria-pressed", "false");
+  await expect(spk).toHaveText("");
+  const left = await page.evaluate(() => document.querySelector(".field-lead [data-hfr]").getBoundingClientRect().right <= document.querySelector(".field-lead [data-hf]").getBoundingClientRect().left);
+  expect(left).toBe(true);
+  await spk.click();
+  // On, waiting: a "Read only" pill; the mic never starts and nothing is paused yet.
+  await expect(spk).toHaveAttribute("aria-pressed", "true");
+  await expect(spk).toContainText("Read only");
+  await expect(hf).toHaveAttribute("aria-pressed", "false");
+  await page.waitForTimeout(500);
+  expect(await cue.calls("dictate_start")).toHaveLength(0);
+  expect(await cue.calls("music_hold")).toHaveLength(0);
+  // You type to the lead and it answers: the answer is read aloud, and a playing video pauses for it. Each sentence
+  // ends as soon as it's said, so the reading gets to its end.
+  await page.evaluate(() => { speechSynthesis.speak = (u) => { CueBridge.spoken.push(u.text); setTimeout(() => u.onend?.({}), 50); }; });
+  const before = await page.evaluate(() => CueBridge.spoken.length);
+  await cue.change((st) => {
+    const s = st.sessions.find((x) => x.session_id === "lead"), t = Date.now();
+    s.thread.push({ role: "you", text: "what's left?", at_ms: t + 1 });
+    s.thread.push({ role: "agent", text: "One item is left before the release: the header.", answers: "you", at_ms: t + 2 });
+    Object.assign(s, { state: "idle", doing: "" });
+  });
+  await expect.poll(() => page.evaluate((b) => CueBridge.spoken.slice(b).join(" "), before)).toContain("One item is left before the release");
+  await cue.called("music_hold");
+  // Read to its end: the video plays again, and it waits for the next reply without listening.
+  await cue.called("music_release");
+  await expect(spk).toContainText("Read only");
+  await page.waitForTimeout(500);
+  expect(await cue.calls("dictate_start")).toHaveLength(0);
+  // A tap on the pill ends it, with a quiet line in the chat.
+  await spk.click();
+  await expect(spk).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator(".hf-end")).toContainText("Read only ended · you tapped it");
+  expect(await cue.calls("dictate_start")).toHaveLength(0);
+  expect(await cue.calls("desk_send")).toHaveLength(0);
+});
+
+test("the headset while read only is on goes over to talk and listen (#1902)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await handsFreeOn(page);
+  const spk = page.locator(".field-lead [data-hfr]"), hf = page.locator(".field-lead [data-hf]");
+  await spk.click();
+  await expect(spk).toContainText("Read only");
+  await hf.click();
+  await expect(hf).toContainText("Listening");
+  await expect(spk).toHaveAttribute("aria-pressed", "false");
+  await cue.called("dictate_start");
+});

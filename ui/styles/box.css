@@ -54,6 +54,10 @@
 .field-lead .hf-btn.hf-on { padding: 0 10px 0 8px; }
 .field-lead .hf-btn.hf-listen { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .field-lead .hf-btn.hf-read { border-color: var(--accent); color: var(--accent); }
+/* Read only (#1902): the speaker just left of the headset; waiting, its pill is dashed with a crossed-out mic. */
+.field-lead .hf-btn + .hf-btn { margin-left: 2px; }
+.field-lead .hf-btn.hf-ro { border-style: dashed; }
+.field-lead .hf-btn .hf-mo { width: 13px; height: 13px; opacity: .8; }
 .field-lead .hf-btn .hf-what span { font-weight: 500; font-variant-numeric: tabular-nums; }
 .hf-bars { display: inline-flex; align-items: center; gap: 2px; height: 12px; }
 .hf-bars i { width: 2px; height: 100%; border-radius: 1px; background: currentColor; transform-origin: center; animation: hf-bar 1s ease-in-out infinite; }

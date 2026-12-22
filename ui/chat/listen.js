@@ -421,8 +421,8 @@ function listenStop() {
   const was = listening;
   listening = null;
   listenUnmark();
-  // Hands-free keeps it paused till it ends (chat/handsfree.js).
-  if (was && !(typeof handsFree !== "undefined" && handsFree)) invoke("music_release").catch(() => {});
+  // Hands-free keeps it paused till it ends (chat/handsfree.js); read only (#1902) lets it play between replies.
+  if (was && !(typeof handsFree !== "undefined" && handsFree && !handsFree.ro)) invoke("music_release").catch(() => {});
   if (was) renderMain();
   if (was && typeof handsFreeReadDone === "function") handsFreeReadDone();   // hands-free: the next reply, else your turn
 }

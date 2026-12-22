@@ -76,3 +76,18 @@ left" to be sent to the lead after "send it to Cue"; its reply is read out, then
 headset: the video plays again. The UI test (tests/ui/specs/desk-handsfree.spec.mjs) covers the window's part: the
 box's own mic started as its button starts it, a pause sending nothing, "send it to Cue" sending what came before it and
 going on, the phrase found with the recognizer's punctuation, apostrophes and spellings, a mic that stops by itself, what's playing held for the whole time.
+
+## Read only: a speaker beside the headset (#1902, option B of #1901)
+
+For listening without talking, such as with a video playing that hands-free would write down: a speaker just left of
+the headset, shown with it. A tap turns on read only: each new reply of the lead to you is read aloud (the same
+replies, and the same short lines, as hands-free reads), and the mic is never started. Waiting, the speaker is a
+dashed "Read only" pill with a crossed-out mic; reading, an outlined "Reading 1/2" pill with bars, the sentence lit.
+Music or a video pauses only while a reply is read and plays again after (as Listen does), not the whole time. You
+can still type in the box. There's no minute's timeout: it stays on until a tap on the pill, which leaves a "Read only
+ended" line in the chat. The headset while it's on goes over to talk and listen, and the speaker while hands-free is
+on goes over to read only.
+
+**Checking it with sound on:** start a video with talking, tap the speaker, and type a question to the lead. Expect
+the video to keep playing while it waits, pause while the lead's reply is read, and play again after; the mic never
+lights. The UI test covers the window's part (no mic started, what's playing held only for the reply, the end line).
