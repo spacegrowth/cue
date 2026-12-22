@@ -91,60 +91,8 @@ impl Hub {
         Ok(eligible)
     }
 
-    /// Once after start (#1869): each Desk on this Mac whose saved project isn't its folder's (made while its
-    /// repository's lookup was out, a folder put in a project above the repository took it) gets its folder's.
-    /// Off the store's lock, each folder looked up first; one whose lookup doesn't come back is left as it is.
-    pub(crate) fn desk_settle_projects(&self) {
-        let spaces: Vec<DeskSpace> = self.read(|st| st.desk.spaces.values().cloned().collect());
-        for space in spaces {
-            let Some(project) = settled_project(&space, crate::model::project_at_known) else { continue };
-            eprintln!("cue: desk: {} ({}) is of {project}, not {}: its folder's project", space.name, space.id, space.project);
-            let now = self.read(|st| st.desk.spaces.get(&space.id).cloned());
-            if let Some(now) = now.filter(|n| n.project == space.project) {
-                if let Err(e) = self.desk_put_space(DeskSpace { project, ..now }) {
-                    eprintln!("cue: desk: couldn't put {}'s project right: {e}", space.id);
-                }
-            }
-        }
-    }
-
     pub(crate) fn desk_session_shared(&self, sid: &str) -> bool {
         self.read(|st| st.desk.lead.values().any(|l| l.sid == sid) || st.desk.members.values().any(|m| m.iter().any(|s| s == sid)) || st.desk.items.iter().any(|i| i.state != "done" && i.holder.as_ref().is_some_and(|h| h.is(sid))))
     }
 
-}
-
-/// The project Desk `space` should have, when it isn't the one it has: its folder's (`project_of`, the folder's
-/// repository looked up first; None when that lookup doesn't come back). Only for a Desk on this Mac with a folder
-/// still there: another machine's folder is never looked at here.
-fn settled_project(space: &DeskSpace, project_of: impl Fn(&str) -> Option<String>) -> Option<String> {
-    if !space.machine.is_empty() || space.folder.is_empty() || !std::path::Path::new(&space.folder).is_dir() {
-        return None;
-    }
-    project_of(&space.folder).filter(|p| !p.is_empty() && *p != space.project)
-}
-
-/// The saved Desks' projects put right once, on a thread of their own (`desk_settle_projects`).
-pub(crate) fn settle_projects_later(hub: &std::sync::Arc<Hub>) {
-    let hub = hub.clone();
-    std::thread::spawn(move || hub.desk_settle_projects());
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn space(folder: &str, project: &str, machine: &str) -> DeskSpace {
-        DeskSpace { id: "desk-1".into(), name: "web-desk".into(), project: project.into(), folder: folder.into(), machine: machine.into(), ..Default::default() }
-    }
-
-    #[test]
-    fn a_desk_whose_saved_project_isnt_its_folders_gets_its_folders() {
-        let here = std::env::temp_dir().to_string_lossy().to_string();
-        assert_eq!(settled_project(&space(&here, "other-app", ""), |_| Some("web-app".into())), Some("web-app".into()));
-        assert_eq!(settled_project(&space(&here, "web-app", ""), |_| Some("web-app".into())), None, "already right");
-        assert_eq!(settled_project(&space(&here, "other-app", ""), |_| None), None, "its folder unread: left as it is");
-        assert_eq!(settled_project(&space(&here, "other-app", "build-box"), |_| Some("web-app".into())), None, "another machine's folder: never looked at here");
-        assert_eq!(settled_project(&space("/no/such/folder", "other-app", ""), |_| Some("web-app".into())), None, "a folder gone: left as it is");
-    }
 }

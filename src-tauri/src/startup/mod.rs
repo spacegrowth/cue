@@ -102,8 +102,6 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     crate::desk::found_words::keep_warm();
     let hub = Arc::new(Hub::new(Some(app.handle().clone())));
     app.manage(hub.clone());
-    // A Desk saved with a project that isn't its folder's gets its folder's, once (#1869).
-    crate::desk::hub::core::spaces::settle_projects_later(&hub);
     quit::on_signals(app.handle().clone());
     // Past its memory limit, or with the test run that started it gone, Cue quits itself (self_watch.rs).
     let quitting = app.handle().clone();

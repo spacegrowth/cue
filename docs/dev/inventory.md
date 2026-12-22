@@ -17,10 +17,10 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 |---|---|
 | `#[tauri::command]` | 228 (3 sync) |
 | Lock declarations (static or field) | 165 |
-| Lock acquisitions | 404 |
+| Lock acquisitions | 403 |
 | Lock-graph edges | 81 |
-| Spawn sites | 111 |
-| External calls: fs / db / process / notify / login / socket | 778 / 567 / 89 / 4 / 1 / 5 |
+| Spawn sites | 110 |
+| External calls: fs / db / process / notify / login / socket | 777 / 567 / 89 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -382,7 +382,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `logs/archive.rs::INDEX` | `Mutex<Option<HashMap<String,(u64,Entry)>>>` | "archive INDEX" (4 sites) |
 | `logs/live.rs::CLAUDE` | `Mutex<Vec<Quiet>>` | "CLAUDE" (2 sites) |
 | `logs/live.rs::THROWAWAY` | `Mutex<Option<HashMap<i32,(u64,bool)>>>` | "throwaway runs" (2 sites) |
-| `logs/repos.rs::Folders.known` | `Mutex<Known>` | "folder facts" (6 sites) |
+| `logs/repos.rs::Folders.known` | `Mutex<Known>` | "folder facts" (5 sites) |
 | `logs/repos.rs::FOLDERS` | `LazyLock<Folders>` | — |
 | `logs/steps/history.rs::HISTORY` | `Mutex<Option<HashMap<String,(Arc<Mutex<Feed>>,Instant)>>>` | "HISTORY" (2 sites) |
 | `logs/steps/pi.rs::STORE` | `std::sync::OnceLock<Value>` | — |
@@ -541,7 +541,6 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `config/mac.rs::Kept::refresh_soon` | thread::spawn | 1 |
 | `desk/found_words.rs::keep_warm` | thread::spawn | 1 |
 | `desk/found_words.rs::visibility` | thread::spawn | 1 |
-| `desk/hub/core/spaces.rs::settle_projects_later` | thread::spawn | 1 |
 | `desk/hub/core/time_left.rs::refresh` | thread::spawn | 1 |
 | `desk/hub/landing/full_run_script.rs::ScriptRunner::start` | thread::spawn | 1 |
 | `desk/hub/landing/lands_on.rs::run_at` | thread::spawn | 1 |
@@ -638,7 +637,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (778)
+### fs (777)
 
 | In | Call | Times |
 |---|---|---|
@@ -703,7 +702,6 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/build_files.rs::suggest` | Path::is_file | 1 |
 | `desk/build_files.rs::suggest` | read_dir | 2 |
 | `desk/found_words.rs::claude_account` | read_to_string | 1 |
-| `desk/hub/core/spaces.rs::settled_project` | Path::is_dir | 1 |
 | `desk/hub/landing/clear_land.rs::Hub::desk_clear_and_land` | create_dir_all | 1 |
 | `desk/hub/landing/clear_land.rs::Hub::desk_clear_and_land` | write | 1 |
 | `desk/hub/landing/clear_land.rs::same_as_branch` | Path::exists | 1 |

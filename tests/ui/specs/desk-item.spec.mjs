@@ -92,49 +92,23 @@ test("Add session toggles project sessions on and off this Desk", async ({ page,
   await expect(picker.getByRole("checkbox", { name: "web-lead", exact: true })).not.toBeChecked();
 });
 
-test("a session's ⋯ menu: one Add to a Desk… row opening its project's Desks in a pop-up, Add and Take off there; On <Desk> once it's on one (#1869)", async ({ page, cue }) => {
+test("a session's ⋯ menu adds it to its project's Desk, or takes it off", async ({ page, cue }) => {
   await cue.open("board-waiting");
   await page.locator('.nrow[data-big="n1"]').click();
   const project = await page.evaluate(() => CueBridge.world.state.sessions.find((x) => x.session_id === "relay").project);
   expect(project).toBeTruthy();
-  const row = page.locator('.more-menu [data-desk-join="relay"]');
+  const item = page.locator('.more-menu [data-desk-member-set="relay"]');
   await page.locator('.active-pane [data-more="relay"]').click();
-  await expect(row, "no Desk of its project: no row").toHaveCount(0);
-  await expect(page.locator(".more-menu")).not.toContainText("Its lead can give it work");
-  // Two Desks of its project, one of another repository, and one Desk's lead (no row on a lead's menu).
-  await cue.change((st) => {
-    const project = st.sessions.find((x) => x.session_id === "relay").project;
-    const desk = (id, name, workspace, lead = null) => ({ project: id, workspace_project: workspace, name, members: [], items: [], decisions: [], lead });
-    st.desk = { ...(st.desk || {}), projects: [desk("desk-a", "relay-main", project), desk("desk-b", "relay-docs", project), desk("desk-x", "elsewhere", "another-repo", { sid: "det", name: "elsewhere-lead" })] };
-  });
-  await expect(row).toHaveText("Add to a Desk…");
-  await expect(page.locator(".more-menu [data-desk-member-set]"), "no per-Desk rows in the menu").toHaveCount(0);
-  await row.click();
+  await expect(item).toContainText("Add to Desk");
+  await item.click();
+  expect((await cue.called("desk_member")).args).toEqual({ project, sid: "relay", on: true });
   await expect(page.locator(".more-menu")).toHaveCount(0);
-  const pop = page.locator(".dj-dialog");
-  await expect(pop.locator(".dj-name")).toHaveText(["relay-main", "relay-docs"]);
-  await expect(pop.getByText("Its lead can give it work without asking you.")).toHaveCount(1);
-  await expect(pop, "not on one yet: nothing about staying").not.toContainText("stays on");
-  await pop.locator('[data-project="desk-a"]').click();
-  expect((await cue.called("desk_member")).args).toEqual({ project: "desk-a", sid: "relay", on: true });
-  await expect(pop.locator('[data-project="desk-a"]')).toHaveText("Take off");
-  await expect(pop).toContainText("Added to another, it stays on relay-main too; either lead can give it work, one item at a time.");
-  if (process.env.SHOT_DIR) await pop.screenshot({ path: `${process.env.SHOT_DIR}/desk-join.png` });
-  await page.keyboard.press("Escape");
-  await expect(pop).toHaveCount(0);
   await page.locator('.active-pane [data-more="relay"]').click();
-  await expect(row, "on a Desk: the row says which").toHaveText("On relay-main");
-  await row.click();
-  await pop.locator('[data-project="desk-a"]').click();
-  expect((await cue.calls("desk_member")).at(-1).args).toEqual({ project: "desk-a", sid: "relay", on: false });
-  await expect(pop.locator('[data-project="desk-a"]')).toHaveText("Add");
-  await page.mouse.click(10, 10);
-  await expect(pop, "a click outside closes it").toHaveCount(0);
-  // A Desk's lead (any Desk's) gets no Desk row at all.
-  await page.evaluate(() => { const d = CueBridge.world.state.desk.projects.find((x) => x.project === "desk-b"); d.lead = { sid: "relay", name: "relay-docs-lead" }; CueBridge.world.changed(0); });
+  await expect(item).toContainText("Remove from Desk");
+  await item.click();
+  expect((await cue.calls("desk_member")).at(-1).args).toEqual({ project, sid: "relay", on: false });
   await page.locator('.active-pane [data-more="relay"]').click();
-  await expect(page.locator(".more-menu")).toBeVisible();
-  await expect(row, "a lead: no Add to a Desk").toHaveCount(0);
+  await expect(item).toContainText("Add to Desk");
 });
 
 test("after a restart the lead's chat has its past (Cue's log beyond its last few) and what you half typed", async ({ page, cue }) => {

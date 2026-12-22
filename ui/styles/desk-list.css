@@ -71,12 +71,6 @@
 .dk-s3.dk-now { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dk-srow.on .dk-st, .dk-srow.on .dk-s2, .dk-srow.on .dk-s3:not(.hot), .dk-srow.on .dk-id { color: var(--on-sel); }
 .dk-add-anchor { position: relative; flex: none; z-index: 1; }
-/* ⋯ → Add to a Desk… (desk/sessions.js deskJoinHtml): the project's Desks, one line each, Add or On · Take off. */
-.dj-dialog .move-title kbd { opacity: .7; cursor: pointer; }
-.dj-rows { display: flex; flex-direction: column; max-height: min(320px, 50vh); overflow-y: auto; border-top: 1px solid var(--line); }
-.dj-row { display: flex; align-items: center; gap: 8px; min-height: 38px; border-bottom: 1px solid var(--line); font-size: var(--type-body); }
-.dj-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.dj-on { padding: 0 8px; border-radius: var(--radius-pill); background: var(--panel-2); color: var(--muted); font-size: var(--type-small); line-height: var(--type-small-lh); font-weight: 600; }
 .dk-add-button.btn { display: grid; place-items: center; width: 27px; height: 27px; padding: 0; font: 600 var(--type-title)/1 var(--sans); }
 .dk-add-picker { position: absolute; bottom: calc(100% + 5px); left: 0; width: 172px; max-height: min(180px, 38vh); overflow: auto; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius-btn); background: var(--panel); box-shadow: var(--shadow); }
 .dk-add-picker > .dim { padding: 5px 6px; font-size: var(--type-small); line-height: var(--type-small-lh); }
