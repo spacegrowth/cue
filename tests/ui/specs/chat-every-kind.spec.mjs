@@ -197,6 +197,7 @@ test("the lead's words after a look-up read on as one answer, with no second hea
 
 test("a question the lead asks a session for you: Checking with it under the reply, its answer marked About your question", async ({ page, cue }) => {
   await cue.open("desk");
+  await cue.change((st) => { st.desk.projects[0].items.find((i) => i.id === "d2").state = "working"; });
   await leadThread(cue, [
     { role: "you", text: "Did #d2 change the footer too?", at: 9 },
     { role: "agent", text: "I'll ask its session.\nNOTE: #d2 | did you change the footer too?", answers: "you", took: [9], reqs: [9], at: 8 },

@@ -215,8 +215,21 @@ function dkAboutYours(ex, n) {
   const w = q ? deskSaid(q.text).replace(/\s+/g, " ").trim() : "";
   return w.length > 80 ? `${w.slice(0, 79)}…` : w;
 }
+/** Whether item `i`'s holder has acted on the lead's NOTE about it, sent with reply `n` of `ex` (#1874): it wrote
+ *  back (its "From <name> on #id" in the lead's thread after the reply), or, in its own chat, the note went in and
+ *  it answered or its turn ended after it. A session that just does the work asks nothing back; that counts too. */
+function dkNoteActed(ex, n, i, id) {
+  const name = i.holder.name, at = ex[n].at_ms || 0;
+  const back = (x) => x.role === "you" && (x.kind === "question" || x.cue) && String(x.text || "").startsWith(`From ${name} on #${id} `);
+  if (ex.slice(n + 1).some((x) => back(x) || (x.kind === "question" && String(x.text || "").includes(`on #${id} `)))) return true;
+  const s = i.holder.sid && typeof sessionOf === "function" ? sessionOf(i.holder.sid) : null;
+  const t = s?.thread || [], note = new RegExp(`^(For your teammate [^:]*: )?Note from .* on (Desk item )?#${id}\\b`);
+  const k = t.findIndex((x) => x.role === "you" && !x.pending && !x.unsent && (x.at_ms || 0) >= at && note.test(String(x.text || "")));
+  return k >= 0 && (t.slice(k + 1).some((x) => x.role === "agent") || s.state !== "working");
+}
 /** The quiet line under the lead's reply `n` of `ex` to you for each session its NOTE lines asked (#1624): "Checking
- *  with cue-1604…" till that session's answer is in the thread, then "Asked cue-1604". "" for none. */
+ *  with cue-1604…" till that session has acted on it (dkNoteActed), then "Asked cue-1604"; "cue-1604 finished it"
+ *  once its item is on to Ready to check or Done, "Asked" once it's dropped (#1874: never on for good). "" for none. */
 function dkCheckingWith(ex, n) {
   const e = ex[n];
   if (e?.answers !== "you") return "";
@@ -225,10 +238,11 @@ function dkCheckingWith(ex, n) {
   for (const l of mdJoinDeskLines(String(e.text || "")).split("\n")) {
     const m = DESK_SAY.exec(l.trim());
     const id = m?.[1] === "NOTE" && /#(\w+)/.exec(m[2])?.[1];
-    const name = id && deskItemAny(p, id.toLowerCase())?.holder?.name;
+    const i = id && deskItemAny(p, id.toLowerCase()), name = i?.holder?.name;
     if (!name || out.some((o) => o.name === name)) continue;
-    const back = ex.slice(n + 1).some((x) => x.kind === "question" && String(x.text || "").includes(`on #${id} `));
-    out.push({ name, words: back ? `Asked ${name}` : `Checking with ${name}…` });
+    const words = ["to_check", "done"].includes(i.state) ? `${name} finished it`
+      : i.state === "dropped" || dkNoteActed(ex, n, i, id) ? `Asked ${name}` : `Checking with ${name}…`;
+    out.push({ name, words });
   }
   return out.map((o) => `<div class="cv-rv dk-checking"><span class="cv-rv-w">${esc(o.words)}</span></div>`).join("");
 }
