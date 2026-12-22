@@ -82,7 +82,6 @@ mod desk_other_repo_filed;
 mod desk_own_work;
 mod desk_clear_land;
 mod desk_copy_guard;
-mod desk_lead_guard;
 mod desk_tests_guard;
 mod desk_stale_index;
 mod desk_copies;

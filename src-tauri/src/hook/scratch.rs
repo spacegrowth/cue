@@ -110,11 +110,6 @@ fn tmp_roots() -> Vec<String> {
     out
 }
 
-/// Whether absolute `path` is session `sid`'s scratch folder or in it, under any of Claude Code's temp folders.
-pub(crate) fn in_scratch(path: &str, sid: &str) -> bool {
-    !sid.is_empty() && in_scratch_dir(path, sid, &tmp_roots())
-}
-
 /// Whether absolute `path` is session `sid`'s scratch folder or in it: `<root>/<project>/<sid>/scratchpad[/…]`.
 fn in_scratch_dir(path: &str, sid: &str, roots: &[String]) -> bool {
     if !path.starts_with('/') || has_parent_step(path) {

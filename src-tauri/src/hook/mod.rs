@@ -435,7 +435,6 @@ fn guard(p: &Value, harness: &str) -> Option<()> {
     let git = !patch && input.get("command").and_then(Value::as_str).is_some_and(|c| c.contains("git") || c.contains("mkdir"));
     // A test run goes to Cue too: a Desk item's holder tests only as its Desk's Tests setting says (#942).
     let tests = !patch && crate::desk::test_runs::command_of(&input).is_some_and(|c| crate::desk::test_runs::looks_like_tests(&c));
-    let lead = !patch && lead_hands_off(&tool, &input, &cwd, &s(p, "session_id"));
     // A shell command that only writes in the session's own scratch folder runs without a prompt (#720): nothing
     // you'd want to say yes to, and work left running while you're away mustn't wait on it.
     // One sent to the background is left to its own prompt (scratch.rs): it runs on while later calls are checked.
@@ -444,7 +443,7 @@ fn guard(p: &Value, harness: &str) -> Option<()> {
         && tool == "Bash"
         && input.get("run_in_background").and_then(Value::as_bool) != Some(true)
         && input.get("command").and_then(Value::as_str).is_some_and(|c| scratch::only_writes_in_scratch(c, &cwd, &s(p, "session_id")));
-    if hits.is_empty() && !edit && !git && !tests && !lead {
+    if hits.is_empty() && !edit && !git && !tests {
         if scratch {
             print!("{}", scratch_allow());
             let _ = std::io::stdout().flush();
@@ -458,7 +457,6 @@ fn guard(p: &Value, harness: &str) -> Option<()> {
     let input = match (patch, edit) {
         (true, _) => json!({ "command": patch::file_lines(input.get("command").and_then(Value::as_str).unwrap_or_default()), "file_path": input.get("file_path"), "files": input.get("files") }),
         (_, true) => json!({ "file_path": input.get("file_path"), "notebook_path": input.get("notebook_path") }),
-        _ if matches!(tool.as_str(), "Agent" | "Task") => json!({ "description": input.get("description"), "subagent_type": input.get("subagent_type") }),
         _ => input,
     };
     msg.insert("tool_input".into(), input);
@@ -476,13 +474,6 @@ fn guard(p: &Value, harness: &str) -> Option<()> {
         let _ = std::io::stdout().flush();
     }
     Some(())
-}
-
-/// Whether a call goes to Cue for a Desk lead and its crew, who hand such work off (#1864, desk/hub/lead/lead_guard.rs):
-/// Claude's subagent tool (only its kind is sent, never its brief), an install, a build, a database write, a file write
-/// (lead_shell.rs `sent_to_cue`, tested there). Any other session's passes there as before.
-fn lead_hands_off(tool: &str, input: &Value, cwd: &str, sid: &str) -> bool {
-    matches!(tool, "Agent" | "Task") || crate::desk::test_runs::command_of(input).is_some_and(|c| crate::desk::hub::lead::lead_guard::sent_to_cue(&c, cwd, sid))
 }
 
 /// The PreToolUse output that runs a call in the session's own scratch folder without a prompt.

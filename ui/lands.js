@@ -63,18 +63,17 @@ function landsRead(d) {
   const picked = (d.machines?.picked || [d.machines?.machine || ""]).filter((n) => !n || ms.some((m) => m.name === n));
   const mach = ms.length ? { list: picked.length ? picked : [""], folders: Object.fromEntries(ms.map((m) => [m.name, m.folder || ""])), at: Object.fromEntries(ms.map((m) => [m.name, m.at_once ?? 3])) } : null;
   // The machine its work lands on (#1020): "" for This Mac.
-  // Lead hands work off (#1864): on unless you turned it off.
-  const m = ldfInit({ set: { ...l.set }, steps, ab, mach, model: d.model || "default", landsOn: d.machines?.lands_on ?? "", handsOff: l.lead_hands_off !== false, edit: {} });
+  const m = ldfInit({ set: { ...l.set }, steps, ab, mach, model: d.model || "default", landsOn: d.machines?.lands_on ?? "", edit: {} });
   m.ways = ldwInit(l);
   return m;
 }
 /** A copy of what model `a` has now, to compare and to put back. */
 const landsWas = (a) => landsWasCopy({ ...a, ticks: a.ab ? a.ab.ticks : null });
 /** A copy of saved settings `w` (landsWas). */
-const landsWasCopy = (w) => ({ ways: ldwCopy(w.ways), set: { ...w.set }, steps: { ...w.steps }, ticks: w.ticks ? [...w.ticks] : null, mach: w.mach ? { list: [...w.mach.list], folders: { ...w.mach.folders }, at: { ...w.mach.at } } : null, model: w.model, landsOn: w.landsOn, handsOff: w.handsOff });
+const landsWasCopy = (w) => ({ ways: ldwCopy(w.ways), set: { ...w.set }, steps: { ...w.steps }, ticks: w.ticks ? [...w.ticks] : null, mach: w.mach ? { list: [...w.mach.list], folders: { ...w.mach.folders }, at: { ...w.mach.at } } : null, model: w.model, landsOn: w.landsOn });
 /** Saved settings `w` put on the screen (Undo, a No, a change made elsewhere). */
 function landsPut(a, w) {
-  a.set = { ...w.set }; a.steps = { ...w.steps }; a.ways = ldwCopy(w.ways); a.model = w.model; a.landsOn = w.landsOn; a.handsOff = w.handsOff;
+  a.set = { ...w.set }; a.steps = { ...w.steps }; a.ways = ldwCopy(w.ways); a.model = w.model; a.landsOn = w.landsOn;
   if (a.ab && w.ticks) a.ab.ticks = [...w.ticks];
   a.mach = w.mach ? { list: [...w.mach.list], folders: { ...w.mach.folders }, at: { ...w.mach.at } } : null;
   a.afterMode = ldfOneDeploy(a.steps.after) != null ? "deploy" : "command";
@@ -85,7 +84,7 @@ function landsPut(a, w) {
 function landsSig(d) {
   const l = d?.lands || {}, m = d?.machines || {}, project = d && landsProject(d);
   const ticks = project && askBeforeKinds().length ? askBeforeNow(project) : null;
-  return JSON.stringify([l.set ?? null, l.ways ?? null, l.way_default ?? null, m.picked ?? null, (m.machines || []).map((x) => [x.name, x.folder || "", x.at_once || 0]), d?.model || "", m.lands_on ?? "", ticks, l.lead_hands_off ?? true]);
+  return JSON.stringify([l.set ?? null, l.ways ?? null, l.way_default ?? null, m.picked ?? null, (m.machines || []).map((x) => [x.name, x.folder || "", x.at_once || 0]), d?.model || "", m.lands_on ?? "", ticks]);
 }
 /** The settings that differ between saved copies `x` and `y` (landsWas): a set's key, "ways", "mach", "model",
  *  "landsOn" or "ask". */
@@ -98,7 +97,6 @@ function landsDiff(x, y) {
   if (mach(x) !== mach(y)) out.push("mach");
   if ((x.model || "default") !== (y.model || "default")) out.push("model");
   if ((x.landsOn || "") !== (y.landsOn || "")) out.push("landsOn");
-  if (x.handsOff !== y.handsOff) out.push("handsOff");
   if (JSON.stringify([...(x.ticks || [])].sort()) !== JSON.stringify([...(y.ticks || [])].sort())) out.push("ask");
   return out;
 }
@@ -108,7 +106,6 @@ function landsSaid(a, keys) {
   // Steps changed with their choice are said by the choice.
   const said = keys.filter((k) => !(k === "check_steps" && keys.includes("check")) && !(k === "after_steps" && keys.includes("after"))).map((k) => {
     if (names[k]) return names[k];
-    if (k === "handsOff") return `Lead hands work off: ${a.handsOff ? "on" : "off"}`;
     const lim = ldLimitRange(a, k);
     if (lim) return `${lim.label} ${ldLimitSaid(lim, a.set[k] ?? lim.default)}`;
     if (k === "onto") return ldfOntoOn(a) ? `On ${a.set.onto.trim()}` : "On main";
@@ -169,8 +166,7 @@ const landsAskChanged = (a) => !!a.ab && [...a.ab.ticks].sort().join() !== [...a
 const landsModelChanged = (a) => (a.model || "default") !== (a.was.model || "default");
 const landsMachChanged = (a) => !!a.mach && (a.mach.list.join("\n") !== a.was.mach.list.join("\n") || a.mach.list.some((n) => !!n && (a.mach.folders[n] || "").trim() !== (a.was.mach.folders[n] || "").trim()) || Object.keys(a.mach.at).some((n) => a.mach.at[n] !== a.was.mach.at[n]));
 const landsOnChanged = (a) => !!a && a.landsOn !== a.was.landsOn;
-const landsHandsChanged = (a) => !!a && a.handsOff !== a.was.handsOff;
-const landsChanged = (a) => !!a && (landsSetChanged(a) || landsAskChanged(a) || landsMachChanged(a) || landsModelChanged(a) || landsOnChanged(a) || landsHandsChanged(a));
+const landsChanged = (a) => !!a && (landsSetChanged(a) || landsAskChanged(a) || landsMachChanged(a) || landsModelChanged(a) || landsOnChanged(a));
 /** Where an item works changed while items are open: what happens to them, said under it. An item already started
  *  keeps the folder it has (desk/hub/landing/trees.rs gives a copy only as an item starts working). */
 function landsWhereNote() {
@@ -652,7 +648,7 @@ function landsPaneHtml(a, l) {
   if (a.q === "check") return `${why}<div data-ld-sec="lands">${ldfTests(a)}</div>`;
   if (a.q === "land") return `<div data-ld-sec="lands">${ldfQ(a, "how")}${ldfOnto(a)}</div><h5 class="ld-sub">Ways to land</h5><div data-ld-sec="ways"${landsLitHtml("ways")}>${ldwPane(a)}</div><h5 class="ld-sub">What runs</h5><div data-ld-sec="runs">${landsPlanPane()}</div>`;
   if (a.q === "after") return `<div data-ld-sec="lands">${ldfAfterPush(a)}</div>`;
-  if (a.q === "stop") return `${ldfAsk(a) || `<div class="ld-q"><div class="ld-hint">This Desk has no project to ask about.</div></div>`}${landsAwayRow()}${landsHandsRow()}`;
+  if (a.q === "stop") return `${ldfAsk(a) || `<div class="ld-q"><div class="ld-hint">This Desk has no project to ask about.</div></div>`}${landsAwayRow()}`;
   if (a.q === "crew") return `<div data-ld-sec="crew">${ldfCrew(a)}</div>`;
   if (a.q === "limits") return landsLimits(a);
   if (a.q === "old") return landsOld();
@@ -687,12 +683,6 @@ function landsAwayRow() {
   const on = !!d.away?.on;
   const help = on ? "On: the lead decides what its rules let it, and keeps the rest for you." : "Off: the lead and its sessions ask you as usual.";
   return landsRow("Away", help, `<button type="button" class="btn" data-ld="away">${on ? "Change Away" : "Set up Away"}</button>`, "", ` data-ld-sec="away"`);
-}
-/** Lead hands work off (#1864), under When does it stop for you?: yours alone, on unless you turn it off. */
-function landsHandsRow() {
-  const on = lands.handsOff !== false;
-  const help = "The lead's own edits in the project, commits, merges, pushes, releases, installs, builds and tests are refused; it hands them to its crew or an item. Turn off for an emergency fix.";
-  return landsRow("Lead hands work off", help, `<button type="button" class="toggle${on ? " on" : ""}" role="switch" aria-checked="${on ? "true" : "false"}" aria-label="Lead hands work off" data-ld="hands-off"><span></span></button>`, "", ` data-ld-sec="hands-off"`);
 }
 /** A change that sends work off this Mac (to GitHub, or a deploy) asks Yes first, over the question's choices. */
 function landsConfirmHtml() {
@@ -835,14 +825,6 @@ function landsSaveAsk(a) {
     (e) => { throw `Ask me before: ${e}`; },
   );
 }
-/** landsSave's Lead hands work off part (#1864), sent on its own. */
-function landsSaveHands(a) {
-  const on = a.handsOff;
-  return invoke("desk_lands_set", { desk: a.desk, lands: { lead_hands_off: on } }).then(
-    () => { a.was.handsOff = on; const d = deskOf(a.desk); if (d?.lands) d.lands.lead_hands_off = on; },
-    (e) => { throw `lead hands work off: ${e}`; },
-  );
-}
 /** Whether every ticked machine has its folder: a machine ticked waits for its folder before it's saved. */
 const landsMachReady = (a) => !a.mach || a.mach.list.every((n) => !n || (a.mach.folders[n] || "").trim());
 /** Save what you changed, together; then `close` the screen, else it says what was saved with Undo (`undoable`).
@@ -879,7 +861,6 @@ function landsSave(close = false, undoable = true) {
     ));
   }
   if (landsAskChanged(a)) jobs.push(landsSaveAsk(a));
-  if (landsHandsChanged(a)) jobs.push(landsSaveHands(a));
   if (!jobs.length) {
     if (close && lands === a) lands = null;
     return renderMain();
@@ -975,7 +956,6 @@ document.addEventListener("click", (e) => {
   else if (act === "undo") return landsUndo();
   else if (act === "qa-yes") { lands.confirm = lands.confirm || "yes"; return landsSave(); }
   else if (act === "qa-no") return landsQaUndo();
-  else if (act === "hands-off") { lands.handsOff = lands.handsOff === false; return landsAuto(); }
   else if (act === "back") { lands.listOnly = true; lands.lit = null; }
   else if (act === "away") {
     // Away has its own sheet (desk/away.js): this one closes for it, a box still typed in saved first.

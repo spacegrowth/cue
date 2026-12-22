@@ -68,10 +68,6 @@ fn yours_only(part: &str) -> Option<String> {
     if named(&["looks right", "send back", "sent back"]) {
         return Some("Looks right and Send back on a finished item are only the user's".into());
     }
-    // #1864: the lead can't let itself change things.
-    if named(&["hands work off", "hands off", "lead hands", "lead guard"]) {
-        return Some("Lead hands work off is only the user's to turn off, in the Desk's settings".into());
-    }
     None
 }
 

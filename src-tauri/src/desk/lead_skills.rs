@@ -25,7 +25,6 @@ pub(crate) const SKILLS: &[Skill] = &[
     Skill { name: "pause-park", about: "Use before pausing, parking or resuming an item in any state or the whole Desk, or keeping a session's context (PAUSE:, RESUME:, PARK:, UNPARK:, CONTEXT:).", body: include_str!("lead_skills/pause_park.md") },
     Skill { name: "picks", about: "Use when an item asks the user to pick an option, they picked one in your chat, an item has designs, or items are pieces of one big feature (IF PICKED:, PICKED:, DESIGNS:, FEATURE:).", body: include_str!("lead_skills/picks.md") },
     Skill { name: "loops", about: "Use before drafting a loop the user asks for (LOOP:).", body: include_str!("lead_skills/loops.md") },
-    Skill { name: "crew", about: "Use before handing a quick job (a lookup, a merge, cleaning up, checking a release) to a crew member instead of a new session, or when Cue refused your own change with \"hand it to your crew or route it\" (CREW:, CREW TO:, CREW STOP:).", body: include_str!("lead_skills/crew.md") },
 ];
 
 /// Skill `name`'s text (with or without desk:, or the cue-desk: a lead started before #1238 knows), for SHOW: rules.
@@ -159,24 +158,6 @@ mod tests {
         }
         assert!(!core.contains("a line or two a busy person"), "no second, softer rule");
         assert!(whole().contains(rule), "a lead without the skills gets it too");
-    }
-
-    /// A busy lead hands quick jobs to its crew and stays free to answer (#1864): the core says what it answers
-    /// inline, what goes to crew and what is an item, and that Cue refuses its own changes; the crew line's form is in
-    /// the crew skill alone, which a lead without the skills still gets whole.
-    #[test]
-    fn the_lead_is_told_when_to_answer_inline_give_its_crew_or_make_an_item() {
-        let core = crate::desk::LEAD_SKILL;
-        for want in ["Answer inline what the Desk block or one SHOW already says", "takes under about 10 minutes", "goes to your crew (CREW:, desk:crew)", "a code change, a merge, push or release, or anything the user should check, is an item you route or Cue's own landing", "hand it to your crew or route it", "saving your own memory stay yours"] {
-            assert!(core.contains(want), "core: {want}");
-        }
-        assert!(!core.contains("start teammates or subagents, or run"), "the old blanket no-crew rule is gone");
-        assert!(!core.contains("CREW: <name>"), "the form is in the skill, not the core");
-        let crew = body("crew").expect("the crew skill");
-        for want in ["CREW: <name> | <the question", "CREW TO: <name> | <message>", "CREW STOP: <name>", "light model", "Ask me before", "reads and reports only", "every merge, push, release and clean-up", "At most 2", "After about 10 minutes", "your hand-off note stay yours", "(Cue) Your crew member <name> finished", "An item (ITEM: and ROUTE:)"] {
-            assert!(crew.contains(want), "crew skill: {want}");
-        }
-        assert!(whole().contains("CREW TO: <name> | <message>"));
     }
 
     #[test]

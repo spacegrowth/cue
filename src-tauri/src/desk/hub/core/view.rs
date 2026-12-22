@@ -421,21 +421,6 @@ impl Hub {
         crate::desk::lands::desk_view(desk, folder, &asks, &here)
     }
 
-    /// Lead hands work off (#1864) from `lands`, saved first: yours alone, from the settings screen (the lead's LANDS:
-    /// lines never reach it). The answer when nothing else is in `lands`, or it couldn't be saved; else None.
-    fn hands_off_alone(&self, desk: &str, folder: &str, lands: &mut Value) -> Option<Result<Value, String>> {
-        let o = lands.as_object_mut()?;
-        let on = o.remove("lead_hands_off")?;
-        let saved = on.as_bool().ok_or_else(|| "Lead hands work off is on or off".to_string()).and_then(|on| crate::desk::hub::lead::lead_guard::set_hands_off(desk, on).map_err(|e| format!("lead hands work off: {e}")));
-        if let Err(e) = saved {
-            return Some(Err(e));
-        }
-        o.is_empty().then(|| {
-            self.changed();
-            Ok(self.desk_lands_view(desk, folder))
-        })
-    }
-
     /// With `machine` (and `machine_folder`) in it, where the Desk's new sessions start is saved first (#597,
     /// desk/machine_pref.rs); sent with nothing else, how work lands is left as it is. Sending to GitHub changes only
     /// when `chosen` (the parts you changed on the screen) names push (#1273): any other save keeps it as saved, so a
@@ -445,7 +430,6 @@ impl Hub {
         let mut lands = lands.clone();
         let chosen = lands.as_object_mut().and_then(|o| o.remove("chosen"));
         let push_chosen = chosen.as_ref().and_then(Value::as_array).is_some_and(|a| a.iter().any(|k| k.as_str() == Some("push")));
-        if let Some(done) = self.hands_off_alone(desk, &folder, &mut lands) { return done; }
         if let Some(o) = lands.as_object_mut() {
             let machine = o.remove("machine");
             let at = o.remove("machine_folder");

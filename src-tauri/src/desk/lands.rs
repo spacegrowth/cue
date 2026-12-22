@@ -765,8 +765,6 @@ pub fn desk_view(project: &str, folder: &str, asks_project: &str, here: &str) ->
         "why": if place == Place::NoRepo { NO_REPO_WHY } else { "" },
         // A saved choice that can't run here (#1336): one line each, what you saved, what runs instead and why.
         "kept": kept_off(&crate::config::load(), project, place),
-        // Lead hands work off (#1864, desk/hub/lead/lead_guard.rs): on unless you turned it off.
-        "lead_hands_off": crate::desk::hub::lead::lead_guard::hands_off(project),
     })
 }
 
