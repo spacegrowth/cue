@@ -547,7 +547,7 @@ function chatAgentHtml(c, e, n) {
   // The lead's reply to you (#1624): the sessions its NOTEs asked for you ("Checking with cue-1604…"), a session's answer
   // that brought your question back ("About your question"), and words that go on with its answer above (one answer).
   const lead = page?.lines && e.answers === "you" && typeof dkCheckingWith === "function";
-  const checkingHtml = lead ? dkCheckingWith(ex, n) : "";
+  const checkingHtml = lead ? dkCheckingWith(ex, n, bare) : "";
   if (bare && e.answers === "you") return checkingHtml ? `<div data-at="${e.at_ms}">${checkingHtml}</div>` : `<div class="cv-rv" data-at="${e.at_ms}"><span class="cv-rv-w">${esc(dkCheckingWords(said.text))}</span></div>`;
   const about = lead ? dkAboutYours(ex, n) : "", goesOn = lead && !about && dkGoesOn(ex, n);
   const out = bare || (notice && !notice.stays && (talk || notice.only));

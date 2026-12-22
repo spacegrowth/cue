@@ -214,7 +214,7 @@ test("a question the lead asks a session for you: Checking with it under the rep
   const answer = chat.locator(".cv-agent", { hasText: "it changed the footer too" });
   await expect(answer.locator(".dk-about")).toContainText("About your question");
   await expect(answer.locator(".dk-about")).toContainText("Did #d2 change the footer too?");
-  await expect(chat.locator(".cv-agent", { hasText: "I'll ask its session." }).locator(".dk-checking")).toHaveText("Asked web-lead");
+  await expect(chat.locator(".cv-agent", { hasText: "I'll ask its session." }).locator(".dk-checking")).toHaveText("web-lead answered");
   await expect(chat).not.toContainText("From web-lead on #d2");
 });
 

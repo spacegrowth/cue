@@ -1,80 +1,119 @@
-// "Checking with <session>…" under the Desk lead's reply (#1874): it settles once that session has acted on the
-// lead's NOTE, by any of: its message back, its answer or turn's end after the note went in, or its item moving on
-// to Ready to check, Done or Dropped. It never stays on for good. Item d5 is host-lead's, at work, in the desk scenario.
+// The quiet line under the Desk lead's reply for each session its NOTE lines told (#1874). A NOTE that only tells shows
+// "Sent to <name>", gone once that session's turn takes it up (a reply of only Desk lines keeps it). A NOTE that asks
+// shows "Checking with <name>…" only till it's answered, the session's turn ends after it, or its item moves on to
+// Ready to check, Done or Dropped. Never an in-progress line for good. Item d5 is host-lead's, at work, in the desk scenario.
 import { test, expect, openDesk } from "./cue.mjs";
 
-const REPLY = "I'll ask host-lead.";
-const NOTE = "Note from the Desk lead on Desk item #d5 (Host page): check the footer too";
+const REPLY = "I'll tell host-lead.";
+const NOTE = "Note from the Desk lead on Desk item #d5 (Host page): ";
+const TELL = "check the footer too";
+const ASK = "did you change the footer too?";
 
-/** The lead's reply to your question, with its NOTE to d5's holder, 8 minutes ago. */
-async function asked(cue, page) {
+/** The lead's reply to your question 8 minutes ago, with its NOTE `words` to d5's holder (`bare`: only the NOTE). */
+async function noted(cue, page, words, bare = false) {
   await cue.override("session_log_page", () => []);
   await cue.override("transcript_page", () => []);
-  await cue.change((st, reply) => {
+  await cue.change((st, [reply, words, bare]) => {
     const now = Date.now(), q = now - 9 * 60000;
     st.sessions.find((x) => x.session_id === "lead").thread.push(
       { role: "you", text: "Did #d5 change the footer?", at_ms: q, images: [] },
-      { role: "agent", text: `${reply}\nNOTE: #d5 | check the footer too`, answers: "you", took: [q], reqs: [q], at_ms: now - 8 * 60000, images: [] });
-  }, REPLY);
+      { role: "agent", text: `${bare ? "" : `${reply}\n`}NOTE: #d5 | ${words}`, answers: "you", took: [q], reqs: [q], at_ms: now - 8 * 60000, images: [] });
+  }, [REPLY, words, bare]);
   await openDesk(page);
-  const line = page.locator(".dk-chat .cv-agent", { hasText: REPLY }).locator(".dk-checking");
-  await expect(line).toHaveText("Checking with host-lead…");
-  return line;
+  return bare ? page.locator(".dk-chat .dk-checking") : page.locator(".dk-chat .cv-agent", { hasText: REPLY }).locator(".dk-checking");
 }
-/** host-lead's own chat gets the note 7 minutes ago, then `after`, and its `state`. */
-const holderGets = (cue, after, state) => cue.change((st, [note, after, state]) => {
+/** host-lead's own chat gets the note `words` 7 minutes ago (`pending`: still waiting to go in), then `after`, and its `state`. */
+const holderGets = (cue, words, after, state, pending = false) => cue.change((st, [note, after, state, pending]) => {
   const s = st.sessions.find((x) => x.session_id === "host"), now = Date.now();
-  s.thread.push({ role: "you", text: note, cue: true, kind: "desk", at_ms: now - 7 * 60000, images: [] },
+  s.thread.push({ role: "you", text: note, cue: true, kind: "desk", at_ms: now - 7 * 60000, images: [], ...(pending ? { pending: true } : {}) },
     ...after.map((x) => ({ images: [], ...x, at_ms: now - 6 * 60000 })));
   if (state) s.state = state;
-}, [NOTE, after, state]);
-
-test("the session just does the work the note asked and ends its turn: Asked it (the reported case)", async ({ page, cue }) => {
-  await cue.open("desk");
-  const line = await asked(cue, page);
-  await holderGets(cue, [{ role: "agent", text: "Ran the footer check; it passes." }], "idle");
-  await expect(line).toHaveText("Asked host-lead");
+}, [NOTE + words, after, state, pending]);
+const hostState = (cue, state) => cue.change((st, state) => { st.sessions.find((x) => x.session_id === "host").state = state; }, state);
+const writesBack = (cue) => cue.change((st) => {
+  st.sessions.find((x) => x.session_id === "lead").thread.push({ role: "you", text: "From host-lead on #d5 (Host page):\nthe footer is fine\nAnswer it with NOTE: #d5 | <your words>.", cue: true, kind: "question", at_ms: Date.now() - 60000, images: [] });
 });
 
-test("the note went in and the session is still at it: still Checking; once its turn ends: Asked", async ({ page, cue }) => {
+test("a NOTE to a working session: Sent to it while it waits to go in, gone once its turn takes it up (the reported case)", async ({ page, cue }) => {
   await cue.open("desk");
-  const line = await asked(cue, page);
-  await holderGets(cue, [], "working");
+  const line = await noted(cue, page, TELL);
+  await expect(line).toHaveText("Sent to host-lead");
+  await holderGets(cue, TELL, [], "working", true);
+  await expect(line).toHaveText("Sent to host-lead");
+  await cue.change((st) => { st.sessions.find((x) => x.session_id === "host").thread.at(-1).pending = false; });
+  await expect(line).toHaveCount(0);
+  await expect(page.locator(".dk-chat")).not.toContainText("Checking with");
+});
+
+test("a NOTE to an idle session: gone once it goes in and its turn takes it up", async ({ page, cue }) => {
+  await cue.open("desk");
+  await hostState(cue, "idle");
+  const line = await noted(cue, page, TELL);
+  await expect(line).toHaveText("Sent to host-lead");
+  await holderGets(cue, TELL, [], "working");
+  await expect(line).toHaveCount(0);
+});
+
+test("a reply that is only the NOTE keeps Sent to it once taken up, never a bare Checking", async ({ page, cue }) => {
+  await cue.open("desk");
+  const line = await noted(cue, page, TELL, true);
+  await holderGets(cue, TELL, [{ role: "agent", text: "Footer checked." }], "idle");
+  await expect(line).toHaveText("Sent to host-lead");
+  await expect(page.locator(".dk-chat")).not.toContainText("Checking");
+});
+
+test("a NOTE the session writes back about: it answered", async ({ page, cue }) => {
+  await cue.open("desk");
+  const line = await noted(cue, page, TELL);
+  await writesBack(cue);
+  await expect(line).toHaveText("host-lead answered");
+});
+
+test("a NOTE that asks: Checking with it; it just does the work and ends its turn: Asked it", async ({ page, cue }) => {
+  await cue.open("desk");
+  const line = await noted(cue, page, ASK);
   await expect(line).toHaveText("Checking with host-lead…");
-  await cue.change((st) => { st.sessions.find((x) => x.session_id === "host").state = "idle"; });
+  await holderGets(cue, ASK, [{ role: "agent", text: "Ran the footer check; it passes." }], "idle");
   await expect(line).toHaveText("Asked host-lead");
 });
 
-test("the session answers in its own chat while still at work: Asked", async ({ page, cue }) => {
+test("a NOTE that asks, taken up and still at it: Checking; once its turn ends: Asked", async ({ page, cue }) => {
   await cue.open("desk");
-  const line = await asked(cue, page);
-  await holderGets(cue, [{ role: "agent", text: "On it: the footer too." }], "working");
+  const line = await noted(cue, page, ASK);
+  await holderGets(cue, ASK, [], "working");
+  await expect(line).toHaveText("Checking with host-lead…");
+  await hostState(cue, "idle");
+  await expect(line).toHaveText("Asked host-lead");
+});
+
+test("a NOTE that asks, answered in the session's own chat while at work: Asked", async ({ page, cue }) => {
+  await cue.open("desk");
+  const line = await noted(cue, page, ASK);
+  await holderGets(cue, ASK, [{ role: "agent", text: "On it: the footer too." }], "working");
   await expect(line).toHaveText("Asked host-lead");
 });
 
 test("a note older than the reply in the session's chat doesn't count", async ({ page, cue }) => {
   await cue.open("desk");
-  const line = await asked(cue, page);
+  const line = await noted(cue, page, ASK);
   await cue.change((st, note) => {
     const s = st.sessions.find((x) => x.session_id === "host"), now = Date.now();
     s.thread.push({ role: "you", text: note, cue: true, kind: "desk", at_ms: now - 30 * 60000, images: [] },
       { role: "agent", text: "Done earlier.", at_ms: now - 29 * 60000, images: [] });
-  }, NOTE);
+  }, NOTE + ASK);
   await expect(line).toHaveText("Checking with host-lead…");
 });
 
-test("the session writes back to the lead: Asked", async ({ page, cue }) => {
+test("a NOTE that asks, and the session writes back: it answered", async ({ page, cue }) => {
   await cue.open("desk");
-  const line = await asked(cue, page);
-  await cue.change((st) => {
-    st.sessions.find((x) => x.session_id === "lead").thread.push({ role: "you", text: "From host-lead on #d5 (Host page):\nthe footer is fine\nAnswer it with NOTE: #d5 | <your words>.", cue: true, kind: "question", at_ms: Date.now() - 60000, images: [] });
-  });
-  await expect(line).toHaveText("Asked host-lead");
+  const line = await noted(cue, page, ASK);
+  await writesBack(cue);
+  await expect(line).toHaveText("host-lead answered");
 });
 
-test("its item moves on to Ready to check or Done: finished it; Dropped: Asked", async ({ page, cue }) => {
+test("a NOTE that asks, its item moves on to Ready to check or Done: finished it; Dropped: Asked", async ({ page, cue }) => {
   await cue.open("desk");
-  const line = await asked(cue, page);
+  const line = await noted(cue, page, ASK);
   const to = (s) => cue.change((st, s) => { st.desk.projects[0].items.find((i) => i.id === "d5").state = s; }, s);
   await to("to_check");
   await expect(line).toHaveText("host-lead finished it");
