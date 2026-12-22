@@ -59,7 +59,11 @@ function listenRoots(key) {
   // read them from a copy off screen, so nothing was marked).
   const agent = [...document.querySelectorAll("[data-listen]")].find((b) => b.dataset.listen === key)?.closest(".cv-agent")
     || [...document.querySelectorAll(".cv-agent[data-rkey]")].find((a) => a.dataset.rkey === key);
-  return agent ? [...agent.querySelectorAll(":scope > .msg, :scope > .rf > .rf-full:not([hidden])")] : [];
+  if (!agent) return [];
+  // Hands-free (#1890): its full reply only when you opened it on this reply, not because the session keeps every full
+  // reply open since you opened one (#1793): its short lines are what it says.
+  const own = (f) => !listening?.hf || openAsks.has(f.parentElement.querySelector(".rf-btn")?.dataset.askOpen);
+  return [...agent.querySelectorAll(":scope > .msg, :scope > .rf > .rf-full:not([hidden])")].filter((r) => !r.matches(".rf-full") || own(r));
 }
 /** The reply's first part as shown (where it scrolls). */
 const listenRoot = (key) => listenRoots(key)[0] || null;
@@ -372,11 +376,12 @@ function listenNext() {
   renderMain();
   listenSay();
 }
-/** `html`: the reply as drawn, for one not on screen (hands-free reads the lead's replies wherever you are). */
-function listenPlay(sid, key, reader = false, from = 0, html = null) {
+/** `html`: the reply as drawn, for one not on screen (hands-free reads the lead's replies wherever you are). `hf`:
+ *  hands-free's reading (its full reply only when you opened it on that reply, listenRoots). */
+function listenPlay(sid, key, reader = false, from = 0, html = null, hf = false) {
   if (!window.speechSynthesis && !kokoroOn()) return toast("This Mac can't read it out");
   const cur = current();
-  listening = { sid, key, i: from, n: 0, playing: true, reader, all: cur ? readerReplies(cur.it, cur.s) : [], follow: true, ...(html == null ? {} : { html }) };
+  listening = { sid, key, i: from, n: 0, playing: true, reader, hf, all: cur ? readerReplies(cur.it, cur.s) : [], follow: true, ...(html == null ? {} : { html }) };
   invoke("music_hold").catch(() => {});   // what was playing (a video, music) pauses while it reads, and plays again at Stop
   renderMain();
   listenSay();

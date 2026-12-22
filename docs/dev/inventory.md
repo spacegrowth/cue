@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 404 |
 | Lock-graph edges | 81 |
 | Spawn sites | 111 |
-| External calls: fs / db / process / notify / login / socket | 778 / 567 / 89 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 782 / 567 / 89 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -638,7 +638,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (778)
+### fs (782)
 
 | In | Call | Times |
 |---|---|---|
@@ -1288,6 +1288,10 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `terminal/focus/lines.rs::claude_trusts` | read_to_string | 1 |
 | `terminal/focus/lines.rs::new_session_id` | File::open | 1 |
 | `terminal/focus/lines.rs::trusted_in` | canonicalize | 1 |
+| `terminal/music.rs::note` | OpenOptions::new | 1 |
+| `terminal/music.rs::note` | create_dir_all | 1 |
+| `terminal/music.rs::note` | metadata | 1 |
+| `terminal/music.rs::note` | rename | 1 |
 | `terminal/shell.rs::run` | Path::is_dir | 1 |
 | `terminal/shells.rs::command_for` | create_dir_all | 2 |
 | `terminal/shells.rs::command_for` | write | 2 |

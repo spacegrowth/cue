@@ -51,9 +51,6 @@ function handsFreeToggle(key) {
   if (dictating) { invoke("dictate_stop"); dictating = null; }
   // What it already said isn't read again: only replies from now on.
   handsFree = { sid, key, phase: "listen", since: now(), read: new Set(readerReplies(null, s).map((r) => r.key)), mic: false, micBusy: false, pauseT: 0, quietT: 0, heard: "" };
-  // Music or a video playing pauses for as long as it's on (terminal/music.rs, as Listen does), so it isn't written
-  // down as yours; Cue's own voice never is, as it never listens while it reads.
-  invoke("music_hold").catch(() => {});
   hfListen();
 }
 /** Ends it: the mic and the reading stop, and (with a reason) the lead's chat says why. */
@@ -76,6 +73,10 @@ function handsFreeEndRows(sid, K) {
 function hfListen() {
   const h = handsFree;
   h.phase = "listen";
+  // Music or a video playing pauses each time it listens, as each reading does (Listen's listenPlay), so one you
+  // played meanwhile pauses too (terminal/music.rs asks Now Playing each time) and isn't written down as yours.
+  // It plays again only when hands-free ends.
+  invoke("music_hold").catch(() => {});
   clearTimeout(h.quietT);
   h.quietT = setTimeout(() => handsFreeEnd("a minute with nothing said"), HF_QUIET_MS);
   if (!h.micBusy) hfMicOn();
@@ -216,7 +217,7 @@ function hfRead(r) {
   if (!words) return handsFreeTick();   // only Desk lines: nothing to hear, on to the next (or your turn)
   hfMicOff();
   h.phase = "read";
-  listenPlay(h.sid, r.key, false, 0, md(words));
+  listenPlay(h.sid, r.key, false, 0, md(words), true);
 }
 /** Listen stopped (read to its end, or its Stop): the next reply, else your turn. */
 function handsFreeReadDone() {

@@ -105,9 +105,12 @@ test("the headset listens through pauses, “send it to Cue” sends, the reply 
   await expect(hf.locator(".hf-bars")).not.toHaveClass(/still/);
   // Read to its end: its turn to listen again.
   const starts = (await cue.calls("dictate_start")).length;
+  const holds = (await cue.calls("music_hold")).length;
   await page.locator(".ls-line [data-listen-stop]").click();
   await expect(hf).toContainText("Listening");
   await expect.poll(async () => (await cue.calls("dictate_start")).length).toBe(starts + 1);
+  // Listening again pauses again: a video played meanwhile is paused too (#1890).
+  expect((await cue.calls("music_hold")).length).toBe(holds + 1);
   // The next "send it to Cue" sends again (Cue written as Q), and hands-free goes on.
   await hear(page, { text: "OK send it to Q" });
   await cue.called("desk_send", { text: noted("OK") });
@@ -227,6 +230,53 @@ test("hands-free's marks: on the reply as it reads, moved in place, and a click 
   await page.mouse.click(at.x, at.y);
   await expect.poll(marks).toEqual({ say: ["Two items are still going."], said: [], word: [], live: true });
   expect(await same()).toBe(true);
+});
+
+test("hands-free reads a reply's short lines, and its full reply only once you open it on that reply (#1890)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  // A Full reply opened in the lead's chat some time before: every reply of its arrives with its full reply open (#1793).
+  await page.evaluate(() => replyFullOpen.add("lead"));
+  await handsFreeOn(page);
+  const hf = page.locator(".field-lead [data-hf]");
+  await hf.click();
+  await hear(page, { text: "what's left send it to Cue" });
+  await cue.called("desk_send");
+  await hear(page, { done: true });
+  const before = await page.evaluate(() => CueBridge.spoken.length);
+  const spoken = () => page.evaluate((b) => CueBridge.spoken.slice(b), before);
+  const text = "Two items are left. Both are close.\n\n<!-- full reply -->\n\nThe header waits on its tests. The footer needs one more screenshot.";
+  await cue.change((st, text) => {
+    const s = st.sessions.find((x) => x.session_id === "lead");
+    s.thread.push({ role: "agent", text, answers: "you", at_ms: Date.now() + 10 });
+    Object.assign(s, { state: "idle", doing: "" });
+  }, text);
+  const row = page.locator(".dk-chat .cv-agent", { hasText: "Two items are left" });
+  // Open on screen, but not by you on this reply: only its short lines are read.
+  await expect(row.locator(".rf-full")).toBeVisible();
+  await expect(hf).toContainText("Reading 1/2");
+  await page.evaluate(() => listenUtter.onend());
+  await expect(hf).toContainText("Reading 2/2");
+  await page.evaluate(() => listenUtter.onend());
+  await expect(hf).toContainText("Listening");
+  expect(await spoken()).toEqual(["Two items are left.", "Both are close."]);
+  // Folded, then opened by you on the next reply as it reads: its full reply is read after its short lines.
+  await page.evaluate(() => { replyFullOpen.delete("lead"); for (const k of [...openAsks]) if (k.startsWith("lead:full:")) openAsks.delete(k); });
+  await hear(page, { text: "and the footer send it to Cue" });
+  await hear(page, { done: true });
+  await cue.change((st, text) => {
+    const s = st.sessions.find((x) => x.session_id === "lead");
+    s.thread.push({ role: "agent", text: text.replace("Two items", "Still two items"), answers: "you", at_ms: Date.now() + 20 });
+    Object.assign(s, { state: "idle", doing: "" });
+  }, text);
+  const next = page.locator(".dk-chat .cv-agent", { hasText: "Still two items" });
+  await expect(hf).toContainText("Reading 1/2");
+  await expect(next.locator(".rf-full")).toBeHidden();
+  await next.locator(".rf-btn").click();
+  await expect(next.locator(".rf-full")).toBeVisible();
+  await expect(hf).toContainText("Reading 1/4");
+  for (let k = 0; k < 3; k++) await page.evaluate(() => listenUtter.onend());
+  await expect.poll(spoken).toEqual(["Two items are left.", "Both are close.", "Still two items are left.", "Both are close.", "The header waits on its tests.", "The footer needs one more screenshot."]);
 });
 
 test("a tap on the headset ends it, and nothing is sent (#1890)", async ({ page, cue }) => {
