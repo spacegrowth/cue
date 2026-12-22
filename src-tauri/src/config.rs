@@ -104,8 +104,8 @@ fn from_config(c: &Value) -> Value {
         "agents": { "show_driven": b("/agents/show_driven", false) },
         // Settings → Mini window (mini/mod.rs): "off" or "notch".
         "mini": { "mode": mini_mode_of(c) },
-        // The voice Cue reads out in ("" the Mac's own, else a natural one, "af_heart"); `hands_free` (#1890): the headset on the lead's line, off till turned on.
-        "voice": { "pick": c.pointer("/voice/pick").and_then(Value::as_str).unwrap_or(""), "hands_free": b("/voice/hands_free", false) },
+        // The voice Cue reads out in ("" the Mac's own, else a natural one, "af_heart"); `hands_free` (#1890): the headset on the lead's line, off till turned on; `send_phrase`: the last words that send.
+        "voice": { "pick": c.pointer("/voice/pick").and_then(Value::as_str).unwrap_or(""), "hands_free": b("/voice/hands_free", false), "send_phrase": crate::voice::send_phrase(c.pointer("/voice/send_phrase").and_then(Value::as_str).unwrap_or("")) },
         // Insights (ui/insights.js): one switch for all of them, off until you turn it on. `snooze`: hidden until
         // then (ms), from a note's "Hide for a day / a week", which also holds off the hand-off before the cache
         // runs out. The queue note's "Got it" turns that one off alone.
@@ -357,7 +357,7 @@ pub fn history_keep() -> usize {
 
 /// The settings the window may save. A key it saves that isn't here fails as "unknown setting" (the test
 /// below reads the window's scripts for every key they save).
-pub(crate) const ALLOWED: &[&str] = &["history.keep", "notify.finished", "notify.decisions", "notify.cold", "notify.sound", "pi.gate", "appearance.mode", "appearance.zoom", "context.keep", "turn.mode", "send.busy", "agents.show_driven", "login.open", "quick.phrases", "steps.mode", "steps.bullets", "reply.style", "setup.done", "usage.file", "usage.claude", "usage.codex", "sessions.tmux", "project.all", "project.hue", "project.pins", "project.names", "project.moves", "project.folders", "project.made", "project.oneway", "project.lands", "project.machine", "project.build", "project.model", "project.asked", "project.never", "owner.names", "insights.on", "insights.queue", "insights.snooze", "insights.skills", "tips.on", "updates.beta", "voice.pick", "voice.hands_free", "mini.mode", "hosted.rest_min", "hosted.close_cold"];
+pub(crate) const ALLOWED: &[&str] = &["history.keep", "notify.finished", "notify.decisions", "notify.cold", "notify.sound", "pi.gate", "appearance.mode", "appearance.zoom", "context.keep", "turn.mode", "send.busy", "agents.show_driven", "login.open", "quick.phrases", "steps.mode", "steps.bullets", "reply.style", "setup.done", "usage.file", "usage.claude", "usage.codex", "sessions.tmux", "project.all", "project.hue", "project.pins", "project.names", "project.moves", "project.folders", "project.made", "project.oneway", "project.lands", "project.machine", "project.build", "project.model", "project.asked", "project.never", "owner.names", "insights.on", "insights.queue", "insights.snooze", "insights.skills", "tips.on", "updates.beta", "voice.pick", "voice.hands_free", "voice.send_phrase","mini.mode", "hosted.rest_min", "hosted.close_cold"];
 
 /// Set one dotted key ("history.keep", "notify.finished", "pi.gate"), keeping everything else.
 pub fn set(key: &str, value: Value) -> Result<(), String> {
@@ -560,10 +560,9 @@ fn checked_plain(key: &str, value: Value) -> Result<Value, String> {
         "hosted.rest_min" => json!(value.as_u64().ok_or("the idle time must be a number of minutes")?.min(24 * 60)),
         "appearance.zoom" => json!(value.as_f64().and_then(zoom_step).ok_or("text size must be 0.9, 1, 1.15 or 1.3")?),
         // Your usage meters' CSV file (a path; ~ is your home folder). Empty: back to the default.
-        "usage.file" => {
-            let p = value.as_str().ok_or("the usage file must be a path")?.trim();
-            json!(if p.is_empty() { USAGE_FILE_DEFAULT } else { p })
-        }
+        "usage.file" => json!(Some(value.as_str().ok_or("the usage file must be a path")?.trim()).filter(|p| !p.is_empty()).unwrap_or(USAGE_FILE_DEFAULT)),
+        // Hands-free's send phrase (#1890): the last words heard that send; empty, back to "send it".
+        "voice.send_phrase" => json!(crate::voice::send_phrase(value.as_str().ok_or("the send phrase must be words")?)),
         // Insights hidden until this time (ms since 1970); 0 shows them again.
         "insights.snooze" => json!(value.as_u64().ok_or("snooze must be a time")?),
         "login.open" => return Err(format!("{key} is saved with config::set")),

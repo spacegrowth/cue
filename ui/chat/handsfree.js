@@ -1,7 +1,7 @@
 // Cue UI chat — Hands-free with the Desk lead (#1890, option A of #1888): a headset at the right end of the "To the
 // Desk lead" line over the lead's box (box/markup.js leadLineHtml). On, it reads each reply of the lead aloud
 // (Listen, chat/listen.js), then listens: what you say comes into the box as the mic does (chat/compose.js
-// dictation), through any pauses, and ending what you say with "send it to Cue" sends it (without those words); then the
+// dictation), through any pauses, and ending what you say with "send it" or "send it to Cue" sends it (without those words); then the
 // reply is read and it listens again. A tap on the headset, or a minute with nothing said, ends it, with a quiet
 // "Hands-free ended" line in the lead's chat. It never listens while it reads. Off, the headset alone.
 // Holding right ⇧ to talk (voice/talk.rs, cue-voice) is a thing of its own and stays as it was.
@@ -12,13 +12,21 @@ let handsFree = null;   // { sid, key, ro (read only), phase: "listen" | "read" 
 const hfEnds = new Map();   // the lead's session → [{ at, why, ro }]: its "Hands-free ended" lines, while the window is open
 // "That's all" heard at the end: sent once the recognizer has had a moment to settle its last words.
 const HF_SETTLE_MS = 700, HF_QUIET_MS = 60000;
-/** What you said before "send it to Cue" at its end, however the recognizer wrote it: any case, its punctuation and
- *  quotes around or after it ("Send it to Cue.", "send it to cue?"), and Cue as it may spell it (Q, queue, cu, kew,
- *  que, cue's); null when it doesn't end so. "" when that's all there was. */
-function hfBeforeSend(said) {
+/** The send phrase, Settings → Voice under Hands-free (voice.send_phrase, config.rs): "send it" until you set one,
+ *  and when its field is emptied. */
+const HF_PHRASE = "send it";
+const hfPhrase = () => String(state.settings?.voice?.send_phrase || "").replace(/\s+/g, " ").trim() || HF_PHRASE;
+/** What you said before the send phrase at its end ("send it", or the one set; "… to Cue" after it too), however the
+ *  recognizer wrote it: any case, punctuation between its words, around or after it ("Send it to Cue.", "send it?"),
+ *  either apostrophe, and Cue as it may spell it (Q, queue, cu, kew, que, cue's); null when it doesn't end so. "" when
+ *  that's all there was. Only as the last words heard, so "send it to the team, then…" goes on listening. */
+function hfBeforeSend(said, phrase = hfPhrase()) {
   const t = String(said || "").replace(/[\s.,;:!?…"'’”)\]-]+$/u, "");
+  const words = phrase.replace(/[.,;:!?…"“”()]/gu, " ").split(/\s+/).filter(Boolean)
+    .map((w) => w.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&").replace(/['’]/g, "['’]"));
+  if (!words.length) return null;
   // What separates it from your words is left out, but not your own sentence's end (". Send it to Cue" keeps the ".").
-  const m = /(?:^|[\s,;:—–"“‘'-]+)send\s+it\s+to\s+(?:cue|cue['’]s|q|queue|kew|que|cu)$/iu.exec(t);
+  const m = new RegExp(`(?:^|[\\s,;:—–"“‘'-]+)${words.join("[\\s,;:.!?—–-]+")}(?:\\s+to\\s+(?:cue|cue['’]s|q|queue|kew|que|cu))?$`, "iu").exec(t);
   return m ? t.slice(0, m.index).replace(/[\s,;:—–"“‘'-]+$/u, "").trim() : null;
 }
 const hfSaysSend = (said) => hfBeforeSend(said) != null;
@@ -29,10 +37,14 @@ const MIC_OFF_ICON = `<svg class="hf-mo" width="13" height="13" viewBox="0 0 24 
 /** Settings → Voice → Hands-free (voice.hands_free): off until turned on; off, there's no headset. Only in Cue's main
  *  window, not the notch panel (body.mini). */
 const handsFreeAllowed = () => state.settings?.voice?.hands_free === true && !document.body?.classList.contains("mini");
-const HF_ABOUT = "A headset at the right end of the “To the Desk lead” line. On, Cue reads each reply of the lead aloud, then listens: end what you say with “send it to Cue” to send it, and it reads the reply and listens again. A tap on the headset, or a minute with nothing said, ends it. Music and videos are paused while it's on. The speaker beside it only reads: each new reply is read aloud, the mic stays off, and a video playing pauses just while a reply is read. New: it may not be perfect yet.";
+/** Its About, with the send phrase that's set. */
+const hfAbout = () => `A headset at the right end of the “To the Desk lead” line. On, Cue reads each reply of the lead aloud, then listens: end what you say with “${hfPhrase()}” to send it, and it reads the reply and listens again. A tap on the headset, or a minute with nothing said, ends it. Music and videos are paused while it's on. The speaker beside it only reads: each new reply is read aloud, the mic stays off, and a video playing pauses just while a reply is read. New: it may not be perfect yet.`;
 function handsFreeSettingsHtml() {
-  const rowHtml = setRow("Hands-free with the Desk lead", HF_ABOUT, toggle("voice.hands_free", handsFreeAllowed()));
-  return `<div class="set-group">Hands-free</div>${rowHtml}`;
+  const rowHtml = setRow("Hands-free with the Desk lead", esc(hfAbout()), toggle("voice.hands_free", handsFreeAllowed()));
+  // The send phrase (app/inputs.js saves it as you leave the field; emptied, it's "send it" again).
+  const phraseHtml = setRow("Send phrase", `The last words you say that send it. Only counts at the very end. Empty: “${HF_PHRASE}”.`,
+    `<input class="path-in hf-phrase" data-hf-phrase value="${esc(hfPhrase())}" maxlength="40" placeholder="${HF_PHRASE}" spellcheck="false" aria-label="Send phrase"/>`);
+  return `<div class="set-group">Hands-free</div>${rowHtml}${phraseHtml}`;
 }
 /** The headset on the lead's line, for the box `key`: alone while off; a solid "Listening" pill with level bars, an
  *  outlined "Reading 2/3" one while it reads, "Waiting" while the lead answers. A tap turns it on or ends it. */

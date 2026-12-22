@@ -61,6 +61,9 @@ fn round_trips() -> Vec<(&'static str, Value, Value)> {
         same("updates.beta", json!(true)),
         same("voice.pick", json!("af_heart")),
         same("voice.hands_free", json!(true)),
+        same("voice.send_phrase", json!("over to you")),
+        // An empty send phrase is the default again (#1890).
+        ("voice.send_phrase", json!("  "), json!("send it")),
     ]
 }
 

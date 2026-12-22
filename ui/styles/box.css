@@ -48,6 +48,7 @@
 .field-lead .hf-btn { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; min-width: 24px; padding: 0 4px; border: 1.5px solid transparent; border-radius: 999px; background: none; color: var(--on-accent); font: 600 var(--type-small)/1 var(--sans); letter-spacing: 0; text-transform: none; cursor: pointer; }
 .field-lead .hf-btn:hover { background: color-mix(in srgb, var(--on-accent) 14%, transparent); }
 .field-lead .hf-btn:focus-visible { outline: 2px solid var(--on-accent); outline-offset: 1px; }
+.path-in.hf-phrase { font: var(--type-body) var(--sans); }   /* Settings → Voice: the send phrase is words, not a path */
 .field-lead .hf-btn svg { width: 15px; height: 15px; flex: none; }
 .field-lead .hf-btn span { overflow: visible; color: inherit; opacity: 1; font: inherit; }
 .field-lead .hf-btn.hf-on { padding: 0 10px 0 8px; }

@@ -15,6 +15,9 @@ const handsFreeOn = async (page) => {
   await page.locator('[data-act="set-tab"][data-tab="voice"]').click();
   const sw = page.locator('[data-set="voice.hands_free"]');
   await expect(sw).toHaveAttribute("aria-checked", "false");
+  // Its About says how to send: the send phrase, "send it" until another is set.
+  await expect(page.locator(".set-row", { has: sw })).toContainText("end what you say with “send it” to send it");
+  await expect(page.locator("[data-hf-phrase]")).toHaveValue("send it");
   await sw.click();
   await expect(sw).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
@@ -334,20 +337,46 @@ test("a mic that can't start ends hands-free and says why (#1890)", async ({ pag
   await expect(page.locator(".hf-end")).toContainText("Hands-free ended · the mic stopped");
 });
 
-test("“send it to Cue” is found however the recognizer writes it, and only at the end (#1890)", async ({ page, cue }) => {
+test("“send it to Cue”, or “send it” alone, is found however the recognizer writes it, and only at the end (#1890)", async ({ page, cue }) => {
   await cue.open("desk");
   const got = await page.evaluate(() => [
     "keep the 12 px gap. Send it to Cue.", "keep the 12 px gap send it to cue", "Keep the gap, send it to Q!",
     "keep the gap. SEND IT TO QUEUE?", "keep the gap — send it to Cue’s.", "keep the gap send it to cue…",
     "keep the gap, “send it to Cue.”", "don’t keep the gap. Send it to Cue", "Send it to Cue.",
     "send it to Cue and also the header", "keep the gap, that’s all.", "keep the gap, that's it.", "resend it to cue",
-  ].map(hfBeforeSend));
+    // "Send it" alone sends too, only as the last words.
+    "keep the gap. Send it.", "keep the gap send it", "Send it!", "send it to the team and keep the gap", "please resend it",
+  ].map((s) => hfBeforeSend(s)));
   expect(got).toEqual([
     "keep the 12 px gap.", "keep the 12 px gap", "Keep the gap",
     "keep the gap.", "keep the gap", "keep the gap",
     "keep the gap", "don’t keep the gap.", "",
     null, null, null, null,
+    "keep the gap.", "keep the gap", "", null, null,
   ]);
+});
+
+test("the send phrase is set in Settings → Voice: the About shows it, only it sends, and emptied it's “send it” again (#1890)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await handsFreeOn(page);
+  await page.keyboard.press("Meta+,");
+  await page.locator('[data-act="set-tab"][data-tab="voice"]').click();
+  const field = page.locator("[data-hf-phrase]"), about = page.locator(".set-row", { has: page.locator('[data-set="voice.hands_free"]') });
+  await field.fill("over to you");
+  await field.press("Tab");
+  await cue.called("set_setting", { key: "voice.send_phrase", value: "over to you" });
+  await expect(about).toContainText("end what you say with “over to you” to send it");
+  // As the recognizer may write it: any case, a comma between its words, a full stop after; only at the end.
+  expect(await page.evaluate(() => ["keep the gap, Over, to you.", "keep the gap send it", "over to you and the header", "Over to you"].map((s) => hfBeforeSend(s))))
+    .toEqual(["keep the gap", null, null, ""]);
+  // A phrase with an apostrophe matches either one the recognizer writes.
+  expect(await page.evaluate(() => hfBeforeSend("keep the gap that’s all", "that's all"))).toBe("keep the gap");
+  await field.fill("");
+  await field.press("Tab");
+  await cue.called("set_setting", { key: "voice.send_phrase", value: "" });
+  await expect(about).toContainText("end what you say with “send it” to send it");
+  await expect(field).toHaveValue("send it");
+  expect(await page.evaluate(() => hfBeforeSend("keep the gap send it"))).toBe("keep the gap");
 });
 
 test("what you said before each pause stays, across two pauses, until “send it to Cue” sends it all (#1890)", async ({ page, cue }) => {

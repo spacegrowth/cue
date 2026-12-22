@@ -63,6 +63,7 @@ function onDrop(e) {
 function onChange(e) {
   if (e.target.matches("[data-keep-custom]")) setSetting("history.keep", Math.max(10, Math.round(+e.target.value || 0)));
   if (e.target.matches("[data-usage-file]")) setSetting("usage.file", e.target.value.trim());
+  if (e.target.matches("[data-hf-phrase]")) setSetting("voice.send_phrase", e.target.value.trim());   // hands-free's (chat/handsfree.js)
   if (e.target.matches("[data-owner-names]")) { ownerNamesEdit = e.target.value; saveOwnerNames(); }
   if (e.target.matches("[data-model]")) {
     newModel = e.target.value === OTHER ? remembered("newModelOther") || "" : e.target.value;
