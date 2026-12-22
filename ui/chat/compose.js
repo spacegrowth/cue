@@ -366,7 +366,7 @@ function cmdMenu(key) {
   // Pi's comes from its extension. Codex's model choices come from its app server.
   const h = sessionOf(sidOfKey(key))?.harness;
   const foot = ["claude", "pi", "codex"].includes(h) ? `<div class="cmd-foot"><span>${h === "codex" ? "From Codex" : h === "pi" ? "From Pi" : "Read once, kept a week"}</span><button data-cmd-refresh="${esc(key)}">Refresh</button></div>` : "";
-  if (m[0].mate) return `<div class="cmd-menu at-menu" role="listbox">${m.map((c, n) => `<button class="cmd-row ${n === cmdSel ? "on" : ""}" data-cmd-pick="${esc(key)}" data-cmd-name="${esc(c.name)}" role="option"><b>${esc(c.name)}</b><span></span><i class="${c.look}">${esc(c.word)}</i></button>`).join("")}</div>`;
+  if (m[0].mate) return atMenu(key, m);
   return `<div class="cmd-menu" role="listbox">${m.map((c, n) => `<button class="cmd-row ${n === cmdSel ? "on" : ""}" data-cmd-pick="${esc(key)}" data-cmd-name="${esc(c.name)}" role="option"><b>/${esc(c.name)}${after(c)}</b>${c.desc ? `<span>${esc(c.desc)}</span>` : ""}${c.kind === "skill" ? `<i>skill</i>` : c.kind === "terminal" ? `<i>in a terminal</i>` : c.kind === "cue" ? `<i>in Cue</i>` : c.kind === "unavailable" ? `<i>terminal only</i>` : ""}</button>`).join("")}${foot}</div>`;
 }
 /** The command a box's text runs ("/compact now" -> compact), from the session's list; undefined when
@@ -413,7 +413,7 @@ function refreshCmd(key) {
  *  values to pick (/model) never runs bare (that opens a picker in its terminal): it shows its values.
  *  A value ("model sonnet"): Tab or a click puts it in the box, Enter runs it. */
 function pickCmd(key, name, run) {
-  if (name.startsWith("@")) return atPick(key, name);
+  if (/^[@#]/.test(name)) return atPick(key, name);
   const c = cmdList(sidOfKey(key)).find((x) => x.name === name);
   if (c?.args?.length) run = false;
   draft(key).text = `/${name}${run || name.includes(" ") ? "" : " "}`;
@@ -424,43 +424,7 @@ function pickCmd(key, name, run) {
   refreshCmd(key);
   if (run) el?.closest(".composer")?.querySelector(".btn.send")?.click();
 }
-// ---------- "@" in a lead's box: its crew to pick from, as "@name " (it goes to the lead, which passes it on) ----------
-/** The box's text field: the one you're typing in when it's this box's, else the first drawn. */
-const atField = (key) => document.activeElement?.dataset?.text === key ? document.activeElement : document.querySelector(`textarea[data-text="${CSS.escape(key)}"]`);
-/** "@na" just before the caret (at the start or after a space): where its "@" is, where the name ends, and what's
- *  typed of it; else null. */
-function atTyped(key) {
-  const text = draft(key).text, el = atField(key);
-  const at = el && el.value === text ? el.selectionEnd : text.length;
-  const m = /(?:^|\s)@([\w.-]*)$/.exec(text.slice(0, at));
-  return m ? { from: at - m[1].length - 1, to: at, q: m[1].toLowerCase() } : null;
-}
-/** The lead's teammates for the "@" being typed: names that start with it first, then names that contain it; the
- *  ones still in the crew before the committed and set-aside ones. None once a name is typed out in full. */
-function atMatches(key) {
-  const sid = sidOfKey(key), team = (sid && sessionOf(sid)?.team) || [];
-  const a = team.length ? atTyped(key) : null;
-  if (!a) return [];
-  const seen = new Set(), gone = (t) => t.state === "committed" || t.state === "aside";
-  const mates = [...team.filter((t) => !gone(t)), ...team.filter(gone)].filter((t) => t.name && !seen.has(t.name) && seen.add(t.name));
-  const starts = mates.filter((t) => t.name.toLowerCase().startsWith(a.q));
-  const hits = [...starts, ...mates.filter((t) => !starts.includes(t) && t.name.toLowerCase().includes(a.q))];
-  if (hits.length === 1 && hits[0].name.toLowerCase() === a.q) return [];
-  // Each one's word and look ("need": red) as team.js crewMark gives them everywhere else.
-  return hits.map((t) => { const { word, look } = crewMark(sid, t); return { name: `@${t.name}`, word, look, mate: true }; });
-}
-/** A teammate picked (Enter, Tab or a click): "@name " in place of the "@" being typed, the caret after it. */
-function atPick(key, name) {
-  const a = atTyped(key), d = draft(key);
-  if (!a) return;
-  const rest = d.text.slice(a.to).replace(/^\S*/, "").replace(/^ /, "");
-  d.text = `${d.text.slice(0, a.from)}${name} ${rest}`;
-  cmdSel = 0;
-  saveDrafts();
-  const el = atField(key);
-  if (el) { el.value = d.text; el.focus(); el.selectionStart = el.selectionEnd = a.from + name.length + 1; grow(el); }
-  refreshCmd(key);
-}
+// "@" and "#" in a box (names and items to pick): chat/mention.js.
 /** Quick phrases (Settings → Quick phrases): chips that send their text as its own message; the box keeps what's typed. */
 const phrases = () => state.settings?.quick?.phrases || [];
 /** The words a message asks you to reply with (Reply "commit and install", Reply “merge”): its last such line's, or "". */
@@ -576,6 +540,9 @@ function chatSendBox(o) {
   const bang = bangTyped(d.text) && !d.images.length;
   const kind = o.kind ?? (["item", "crew", "lead"].includes(o.send) ? o.send : "session");
   const label = o.label ?? (sessionOf(sid)?.state === "working" ? "Queue" : "Send");
+  // The "/" menu's slot, which "@" and "#" (chat/mention.js) draw in too: a box with a session, or one on a Desk.
+  const slot = !!sid || !!mentionDesk(key);
+  if (slot) mentionBoxes.add(key);
   // Claude's suggestion in the empty box: "Suggested", the text and a Tab keycap, laid over the box (a placeholder
   // can't style its parts) and hidden by CSS once anything's typed; Tab types it in. The wrapper and the line are
   // always drawn, so a redraw never swaps out the box you're typing in. Send sits inside the box, at the end of its
@@ -587,7 +554,7 @@ function chatSendBox(o) {
     lead: typeof deskLeadNameOf === "function" && (o.send === "lead" || (!desk && key === `s:${sid}`)) ? deskLeadNameOf(sid) : null,
     sug: "sug" in o ? o.sug : images ? suggestionFor(sid) : "", sugSid: "sugSid" in o ? o.sugSid : key.startsWith("s:") ? "" : sid,
     bang: bangTyped(d.text),
-    cmd: sid ? `<div class="cmd-slot">${cmdMenu(key)}</div>` : "",
+    cmd: slot ? `<div class="cmd-slot">${cmdMenu(key)}</div>` : "",
     // A Desk box to a session, an item or a crew member keeps its own chat kind's phrases (not the lead's).
     top: images && kind !== false ? quickRow(`data-quick="${esc(key)}"`, desk && o.send !== "lead" ? "" : sid, kind) : "",
     // No quick phrases (kind false): no row at all, so no Loop chip
