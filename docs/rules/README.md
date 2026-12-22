@@ -74,8 +74,8 @@ Tests:
 - `tests/ui/specs/desk-lead-ask.spec.mjs` · `a change saved at once shows Done with Undo in Activity, not the lead's chat, and Undo puts it back`
 - `src-tauri/src/testing/tests/desk_feed.rs` · `a_clash_handed_back_to_its_holder_reaches_the_lead`
 - `src-tauri/src/testing/tests/desk_feed.rs` · `away_turning_on_or_off_reaches_the_lead_in_order_with_the_rest`
-- `src-tauri/src/testing/tests/desk_feed.rs` · `a_done_goes_with_the_next_wake`
-- `src-tauri/src/testing/tests/desk_feed.rs` · `ready_for_check_reaches_the_lead_after_a_note_about_another_item`
+- `src-tauri/src/testing/tests/desk_feed.rs` · `a_done_never_wakes_the_lead_and_goes_to_activity_and_its_next_desk_block_while_a_stop_still_wakes_it`
+- `src-tauri/src/testing/tests/desk_feed.rs` · `ready_for_check_after_a_note_about_another_item_is_in_activity_not_a_wake`
 
 ## 2. Which files land with an item
 
