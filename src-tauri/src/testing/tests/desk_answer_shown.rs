@@ -26,8 +26,6 @@ fn done_with_reply(w: &World, h: &str, l: &str, project: &str, kind: &str, title
 /// The finished row the lead is told of item `id` once it's ready for the check.
 fn check_row(w: &World, project: &str, id: &str) -> String {
     w.hub().write(|st| {
-        // Raised afresh: the one its DONE raised is a quiet notice (#1866), let go once the lead's marks pass it.
-        st.desk.item_mut(id).unwrap().fed.remove("finished");
         crate::desk::hub::lead::feed::finished(st, id, "check", 0);
         st.desk.feed.get(project).and_then(|f| f.rows.iter().rev().find(|r| r.item == id && r.key.starts_with("check:"))).map(|r| r.words.clone()).unwrap_or_default()
     })

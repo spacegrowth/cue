@@ -159,13 +159,8 @@ pub(super) fn looks(w: &World) {
 
 /// Everything the Desk's lead was told of full runs: its feed's rows and what reached it.
 pub(super) fn told(w: &World, project: &str) -> String {
-    // Rows not sorted yet or that wake the lead, and Cue's quiet notices, which go to Activity instead (#1866).
-    let (rows, quiet) = w.hub().read(|st| {
-        let rows = st.desk.feed.get(project).map(|f| f.rows.iter().filter(|r| !f.quiet.contains(&r.n)).map(|r| r.words.clone()).collect::<Vec<_>>()).unwrap_or_default();
-        let quiet: Vec<String> = st.desk.decisions.iter().filter(|d| d.project == project && d.act == "cue").map(|d| d.text.clone()).collect();
-        (rows, quiet)
-    });
-    let all: Vec<String> = rows.into_iter().chain(quiet).chain(sent_to(w, &lead_of(w, project))).filter(|t| t.contains("Full run")).collect();
+    let rows = w.hub().read(|st| st.desk.feed.get(project).map(|f| f.rows.iter().map(|r| r.words.clone()).collect::<Vec<_>>()).unwrap_or_default());
+    let all: Vec<String> = rows.into_iter().chain(sent_to(w, &lead_of(w, project))).filter(|t| t.contains("Full run")).collect();
     all.join("\n")
 }
 

@@ -407,15 +407,7 @@ impl Hub {
         let lands = self.lands_for(project, lead);
         let about = about_ids(text);
         let (open, body, failed, rules) = self.write(|st| {
-            let mut p = block_parts(st, project, lead, &lands, &about, now);
-            // Cue's quiet notices since its last (#1866): they never woke it, so this block carries them, once.
-            let busy = st.sessions.state(lead).as_deref() == Some("working") || st.sessions.compacting_since(lead) > 0;
-            if let Some(f) = st.desk.feed.get_mut(project).filter(|f| !f.notices.is_empty()) {
-                p.notes.push_str(&crate::desk::feed::notices_note(&f.notices));
-                if going || !busy {
-                    f.notices.clear();
-                }
-            }
+            let p = block_parts(st, project, lead, &lands, &about, now);
             // Answers held for this block (#248) to a reply that served requests of yours: the message it goes with
             // serves them too (#1534).
             if p.failed.iter().any(|(id, _)| *id == format!("{ROUTES_HELD}{project}")) {
@@ -436,6 +428,7 @@ impl Hub {
                 _ => block::whole(&p.lines),
             };
             // Kept for its turn's end: built again as it goes, from what the lead has now.
+            let busy = st.sessions.state(lead).as_deref() == Some("working") || st.sessions.compacting_since(lead) > 0;
             if going || !busy {
                 let s = st.desk.run.blocks.entry(project.to_string()).or_default();
                 match kind {

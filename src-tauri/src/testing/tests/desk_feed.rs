@@ -28,14 +28,9 @@ fn busy(w: &World, l: &str) {
 
 /// Item "Header" routed to holder `h`, whose turns end without DONE until it stops on it: the stop's row is added.
 fn stop_header(w: &World, h: &str, l: &str, project: &str) -> String {
-    stop_item(w, (h, "cue-teams"), l, project, "Header")
-}
-
-/// `stop_header`, for an item titled `title` routed to holder `h` going by `name`.
-fn stop_item(w: &World, (h, name): (&str, &str), l: &str, project: &str, title: &str) -> String {
-    ends(w, l, &format!("ITEM: {title}\nROUTE: #new -> {name} | why: it knows"));
-    let id = item(&desk(w, project), title)["id"].as_str().unwrap().to_string();
-    for (prompt, reply) in [(title, "Looked at the header."),(&format!("Done? Write DONE: #{id}, or say what's left")[..], "The footer still overlaps it.")] {
+    ends(w, l, "ITEM: Header\nROUTE: #new -> cue-teams | why: it knows");
+    let id = item(&desk(w, project), "Header")["id"].as_str().unwrap().to_string();
+    for (prompt, reply) in [("Header", "Looked at the header."), (&format!("Done? Write DONE: #{id}, or say what's left")[..], "The footer still overlaps it.")] {
         w.advance(1000);
         w.hosted_says(h, HostedEvent::Taken { text: prompt.into() });
         w.settle();
@@ -196,12 +191,11 @@ fn a_stop_settled_before_the_lead_is_free_is_left_out() {
     w.settle();
     assert!(!sent_to(&w, &l).iter().any(|t| t.contains(&format!("#{id} (Header) stopped"))), "{:?}", sent_to(&w, &l));
     // The marks moved past it: a later change is numbered on, and the stop isn't in it. Its DONE's rows (said, then
-    // to check: 2 and 3) are Cue's notices: Activity's, never in a message of the feed (#1866).
+    // to check: 2 and 3, folded into the latest) wait for that wake and go with it.
     let b = w.hub().desk_add(&project, "task", "Footer", "", None).unwrap();
     w.settle();
     let last = changes(&w, &l).pop().unwrap();
-    assert!(last.contains(&format!("New item #{}", b.id)) && !last.contains(&format!("#{id} (Header) finished")) && !last.contains("stopped") && last.ends_with("(Desk changes 4)"), "{last}");
-    assert!(in_activity(&w, &project, &format!("#{id} (Header) finished")) >= 1);
+    assert!(last.contains(&format!("New item #{}", b.id)) && last.contains(&format!("#{id} (Header) finished")) && !last.contains("stopped") && last.ends_with("(Desk changes 3–4)"), "{last}");
 }
 
 #[test]
@@ -501,44 +495,25 @@ fn a_waiting_holders_last_reply_is_on_its_items_line_only_while_it_waits() {
     assert!(!line(&w).contains("its last reply"), "working: {}", line(&w));
 }
 
-/// Cue's notices in Activity (#1866): its moves on Desk `project` saying `words`.
-fn in_activity(w: &World, project: &str, words: &str) -> usize {
-    w.hub().read(|st| st.desk.decisions.iter().filter(|d| d.project == project && d.act == "cue" && d.by == "Cue" && d.text.contains(words)).count())
-}
-
-/// A finished item asks nothing of the lead (#1866): it never wakes it, nor rides a message that does (a new item's);
-/// Activity shows it at once, and the lead's next Desk block carries it, once. A stop still wakes it.
 #[test]
-fn a_done_never_wakes_the_lead_and_goes_to_activity_and_its_next_desk_block_while_a_stop_still_wakes_it() {
+fn a_done_goes_with_the_next_wake() {
     let w = World::new();
     let (h, project) = holder(&w);
     let l = new_lead(&w, &project);
     let id = at_work(&w, &h, &l, &project);
     ends(&w, &h, &format!("Fixed.\nDONE: #{id}"));
     let done = format!("#{id} (Header) finished:");
-    pass(&w, 10 * MIN);
-    assert!(told(&w, &l, &done).is_empty(), "never wakes the lead: {:?}", sent_to(&w, &l));
-    assert!(in_activity(&w, &project, &done) >= 1, "in Activity at once");
+    assert!(told(&w, &l, &done).is_empty(), "grouped: no wake of its own yet: {:?}", sent_to(&w, &l));
     let b = w.hub().desk_add(&project, "task", "Footer", "", None).unwrap();
     w.settle();
-    let woke = changes(&w, &l);
-    assert!(woke.iter().any(|t| t.contains(&format!("New item #{}", b.id))), "a new item wakes it: {woke:?}");
-    assert!(told(&w, &l, &done).is_empty(), "nor rides with that wake: {:?}", sent_to(&w, &l));
-    let (block, _) = w.hub().desk_block(&project, &l, "", false, true);
-    assert!(block.contains("Cue's notices since your last message") && block.contains(&done), "{block}");
-    let (again, _) = w.hub().desk_block(&project, &l, "", false, true);
-    assert!(!again.contains(&done), "carried once: {again}");
-    // The other side: an item stopped on its holder still wakes the lead.
-    ends(&w, &l, "Routing the footer later.");
-    let two = super::desk::second(&w, "cue-two");
-    let stopped = stop_item(&w, (&two, "cue-two"), &l, &project, "Menu");
-    assert!(changes(&w, &l).iter().any(|t| t.contains(&format!("#{stopped} (Menu) stopped:"))), "{:?}", sent_to(&w, &l));
+    let t = told(&w, &l, &done);
+    assert!(t.len() == 1 && t[0].contains(&format!("New item #{}", b.id)), "with the new item's wake: {:?}", sent_to(&w, &l));
 }
 
-/// An item ready for your check (#1374) after its holder's note to the lead about another item: that note goes alone,
-/// and the check never wakes the lead (#1866): it's in Activity and the lead's next Desk block.
+/// An item ready for your check always reaches its lead (#1374), even when its holder's last words were a note to the
+/// lead about another item: that note goes alone, never with the feed, and nothing else wakes the lead after it.
 #[test]
-fn ready_for_check_after_a_note_about_another_item_is_in_activity_not_a_wake() {
+fn ready_for_check_reaches_the_lead_after_a_note_about_another_item() {
     let w = World::new();
     let (_, project, id, h) = super::desk_commit::routed_with(&w, |_, _, _| {}, |w, h, dir| {
         let f = |n: &str| dir.join(n).to_string_lossy().to_string();
@@ -559,10 +534,8 @@ fn ready_for_check_after_a_note_about_another_item_is_in_activity_not_a_wake() {
     w.settle();
     ends(&w, &l, "Noted for the footer.");
     pass(&w, 6 * MIN);
-    assert!(told(&w, &l, &done).is_empty(), "no wake for it: {:?}", sent_to(&w, &l));
-    assert_eq!(in_activity(&w, &project, &done), 1, "in Activity once");
-    let (block, _) = w.hub().desk_block(&project, &l, "", false, true);
-    assert!(block.contains(&done), "{block}");
+    let t = told(&w, &l, &done);
+    assert_eq!(t.len(), 1, "told once that it's ready for the check: {:?}", sent_to(&w, &l));
 }
 
 #[test]
