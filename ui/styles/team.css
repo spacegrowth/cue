@@ -152,11 +152,10 @@ button.mt-name:hover, .mt-name.on { text-decoration: underline; text-underline-o
    split work (Auto · Always · Never) and what happens when a review comes back (Handle it · Ask me). */
 .crew-pick { position: relative; display: inline-flex; flex: none; }
 .crew-menu { position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 30; width: 320px; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: var(--radius-card); background: var(--panel); box-shadow: 0 0 0 1px var(--line), 0 8px 24px color-mix(in srgb, var(--shade) 18%, transparent); color: var(--ink); font-size: var(--type-body); font-weight: 400; white-space: normal; cursor: default; }
-/* In the ⋯ menu: an item like the others, its settings opening under it, in the menu's flow. */
-.crew-in-more { display: flex; flex-direction: column; }
-.crew-in-more .crew-menu { position: static; width: auto; margin: 2px 4px 6px; box-shadow: 0 0 0 1px var(--line); }
-.crew-in-more .team-sw button { display: inline-flex; flex-direction: row; align-items: center; height: 26px; padding: 0 8px; border-radius: var(--radius-qp); font-size: var(--type-small); line-height: var(--type-small-lh); font-weight: 600; color: var(--muted); }
-.crew-in-more .team-sw button.on { color: var(--ink); background: var(--panel); }
+/* From ⋯ → Cue Crew: the same settings in a pop-up (team_send.js crewPopHtml), the dialog look, in its flow. */
+.crew-dialog { width: min(460px, calc(100% - 40px)); }
+.crew-dialog .move-title kbd { opacity: .7; cursor: pointer; }
+.crew-dialog .crew-menu { position: static; width: auto; padding: 0; background: none; box-shadow: none; }
 .crew-q { margin-top: 2px; color: var(--muted); font-size: var(--type-small); line-height: var(--type-small-lh); font-weight: 600; }
 .crew-menu .team-sw { align-self: flex-start; }
 .crew-foot { margin-top: 2px; color: var(--muted); font-size: var(--type-small); line-height: var(--type-small-lh); }

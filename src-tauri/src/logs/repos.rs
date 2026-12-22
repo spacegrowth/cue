@@ -123,15 +123,24 @@ impl Folders {
     /// it's known, not whether that came within `first_wait`).
     #[cfg(test)]
     fn known_now(&'static self, cwd: &str) -> Facts {
+        self.known_within(cwd, Duration::from_secs(60)).unwrap_or_else(|| panic!("{cwd}'s lookup never came back"))
+    }
+
+    /// `cwd`'s facts once its lookup is back, waiting up to `wait` (None past it). For what is decided once and kept,
+    /// as a new Desk's project (#1869): read before the lookup is back, a folder put in a project above the
+    /// repository would still reach into it. Call with no lock held.
+    fn known_within(&'static self, cwd: &str, wait: Duration) -> Option<Facts> {
         let mut known = crate::locking::lock(&self.known, "folder facts");
         self.asked(&mut known, cwd);
-        let deadline = Instant::now() + Duration::from_secs(60);
+        let deadline = Instant::now() + wait;
         loop {
             if let Some(f) = known.folders.get(cwd).and_then(|e| e.facts.clone()) {
-                return f;
+                return Some(f);
             }
             let left = deadline.saturating_duration_since(Instant::now());
-            assert!(!left.is_zero(), "{cwd}'s lookup never came back");
+            if left.is_zero() {
+                return None;
+            }
             known = crate::locking::Guard::wait_timeout(known, &self.found, left);
         }
     }
@@ -204,6 +213,15 @@ pub fn first_look(cwd: &str) {
     if !cwd.is_empty() {
         FOLDERS.first_look(cwd);
     }
+}
+
+/// `cwd`'s facts, waited for up to `wait` while its lookup is out (`Folders::known_within`); None past it. Call
+/// with no lock held.
+pub fn known_within(cwd: &str, wait: Duration) -> Option<Facts> {
+    if cwd.is_empty() {
+        return None;
+    }
+    FOLDERS.known_within(cwd, wait)
 }
 
 /// `cwd` looked up and waited for until it's known (tests).

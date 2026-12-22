@@ -472,6 +472,14 @@ pub fn project_at(cwd: &str, machine: &str) -> String {
     project_said(cwd, machine, &crate::config::folders_put()).unwrap_or_else(|| own_project(cwd, machine))
 }
 
+/// `project_at` for a folder on this Mac, decided once and kept (a new Desk's project, #1869): its repository looked
+/// up first, so a folder put in a project above the repository doesn't reach into it while that lookup is out. None
+/// when the lookup doesn't come back in time (the caller says so rather than keep a wrong project).
+pub fn project_at_known(cwd: &str) -> Option<String> {
+    crate::logs::repos::known_within(cwd, std::time::Duration::from_secs(5))?;
+    Some(project_at(cwd, ""))
+}
+
 /// Rules 1 and 2 of `project_at`, with your folders already read: None when neither says one.
 pub fn project_said(cwd: &str, machine: &str, put: &std::collections::HashMap<String, String>) -> Option<String> {
     said_how(cwd, machine, put).map(|(p, _)| p)
@@ -546,6 +554,21 @@ mod tests {
         assert_eq!(own_project("/nowhere/cue/.claude/worktrees/agent-ab12/src", ""), "cue");
         assert_eq!(own_project("/nowhere/cue/.claude/worktrees/desk-9", "box"), "cue");
         assert_eq!(own_project("/nowhere/cue", ""), "cue");
+    }
+
+    #[test]
+    fn a_folder_put_in_a_project_above_a_repository_doesnt_reach_into_it_once_the_repository_is_read() {
+        // #1869: a Desk made on a new repository under a folder put in another project took that project, as the
+        // repository's lookup wasn't back yet. Read first, the repository is its own.
+        let base = std::env::temp_dir().join(format!("cue-model-{}", std::process::id()));
+        let repo = base.join("web-app");
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        let repo_s = repo.to_string_lossy().to_string();
+        let put: std::collections::HashMap<String, String> = [(base.to_string_lossy().to_string(), "other-app".to_string())].into();
+        assert!(crate::logs::repos::known_within(&repo_s, std::time::Duration::from_secs(60)).is_some());
+        assert_eq!(project_said(&repo_s, "", &put), None, "the folder above doesn't say the repository's project");
+        assert_eq!(own_project(&repo_s, ""), "web-app");
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

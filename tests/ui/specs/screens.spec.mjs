@@ -117,6 +117,40 @@ const SCREENS = {
     setup: async (p) => { await openTeam(p); await answerTeam(p); await p.locator('[data-crew-menu="head:lead"]').click(); await p.locator('[data-team-sw="lead"][data-team-mode="on"]').click(); },
     done: async (p) => { await expect(p.locator(".team-sw button.on").first()).toHaveText("Always"); await p.waitForFunction(() => CueBridge.called("team_mode").some((c) => c.args?.mode === "on")); },
   },
+  // The lead's ⋯ (#1869): "Cue Crew: Handle it" one plain row; clicked, the crew's settings in their pop-up, Ask me picked.
+  "crew-more-row": {
+    scenario: "world-team",
+    setup: async (p) => { await openTeam(p); await answerTeam(p); await p.locator('.ap-head [data-more="lead"]').click(); },
+    done: (p) => p.locator('.more-menu [data-crew-pop="lead"]', { hasText: "Cue Crew: Handle it" }).waitFor(),
+  },
+  "crew-pop": {
+    scenario: "world-team",
+    setup: async (p) => {
+      await openTeam(p); await answerTeam(p);
+      await p.locator('.ap-head [data-more="lead"]').click();
+      await p.locator('.more-menu [data-crew-pop="lead"]').click();
+      await p.locator('.crew-dialog [data-crew-commit="lead"][data-crew-mode="wait"]').click();
+    },
+    done: async (p) => { await expect(p.locator('.crew-dialog [data-crew-mode="wait"]')).toHaveClass(/on/); await expect(p.locator(".more-menu")).toHaveCount(0); },
+  },
+  // ⋯ → Add to a Desk… (#1869): the session's project's two Desks in their pop-up, on one of them.
+  "desk-join": {
+    scenario: "board-waiting",
+    setup: async (p) => {
+      await openCard(p, "n1");
+      await p.locator('.active-pane [data-more="relay"]').waitFor();
+      await p.evaluate(() => {
+        const st = CueBridge.world.state, project = st.sessions.find((x) => x.session_id === "relay").project;
+        const desk = (id, name, members) => ({ project: id, workspace_project: project, name, members, items: [], decisions: [], lead: null });
+        st.desk = { ...(st.desk || {}), projects: [desk("desk-a", "relay-main", []), desk("desk-b", "relay-docs", [])] };
+        CueBridge.emit("state", CueBridge.world.snapshot());
+      });
+      await p.locator('.active-pane [data-more="relay"]').click();
+      await p.locator('.more-menu [data-desk-join="relay"]').click();
+      await p.locator('.dj-dialog [data-project="desk-a"]').click();
+    },
+    done: (p) => p.locator(".dj-dialog", { hasText: "it stays on relay-main too" }).waitFor(),
+  },
   "team-handout": {
     scenario: "world-team",
     setup: async (p) => { await openTeam(p); await answerTeam(p); await p.locator(".working[data-session='lead']").waitFor(); await dropOn(p, ".working[data-session='lead']", "Show the team's spend on the lead's card: ui/team.js and ui/board.js"); },

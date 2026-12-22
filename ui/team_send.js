@@ -38,7 +38,7 @@ const crewReview = (sid) => crewPicked(crewReviewNow, sid, ["always", "never", "
 const TEAM_MODES = [["auto", "Auto"], ["on", "Always"], ["off", "Never"]];
 const CREW_REVIEWS = [["code", "Only if it changed files"], ["always", "Always"], ["never", "Never"], ["commit", "Never, just commit"]];
 const CREW_COMMITS = [["auto", "Handle it"], ["wait", "Ask me"]];
-/** Where the crew mode menu is open: the lead's id (on its tray's line), or "more:<lead>" (in its ⋯ menu). */
+/** Where the crew mode menu is open: the lead's id (on its tray's line), or "head:<lead>" (in its head). */
 let crewMenuFor = null;
 /** The crew's three settings: split work into the crew, which finished members are reviewed by themselves, and what
  *  happens once a review comes back. */
@@ -69,13 +69,25 @@ function crewHead(sid) {
   const open = crewMenuFor === `head:${sid}`;
   return `<span class="crew-pick crew-in-head"><button class="tm-chip crew-mode ${open ? "on" : ""}" data-crew-menu="head:${esc(sid)}" aria-expanded="${open}"><i class="stx-ic k-team crew-gear">${PERSON_ICON}</i><span class="tm-n">Crew settings</span> <span class="tm-sub">▾</span></button>${open ? crewMenuHtml(sid) : ""}</span>`;
 }
-/** ⋯ → "Cue Crew: Handle it" for a hosted lead (isTeamLead), opening the same settings there, so a lead with no crew yet
- *  (no tray) can set them too. "" for any other session. */
+/** ⋯ → "Cue Crew: Handle it" for a hosted lead (isTeamLead): one plain row, its current choice in words, opening the
+ *  same settings in a pop-up (crewPopHtml), so a lead with no crew yet (no tray) can set them too. "" for any other session. */
 function crewMoreItem(sid) {
   if (!isTeamLead(sid)) return "";
-  const open = crewMenuFor === `more:${sid}`;
-  return `<span class="crew-pick crew-in-more"><button data-crew-menu="more:${esc(sid)}" aria-expanded="${open}">Cue Crew: ${crewModeWord(sid)}<span>How work splits into the crew, what gets reviewed, and what happens when a review comes back</span></button>${open ? crewMenuHtml(sid) : ""}</span>`;
+  return `<button data-crew-pop="${esc(sid)}">Cue Crew: ${crewModeWord(sid)}</button>`;
 }
+/** The lead whose crew settings are open in their pop-up (from ⋯), or null. */
+let crewPopFor = null;
+/** The crew settings' pop-up (#1869): the dialog look, its one-line explanation, the three settings, each saved as it's
+ *  picked; Esc, a click on Esc or outside closes it. */
+function crewPopHtml() {
+  const sid = crewPopFor;
+  if (!sid || !isTeamLead(sid)) { crewPopFor = null; return ""; }
+  return `<div class="move-scrim crew-scrim" data-crew-scrim><div class="move-dialog crew-dialog" role="dialog" aria-labelledby="crew-pop-title">
+    <div class="move-title" id="crew-pop-title">Cue Crew<span class="grow"></span><kbd data-crew-close role="button" aria-label="Close">Esc</kbd></div>
+    <div class="end-text">How work splits into the crew, what gets reviewed, and what happens when a review comes back.</div>
+    ${crewMenuHtml(sid)}</div></div>`;
+}
+const crewPopClose = () => { crewPopFor = null; renderMain(); };
 /** A crew setting picked: shown at once (`now`), then set through `cmd` ("crew_commit", "crew_review"). */
 async function setCrewSetting(now, cmd, sid, mode) {
   now.set(sid, mode);
@@ -152,6 +164,10 @@ if (typeof document !== "undefined") {
     if (text) dropOnLead(at.sid, text);
   });
   document.addEventListener("click", (e) => {
+    // ⋯ → Cue Crew opens the pop-up (and closes ⋯); a click on its Esc or outside it closes it.
+    const pop = e.target.closest?.("[data-crew-pop]");
+    if (pop) { e.stopPropagation(); moreFor = null; crewPopFor = pop.dataset.crewPop; return renderMain(); }
+    if (crewPopFor && (e.target.closest?.("[data-crew-close]") || e.target.matches?.("[data-crew-scrim]"))) { e.stopPropagation(); return crewPopClose(); }
     // The crew mode menu closes on a click anywhere outside it.
     if (crewMenuFor && !e.target.closest?.(".crew-pick")) { crewMenuFor = null; renderMain(); }
     const el = e.target.closest?.("[data-crew-menu], [data-crew-commit], [data-crew-review], [data-team-sw], [data-ho-go], [data-ho-cancel], [data-ho]");
@@ -164,5 +180,10 @@ if (typeof document !== "undefined") {
     if (el.matches("[data-ho-go]")) return sendHandOut();
     if (el.matches("[data-ho-cancel]")) { handOut = null; return renderMain(); }
     // A click elsewhere in the panel doesn't open the lead under it.
+  }, true);
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !crewPopFor) return;
+    e.stopPropagation(); e.preventDefault();
+    crewPopClose();
   }, true);
 }

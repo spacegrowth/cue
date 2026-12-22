@@ -16,8 +16,9 @@ for (const size of SIZES) {
     });
     await page.locator('.active-pane [data-more="relay"]').click();
     const menu = page.locator(".active-pane .more-menu");
-    await expect(menu.locator("[data-desk-member-set]")).toHaveCount(5);
-    await expect(menu.locator('[data-desk-member-set][data-on="0"]')).toHaveText(/^Remove from desk-one/);
+    // Since #1869 the Desks are one row, opening their own pop-up: the menu no longer grows with them.
+    await expect(menu.locator("[data-desk-member-set]")).toHaveCount(0);
+    await expect(menu.locator('[data-desk-join="relay"]')).toHaveText("On desk-one");
 
     const box = await menu.boundingBox();
     expect(box.y).toBeGreaterThanOrEqual(0);
