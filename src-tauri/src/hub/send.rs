@@ -303,6 +303,11 @@ impl Hub {
     }
 
     pub fn interrupt(&self, session_id: &str) -> Result<String, String> {
+        self.interrupt_noted(session_id, "⏹ stopped it")
+    }
+
+    /// `interrupt`, its chat noting `note` as who stopped it (the Desk lead's STOP:, #1912).
+    pub(crate) fn interrupt_noted(&self, session_id: &str, note: &str) -> Result<String, String> {
         let (origin, direct) = self.interrupt_direct(session_id);
         let via = if direct { "the session directly".to_string() } else { self.keys().press_escape(&origin.clone().ok_or("that session is gone")?)? };
         self.write(|st| {
@@ -316,7 +321,7 @@ impl Hub {
                 st.escaped.insert(session_id.to_string(), mono_ms());
             }
             st.sessions.set_queued(session_id, None);
-            st.sessions.note(session_id, "you", "⏹ stopped it", crate::config::context_keep());
+            st.sessions.note(session_id, "you", note, crate::config::context_keep());
         });
         self.changed();
         // A message you kept for it goes now, as Claude Code sends its queue once you stop it.

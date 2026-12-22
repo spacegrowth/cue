@@ -1,6 +1,6 @@
 //! The Desk's lines that act on the work (#1172: parse.rs split along this seam): CLOSE, LOOKS RIGHT, TAKE COPY,
 //! LAND FIRST, COPY FIRST, START, PARK, HOLD, UNHOLD, TELL DESK(S), DISAGREE, FINDING, UNPARK, DROP, PAUSE, RESUME,
-//! LANDS, WAY, TO LEAD, COPY, LOOP, MOVE, SHOW, INSTALL and RUN AGAIN, read by parse.rs's `said_line`.
+//! LANDS, WAY, TO LEAD, COPY, LOOP, MOVE, SHOW, INSTALL, RUN AGAIN, RENAME and STOP, read by parse.rs's `said_line`.
 
 use super::*;
 
@@ -40,6 +40,15 @@ pub(super) fn work_line(word: &str, body: &str) -> Option<Line> {
         "SHOW" => show(body),
         "RUN AGAIN" => run_again(body),
         "RENAME" => rename(body),
+        "STOP" => stop(body),
+        _ => None,
+    }
+}
+
+/// `STOP: #<id>` or `STOP: #<id> | why: …` (#1912): Line::Stop. One item, its id alone before any "|".
+fn stop(body: &str) -> Option<Line> {
+    match run_again(body)? {
+        Line::RunAgain { id } => Some(Line::Stop { id }),
         _ => None,
     }
 }

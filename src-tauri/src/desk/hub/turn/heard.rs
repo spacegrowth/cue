@@ -466,7 +466,7 @@ pub(crate) fn new_item(st: &Store, project: &str, kind: &str, title: &str, done_
 pub(crate) const DESK_WORDS: &[&str] = &[
     "ITEM", "ROUTE", "ASK", "DONE", "NOT DONE", "CHECK", "CONTEXT", "DESIGNS", "IF PICKED", "PICKED", "TITLE", "SEE", "SPLIT", "CUT", "MERGE", "NOTE", "FEATURE", "CLOSE", "LOOKS RIGHT", "TAKE COPY",
     "LAND FIRST", "LAND", "COPY FIRST", "START", "PARK", "HOLD", "UNHOLD", "TELL DESK", "TELL DESKS", "FINDING", "DISAGREE", "UNPARK", "DROP", "PAUSE", "RESUME", "ANSWER", "PASS", "LANDS", "TO LEAD",
-    "COPY", "LOOP", "MOVE", "SHOW", "INSTALL", "RUN AGAIN", "PREVIEW", "ASK ITEM", "REPLY ITEM", "CHOICE", "RENAME",
+    "COPY", "LOOP", "MOVE", "SHOW", "INSTALL", "RUN AGAIN", "PREVIEW", "ASK ITEM", "REPLY ITEM", "CHOICE", "RENAME", "STOP",
 ];
 
 /// Whether `line` starts as one of the Desk's lines would (DESK_WORDS, or DECIDED:), after list marks and bold: a cheap

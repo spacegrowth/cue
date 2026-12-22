@@ -147,6 +147,8 @@ pub enum Line {
     /// session by its name, its old "<desk>-<n>", "#<n>" for the one started for item n, or "me". Its why after a "|"
     /// isn't kept.
     Rename { who: String, name: String },
+    /// The Desk lead stopping its holder's turn, as your Stop does (#1912): `STOP: #<id>`, a why after "|" not kept.
+    Stop { id: String },
 }
 
 /// What a LOOP: line says (#583). A part with no label of its own goes on the one before it, so a goal or a check

@@ -85,6 +85,8 @@ pub(crate) struct Effects {
     pub(crate) choices: Vec<crate::desk::hub::turn::peer::Choice>,
     /// The lead's RENAME: lines (#1849): (session, its new name), each renamed a moment later as your ✎ does.
     pub(crate) renames: Vec<(String, String)>,
+    /// The lead's STOP: lines (#1912): sessions whose turn is stopped a moment later, as your Stop does.
+    pub(crate) stops: Vec<String>,
 }
 
 
@@ -745,15 +747,7 @@ impl Hub {
         for (desk, id) in fx.install {
             self.later(0, move |h| crate::desk::hub::landing::install_shown::lead_install(h, &desk, &id));
         }
-        // As ✎ does (rename_session): blocking (it may type /rename into a terminal), so off the store's lock. An agent
-        // that doesn't take it gets the chat's rename notice, as yours would.
-        for (sid, name) in fx.renames {
-            self.later(0, move |h| {
-                if let Err(e) = h.rename(&sid, &name) {
-                    eprintln!("cue: desk: the lead's rename of {sid}: {e}");
-                }
-            });
-        }
+        self.desk_renames_and_stops(fx.renames, fx.stops);
         self.desk_pause_and_cleanup(fx.pause, fx.cleanup);
         for (cards, held) in fx.allowed {
             self.desk_allow_on_your_word(cards, held);
@@ -913,7 +907,7 @@ impl Hub {
 
 /// Whether a change left nothing for `desk_done` to do.
 fn left_nothing(fx: &Effects) -> bool {
-    fx.items.is_empty() && fx.said.is_empty() && fx.dropped.is_empty() && fx.decisions.is_empty() && fx.sends.is_empty() && fx.asks.is_empty() && fx.lands.is_empty() && fx.news.is_empty() && fx.starts.is_empty() && fx.joined.is_empty() && fx.stopped.is_empty() && fx.trees_gone.is_empty() && fx.closes.is_empty() && fx.on_main.is_empty() && fx.cleanup.is_empty() && !fx.land && fx.pause.is_empty() && fx.install.is_empty() && fx.to_lead.is_empty() && fx.holds.is_empty() && fx.tells.is_empty() && fx.bands.is_empty() && fx.to_user.is_empty() && fx.allowed.is_empty() && fx.choices.is_empty() && fx.renames.is_empty()
+    fx.items.is_empty() && fx.said.is_empty() && fx.dropped.is_empty() && fx.decisions.is_empty() && fx.sends.is_empty() && fx.asks.is_empty() && fx.lands.is_empty() && fx.news.is_empty() && fx.starts.is_empty() && fx.joined.is_empty() && fx.stopped.is_empty() && fx.trees_gone.is_empty() && fx.closes.is_empty() && fx.on_main.is_empty() && fx.cleanup.is_empty() && !fx.land && fx.pause.is_empty() && fx.install.is_empty() && fx.to_lead.is_empty() && fx.holds.is_empty() && fx.tells.is_empty() && fx.bands.is_empty() && fx.to_user.is_empty() && fx.allowed.is_empty() && fx.choices.is_empty() && fx.renames.is_empty() && fx.stops.is_empty()
 }
 
 /// Steps whose message goes now, by the send that carries it; the rest Cue keeps (a paused Desk, an item waiting

@@ -152,6 +152,7 @@ mod desk_lead;
 mod desk_routing;
 mod desk_session_names;
 mod desk_rename_line;
+mod desk_stop_line;
 mod desk_queue;
 mod desk_start_point;
 mod desk_spec_queue;
