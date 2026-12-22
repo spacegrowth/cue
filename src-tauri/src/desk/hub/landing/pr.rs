@@ -103,6 +103,9 @@ impl Hub {
                 // Through GitHub's merge queue (#1541): it joins the queue, and its copy is let go (pr_queue.rs).
                 if self.lands_by_queue(it, t) {
                     self.queue_opened(&it.id);
+                } else if self.lands_auto(it, &t.repo) {
+                    // Merged when its checks pass (#1893, pr_auto.rs): GitHub's auto-merge turned on, or Cue merges it.
+                    self.auto_opened(&it.id);
                 }
             }
             Err(why) => self.finish_ask(&it.id, "pr_failed", &why, ""),
@@ -137,7 +140,11 @@ impl Hub {
         let Some(f) = it.finish.clone().filter(|_| in_review(&it)) else { return };
         // Worked on another machine (#1542): no copy here, its branch there.
         let t = it.tree.clone().unwrap_or_else(|| ItemTree { repo: f.repo.clone(), branch: it.remote.as_ref().map(|r| r.branch.clone()).unwrap_or_default(), ..Default::default() });
-        let said = self.gh(&t.repo, &["pr", "view", &f.pr, "--json", crate::desk::hub::landing::pr_checks::PR_FIELDS]);
+        // Merged when its checks pass (#1893): asked too whether GitHub's auto-merge is on and whether it may merge.
+        let auto = f.queue.is_empty() && self.lands_auto(&it, &t.repo);
+        let fields = crate::desk::hub::landing::pr_checks::PR_FIELDS;
+        let fields = if auto { format!("{fields},{}", crate::desk::hub::landing::pr_auto::AUTO_FIELDS) } else { fields.to_string() };
+        let said = self.gh(&t.repo, &["pr", "view", &f.pr, "--json", &fields]);
         let v: Value = match said.and_then(|o| serde_json::from_str(&o).map_err(|e| e.to_string())) {
             Ok(v) => v,
             // Said only once it fails a few times in a row: one slow answer isn't news.
@@ -164,6 +171,8 @@ impl Hub {
                 self.write(|st| st.desk.run.pr_looked.remove(id));
                 self.finish_failed(&it, PR_CLOSED, "pr_closed", "");
             }
+            // Merged when its checks pass (#1893, pr_auto.rs): a failed check stays on it in review, a green one merges.
+            _ if auto && self.auto_look(&it, &f, &v) => {}
             // Open: a failed check or a clash goes back to its holder (pr_checks.rs, #1538), else it waits as it was.
             _ if self.pr_trouble(&it, &f, &t, &v) => {}
             _ if !f.queue.is_empty() => self.queue_look(&it, &f),

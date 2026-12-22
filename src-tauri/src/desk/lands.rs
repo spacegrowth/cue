@@ -455,10 +455,10 @@ pub(crate) fn run_steps_env(dir: &str, steps: &[String], seen: &dyn Fn(&str), en
     Ok(())
 }
 
-/// Whether how-it-lands choice `how` opens a pull request per item: "A pull request", or "GitHub's merge queue" (a pull
-/// request that joins the queue, #1541).
+/// Whether how-it-lands choice `how` opens a pull request per item: "A pull request", one merged when its checks pass
+/// (#1893), or "GitHub's merge queue" (a pull request that joins the queue, #1541).
 pub fn by_pr(how: &str) -> bool {
-    matches!(how, "pr" | "merge_queue")
+    matches!(how, "pr" | "pr_auto" | "merge_queue")
 }
 
 /// Whether choice `key` of part `part` can be picked in `place`: Err says why not, in plain words.
@@ -468,7 +468,7 @@ pub fn allowed(part: &str, key: &str, place: Place) -> Result<&'static str, &'st
         return Err(NOT_YET);
     }
     match (part, key, place) {
-        ("where", "copy" | "branch", Place::NoRepo) | ("how", "squash" | "merge" | "pr" | "merge_queue", Place::NoRepo) => Err("needs a git repository"),
+        ("where", "copy" | "branch", Place::NoRepo) | ("how", "squash" | "merge" | "pr" | "pr_auto" | "merge_queue", Place::NoRepo) => Err("needs a git repository"),
         // Only Cue's own source has a full test run to wait for (desk/hub/landing/full_run.rs).
         ("install", "passed", Place::Repo | Place::NoRepo) => Err("only Cue's own project has a full test run"),
         _ => Ok(ch.key),

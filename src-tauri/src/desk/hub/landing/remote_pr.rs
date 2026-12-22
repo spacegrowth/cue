@@ -109,6 +109,8 @@ impl Hub {
         });
         if self.remote_by_queue(it) {
             self.queue_opened(id);
+        } else if self.lands_auto(it, "") {
+            self.auto_opened(id);
         }
     }
 

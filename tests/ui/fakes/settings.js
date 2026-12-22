@@ -84,6 +84,12 @@ CueBridge.area("settings", (w) => {
             "hint": "The Desk checks each item, pushes its branch and opens a pull request. It lands once the pull request is merged."
           },
           {
+            "key": "pr_auto",
+            "label": "Pull request, merged when checks pass",
+            "help": "A pull request per item. It merges by itself once its checks pass.",
+            "hint": "The Desk checks each item, pushes its branch and opens a pull request, which merges by itself as soon as GitHub's checks pass (GitHub's auto-merge, or Cue merging it). Then it lands here as usual. A failed check shows on the item and nothing merges."
+          },
+          {
             "key": "merge_queue",
             "label": "GitHub's merge queue",
             "help": "A pull request per item, in GitHub's merge queue. Done once it merges.",
@@ -415,7 +421,7 @@ CueBridge.area("settings", (w) => {
     if (hint[2] == null) return "not yet";
     // When it's installed (#1731, desk/lands.rs): only Cue's own source has a full test run to wait for.
     if (part === "install" && key === "passed" && place !== "cue") return "only Cue's own project has a full test run";
-    if (place === "folder" && ((part === "where" && key === "copy") || (part === "how" && (key === "squash" || key === "merge" || key === "pr" || key === "merge_queue")))) return "needs a git repository";
+    if (place === "folder" && ((part === "where" && key === "copy") || (part === "how" && (key === "squash" || key === "merge" || key === "pr" || key === "pr_auto" || key === "merge_queue")))) return "needs a git repository";
     return "";
   };
   const landsView = (project, place, saved) => {

@@ -141,6 +141,20 @@ doesn't check for you:
 - GitHub's merge queue may be offered only to repositories an organization owns, not a personal account's. Only the
   choice below depends on it.
 
+## A pull request merged when its checks pass (#1893)
+
+"How does it get onto main?" → "Pull request, merged when checks pass" (`how` = `pr_auto`; `lands::by_pr` is true for
+it, so everything above for a pull request holds: checked here, opened onto the Desk's branch for finished work or
+main, landed here once merged, never sent twice). `landing/pr_auto.rs`:
+
+- As it opens, GitHub's auto-merge is turned on (`gh pr merge <link> --auto --squash`, else `--merge`, else
+  `--rebase`). Where the repository won't (auto-merge off, or the pull request ready already), Cue merges it at a look
+  once gh says `mergeStateStatus` is clean and no check is still running (`--match-head-commit` the commit it pushed);
+  with no checks at all it waits two minutes for some to show first.
+- A failed check keeps it In review, its row naming the check; nothing merges. A re-run that passes merges it. A clash
+  goes back to its holder as for "A pull request".
+- Tests: `testing/tests/desk_pr_auto.rs` (green, red, already merged onto the Desk's branch).
+
 ## Landing through GitHub's merge queue (#1541)
 
 "How does it get onto main?" → "GitHub's merge queue" (`how` = `merge_queue`; `lands::by_pr` is true for it and for "A
