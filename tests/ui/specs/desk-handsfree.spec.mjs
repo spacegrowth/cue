@@ -87,9 +87,16 @@ test("the headset listens through pauses, “send it to Cue” sends, the reply 
   await expect(bars).not.toHaveClass(/still/);
   // (Tests run with animations off, for steady shots: the stylesheet's rule says they move.)
   expect(await page.evaluate(() => [...document.styleSheets].some((ss) => { try { return [...ss.cssRules].some((r) => r.selectorText === ".hf-read .hf-bars i" && r.style.animationName === "hf-say"); } catch { return false; } }))).toBe(true);
+  // The highlight follows it in the lead's chat, as Listen's does: a short reply too (it has no Listen button).
+  const lit = () => page.evaluate(() => [...(CSS.highlights.get("cue-say") || [])].map((r) => r.toString()).join("|"));
+  const inChat = () => page.evaluate(() => [...(CSS.highlights.get("cue-say") || [])].every((r) => !!r.startContainer.parentElement?.closest(".dk-chat .cv-agent")));
+  await expect.poll(lit).toBe("Two items are still going.");
+  expect(await inChat()).toBe(true);
   await page.evaluate(() => listenUtter.onend());
   await expect(hf).toContainText("Reading 2/3");
   await expect.poll(() => page.evaluate(() => CueBridge.spoken.at(-1))).toContain("One asks you about the gap");
+  await expect.poll(lit).toBe("One asks you about the gap.");
+  expect(await page.evaluate(() => [...(CSS.highlights.get("cue-said") || [])].map((r) => r.toString()).join("|"))).toBe("Two items are still going.");
   if (process.env.SHOT_DIR) await page.locator(".composer.to-lead").screenshot({ path: `${process.env.SHOT_DIR}/handsfree-reading.png` });
   // Paused: the bars hold still; going on, they move again.
   await page.locator(".ls-line [data-listen-toggle]").click();
@@ -120,6 +127,106 @@ test("the headset listens through pauses, “send it to Cue” sends, the reply 
   const typed = page.locator(".dk-chat .cv-you").last();
   await expect(typed).toContainText("typed by hand");
   await expect(typed.locator(".cv-hf")).toHaveCount(0);
+});
+
+test("only the lead's replies to you are read: its Activity turns stay silent, and of a reply only its short lines without Desk lines (#1890)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await handsFreeOn(page);
+  const hf = page.locator(".field-lead [data-hf]");
+  await hf.click();
+  await expect(hf).toContainText("Listening");
+  const spoken = () => page.evaluate(() => CueBridge.spoken.length);
+  const before = await spoken();
+  // A turn Cue started (a notice), stamped as answering Cue, and one from before the stamp: Activity's, never read.
+  await cue.change((st) => {
+    const s = st.sessions.find((x) => x.session_id === "lead"), t = Date.now();
+    s.thread.push({ role: "you", text: "#d3 (Header) stopped: its session ended its turn with no DONE.", cue: true, kind: "desk", at_ms: t - 3000 });
+    s.thread.push({ role: "agent", text: "Sending it back to its session to finish the header.", answers: "cue", at_ms: t - 2000 });
+    s.thread.push({ role: "you", text: "Desk changes: #d4 added.", cue: true, kind: "desk", at_ms: t - 1000 });
+    s.thread.push({ role: "agent", text: "Noted the new item; it waits for a session.", at_ms: t });
+    Object.assign(s, { state: "idle", doing: "" });
+  });
+  await page.waitForTimeout(1000);
+  expect(await spoken()).toBe(before);
+  await expect(hf).toContainText("Listening");
+  // Your message, and the lead's reply to it: read, but only its short lines, without its Desk lines or the fold.
+  await hear(page, { text: "what's left before the release send it to Cue" });
+  await cue.called("desk_send", { text: noted("what's left before the release") });
+  await hear(page, { done: true });
+  await cue.change((st) => {
+    const s = st.sessions.find((x) => x.session_id === "lead");
+    s.thread.push({ role: "agent", text: "Two items are left before the release.\nROUTE: #d3 -> cue-789 | why: carry on\nDECIDED: kept the gap — you asked for it\n\n<!-- full reply -->\n\nThe long story of both items, step by step.", answers: "you", at_ms: Date.now() + 10 });
+    Object.assign(s, { state: "idle", doing: "" });
+  });
+  await expect(hf).toContainText("Reading");
+  const said = await page.evaluate(() => CueBridge.spoken.slice(-3).join(" "));
+  expect(said).toContain("Two items are left before the release");
+  expect(said).not.toMatch(/ROUTE|cue-789|DECIDED|kept the gap|long story/);
+});
+
+test("an Activity turn arriving just before the reply to you stays silent: only replies the chat shows as answers to you are read (#1890)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await handsFreeOn(page);
+  const hf = page.locator(".field-lead [data-hf]");
+  await hf.click();
+  await hear(page, { text: "what's left before the release send it to Cue" });
+  await cue.called("desk_send", { text: noted("what's left before the release") });
+  await hear(page, { done: true });
+  const before = await page.evaluate(() => CueBridge.spoken.length);
+  // A teammate finished as your message reached the lead mid-turn: its "Reviewing … in the background." line, which the
+  // hub stamps as answering you (your message was in that turn) but the chat puts in Activity, then its answer to you.
+  await cue.change((st) => {
+    const s = st.sessions.find((x) => x.session_id === "lead"), t = Date.now();
+    s.team = [...(s.team || []), { name: "header-fix", agent_id: "a-hf", state: "reviewing", files: [] }];
+    s.thread.push({ role: "you", text: "Teammate header-fix finished.", cue: true, kind: "crew", at_ms: t + 1 });
+    s.thread.push({ role: "agent", text: "Reviewing header-fix in the background.", answers: "you", at_ms: t + 2 });
+    s.thread.push({ role: "agent", text: "One item is left before the release: the header.", answers: "you", at_ms: t + 3 });
+    Object.assign(s, { state: "idle", doing: "" });
+  });
+  await expect(page.locator(".dk-chat .cv-agent", { hasText: "One item is left" })).toHaveCount(1);
+  await expect(page.locator(".dk-chat .cv-agent", { hasText: "Reviewing header-fix" })).toHaveCount(0);
+  await expect.poll(() => page.evaluate((b) => CueBridge.spoken.slice(b), before)).toEqual(["One item is left before the release: the header."]);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate((b) => CueBridge.spoken.slice(b).join(" "), before)).not.toContain("Reviewing");
+});
+
+test("hands-free's marks: on the reply as it reads, moved in place, and a click on a sentence above leaves nothing lit below (#1890)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  // The Board's open chat is another session's, as it often is: the lead's chat gets its marks back all the same.
+  await page.evaluate(() => { active = { sid: state.sessions.find((s) => s.session_id !== "lead").session_id }; });
+  await handsFreeOn(page);
+  const hf = page.locator(".field-lead [data-hf]");
+  await hf.click();
+  await hear(page, { text: "what's left send it to Cue" });
+  await cue.called("desk_send");
+  await hear(page, { done: true });
+  await cue.change((st) => {
+    const s = st.sessions.find((x) => x.session_id === "lead");
+    s.thread.push({ role: "agent", text: "Two items are still going. One asks you about the gap. Everything else is ready.", answers: "you", at_ms: Date.now() + 10 });
+    Object.assign(s, { state: "idle", doing: "" });
+  });
+  await expect(hf).toContainText("Reading 1/3");
+  const marks = () => page.evaluate(() => {
+    const of = (n) => [...(CSS.highlights.get(n) || [])];
+    return { say: of("cue-say").map(String), said: of("cue-said").map(String), word: of("cue-word").map(String), live: ["cue-say", "cue-said"].flatMap(of).every((r) => r.startContainer.isConnected && !!r.startContainer.parentElement?.closest(".dk-chat")) };
+  });
+  const same = () => page.evaluate(() => { window.__m ||= ["cue-say", "cue-said", "cue-word"].map((n) => CSS.highlights.get(n)); return ["cue-say", "cue-said", "cue-word"].every((n, k) => CSS.highlights.get(n) === window.__m[k]); });
+  await expect.poll(marks).toEqual({ say: ["Two items are still going."], said: [], word: [], live: true });
+  await same();
+  await page.evaluate(() => listenUtter.onboundary({ name: "word", charIndex: 4, charLength: 5 }));
+  expect((await marks()).word).toEqual(["items"]);
+  await page.evaluate(() => listenUtter.onend());
+  await expect.poll(marks).toEqual({ say: ["One asks you about the gap."], said: ["Two items are still going."], word: [], live: true });
+  await page.evaluate(() => listenUtter.onend());
+  await expect.poll(async () => (await marks()).say).toEqual(["Everything else is ready."]);
+  // A click on the first sentence: it reads from there, nothing left lit on the ones below.
+  const at = await page.evaluate(() => { const r = [...CSS.highlights.get("cue-said")][0].getBoundingClientRect(); return { x: r.left + 10, y: r.top + r.height / 2 }; });
+  await page.mouse.click(at.x, at.y);
+  await expect.poll(marks).toEqual({ say: ["Two items are still going."], said: [], word: [], live: true });
+  expect(await same()).toBe(true);
 });
 
 test("a tap on the headset ends it, and nothing is sent (#1890)", async ({ page, cue }) => {

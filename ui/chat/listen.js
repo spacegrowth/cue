@@ -55,7 +55,10 @@ const LISTEN_BLOCKS = "p, li, h1, h2, h3, h4, h5, h6, pre, tr, blockquote";
 function listenRoots(key) {
   const rd = [...document.querySelectorAll(".rd[data-rdkey]")].find((r) => r.dataset.rdkey === key);
   if (rd) return [...rd.querySelectorAll(".msg")].filter((m) => !m.hidden && !m.parentElement.closest(".msg"));
-  const agent = [...document.querySelectorAll("[data-listen]")].find((b) => b.dataset.listen === key)?.closest(".cv-agent");
+  // By its Listen button, else by its own key: a short reply has no Listen, and hands-free reads those too (#1890: it
+  // read them from a copy off screen, so nothing was marked).
+  const agent = [...document.querySelectorAll("[data-listen]")].find((b) => b.dataset.listen === key)?.closest(".cv-agent")
+    || [...document.querySelectorAll(".cv-agent[data-rkey]")].find((a) => a.dataset.rkey === key);
   return agent ? [...agent.querySelectorAll(":scope > .msg, :scope > .rf > .rf-full:not([hidden])")] : [];
 }
 /** The reply's first part as shown (where it scrolls). */
@@ -108,12 +111,20 @@ function listenSents(root) {
 /** The marks: read in gray, the sentence it's on in lime, the word at `w` ([char, length] in it) underlined. */
 function listenMark(sents, i, w) {
   if (!CSS.highlights) return;
+  // Each mark emptied and filled in place, never a new one set over it: Cue's window (WebKit) didn't always repaint a
+  // mark replaced or taken out, so the sentence before (or the one below a sentence you clicked) stayed lit (#1890, as
+  // #1791 had it at Stop).
+  const put = (name, ranges) => {
+    let h = CSS.highlights.get(name);
+    if (!h) CSS.highlights.set(name, (h = new Highlight()));
+    h.clear();
+    ranges.forEach((r) => h.add(r));
+  };
   const done = sents.slice(0, i).filter((x) => x.range).map((x) => x.range), on = sents[i];
-  CSS.highlights.set("cue-said", new Highlight(...done));
-  CSS.highlights.set("cue-say", new Highlight(...(on?.range ? [on.range] : [])));
-  CSS.highlights.delete("cue-word");
+  put("cue-said", done);
+  put("cue-say", on?.range ? [on.range] : []);
   const r = listenWord(on, w);
-  if (r) CSS.highlights.set("cue-word", new Highlight(r));
+  put("cue-word", r ? [r] : []);
 }
 /** A Range over the word at `w` ([char, length]) in sentence `x`, when it's marked. */
 function listenWord(x, w) {
@@ -124,7 +135,7 @@ function listenWord(x, w) {
 }
 /** No marks: each emptied in place, as they move while it reads, never just taken out of the list. Cue's window
  *  (WebKit) didn't always paint a highlight taken out, so a reply's last sentence stayed lit once reading ended (#1791). */
-function listenUnmark() { if (CSS.highlights) ["cue-said", "cue-say", "cue-word"].forEach((h) => { CSS.highlights.get(h)?.clear(); CSS.highlights.set(h, new Highlight()); }); }
+function listenUnmark() { if (CSS.highlights) ["cue-said", "cue-say", "cue-word"].forEach((h) => { const m = CSS.highlights.get(h); if (m) m.clear(); else CSS.highlights.set(h, new Highlight()); }); }
 /** The chat scrolls along with what's read: the line being heard (the word, else the sentence's first line, a code
  *  block or table row as a whole) is held a third down, the chat moving up a line as the reading goes down one.
  *  Above that mark it's left where it is (the start of a reply near the top), unless it's out of view. A step is

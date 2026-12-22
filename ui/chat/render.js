@@ -553,7 +553,7 @@ function chatAgentHtml(c, e, n) {
   const out = bare || (notice && !notice.stays && (talk || notice.only));
   const acts = `${listen ? listenBtn(key) : ""}${listen && paged ? readBtn(key) : ""}`;
   const aboutHtml = about ? `<div class="dk-about"><span class="dk-about-k">About your question</span> “${esc(about)}”</div>` : "";
-  return `<div class="cv-agent mg-agent ${n === lastAgent ? "last" : ""}${goesOn ? " dk-goes-on" : ""}"${out ? " data-dkr" : ""}${page?.noActs ? "" : fwdMark(key, e.text, project, sid)} data-at="${e.at_ms}"><div class="mg-h">${mgAgentHead(harness, it?.machine || s?.machine, e.at_ms, chatLeadWho(page))}${n === lastAgent ? toldMeta(s) : ""}</div>
+  return `<div class="cv-agent mg-agent ${n === lastAgent ? "last" : ""}${goesOn ? " dk-goes-on" : ""}"${out ? " data-dkr" : ""}${page?.noActs ? "" : fwdMark(key, e.text, project, sid)} data-at="${e.at_ms}" data-rkey="${esc(key)}"><div class="mg-h">${mgAgentHead(harness, it?.machine || s?.machine, e.at_ms, chatLeadWho(page))}${n === lastAgent ? toldMeta(s) : ""}</div>
       ${aboutHtml}<div class="msg mg-text cv-text">${body}</div>${foldHtml}${checkingHtml}${split?.after || ""}${said.after}${picsHtml}
       ${acts ? `<div class="mg-f cv-acts">${acts}</div>` : ""}${follow}</div>`;
 }

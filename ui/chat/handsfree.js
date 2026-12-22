@@ -173,19 +173,50 @@ function handsFreeTick() {
   if (!handsFreeAllowed()) return handsFreeEnd("turned off in Settings");
   if (h.phase === "listen" && listening?.playing && !draft(h.key).text.trim()) { hfMicOff(); h.phase = "read"; return; }   // Listen pressed by hand: not while it reads
   if (h.phase === "read" || (h.phase === "listen" && draft(h.key).text.trim())) return;
-  const all = readerReplies(null, s), fresh = all.filter((r) => !h.read.has(r.key) && r.at_ms >= h.since);
+  const all = hfReplies(s), fresh = all.filter((r) => !h.read.has(r.key) && r.at_ms >= h.since);
   const next = fresh.find((r) => s.state !== "working" || all.indexOf(r) < all.length - 1);
   if (next) return hfRead(next);
   // Sent, and the lead stopped without a reply to read (its answer was only Desk lines): your turn again.
   if (h.phase === "wait" && s.state !== "working" && now() - (h.sentAt || 0) > 5000) hfListen();
 }
+/** The lead's replies hands-free reads (readerReplies' shape): only its answers to a turn with a message of yours in it.
+ *  Never its turns Cue started (Activity: a notice, a session's question, Cue's own upkeep): the hub stamps who a
+ *  reply answers (`answers`, sessions/answers.rs); one from before the stamp goes by what its turn took in
+ *  (chat/who.js chatLeadTurns), and stays silent when that isn't known. */
+function hfReplies(s) {
+  const ex = conversation(null, s).map(deskSaidE), turns = chatLeadTurns(ex), shown = hfShown(s);
+  const yours = (e, n) => e.answers ? e.answers === "you" : !!turns.at.get(n)?.turn?.some((k) => ex[k]?.role === "you" && chatFrom(ex[k]) !== "cue");
+  const key = (e) => `${s.session_id}:${e.at_ms}`;
+  return ex.flatMap((e, n) => (askLnSaid(e) && e.text.trim() && yours(e, n) && shown.has(key(e)) ? [{ key: key(e), text: e.text, at_ms: e.at_ms }] : []));
+}
+const hfShownMemo = new WeakMap();
+/** The replies the lead's chat shows as replies, by key, as its chat draws them (desk/page.js deskChatRows): the same
+ *  test the chat uses, so whatever it puts in Activity (an answer to Cue's notice, a "Reviewing … in the background."
+ *  line, a teammate's review, a reply of only Desk lines) is never read, though its turn had a message of yours in it
+ *  (#1890). Worked out again only when its thread changes. */
+function hfShown(s) {
+  const t = s.thread || [], was = hfShownMemo.get(t);
+  if (was && was.n === t.length && was.team === s.team) return was.keys;
+  const tpl = document.createElement("template");
+  tpl.innerHTML = typeof deskChatRows === "function" ? deskChatRows(s, {}) : "";
+  const keys = new Set([...tpl.content.querySelectorAll(".cv-agent[data-rkey]:not([data-dkr])")].map((a) => a.dataset.rkey));
+  hfShownMemo.set(t, { n: t.length, team: s.team, keys });
+  return keys;
+}
+/** What hands-free says of reply `text`: its short lines when it has a full reply folded under them (never the folded
+ *  part), without the lead's Desk lines (ROUTE:, NOTE:, DECIDED:… desk/runs.js dkPlainWords); "" for nothing to say. */
+function hfSpoken(text) {
+  const said = addOn.plain(text), fold = replyFold(said);
+  return dkPlainWords(fold.full == null ? said : fold.short);
+}
 function hfRead(r) {
   const h = handsFree;
   h.read.add(r.key);
+  const words = hfSpoken(r.text);
+  if (!words) return handsFreeTick();   // only Desk lines: nothing to hear, on to the next (or your turn)
   hfMicOff();
   h.phase = "read";
-  const said = addOn.plain(r.text), fold = replyFold(said);
-  listenPlay(h.sid, r.key, false, 0, md(fold.full == null ? said : fold.short));
+  listenPlay(h.sid, r.key, false, 0, md(words));
 }
 /** Listen stopped (read to its end, or its Stop): the next reply, else your turn. */
 function handsFreeReadDone() {

@@ -255,8 +255,9 @@ function placeFloating() {
   placeTeamRows();   // a lead's open team: its scrolling box ends on a whole row
   placeVoiceList();   // Settings → Voice: the open list under its picker
   if (typeof deskGivePlace === "function") deskGivePlace();   // Give to…'s menu sized before its scroll is put back (#308)
-  const lc = current();
-  listenKeep(lc?.s?.session_id || lc?.it?.session_id);   // a reply read out: its marks back on the redrawn chat
+  // A reply read out: its marks back on the redrawn chat, wherever its chat is on screen (the Desk lead's too, #1890:
+  // only the Board's open chat had them put back, so a reply drawn after reading began was never marked).
+  listenKeep(listening?.sid);
   if (typeof handsFree !== "undefined" && handsFree) queueMicrotask(handsFreeTick);   // hands-free: a new reply of the lead's is read
 }
 /** Sessions scrolled: the card that was at its top back where it was; that card gone, the list starts on the
