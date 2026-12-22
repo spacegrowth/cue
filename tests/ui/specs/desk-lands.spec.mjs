@@ -261,3 +261,23 @@ test("a Desk's model for new sessions is picked in its settings (#620)", async (
   await expect(page.locator(".ld-dialog [title]")).toHaveCount(0);
   await page.keyboard.press("Escape");
 });
+
+test("Lead hands work off is on unless you turn it off, under When does it stop for you? (#1864)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await deskAllSessions(page);
+  await line(page).locator("[data-lands-change]").click();
+  const dlg = page.locator(".ld-dialog");
+  await dlg.locator('[data-ld-q="stop"]').click();
+  const sec = dlg.locator('[data-ld-sec="hands-off"]');
+  await expect(sec.locator(".ld-label")).toHaveText("Lead hands work off");
+  await expect(sec.locator(".ld-hint")).toContainText("Turn off for an emergency fix.");
+  const sw = sec.locator('[data-ld="hands-off"]');
+  await expect(sw).toHaveAttribute("aria-checked", "true");
+  await sw.click();
+  // Saved at once, on its own, with Undo.
+  await expect.poll(() => lastSet(cue)).toMatchObject({ lands: { lead_hands_off: false } });
+  await expect(sw).toHaveAttribute("aria-checked", "false");
+  await expect(dlg.locator(".ld-undo-t")).toHaveText("Saved: Lead hands work off: off");
+  await page.keyboard.press("Escape");
+});

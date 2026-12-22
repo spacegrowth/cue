@@ -35,13 +35,19 @@ impl Hub {
 
     /// A tool call stopped at once, with why (said to the session): it leaves its item's copy, or runs tests its
     /// Desk's Tests setting rules out. Claude's, Codex's and Pi's alike, terminal or hosted (#1679).
+    /// First of all, a Desk lead's or its crew's call that changes the project (desk/hub/lead/lead_guard.rs, #1864):
+    /// before any yes you passed on or any rule that lets a call through, here or on another machine.
     fn stopped_call(&self, origin: &Origin, tool_name: &str, tool_input: &Value) -> Option<(String, oneshot::Receiver<Reply>)> {
+        let (tool, input) = claude_names(tool_name, tool_input);
+        let patched: Vec<String> = if tool_name == "apply_patch" { patch_paths(tool_input).into_iter().map(|p| whole_path(&origin.cwd, &p)).collect() } else { vec![] };
+        if let Some(why) = self.lead_guard(origin, &tool, &input, &patched) {
+            return Some((format!("lead-{}", now_ms()), crate::desk::hub::away::away_holds::given("deny", Some(&why))));
+        }
         // Codex's patch: each file it writes checked as an edit of its own.
         if tool_name == "apply_patch" {
             let why = patch_paths(tool_input).into_iter().find_map(|p| self.copy_guard(origin, "Write", &json!({ "file_path": whole_path(&origin.cwd, &p) })))?;
             return Some((format!("copy-{}", now_ms()), crate::desk::hub::away::away_holds::given("deny", Some(&why))));
         }
-        let (tool, input) = claude_names(tool_name, tool_input);
         if let Some(why) = self.copy_guard(origin, &tool, &input) {
             return Some((format!("copy-{}", now_ms()), crate::desk::hub::away::away_holds::given("deny", Some(&why))));
         }

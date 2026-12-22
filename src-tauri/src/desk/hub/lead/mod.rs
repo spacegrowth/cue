@@ -20,6 +20,8 @@ pub(crate) mod inbox;
 pub(crate) mod notify;
 pub(crate) mod risk_inbox;
 pub(crate) mod lead_place;
+pub(crate) mod lead_guard;
+mod lead_shell;
 
 pub(crate) use send::{desk_send_cue, desk_send_images, desk_send_now, desk_send_with, held_yours_first, take_back_yours, DeskStart};
 use send::desk_message;
