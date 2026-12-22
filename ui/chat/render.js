@@ -457,7 +457,7 @@ const noWakeActs = (sid, text) => sid ? `${sendAgainBtn(`data-act="resend" data-
  *  seconds (#1361). A session compacting says so first (thread.js typedQueued). */
 function slowSending(sid, e) {
   // No faint mark before these words (#1345): it read as a gap, and the words say it all.
-  if (e?.step === "queued") return { st: "queued", say: "<b>Queued</b> · goes in when it's free", bare: true };
+  if (e?.step === "queued") return { st: "queued", say: queuedSay(sessionOf(sid)), bare: true };
   const words = {
     waiting: "<b>Waiting to start</b> · Cue starts a few sessions at a time",
     starting: "<b>Starting it</b> · your message goes in once it's up",
@@ -649,7 +649,7 @@ function laterOwn(e, page, key, meta) {
 /** A message queued in its agent, read at its next step, with Send now. */
 function queuedRow(s, page, key = "queued") {
   const sid = esc(s.session_id), now = `<button class="q-now" data-act="send-now" data-sid="${sid}">Send now</button>`;
-  const m = { st: "queued", to: msgTo(s), acts: page?.acts?.({ st: "queued", sid: s.session_id }) ?? now };
+  const m = { st: "queued", to: msgTo(s), say: queuedSay(s, msgTo(s)), acts: page?.acts?.({ st: "queued", sid: s.session_id }) ?? now };
   // Your send-back of an item (#688): yours, drawn below as any of your words; one marked Cue's (#837) never is.
   if (chatFrom(s.queued) === "cue" || !youBack(s.queued)) {
     const own = laterOwn(s.queued, page, key, msgLine(m));
@@ -670,7 +670,7 @@ function heldRow(s, page, key = "held") {
   const heldWhy = s.held.unsent ? (s.held.delivery || []).map((d) => d.what).filter((w) => w.startsWith("couldn't send: ")).pop() : "";
   const sid = esc(s.session_id), now = `<button class="q-now" data-act="held-now" data-sid="${sid}">Send now</button>`;
   const acts = `<button class="q-now" data-act="held-edit" data-sid="${sid}">Edit</button> · ${now} · <button class="q-now" data-act="held-x" data-sid="${sid}">Cancel</button>`;
-  const m = heldWhy ? { st: "failed", why: esc(heldWhy.slice(15)), acts, to: msgTo(s) } : { st: "held", acts, to: msgTo(s) };
+  const m = heldWhy ? { st: "failed", why: esc(heldWhy.slice(15)), acts, to: msgTo(s) } : { st: "held", say: heldSay(s), acts, to: msgTo(s) };
   const mine = page?.acts?.({ st: m.st, held: true, sid: s.session_id });
   if (mine != null) m.acts = mine;
   // Your send-back of an item (#688): yours, drawn below as any of your words; one marked Cue's (#837) never is.

@@ -20,7 +20,7 @@ fn a_typing_whose_tmux_trip_answers_after_30s_still_goes_and_is_taken() {
 
 #[test]
 fn a_message_behind_a_slow_typing_waits_its_turn_and_then_is_kept() {
-    let w = World::new();
+    let w = World::new().keeps_till_turn_end();
     waiting(&w, "a");
     w.terminal.pane("a", |p| p.takes = Takes::Slow(10_000));
     let first = w.client().spawn(|c| c.send_to("a", "first", false));
@@ -34,7 +34,7 @@ fn a_message_behind_a_slow_typing_waits_its_turn_and_then_is_kept() {
 
 #[test]
 fn many_sends_at_once_to_one_session_never_type_two_at_a_time_and_lose_nothing() {
-    let w = World::new();
+    let w = World::new().keeps_till_turn_end();
     waiting(&w, "a");
     w.terminal.pane("a", |p| p.takes = Takes::Slow(200));
     let n = 8;
@@ -89,7 +89,7 @@ fn a_reply_behind_a_stuck_typing_gives_up_after_the_gate_wait_and_its_card_stays
 
 #[test]
 fn a_message_refused_at_the_gate_can_be_sent_again_once_the_stuck_one_lands() {
-    let w = World::new();
+    let w = World::new().keeps_till_turn_end();
     waiting(&w, "a");
     let stuck = Stuck::sending(&w, "a", "first");
     assert_eq!(w.send_to("a", "second")["ok"], false);
@@ -183,7 +183,7 @@ fn a_pane_back_at_a_shell_is_not_called_before_the_wait_is_up() {
 
 #[test]
 fn a_held_message_whose_pane_went_back_to_a_shell_at_turn_end_stays_kept_saying_so() {
-    let w = World::new();
+    let w = World::new().keeps_till_turn_end();
     let a = w.session("a");
     a.prompt("go");
     w.send_to("a", "next");
@@ -235,7 +235,7 @@ fn a_reply_the_terminal_refuses_fails_and_its_card_stays() {
 
 #[test]
 fn stop_whose_esc_is_refused_fails_and_leaves_the_session_working() {
-    let w = World::new();
+    let w = World::new().keeps_till_turn_end();
     w.session("a").prompt("job");
     w.send_to("a", "kept");
     w.terminal.pane("a", |p| p.no_escape = Some("tmux pane is gone".into()));

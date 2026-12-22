@@ -31,7 +31,7 @@ fn send_now_mid_turn_with_a_background_agent_at_work_goes_in_and_stops_nothing()
 
 #[test]
 fn send_now_on_a_kept_message_while_a_crew_member_works_goes_in_and_stops_nothing() {
-    let w = World::new();
+    let w = World::new().keeps_till_turn_end();
     let sid = running(&w, "build it with a teammate");
     w.hosted_says(&sid, HostedEvent::ToolCall { id: "call-1".into(), name: "Agent".into(), input: json!({ "name": "parser", "description": "Parser", "run_in_background": true, "prompt": "build the parser" }), agent: None });
     w.hosted_says(&sid, HostedEvent::Task { what: "task_started".into(), detail: json!({ "task_type": "local_agent", "tool_use_id": "call-1", "task_id": "a1" }) });

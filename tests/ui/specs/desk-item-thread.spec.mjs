@@ -72,7 +72,7 @@ test("the box on an item at work goes straight to its holder, sent as the item, 
   const sent = { args: { text: (await delivery()).text } };
   expect(sent.args.text).toMatch(/^About #d5 \(.+\): Check the narrow window too$/);
   expect(await cue.calls("desk_send")).toHaveLength(0);
-  // In its chat, not taken yet while its holder works: queued, it goes in when it's free (#531); taken, that goes.
+  // In its chat, not taken yet while its holder works: queued, it goes in once its step is done (#531, #1868); taken, that goes.
   await cue.change((st, text) => {
     const s = st.sessions.find((x) => x.session_id === "host");
     s.held = null;
@@ -80,7 +80,7 @@ test("the box on an item at work goes straight to its holder, sent as the item, 
   }, sent.args.text);
   const mine = chatOf(page).locator(".cv-you").filter({ hasText: "Check the narrow window too" });
   await expect(mine).toHaveCount(1);
-  await expect(mine.locator(".msg-line")).toHaveText("◌ Queued · goes in when it's free");
+  await expect(mine.locator(".msg-line")).toHaveText("◌ Queued · waiting for its step to finish: Testing the fix");
   await expect(mine).toHaveClass(/msg-queued/);
   await cue.change((st) => { st.sessions.find((x) => x.session_id === "host").thread.at(-1).pending = false; });
   await expect(mine).toHaveCount(1);

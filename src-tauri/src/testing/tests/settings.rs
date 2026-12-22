@@ -23,6 +23,7 @@ fn round_trips() -> Vec<(&'static str, Value, Value)> {
         same("hosted.rest_min", json!(15)),
         ("hosted.rest_min", json!(100000), json!(1440)),
         same("turn.mode", json!("last")),
+        same("send.busy", json!("turn")),
         same("agents.show_driven", json!(true)),
         ("quick.phrases", json!(["  ship   it ", "", "ok"]), json!(["ship it", "ok"])),
         same("steps.mode", json!("all")),
