@@ -593,7 +593,7 @@ fn a_commit_ask_waits_on_the_members_row_not_in_the_chat_and_goes_once_the_lead_
 /// for it (yours goes first), and goes after the turn yours started.
 #[test]
 fn a_commit_ask_waits_for_your_kept_message_the_lead_takes_late() {
-    let w = World::new().keeps_till_turn_end();
+    let w = World::new();
     repo(&w);
     let sid = lead(&w, "one part, done with shell commands elsewhere");
     w.hub().set_crew_review(&sid, "always").unwrap();

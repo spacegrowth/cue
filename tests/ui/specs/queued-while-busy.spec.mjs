@@ -16,7 +16,7 @@ test("a message to a session mid-turn says Queued, not Sending (#531)", async ({
   await busyWithYours(cue, "relay", "working");
   const mine = page.locator(".active-pane .cv-you.pending").last();
   await expect(mine).toHaveClass(/msg-queued/);
-  await expect(mine.locator(".msg-line")).toHaveText("◌ Queued · goes in at its next step");
+  await expect(mine.locator(".msg-line")).toHaveText("◌ Queued · goes in when it's free");
   await expect(mine.locator(".msg-line button")).toHaveCount(0);
   // Its turn over and Cue still hasn't seen it taken: that's Sending again.
   await cue.change((st) => { st.sessions.find((x) => x.session_id === "relay").state = "waiting"; });

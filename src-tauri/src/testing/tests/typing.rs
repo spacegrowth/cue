@@ -48,38 +48,9 @@ fn a_reply_to_a_card_that_is_gone_is_refused() {
     assert_eq!(w.terminal.typed("a"), ["first"]);
 }
 
-/// #1868: sent while Claude Code works (a test run of many minutes, say), it's typed in at once and queued: Claude
-/// Code reads it at its next step, not after every step left in the turn. Nothing more is typed at the turn's end.
-#[test]
-fn a_message_sent_while_it_works_goes_in_at_its_next_step() {
-    let w = World::new();
-    let a = w.session("a");
-    a.prompt("run the whole suite");
-    let r = w.send_to("a", "and then the docs");
-    assert!(detail(&r).starts_with("queued via"), "{}", detail(&r));
-    assert_eq!(w.terminal.typed("a"), ["and then the docs"], "typed mid-turn");
-    let s = w.snapshot();
-    assert!(s.session("a")["held"].is_null(), "not kept in Cue: {}", s.session("a"));
-    assert_eq!(s.session("a")["queued"]["text"], "and then the docs");
-    a.stop("Suite passed; docs updated.");
-    w.settle();
-    assert_eq!(w.terminal.typed("a"), ["and then the docs"], "once");
-}
-
-/// A Codex in a terminal reads typed messages only between turns: kept in Cue till its turn ends, as ever.
-#[test]
-fn a_message_to_a_working_codex_terminal_is_kept_till_its_turn_ends() {
-    let w = World::new();
-    let a = w.session("c").codex();
-    a.prompt("refactor");
-    let r = w.send_to("c", "keep the old API");
-    assert_eq!(detail(&r), "kept in Cue: it goes when this turn ends");
-    assert!(w.terminal.typed("c").is_empty());
-}
-
 #[test]
 fn a_message_sent_while_it_works_is_kept_and_typed_when_the_turn_ends() {
-    let w = World::new().keeps_till_turn_end();
+    let w = World::new();
     let a = w.session("a");
     a.prompt("refactor the router");
     let r = w.send_to("a", "keep the old API");
@@ -95,7 +66,7 @@ fn a_message_sent_while_it_works_is_kept_and_typed_when_the_turn_ends() {
 
 #[test]
 fn two_messages_kept_during_one_turn_go_as_one() {
-    let w = World::new().keeps_till_turn_end();
+    let w = World::new();
     let a = w.session("a");
     a.prompt("refactor");
     w.send_to("a", "keep the old API");
@@ -142,7 +113,7 @@ fn stop_presses_esc_and_says_so_in_the_chat() {
 
 #[test]
 fn a_message_kept_for_a_session_goes_a_moment_after_stop() {
-    let w = World::new().keeps_till_turn_end();
+    let w = World::new();
     w.session("a").prompt("long job");
     w.send_to("a", "then this");
     w.interrupt("a");
@@ -210,7 +181,7 @@ fn a_terminal_that_refuses_the_message_fails_the_send_and_leaves_the_chat_as_it_
 
 #[test]
 fn a_kept_message_that_cant_be_typed_when_the_turn_ends_is_kept_and_says_why() {
-    let w = World::new().keeps_till_turn_end();
+    let w = World::new();
     let a = w.session("a");
     a.prompt("go");
     w.send_to("a", "next step");
@@ -289,7 +260,7 @@ fn a_message_whose_pane_went_back_to_a_shell_is_called_not_taken() {
 
 #[test]
 fn a_second_message_waits_for_the_first_to_be_typed_then_finds_it_working() {
-    let w = World::new().keeps_till_turn_end();
+    let w = World::new();
     waiting(&w, "a");
     let release = Arc::new(AtomicBool::new(false));
     w.terminal.pane("a", |p| p.takes = Takes::Hangs(release.clone()));

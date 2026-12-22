@@ -230,13 +230,6 @@ impl World {
         &self.home
     }
 
-    /// Settings → Chat → A message to a busy session: when its turn ends (#1868). A message to a working session is
-    /// kept in Cue until then, as it always was before; these Worlds test that keeping.
-    pub fn keeps_till_turn_end(self) -> Self {
-        crate::config::set("send.busy", serde_json::json!("turn")).unwrap();
-        self
-    }
-
     /// Session `sid`, a Claude Code session until said otherwise.
     pub fn session(&self, sid: &str) -> Agent<'_> {
         Agent::new(self, sid)

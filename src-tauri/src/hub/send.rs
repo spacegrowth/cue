@@ -400,8 +400,8 @@ impl Hub {
         });
     }
 
-    /// Send `typed` (and images already saved) to a session, as `said` says whose it is. Mid-turn it goes in at the
-    /// agent's next step, or Cue keeps it and sends it when the turn ends when it can't (`keep_why`), unless `now`.
+    /// Send `typed` (and images already saved) to a session, as `said` says whose it is. Mid-turn, to an agent Cue
+    /// types into: Cue keeps it and sends it when the turn ends (see `held`), unless `now`.
     pub(crate) fn send_saved(&self, session_id: &str, typed: &str, saved: Vec<crate::uploads::Saved>, now: bool, said: Said) -> Result<String, String> {
         crate::send_timing::begin(session_id, if matches!(said, Said::You) { "you" } else { "cue" });
         self.write(|st| match said {
@@ -482,14 +482,13 @@ impl Hub {
         if origin.as_ref().is_some_and(|o| o.hosted) {
             return self.send_saved_hosted(session_id, typed, saved, busy, now, held).map(Went::Done);
         }
-        // Working, and Cue would type it into its terminal: it goes in now, and Claude Code reads it at its next
-        // step (#1868: kept for the turn's end, it waited out every step after the one running). Kept in Cue
-        // when it can't go in yet (`keep_why`): it goes when the turn ends. Its turn ended since: it goes now.
+        // Working, and Cue would type it into its terminal: Cue keeps it instead and sends it when the turn
+        // ends, so until then it's yours to take back (Esc, Edit) or send now. (In the terminal's own queue
+        // only Claude Code could give it back.) Its turn ended since: it goes now.
         if busy && !now && !direct && origin.is_some() {
             match self.keep(session_id, typed, saved, held.is_some())? {
-                Keep::Kept(kept) => return Ok(Went::Done(kept)),
-                Keep::Free => busy = false,
-                Keep::NextStep => {}
+                Some(kept) => return Ok(Went::Done(kept)),
+                None => busy = false,
             }
         }
         // ⌘↵ while it works: its turn stopped first (a direct session's too, #861; Pi reads "now" mid-turn itself).
@@ -536,9 +535,8 @@ impl Hub {
         Ok(Went::In { via, submitted, seen, busy })
     }
 
-    /// A hosted session takes a message mid-turn, read at its next step (#1868: once handed over it can't be taken
-    /// back, but kept for the turn's end it waited out every step after). Kept as for a terminal when it can't go in
-    /// yet (`keep_why`). `now` (⌘↵, Send now) keeps it and stops the turn: it goes the
+    /// A hosted session can take a message mid-turn, but once handed over it can't be taken back: so mid-turn
+    /// Cue keeps it, as for a terminal (Esc, Edit). `now` (⌘↵, Send now) keeps it too and stops the turn: it goes the
     /// moment the stopped turn ends, as any kept message does (events.rs), so it's read straight away. Handed over
     /// first and stopped after, Codex threw it away with the turn it was steered into, never answering it, and a turn
     /// that ended in between had the stop land on the turn the message itself started (#1125). Mid-turn only if its
@@ -550,21 +548,16 @@ impl Hub {
         }
         let busy = busy && self.hosted_for(session_id).running(session_id);
         // Send now beside its working crew goes into its turn, unstopped: a stop would end the crew too (#1675).
-        // Not now: handed over mid-turn, read at its next step (#1868), unless it can't go in yet (`keep_why`).
-        let mut queued = false;
-        if busy && now && !self.crew_at_work(session_id) {
-            if let Keep::Kept(_) = self.keep_now(session_id, typed, saved, held.is_some())? {
+        if busy && !(now && self.crew_at_work(session_id)) {
+            if let Some(kept) = self.keep(session_id, typed, saved, held.is_some())? {
+                if !now {
+                    return Ok(kept);
+                }
                 self.stop_hosted_to_send(session_id);
                 return Ok(KEPT_TO_SEND_NOW.into());
             }
-        } else if busy && !now {
-            match self.keep(session_id, typed, saved, held.is_some())? {
-                Keep::Kept(kept) => return Ok(kept),
-                Keep::NextStep => queued = true,
-                Keep::Free => {}
-            }
         }
-        self.send_to_hosted_held(session_id, typed, saved, queued, held)
+        self.send_to_hosted_held(session_id, typed, saved, false, held)
     }
 
     /// A hosted session's turn stopped for a message sent now: Cue's own stop, not yours (as `send_queued_now`), so
@@ -579,38 +572,22 @@ impl Hub {
     /// kept, events.rs) comes either before the check (None: it goes now) or after the hold (it sends it), never
     /// in between, so nothing kept is left with no turn end to send it.
     /// `again`: it's the kept message itself (send_held), still kept as it was: it stays so, untouched.
-    /// Busy, it's kept only when it can't go in at its next step (`keep_why`); else `NextStep`: it goes in now.
-    fn keep(&self, session_id: &str, typed: &str, saved: &[crate::uploads::Saved], again: bool) -> Result<Keep, String> {
-        self.keep_if(session_id, typed, saved, again, false)
-    }
-
-    /// `keep`, for a message sent now (its turn stopped for it): kept whenever it's busy.
-    fn keep_now(&self, session_id: &str, typed: &str, saved: &[crate::uploads::Saved], again: bool) -> Result<Keep, String> {
-        self.keep_if(session_id, typed, saved, again, true)
-    }
-
-    fn keep_if(&self, session_id: &str, typed: &str, saved: &[crate::uploads::Saved], again: bool, always: bool) -> Result<Keep, String> {
+    fn keep(&self, session_id: &str, typed: &str, saved: &[crate::uploads::Saved], again: bool) -> Result<Option<String>, String> {
         let paths: Vec<String> = saved.iter().map(|s| s.path.clone()).collect();
         let kept = self.write(|st| {
             let (_, busy, _) = Self::send_state(st, session_id)?;
-            if !busy {
-                return Ok::<_, String>(Keep::Free);
-            }
-            if !again && !always && keep_why(st, session_id, typed).is_none() {
-                return Ok(Keep::NextStep);
-            }
-            if !again {
+            if busy && !again {
                 st.sessions.hold(session_id, typed, paths);
             }
-            Ok(Keep::Kept(String::new()))
+            Ok::<bool, String>(busy)
         })?;
-        if !matches!(kept, Keep::Kept(_)) {
-            return Ok(kept);
+        if !kept {
+            return Ok(None);
         }
         if !again {
             self.changed();
         }
-        Ok(Keep::Kept("kept in Cue: it goes when this turn ends".into()))
+        Ok(Some("kept in Cue: it goes when this turn ends".into()))
     }
 
     /// What goes before a message typed into a Claude Code session just stopped (`stopped`: by Cue, to send this
@@ -854,40 +831,6 @@ impl Hub {
 }
 
 /// What became of a message on its way in (`Hub::deliver`).
-/// What `keep` did with a message for a session that may be busy.
-enum Keep {
-    /// Kept in Cue until its turn ends: what to tell you.
-    Kept(String),
-    /// Busy, but it can go in now: its agent reads it at its next step.
-    NextStep,
-    /// Not busy (its turn ended meanwhile): it goes now, as to any session at its prompt.
-    Free,
-}
-
-/// Why a message `typed` to busy session `sid` can't go in at its next step and is kept in Cue until its turn
-/// ends (#1868), or None when it can go in now. Kept: while it compacts (no step to read it at), at a permission
-/// prompt (typing would answer it, #1582), behind a message already kept (they go in the order written), Cue's
-/// own words (they go at the turn's end, as ever), to an agent in a terminal that doesn't take a message
-/// mid-turn (only Claude Code's does; a hosted agent's connection always can), and with Settings → Chat saying so.
-pub(crate) fn keep_why(st: &Store, sid: &str, typed: &str) -> Option<&'static str> {
-    let mid_turn = st.sessions.origin(sid).is_some_and(|o| o.hosted || o.harness == "claude");
-    if st.sessions.compacting_since(sid) > 0 {
-        Some("compacting")
-    } else if st.sessions.state(sid).as_deref() == Some("deciding") {
-        Some("its permission prompt")
-    } else if st.sessions.held(sid).is_some() {
-        Some("the message kept before it")
-    } else if st.sessions.cue_kind(typed).is_some() {
-        Some("Cue's own words")
-    } else if !mid_turn {
-        Some("its agent reads messages only between turns")
-    } else if crate::config::busy_keeps_till_turn_end() {
-        Some("Settings: when its turn ends")
-    } else {
-        None
-    }
-}
-
 enum Went {
     /// Settled there and then: handed to a hosted session, or kept in Cue while it works. What to tell you.
     Done(String),
