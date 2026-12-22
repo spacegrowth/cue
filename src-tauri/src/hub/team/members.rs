@@ -5,7 +5,10 @@
 //! they are. Its step is its session's (sessions/crew_members.rs); when its turn ends its reply goes to its lead as a
 //! message, and its turn is its lead's, not a card of yours. `CREW TO: <name> | <message>` tells it more;
 //! `CREW STOP: <name>` (or its Stop in the drawer) stops it. Claude sessions keep their Agent tool: nothing here runs
-//! for them.
+//! for them, but for a Desk's lead.
+//! A Desk's lead of any agent (#1864) asks for a member for one quick check: read-only (its brief says so, and Cue's
+//! guard refuses its changes), on a light model (`crew_model`), at most DESK_LEAD_AT_ONCE at once, stopped past
+//! DESK_CREW_MS. It's never one of the Desk's routable sessions (desk/hub/core/desk.rs `routable`).
 
 use crate::hosted::Agent;
 use crate::hub::*;
@@ -15,6 +18,15 @@ use crate::sessions::Kind;
 
 /// The most members of one lead at work at once, when its Desk doesn't say.
 const AT_ONCE: u32 = 4;
+
+/// The most members of a Desk's lead at work at once: its quick checks, not the Desk's crew setting.
+const DESK_LEAD_AT_ONCE: usize = 2;
+
+/// How long a Desk lead's member may work before Cue stops it.
+pub(crate) const DESK_CREW_MS: u64 = 10 * 60_000;
+
+/// The light model a Claude Desk lead's member runs on unless the lead asks for another.
+const DESK_CREW_MODEL: &str = "haiku";
 
 /// The longest name a member takes.
 const NAME_MAX: usize = 40;
@@ -48,8 +60,9 @@ fn set_pending(sid: &str, name: &str, on: bool) {
 /// One of a lead's crew lines.
 #[derive(Debug, PartialEq)]
 pub(crate) enum CrewLine {
-    /// `CREW: <name> | <what to do>`: a new member (or more for one that finished).
-    Start { name: String, what: String },
+    /// `CREW: <name> | <what to do>`: a new member (or more for one that finished). A trailing ` | model: <name>`
+    /// asks for its model.
+    Start { name: String, what: String, model: Option<String> },
     /// `CREW TO: <name> | <message>`.
     To { name: String, text: String },
     /// `CREW STOP: <name>`.
@@ -85,13 +98,16 @@ pub(crate) fn crew_lines(text: &str) -> Vec<CrewLine> {
         } else if let Some(rest) = l.strip_prefix("CREW TO:") {
             pair(rest).map(|(name, text)| CrewLine::To { name, text })
         } else if let Some(rest) = l.strip_prefix("CREW:") {
-            pair(rest).map(|(name, what)| CrewLine::Start { name, what })
+            pair(rest).map(|(name, what)| {
+                let (what, model) = model_apart(&what);
+                CrewLine::Start { name, what, model }
+            })
         } else {
             None
         };
         let Some(line) = line else { continue };
         let (name, words) = match &line {
-            CrewLine::Start { name, what } => (name, what.as_str()),
+            CrewLine::Start { name, what, .. } => (name, what.as_str()),
             CrewLine::To { name, text } => (name, text.as_str()),
             CrewLine::Stop { name } => (name, "-"),
         };
@@ -115,6 +131,42 @@ fn brief(name: &str, lead: &str, what: &str) -> String {
     )
 }
 
+/// A start line's part and the model it asks for: a trailing ` | model: <name>` taken off.
+fn model_apart(what: &str) -> (String, Option<String>) {
+    match what.rsplit_once('|').map(|(w, m)| (w, m.trim())) {
+        Some((w, m)) if m.get(..6).is_some_and(|p| p.eq_ignore_ascii_case("model:")) => {
+            let m = m[6..].trim().trim_matches('`').trim();
+            (w.trim().to_string(), (!m.is_empty() && !m.contains(['<', '>'])).then(|| m.to_string()))
+        }
+        _ => (what.to_string(), None),
+    }
+}
+
+/// The model a new member starts on: the one its lead asked for, else for a Claude Desk lead the light one, else its
+/// lead's own ("" for none: the agent picks).
+pub(crate) fn crew_model(harness: &str, desk_lead: bool, lead_model: &str, asked: Option<&str>) -> String {
+    match asked.map(str::trim).filter(|m| !m.is_empty()) {
+        Some(m) => m.to_string(),
+        None if desk_lead && harness == "claude" => DESK_CREW_MODEL.to_string(),
+        None => lead_model.to_string(),
+    }
+}
+
+/// Whether a Desk lead's member started at `started_ms` has run past its time by `now`.
+pub(crate) fn over_time(now: u64, started_ms: u64) -> bool {
+    started_ms > 0 && now.saturating_sub(started_ms) >= DESK_CREW_MS
+}
+
+/// What a Desk lead's new member is told first: one quick check, read-only, short report. `rule`: the Desk's Ask me
+/// before line ("" for none).
+fn desk_brief(name: &str, lead: &str, what: &str, rule: &str) -> String {
+    let mins = DESK_CREW_MS / 60_000;
+    let rule = if rule.trim().is_empty() { String::new() } else { format!("\n\n{}", rule.trim()) };
+    format!(
+        "You're crew member \"{name}\" of the Desk lead \"{lead}\", started by Cue for one quick check:\n\n{what}\n\nYou only read and report: Cue refuses your edits in the project, commits, merges, pushes, releases, deletes, installs, builds and tests. Anything that should change goes in your report, and the lead files an item for it. You have about {mins} minutes. End your turn with a report of at most a few lines: Cue sends it to the lead and it wakes the lead, so keep it short.{rule}"
+    )
+}
+
 /// The first line of a reply, short.
 fn first_line(s: &str) -> String {
     s.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("").chars().take(200).collect()
@@ -128,9 +180,10 @@ fn relative(path: &str, folder: &str) -> String {
 
 impl Hub {
     /// Session `origin`'s turn ended having written `texts`: each crew line in them carried out, off this thread (a
-    /// start waits for its agent to come up), and what was refused told back to it. A Pi or Codex session's only.
+    /// start waits for its agent to come up), and what was refused told back to it. A Pi or Codex session's, or a
+    /// Desk lead's of any agent.
     pub(in crate::hub) fn crew_lines_said(&self, origin: &Origin, texts: &[&str]) {
-        if !takes_crew_lines(&origin.harness) {
+        if !takes_crew_lines(&origin.harness) && self.read(|st| st.desk.lead_of(&origin.session_id).is_none()) {
             return;
         }
         let lines: Vec<CrewLine> = texts.iter().filter(|t| t.contains("CREW")).flat_map(|t| crew_lines(t)).collect();
@@ -179,14 +232,20 @@ impl Hub {
         let sid = lead.session_id.as_str();
         let named = |name: &str| self.read(|st| st.sessions.team(sid)).into_iter().find(|t| !t.session.is_empty() && t.in_team() && t.name.eq_ignore_ascii_case(name));
         match line {
-            CrewLine::Start { name, what } => match named(&name) {
+            CrewLine::Start { name, what, model } => match named(&name) {
                 Some(t) if t.working() => Err(format!("Refused: CREW: {name}: it's at work already. Tell it more with CREW TO: {name} | <message>.")),
                 // One that finished takes the new part with what it knows: as a message.
-                Some(t) => self.crew_message(sid, &t, &what),
-                None => self.crew_start(lead, &name, &what),
+                Some(t) => {
+                    self.desk_room(sid, &t, &format!("CREW: {name}"))?;
+                    self.crew_message(sid, &t, &what)
+                }
+                None => self.crew_start(lead, &name, &what, model.as_deref()),
             },
             CrewLine::To { name, text } => match named(&name) {
-                Some(t) => self.crew_message(sid, &t, &text),
+                Some(t) => {
+                    self.desk_room(sid, &t, &format!("CREW TO: {name}"))?;
+                    self.crew_message(sid, &t, &text)
+                }
                 None => Err(format!("Refused: CREW TO: {name}: no crew member of yours is named that. Start one with CREW: {name} | <what to do>.")),
             },
             CrewLine::Stop { name } => match named(&name) {
@@ -196,24 +255,48 @@ impl Hub {
         }
     }
 
-    /// A new member `name` of lead `lead`, to do `what`: started as a session of its own, a row in the lead's crew.
-    fn crew_start(self: &Arc<Self>, lead: &Origin, name: &str, what: &str) -> Result<String, String> {
-        let sid = lead.session_id.as_str();
-        let crew = self.read(|st| super::crew_set::crew_now(st, sid));
-        if crew.mode == "off" {
-            return Err(format!("Refused: CREW: {name}: Crew is off for this session, so start no members; do it yourself."));
+    /// Whether a Desk lead `lead`'s member `t` may be set to work again: refused (as `said`, the line's head) when it
+    /// isn't at work and DESK_LEAD_AT_ONCE are already. A member at work, or another lead's, always may.
+    fn desk_room(&self, lead: &str, t: &Teammate, said: &str) -> Result<(), String> {
+        if t.working() || self.read(|st| st.desk.lead_of(lead).is_none()) {
+            return Ok(());
         }
-        let at_once = crew.at_once.unwrap_or(AT_ONCE).max(1) as usize;
+        if self.read(|st| st.sessions.team(lead)).iter().filter(|m| !m.session.is_empty() && m.working()).count() >= DESK_LEAD_AT_ONCE {
+            return Err(format!("Refused: {said}: {DESK_LEAD_AT_ONCE} crew members are at work already. Start it when one finishes."));
+        }
+        Ok(())
+    }
+
+    /// A new member `name` of lead `lead`, to do `what`: started as a session of its own, a row in the lead's crew.
+    fn crew_start(self: &Arc<Self>, lead: &Origin, name: &str, what: &str, asked: Option<&str>) -> Result<String, String> {
+        let sid = lead.session_id.as_str();
+        // A Desk's lead: its quick checks, whatever the Desk's crew settings or its own say.
+        let desk = self.read(|st| st.desk.lead_of(sid));
+        let at_once = match &desk {
+            Some(_) => DESK_LEAD_AT_ONCE,
+            None => {
+                let crew = self.read(|st| super::crew_set::crew_now(st, sid));
+                if crew.mode == "off" {
+                    return Err(format!("Refused: CREW: {name}: Crew is off for this session, so start no members; do it yourself."));
+                }
+                crew.at_once.unwrap_or(AT_ONCE).max(1) as usize
+            }
+        };
         if self.read(|st| st.sessions.team(sid)).iter().filter(|t| !t.session.is_empty() && t.working()).count() >= at_once {
             return Err(format!("Refused: CREW: {name}: {at_once} crew members are at work already. Start it when one finishes."));
         }
-        let agent = Agent::named(&lead.harness).ok_or("Cue starts crew for Pi and Codex")?;
-        // On the lead's model (a Claude teammate runs on its lead's too).
-        let model = (!lead.transcript_path.is_empty()).then(|| crate::steps::model_of(&lead.transcript_path)).flatten().unwrap_or_default();
+        let agent = Agent::named(&lead.harness).ok_or("Cue starts crew for Pi, Codex and Claude Code")?;
+        // On the lead's model (a Claude teammate runs on its lead's too), a Claude Desk lead's on a light one.
+        let lead_model = (!lead.transcript_path.is_empty()).then(|| crate::steps::model_of(&lead.transcript_path)).flatten().unwrap_or_default();
+        let model = crew_model(&lead.harness, desk.is_some(), &lead_model, asked);
         let opts = crate::hub::StartOpts { trust: true, machine: lead.machine.clone(), extra: crate::desk::model_pick::flag(&model), ..Default::default() };
         let lead_name = self.session_name(sid);
         let lead_name = if lead_name.trim().is_empty() { "your lead".to_string() } else { lead_name };
-        let started = crate::hub::start_hosted(self, agent, &lead.cwd, &brief(name, &lead_name, what), name, &opts, &[]).map_err(|e| format!("Refused: CREW: {name}: Cue couldn't start it: {e}"))?;
+        let first = match &desk {
+            Some(d) => desk_brief(name, &lead_name, what, &self.read(|st| crate::desk::one_way::ask_first(&crate::desk::one_way::kinds(st.desk.project_of(d))))),
+            None => brief(name, &lead_name, what),
+        };
+        let started = crate::hub::start_hosted(self, agent, &lead.cwd, &first, name, &opts, &[]).map_err(|e| format!("Refused: CREW: {name}: Cue couldn't start it: {e}"))?;
         let member = started["session_id"].as_str().unwrap_or_default().to_string();
         let now = now_ms();
         self.write(|st| {
@@ -239,8 +322,13 @@ impl Hub {
     /// `text` from lead `lead` to its member `t`: at work again (kept for its turn's end if it's at work).
     fn crew_message(&self, lead: &str, t: &Teammate, text: &str) -> Result<String, String> {
         self.tell(&t.session, text, Kind::Crew).map_err(|e| format!("Refused: CREW TO: {}: {e}", t.name))?;
+        // A Desk lead's member gets its time again for the new work (`over_time` counts from its start).
+        let desk_lead = self.read(|st| st.desk.lead_of(lead).is_some());
         self.set_teammate(lead, &t.call, |m| {
             let now = now_ms();
+            if desk_lead && !m.working() {
+                m.started_ms = now;
+            }
             back_at_work(m, now);
             m.step = "Message from its lead".into();
             m.step_ms = now;
@@ -345,6 +433,32 @@ impl Hub {
             m.summary = "Stopped: its session ended".into();
         });
     }
+
+    /// Each member of a Desk lead's still at work past its time as of `now` (`over_time`): its turn stopped, its row
+    /// says so, and its lead is told. Run with the team's quiet check.
+    pub(crate) fn crew_overtime_check(&self, now: u64) {
+        let over: Vec<(String, Teammate)> = self.read(|st| {
+            st.desk.lead.values().flat_map(|l| st.sessions.team(&l.sid).into_iter().filter(|t| !t.session.is_empty() && t.working() && over_time(now, t.started_ms)).map(|t| (l.sid.clone(), t)).collect::<Vec<_>>()).collect()
+        });
+        for (lead, t) in over {
+            // Its row first: a turn that ends while it's being stopped then sends no "finished" as well.
+            self.set_teammate(&lead, &t.call, |m| {
+                m.state = "stopped".into();
+                m.step.clear();
+                m.ended_ms = now;
+                m.summary = format!("Stopped: over its {} minutes", DESK_CREW_MS / 60_000);
+            });
+            if self.read(|st| st.sessions.state(&t.session).as_deref() == Some("working")) {
+                if let Err(e) = self.interrupt(&t.session) {
+                    eprintln!("cue: crew: couldn't stop {} past its time: {e}", t.name);
+                }
+            }
+            let words = format!("(Cue) Your crew member {} ran past its {} minutes, so Cue stopped it. File an item if the job needs longer.", t.name, DESK_CREW_MS / 60_000);
+            if let Err(e) = self.tell_lead(&lead, &words) {
+                eprintln!("cue: crew: couldn't tell {lead} that {} was stopped: {e}", t.name);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -352,7 +466,44 @@ mod tests {
     use super::{crew_lines, CrewLine};
 
     fn start(name: &str, what: &str) -> CrewLine {
-        CrewLine::Start { name: name.into(), what: what.into() }
+        CrewLine::Start { name: name.into(), what: what.into(), model: None }
+    }
+
+    #[test]
+    fn a_start_line_may_ask_for_a_model_at_its_end() {
+        assert_eq!(crew_lines("CREW: check | Read src/a.rs and say if it's used. | model: sonnet"), vec![CrewLine::Start { name: "check".into(), what: "Read src/a.rs and say if it's used.".into(), model: Some("sonnet".into()) }]);
+        assert_eq!(crew_lines("CREW: check | Look. | Model: sonnet"), vec![CrewLine::Start { name: "check".into(), what: "Look.".into(), model: Some("sonnet".into()) }], "any case");
+        assert_eq!(crew_lines("CREW: check | Look at a | b. | model: <name>"), vec![start("check", "Look at a | b.")], "a placeholder is no model");
+        assert_eq!(crew_lines("CREW: check | Look at a | b."), vec![start("check", "Look at a | b.")], "a bar in its part stays");
+    }
+
+    #[test]
+    fn a_claude_desk_leads_member_runs_light_another_leads_on_its_leads_model_and_an_asked_one_wins() {
+        use super::crew_model;
+        assert_eq!(crew_model("claude", true, "opus", None), "haiku");
+        assert_eq!(crew_model("pi", true, "glm-5", None), "glm-5");
+        assert_eq!(crew_model("codex", false, "gpt-5", None), "gpt-5");
+        assert_eq!(crew_model("claude", true, "opus", Some("sonnet")), "sonnet");
+        assert_eq!(crew_model("pi", true, "glm-5", Some(" ")), "glm-5", "a blank ask is none");
+    }
+
+    #[test]
+    fn a_desk_leads_member_is_over_time_from_ten_minutes_after_it_started() {
+        use super::{over_time, DESK_CREW_MS};
+        assert_eq!(DESK_CREW_MS, 600_000);
+        assert!(!over_time(1_000 + DESK_CREW_MS - 1, 1_000));
+        assert!(over_time(1_000 + DESK_CREW_MS, 1_000));
+        assert!(!over_time(500, 1_000), "a clock behind: not over");
+        assert!(!over_time(DESK_CREW_MS * 5, 0), "no start known: never");
+    }
+
+    #[test]
+    fn a_desk_leads_member_brief_says_read_only_short_report_and_the_desks_rule() {
+        let b = super::desk_brief("survey", "Desk", "Which files use parse()?", "Ask me before: deleting files.");
+        for part in ["crew member \"survey\" of the Desk lead \"Desk\"", "Which files use parse()?", "only read and report", "commits, merges, pushes, releases, deletes, installs, builds and tests", "the lead files an item", "about 10 minutes", "at most a few lines", "Ask me before: deleting files."] {
+            assert!(b.contains(part), "{part}: {b}");
+        }
+        assert!(!super::desk_brief("s", "D", "x", "").ends_with("\n\n"));
     }
 
     #[test]

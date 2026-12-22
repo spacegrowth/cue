@@ -72,9 +72,12 @@ fn a_message_needs_a_lead_that_hasnt_ended() {
 }
 
 #[test]
-fn a_desk_lead_is_told_to_only_dispatch_with_no_crew_and_isnt_sent_reviews() {
+fn a_desk_lead_is_told_to_only_dispatch_with_read_only_crew_and_isnt_sent_reviews() {
     let skill = crate::desk::LEAD_SKILL;
-    assert!(!skill.contains("-> me") && !skill.contains("crew") && skill.contains("ROUTE: #<id> -> new"), "{skill}");
+    assert!(!skill.contains("-> me") && skill.contains("You only dispatch") && skill.contains("ROUTE: #<id> -> new"), "{skill}");
+    // Its crew only for a read-only quick job (#1864), never its own subagents; the line's form is in the crew skill.
+    assert!(skill.contains("start teammates or subagents of your own") && skill.contains("changes nothing and takes under about 10 minutes") && skill.contains("goes to your crew (CREW:, desk:crew)"), "{skill}");
+    assert!(!skill.contains("CREW: <name>"), "the form is in desk:crew");
     assert!(skill.contains("Call a piece of work an item") && skill.contains("never a card"), "items, not cards, in titles (#679)");
     let w = World::new();
     let dir = super::team::repo(&w);

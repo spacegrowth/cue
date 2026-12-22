@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 404 |
 | Lock-graph edges | 81 |
 | Spawn sites | 111 |
-| External calls: fs / db / process / notify / login / socket | 777 / 567 / 89 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 778 / 567 / 89 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -638,7 +638,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (777)
+### fs (778)
 
 | In | Call | Times |
 |---|---|---|
@@ -853,6 +853,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/lead/checks.rs::builds_this_cue` | Path::exists | 1 |
 | `desk/hub/lead/checks.rs::builds_this_cue` | read_to_string | 1 |
 | `desk/hub/lead/checks.rs::note_installed` | metadata | 1 |
+| `desk/hub/lead/lead_guard.rs::in_work_tree` | Path::exists | 1 |
 | `desk/hub/lead/mod.rs::desk_start_here` | Path::is_dir | 1 |
 | `desk/hub/lead/mod.rs::desk_start_here` | canonicalize | 1 |
 | `desk/hub/lead/run.rs::Hub::loop_folder` | Path::is_dir | 1 |
@@ -1952,6 +1953,7 @@ Paths from the repo root; `cargo run -p xtask -- sizes` prints the lengths. Func
 
 | Function |  |  |
 |---|---|---|
+| `src-tauri/src/desk/hub/lead/lead_shell.rs::reads_pass_and_changes_are_named` | test |  |
 | `src-tauri/src/extensions.rs::git_read_runs_only_fixed_read_only_git_and_checks_every_argument` | test |  |
 | `src-tauri/src/hosted/compat_tests.rs::compat_a_two_part_request_becomes_a_team_of_two_on_its_own_and_one_is_committed` | test |  |
 | `src-tauri/src/hosted/machine_tests.rs::live_on_a_real_machine_claude_code_asks_runs_a_command_past_a_dropped_connection_and_is_picked_up_after_a_restart` | test |  |
@@ -1961,6 +1963,7 @@ Paths from the repo root; `cargo run -p xtask -- sizes` prints the lengths. Func
 | `src-tauri/src/logs/steps/tests/agents.rs::a_background_agent_sent_a_message_after_it_finished_is_at_work_again_until_it_reports_again` | test |  |
 | `src-tauri/src/logs/steps/tests/agents.rs::a_background_agent_shows_at_work_under_its_step_until_its_session_hears_it_finished` | test |  |
 | `src-tauri/src/machines/hooks/tests.rs::a_checked_tool_call_on_a_machine_waits_for_cue_or_is_stopped_once_cue_had_it` | test |  |
+| `src-tauri/src/testing/tests/crew_lines.rs::a_claude_desk_lead_starts_light_read_only_members_two_at_once_and_one_past_its_time_is_stopped` | test |  |
 | `src-tauri/src/testing/tests/desk_away.rs::away_mode_turns_on_tells_the_lead_has_no_end_time_and_turns_off` | test |  |
 | `src-tauri/src/testing/tests/desk_away.rs::each_away_stretch_is_kept_with_what_moved_the_calls_and_what_was_held` | test |  |
 | `src-tauri/src/testing/tests/desk_e2e/mod.rs::bug_1242_an_item_after_a_check_only_item_starts_once_that_one_is_done` | test |  |
@@ -1969,6 +1972,7 @@ Paths from the repo root; `cargo run -p xtask -- sizes` prints the lengths. Func
 | `src-tauri/src/testing/tests/desk_feed.rs::every_desk_change_names_you_to_the_lead` | test |  |
 | `src-tauri/src/testing/tests/desk_lands.rs::a_new_desk_saves_its_setting_first_and_its_lead_opens_with_how_it_runs` | test |  |
 | `src-tauri/src/testing/tests/desk_lands.rs::the_leads_change_to_any_desk_setting_applies_at_once` | test |  |
+| `src-tauri/src/testing/tests/desk_lead_guard.rs::a_lead_and_its_crew_hand_changes_off_and_only_the_user_turns_it_off` | test |  |
 | `src-tauri/src/testing/tests/desk_lead_lines.rs::every_lead_line_is_done_or_answered` | test |  |
 | `src-tauri/src/testing/tests/desk_loop.rs::a_check_that_fails_after_its_fix_landed_is_repeated_and_goes_to_a_fresh_review` | test |  |
 | `src-tauri/src/testing/tests/desk_pause.rs::a_paused_desk_holds_its_sessions_and_queue_and_resume_picks_them_up` | test |  |
