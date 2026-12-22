@@ -6,6 +6,9 @@ import { test, expect, openDesk } from "./cue.mjs";
 
 /** The mic's words as cue-listen sends them (terminal/dictation.rs's "dictation" event). */
 const hear = (page, p) => page.evaluate((p) => onDictation(p), p);
+/** What the lead gets after words hands-free sent (chat/handsfree.js HF_NOTE): no chat shows it. */
+const NOTE = "(Hands-free: I said this aloud and Cue wrote it down, so some words may be misheard. Read it for what I mean, and ask if it's unclear. Your reply is read aloud to me: keep what's to be heard short and plain.)";
+const noted = (t) => `${t}\n\n${NOTE}`;
 /** Settings → Voice → Hands-free with the Desk lead, turned on (off until then). */
 const handsFreeOn = async (page) => {
   await page.keyboard.press("Meta+,");
@@ -58,9 +61,15 @@ test("the headset listens through pauses, “send it to Cue” sends, the reply 
   // Ending with "send it to Cue" (as the recognizer writes it: capitals, a full stop) sends what came before it,
   // without those words; the mic is closed while the lead answers.
   await hear(page, { text: "what's left before the release, that's it. Send it to Cue." });
-  await cue.called("desk_send", { text: "what's left before the release, that's it." });
+  // The lead also gets a note that it was spoken (words may be misheard; the reply is read aloud).
+  await cue.called("desk_send", { text: noted("what's left before the release, that's it.") });
   await cue.called("dictate_stop");
-  await hear(page, { done: true });
+  // In the lead's chat: your words with a plain headset beside them, never the note.
+  const mine = page.locator(".dk-chat .cv-you").last();
+  await expect(mine).toContainText("what's left before the release, that's it.");
+  await expect(mine).not.toContainText("Hands-free:");
+  await expect(mine.locator(".cv-hf svg")).toHaveCount(1);
+  await expect(mine.locator(".cv-hf")).not.toHaveAttribute("title", /./);  await hear(page, { done: true });
   await expect(hf).toContainText("Waiting");
   // The lead's reply: read aloud, the pill outlined with how far, the line over the box says Reading.
   await cue.change((st) => {
@@ -94,7 +103,7 @@ test("the headset listens through pauses, “send it to Cue” sends, the reply 
   await expect.poll(async () => (await cue.calls("dictate_start")).length).toBe(starts + 1);
   // The next "send it to Cue" sends again (Cue written as Q), and hands-free goes on.
   await hear(page, { text: "OK send it to Q" });
-  await cue.called("desk_send", { text: "OK" });
+  await cue.called("desk_send", { text: noted("OK") });
   await expect(hf).toContainText("Waiting");
   await expect(hf).toHaveAttribute("aria-pressed", "true");
   // What it paused hasn't played again between replies.
@@ -104,6 +113,13 @@ test("the headset listens through pauses, “send it to Cue” sends, the reply 
   await expect(hf).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator(".hf-end")).toContainText("Hands-free ended · you tapped the headset");
   expect(await cue.calls("music_release")).toHaveLength(1);
+  // What you type and send yourself goes as it is: no note, no headset.
+  await box.fill("typed by hand");
+  await box.press("Enter");
+  await cue.called("desk_send", { text: "typed by hand" });
+  const typed = page.locator(".dk-chat .cv-you").last();
+  await expect(typed).toContainText("typed by hand");
+  await expect(typed.locator(".cv-hf")).toHaveCount(0);
 });
 
 test("a tap on the headset ends it, and nothing is sent (#1890)", async ({ page, cue }) => {
@@ -133,7 +149,7 @@ test("the mic stopping by itself mid-sentence listens on after what it heard; �
   await expect.poll(async () => (await cue.calls("dictate_start")).length).toBe(2);
   expect(await cue.calls("desk_send")).toHaveLength(0);
   await hear(page, { text: "and the 8 px one too, send it to cue" });
-  await cue.called("desk_send", { text: "tell 1886 to keep the gap and the 8 px one too" });
+  await cue.called("desk_send", { text: noted("tell 1886 to keep the gap and the 8 px one too") });
   await expect(hf).toContainText("Waiting");
 });
 
@@ -203,7 +219,7 @@ test("what you said before each pause stays, across two pauses, until “send it
   await expect(hf).toContainText("Listening");
   // A third start-over ending with the phrase sends all of it, the phrase left out.
   await hear(page, { text: "Send it to Cue." });
-  await cue.called("desk_send", { text: "What's left before the release And the loop gap Keep it at 12 px." });
+  await cue.called("desk_send", { text: noted("What's left before the release And the loop gap Keep it at 12 px.") });
 });
 
 test("the box's mic keeps what came before a pause too, and a whole text at the end isn't doubled (#1890)", async ({ page, cue }) => {

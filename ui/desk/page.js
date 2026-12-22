@@ -219,7 +219,7 @@ function deskChat(d) {
   // couldn't go: red, why, and Send again, as in a session's chat.
   const to = deskLeadName(d);
   const again = (p) => sendAgainBtn(`data-desk-act="lead_retry" data-id="${esc(d.project)}" data-at="${p.at}"`) + cancelUnsentBtn(`data-desk-act="lead_cancel" data-id="${esc(d.project)}" data-at="${esc(String(p.at))}"`);
-  const mine = pending.map((p) => ({ text: p.text, images: p.images, at: p.at, key: `p:${p.at}`, m: p.failed ? { st: "failed", why: esc(p.failed), acts: again(p), to } : { st: "sending", to } }));
+  const mine = pending.map((p) => ({ text: p.text, images: p.images, at: p.at, hf: !!p.hf, key: `p:${p.at}`, m: p.failed ? { st: "failed", why: esc(p.failed), acts: again(p), to } : { st: "sending", to } }));
   // The lead's own Desk lines drawn as lines, not raw text.
   // Ready to check and the lead's own moves aren't in its chat (#789): they're in Activity. A loop it drafted is yours to start.
   // After a hand-off (#792): the chat starts at its band, Show earlier over it (desk/earlier.js); its own start needs

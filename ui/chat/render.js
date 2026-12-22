@@ -619,14 +619,14 @@ function chatWaitRows(s, page, K) {
   return rows;
 }
 /** A message you sent that its thread doesn't show yet: sending, sent and how, kept in Cue till its turn ends, or not
- *  sent and why. `key`: its row's key in the chat. A page's own (`page.pending`, the Desk's box) brings its state as
- *  `o.m`, and may bring its head (`o.head`) and its pictures' line (`o.picsHtml`); else its head is the page's
- *  (youHeadOf), as the thread's copy of it will have. */
+ *  sent and why. `key`: its row's key in the chat. A page's own (`page.pending`, the Desk's box) brings its state as `o.m`,
+ *  and may bring its head (`o.head`) and its pictures' line (`o.picsHtml`); else its head is the page's (youHeadOf). */
 function outboxRow(o, s, key, page = null) {
   const pics = o.images?.length ? `<div class="thumbs">${o.images.map((im) => `<span class="thumb"><img src="${esc(im.data)}" alt=""/></span>`).join("")}</div>` : o.picsHtml || "";
   const hd = o.head ? { html: o.head, text: o.text } : youHeadOf(page, o);
   const words = hd ? hd.text : o.text;
-  const inner = `${words || hd ? `<div class="cv-you-text mg-text">${hd?.html || ""}${esc(words || "").replace(/\n/g, "<br>")}</div>` : ""}${pics}`, attrs = ` data-key="${esc(key)}"`;
+  const textHtml = words || hd ? `<div class="cv-you-text mg-text">${hd?.html || ""}${esc(words || "").replace(/\n/g, "<br>")}</div>` : "";   // sent hands-free: its headset from the start (thread.js yourBubble)
+  const inner = `${o.hf && textHtml ? `<div class="cv-you-row"><span class="cv-mic cv-hf" role="img" aria-label="Sent hands-free">${HEADSET_ICON}</span>${textHtml}</div>` : textHtml}${pics}`, attrs = ` data-key="${esc(key)}"`;
   // A "/model" line: Cue set the model, nothing went to the agent.
   if (!o.m && /^not sent: Model set to /.test(o.via || "")) return `<div class="cv-you mg-you"${attrs}>${inner}<div class="mg-f"><span class="mg-st">${esc(o.via.slice(10))}</span></div></div>`;
   const m = o.m ? o.m : !o.via ? withCancel({ st: "sending", note: esc(sendingMeta(o.sid)) }, o.sid, o.text, o.at) : /^kept in Cue/.test(o.via) ? { st: "held" }

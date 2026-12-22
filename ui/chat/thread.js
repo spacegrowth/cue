@@ -184,10 +184,11 @@ const DESK_BLOCK = /(^|\n)<desk ((?:[^\n">]|"[^"\n]*")*)>\n([\s\S]*?)\n<\/desk>(
 /** The Crew note Cue puts after your message to a hosted Claude lead (hub/team/out.rs `with_team`: TEAM_ON, TEAM_OFF,
  *  "at most N"): the agent gets it, your bubble never shows it (#1163). Every one goes: kept messages reach it as one. */
 const CREW_NOTE = /(^|\n)\n*\(Crew: (?:on\. Split this into its independent parts and hand each to its own named background teammate, as your team instructions say\.(?: At most \d+ teammates? at once\.)?|off\. Do this yourself: start no teammates\.|at most \d+ teammates? at once\.)\)[ \t]*(?=\n|$)/g;
-const deskSaid = (text) => String(text ?? "").replace(DESK_BLOCK, "$1").replace(CREW_NOTE, "$1").replace(/\n+$/, "");
+/** Hands-free's note after what it sent (chat/handsfree.js HF_NOTE) goes too: your message has a headset instead. */
+const deskSaid = (text) => String(text ?? "").replace(DESK_BLOCK, "$1").replace(CREW_NOTE, "$1").replace(HF_NOTE_RE, "$1").replace(/\n+$/, "");
 /** Message `e` as the chat shows it: your words without Cue's Desk blocks, which the lead still gets but no chat shows
- *  (#882: they happen behind the scenes). */
-const deskSaidE = (e) => (e.role === "you" ? { ...e, text: deskSaid(e.text) } : e);
+ *  (#882: they happen behind the scenes); `hf` when hands-free sent it. */
+const deskSaidE = (e) => (e.role === "you" ? { ...e, text: deskSaid(e.text), hf: !!e.hf || handsFreeSaid(e.text) } : e);
 /** The line Cue adds after what you said by voice for a session whose hook can't add it (talk.rs ASK). */
 const VOICE_ASK = /\n\n\(Voice: I'm listening, not reading\.[^\n]*\)$/;
 /** That line, word for word, as the agent got it (talk.rs ASK): shown when you open it under a voice message. */
@@ -195,7 +196,7 @@ const VOICE_ASK_LINE = "(Voice: I'm listening, not reading. Answer in one or two
 /** A message of yours as the chat shows it: said by voice (Cue added a line for the agent), and its words. */
 function yourWords(e) {
   const text = deskSaid(e.text), asked = VOICE_ASK.test(text);
-  return { voice: !!e.voice || asked, text: asked ? text.replace(VOICE_ASK, "") : text };
+  return { voice: !!e.voice || asked, hf: !!e.hf || handsFreeSaid(e.text), text: asked ? text.replace(VOICE_ASK, "") : text };
 }
 /** A small note under your message: "+ <label>", which opens to `line`, what Cue (or a prompt hook) added for the
  *  agent, word for word. `key` says which note is open (openAsks). */
@@ -210,8 +211,10 @@ function yourBubble(e, key, style = "", later = false, head = "") {
   const said = yourWords(e);
   const notes = (said.voice ? addedNote(key, `Cue ${later ? "will ask" : "asked"} for a short spoken answer`, VOICE_ASK_LINE) : "")
     + (e.status_ask ? addedNote(`${key}:status`, "Status list asked for", e.status_ask) : "");
-  const bubble = `<div class="cv-you-text mg-text"${style ? ` style="${style}"` : ""}>${head}${linkify(esc(said.text)).replace(/\n/g, "<br>")}${notes}</div>`;
-  return said.voice ? `<div class="cv-you-row"><span class="cv-mic" role="img" aria-label="Said by voice">${MIC_ICON}</span>${bubble}</div>` : bubble;
+  const bubbleHtml = `<div class="cv-you-text mg-text"${style ? ` style="${style}"` : ""}>${head}${linkify(esc(said.text)).replace(/\n/g, "<br>")}${notes}</div>`;
+  // Sent by hands-free (#1890): a plain headset beside it, as the mic is for a voice message.
+  if (said.hf) return `<div class="cv-you-row"><span class="cv-mic cv-hf" role="img" aria-label="Sent hands-free">${HEADSET_ICON}</span>${bubbleHtml}</div>`;
+  return said.voice ? `<div class="cv-you-row"><span class="cv-mic" role="img" aria-label="Said by voice">${MIC_ICON}</span>${bubbleHtml}</div>` : bubbleHtml;
 }
 // ---------- a message's state, the same words wherever it shows (#422) ----------
 /** The one line under a message you, the Desk lead or Cue passed on: a session's chat, the Desk lead's chat, an item's

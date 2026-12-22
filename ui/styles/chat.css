@@ -407,6 +407,7 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
 .cv-you-row { display: flex; align-items: flex-end; gap: 6px; max-width: 100%; min-width: 0; }
 .cv-mic { flex: none; display: inline-flex; color: var(--voice); margin-bottom: 7px; }
 .cv-mic svg { width: 14px; height: 14px; }
+.cv-mic.cv-hf { color: var(--muted); }   /* sent hands-free (#1890): a plain headset, no colour of its own */
 .cv-voice-note { border-top: 1px solid var(--line); margin-top: 7px; padding-top: 6px; font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--voice); }
 .cv-voice-ask { font: inherit; font-weight: 600; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
 .cv-voice-line { margin-top: 5px; color: var(--muted); line-height: 1.45; }

@@ -137,13 +137,32 @@ function hfSaidSend() {
   renderMain();
   handsFreeTick();
 }
-/** The box's own Send, as a click would: the Desk's lead box or the lead's chat box. */
+/** The box's own Send, as a click would: the Desk's lead box or the lead's chat box. The send it makes carries
+ *  HF_NOTE (box/send.js boxSend asks handsFreeNoted). */
 function hfSend(key) {
   const b = document.querySelector(`textarea[data-text="${CSS.escape(key)}"]`)?.closest(".composer")?.querySelector(".btn.send");
   if (!b || b.disabled) return false;
+  hfNoting = { key, at: now() };
   b.click();
   return true;
 }
+/** The note after what hands-free sends the lead: the lead gets it, no chat shows it (thread.js deskSaid), and your
+ *  message there has a headset instead. A change here goes to HF_NOTE_RE too. */
+const HF_NOTE = "(Hands-free: I said this aloud and Cue wrote it down, so some words may be misheard. Read it for what I mean, and ask if it's unclear. Your reply is read aloud to me: keep what's to be heard short and plain.)";
+/** HF_NOTE as it ends a message (every one: messages that reached a busy lead together come as one). */
+const HF_NOTE_RE = /(^|\n)\n*\(Hands-free: I said this aloud and Cue wrote it down, so some words may be misheard\. Read it for what I mean, and ask if it's unclear\. Your reply is read aloud to me: keep what's to be heard short and plain\.\)[ \t]*(?=\n|$)/g;
+let hfNoting = null;   // { key, at }: the box hands-free just pressed Send on; its send carries HF_NOTE
+/** What box `key` sends, `typed`, with HF_NOTE after it when hands-free pressed its Send just now (once, and only for
+ *  a few seconds: a send that didn't get that far leaves your next one alone). */
+function handsFreeNoted(key, typed) {
+  const n = hfNoting;
+  if (!key || n?.key !== key) return typed;
+  hfNoting = null;
+  if (now() - n.at > 3000) return typed;
+  return typed ? `${typed}\n\n${HF_NOTE}` : typed;
+}
+/** Whether your message's words `text`, as sent, came from hands-free (it has HF_NOTE). */
+const handsFreeSaid = (text) => { HF_NOTE_RE.lastIndex = 0; const r = HF_NOTE_RE.test(String(text ?? "")); HF_NOTE_RE.lastIndex = 0; return r; };
 /** Each redraw: the lead's new replies are read, one by one, when it isn't your turn to talk (or you've said nothing
  *  yet); a reply is read once it's whole (the lead has stopped, or wrote on after it). */
 function handsFreeTick() {

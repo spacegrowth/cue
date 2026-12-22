@@ -122,9 +122,14 @@ function boxSend(target, key, o) {
     if (r === false) return Promise.resolve({ stopped: true });
     if (typeof r === "string") typed = r;
   }
+  // Sent by hands-free (chat/handsfree.js): the lead also gets its note; what's shown and put back is your words.
+  const noted = own && typeof handsFreeNoted === "function" ? handsFreeNoted(key, typed) : typed;
+  const hf = noted !== typed;
+  typed = noted;
   const images = boxImages(kept);
   if (!text && !images.length && !o.empty) return Promise.resolve({ empty: true });
   const entry = o.pending ? o.pending(text, images) : null;
+  if (hf && entry && typeof entry === "object") entry.hf = true;   // its Sending row has the headset too
   const clear = own ? o.clear || "now" : "never";
   if (clear === "now") delete drafts[key];
   if (o.draw) o.draw(entry); else renderMain();

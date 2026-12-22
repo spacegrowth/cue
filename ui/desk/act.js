@@ -150,7 +150,8 @@ async function deskSendLead(to, key, text, sendNow = false) {
       pend = it && t ? deskPend(it.id, t, "lead", 0, { key, lead: mine }) : null;
       return mine;
     },
-    call: (t, images, mine) => invoke("desk_send", { project, text: mine.text, images, ...(sendNow ? { now: true } : {}) }),
+    // `t`, not mine.text: as sent, with hands-free's note when it sent it (box/send.js); the chat shows mine.text.
+    call: (t, images, mine) => invoke("desk_send", { project, text: mine.hf ? `${it ? `About #${it.id} (${it.title}): ` : ""}${t}` : mine.text, images, ...(sendNow ? { now: true } : {}) }),
     sent: (r, mine) => {
       mine.sent = now();
       if (it) { toast(`Sent to ${deskLeadName(deskOf(project)) || "the lead"}`); if (text) deskWrote(it.id, "wrote_lead", text); }
@@ -275,7 +276,7 @@ async function deskLeadRetry(m) {
   // Its own words as they first went (the box isn't touched).
   await boxSend({}, null, {
     text: m.text, images: m.images || [],
-    call: () => invoke("desk_send", { project: m.project, text: m.text, images: m.images || [] }),
+    call: () => invoke("desk_send", { project: m.project, text: m.hf ? `${m.text}\n\n${HF_NOTE}` : m.text, images: m.images || [] }),
     sent: () => { m.sent = now(); if (pend) deskWrote(pend[0], "wrote_lead", pend[1].text); renderMain(); },
     failed: (e) => { m.failed = e; if (pend) pend[1].failed = e; renderMain(); return true; },
   });
