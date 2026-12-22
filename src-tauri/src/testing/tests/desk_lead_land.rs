@@ -154,7 +154,8 @@ fn a_session_that_says_its_finished_without_done_is_asked_once_then_the_lead_is_
 }
 
 /// A turn that ends saying it waits, with nothing of its own running and nobody asked: the item shows that wait (not
-/// stopped), and the lead hears why it may sit there and what moves it on.
+/// stopped). Waiting on its own build, its holder is told once to carry on (#1913); still sitting on it after that,
+/// the lead hears why it may sit there and what moves it on.
 #[test]
 fn a_wait_on_nothing_that_runs_is_shown_to_the_lead() {
     let w = World::new();
@@ -164,7 +165,14 @@ fn a_wait_on_nothing_that_runs_is_shown_to_the_lead() {
     w.advance(1000);
     w.settle();
     let it = item(&w, &project, "Header jumps");
-    assert_eq!((it["waiting"].as_str(), it["stopped"].as_bool()), (Some("Waiting for the build to finish."), None), "{it}");
+    assert_eq!((it["state"].as_str(), it["waiting"].as_str(), it["stopped"].as_bool()), (Some("working"), Some("Waiting for the build to finish."), None), "{it}");
+    let carry = crate::desk::hub::stall::stall::carry_on_words(&id, "Waiting for the build to finish.");
+    assert!(sent_to(&w, &h).contains(&carry), "holder told to carry on: {:?}", sent_to(&w, &h));
+    assert!(sent_to(&w, &lead).iter().all(|t| !t.contains("waits on nothing that runs")), "not the lead's yet");
+    ends(&w, &h, "Part of it is in.\nWaiting for the build to finish.");
+    w.advance(1000);
+    w.settle();
+    assert_eq!(sent_to(&w, &h).iter().filter(|t| **t == carry).count(), 1, "told once");
     let told = sent_to(&w, &lead).into_iter().find(|t| t.contains(&format!("#{id} (Header jumps) waits on nothing that runs")));
     let told = told.unwrap_or_else(|| panic!("lead told: {:?}", sent_to(&w, &lead)));
     assert!(told.contains(&format!("LAND: #{id}")) && told.contains("Waiting for the build to finish."), "{told}");

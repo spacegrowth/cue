@@ -166,3 +166,32 @@ fn every_stop_goes_to_the_lead_and_none_waits_on_you() {
     assert_eq!(told(), 2);
     assert_ne!(item(&desk(&w, &project), "Header")["state"], "needs_you");
 }
+
+/// #1913: a holder whose turn ends waiting on its own build or install, nothing of it running, isn't asking you, even
+/// with "your iPhone" in the line: its item stays at work showing that wait, and the holder is told once to carry on.
+/// A line that really asks you something still waits on you.
+#[test]
+fn a_turn_that_waits_on_its_own_build_is_working_and_told_to_carry_on_not_asking_you() {
+    for line in [
+        "Waiting for the build and install to finish.",
+        "The build is still going.",
+        "Waiting for the build and install to finish on your iPhone.",
+    ] {
+        let w = World::new();
+        let (h, project, l, id) = routed(&w);
+        turn(&w, &h, "Header", &format!("Started the iPhone build.\n\n{line}"));
+        let it = item(&desk(&w, &project), "Header").clone();
+        assert_eq!((it["state"].as_str(), it["stopped"].as_bool(), it["waiting"].as_str()), (Some("working"), None, Some(line)), "{line}: {it}");
+        assert!(it["asks"].is_null(), "{line}: asks nothing: {it}");
+        let carry = crate::desk::hub::stall::stall::carry_on_words(&id, line);
+        assert!(sent_to(&w, &h).contains(&carry), "{line}: told to carry on: {:?}", sent_to(&w, &h));
+        assert!(sent_to(&w, &l).iter().all(|t| !t.contains("asks the owner") && !t.contains(") stopped")), "{line}: {:?}", sent_to(&w, &l));
+    }
+    let w = World::new();
+    let (h, project, _, id) = routed(&w);
+    let ask = "Unlock your iPhone and keep it on the Home Screen so the install can finish?";
+    turn(&w, &h, "Header", &format!("The build is done.\n\n{ask}"));
+    let it = item(&desk(&w, &project), "Header").clone();
+    assert_eq!((it["state"].as_str(), it["latest"].as_str()), (Some("needs_you"), Some(ask)), "{it}");
+    assert!(!sent_to(&w, &h).contains(&crate::desk::hub::stall::stall::carry_on_words(&id, ask)));
+}

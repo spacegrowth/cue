@@ -168,6 +168,14 @@ fn says_whats_left(text: &str) -> bool {
     ["what's left", "left to do", "still to do", "remaining:", "not done yet", "blocked on", "waiting on", "waits on", "waiting for", "waits for"].iter().any(|w| t.contains(w))
 }
 
+/// What Cue tells a holder whose turn ended waiting on its own work (`wait`: "Waiting for the build to finish") with
+/// nothing of it still running (#1913): nothing will wake it, so it carries on.
+pub(crate) fn carry_on_words(id: &str, wait: &str) -> String {
+    format!(
+        "You ended your turn on #{id} saying \"{wait}\", but nothing you started is still running, so nothing will wake you. Carry on: check the build or test run yourself and finish #{id} (DONE: #{id} when it is), or say what's left"
+    )
+}
+
 /// What Cue asks a holder whose turn said its item is finished in words, with no DONE line (#1882).
 pub(crate) fn finished_words(id: &str) -> String {
     format!("You said #{id} is finished, but wrote no DONE line, so it stays in Working. Write DONE: #{id} on a line of its own (with its branch and commit), or say what's left")
@@ -197,7 +205,9 @@ pub(crate) fn says_finished(text: &str) -> bool {
 pub(crate) fn waits_line(text: &str) -> Option<String> {
     const WAITS: [&str; 8] = ["waiting on", "waits on", "waiting for", "waits for", "wait for", "blocked on", "blocked by", "once the"];
     const WORK: [&str; 10] = ["build", "test", "compil", "check", "install", "helper", "agent", "teammate", "review", "commit"];
-    const RUNS: [&str; 13] = ["started", "is running", "are running", "still running", "in progress", "under way", "underway", "kicked off", "compiling", "still building", "to finish", "finishes", "lands"];
+    const RUNS: [&str; 14] = [
+        "started", "is running", "are running", "still running", "in progress", "under way", "underway", "kicked off", "compiling", "still building", "still going", "to finish", "finishes", "lands",
+    ];
     let lines: Vec<&str> = text
         .lines()
         .map(str::trim)
@@ -242,15 +252,9 @@ pub(crate) fn question_for_you(text: &str) -> Option<String> {
         }
     }
     // Its last line says it waits on you (#511: only its last line, as the question is; a line before it, a list of
-    // what its teammates do, isn't what it ends on). "Waiting on you" mid-line is Cue's list of that name, not you.
-    if let Some(w) = waits_line(last) {
-        let at = w.chars().next().map_or(0, char::len_utf8);
-        let t = format!("{}{}", &w[..at], w[at..].replace("Waiting on you", "")).to_lowercase().replace('\u{2019}', "'");
-        if ["for your ", "on your ", "for you ", "on you ", "for you.", "on you.", "for you to", "until you "].iter().any(|y| t.contains(y)) {
-            return Some(w);
-        }
-    }
-    // Or it waits on you in other plain words (#1846): "Let me know which you want.", "Your call."
+    // what its teammates do, isn't what it ends on): "Waiting for your pick", or in other plain words (#1846): "Let me
+    // know which you want.", "Your call." Only what it waits for counts (#1913): "Waiting for the build to finish on
+    // your iPhone" waits on the build, though "your" is in it.
     super::plain_wait::waits_on_you(last, crate::owner::first_name().as_deref()).then(|| plain_line(last))
 }
 
@@ -416,12 +420,14 @@ pub(crate) fn stalls_asked(st: &mut Store, sid: &str, text: &str, on: &[String],
     let said_waits = waits_line(text).filter(|_| !finished);
     // It says it waits, but nothing it started runs on and it asked nobody (#1882): nothing will wake it.
     let idle_wait = said_waits.is_some() && !running && !busy && asked_lead().is_none();
+    // What it waits on is its own work, a build or its tests (#1913): it should carry on with it, not sit.
+    let own_work = said_waits.as_deref().is_some_and(super::plain_wait::waits_on_work);
     let waits = said_waits.or_else(asked_lead);
     let mut ask = Vec::new();
     // Its turn asks you something (#475): each item still at work with it waits on you with that, through its later
     // turns, until you answer (`DeskItem::asks`). A card it asks with is shown as itself.
     let yours = if ask_of(st, &h).is_none() && !finished { question_for_you(text) } else { None };
-    let turn = Turn { sid, text, h, yours, waits, running, left, busy, asks, finished, idle_wait };
+    let turn = Turn { sid, text, h, yours, waits, running, left, busy, asks, finished, idle_wait, own_work };
     for (id, updated) in still {
         if stall_held(st, &turn, &id, updated, now, fx) {
             continue;
@@ -456,6 +462,8 @@ struct Turn<'a> {
     finished: bool,
     /// It says it waits on something, with nothing of its own running and nobody asked (#1882).
     idle_wait: bool,
+    /// What it says it waits on is its own work: a build, its tests, an install (#1913).
+    own_work: bool,
 }
 
 /// Item `id` (changed at `updated`), still at work after `turn`: true when it waits on you, or is the lead's to
@@ -509,9 +517,17 @@ fn stall_settled(st: &mut Store, turn: &Turn, id: &str, updated: u64, now: u64, 
     // "Done?", and the lead isn't told (#249, #435). A copy that comes wakes it (desk/hub/landing/trees.rs).
     if turn.waits.is_some() || turn.running || st.desk.item(id).is_some_and(in_line) {
         st.desk.run.left_said.insert(id.to_string(), (sid.to_string(), updated));
+        let idle = turn.idle_wait && !turn.asks && !st.desk.item(id).is_some_and(in_line);
+        // Waiting on its own build or tests with nothing of it running (#1913): told once to carry on with that work;
+        // still sitting on it after that, the lead hears of it as below.
+        let carried = st.desk.run.nudged.get(id).is_some_and(|(by, at)| by == sid && *at == updated);
+        if idle && turn.own_work && !carried {
+            st.desk.run.nudged.insert(id.to_string(), (sid.to_string(), updated));
+            return Some(carry_on_words(id, turn.waits.as_deref().unwrap_or("")));
+        }
         st.desk.run.nudged.remove(id);
         // Waiting on nothing that runs (#1882): the item still shows its wait, and the lead hears why it may sit there.
-        if turn.idle_wait && !turn.asks && !st.desk.item(id).is_some_and(in_line) {
+        if idle {
             waits_to_lead(st, sid, id, now, fx);
         }
         return None;
