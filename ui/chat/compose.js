@@ -28,8 +28,22 @@ function onDictation(p) {
   if (p.done) { dictating = null; renderMain(); if (hf) handsFreeMicDone(); return; }
   if (p.text == null || !dictating) return;
   const { key, base } = dictating;
-  setBox(key, base ? `${base} ${p.text}` : p.text);
+  const said = dictationSaid(dictating, p.text);
+  setBox(key, base ? `${base} ${said}` : said);
   if (dictating.hf) handsFreeHeard();
+}
+/** Everything said since the mic started, from the recognizer's text `t`. Each update is its whole text so far, but
+ *  after a pause Apple's starts over with only the words since it (#1890: what came before a gap was lost): an update
+ *  that doesn't go on from the last one (another first word, or much shorter) keeps the last as said and adds after
+ *  it. One that goes on from the very start (a whole text again at the end, as NVIDIA's gives) takes all their place. */
+function dictationSaid(d, t) {
+  const words = (s) => String(s || "").toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+  const goesOn = (a, b) => { const x = words(a), y = words(b); return !x.length || (y[0] === x[0] && y.length >= x.length - 2); };
+  d.segs ||= [];
+  if (d.last == null || goesOn(d.last, t)) d.last = t;
+  else if (d.segs.length && goesOn([...d.segs, d.last].join(" "), t)) { d.segs = []; d.last = t; }
+  else { d.segs.push(d.last); d.last = t; }
+  return [...d.segs, d.last].filter((s) => s.trim()).join(" ");
 }
 /** A text box's words, kept as its draft and put in the box in place (no full redraw), caret at the end. */
 function setBox(key, text) {

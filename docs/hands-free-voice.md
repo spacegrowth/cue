@@ -44,14 +44,20 @@ the reply window) and talk_tests (picking by name, the switch).
 "Hey Cue" is gone from Settings → Voice, and Cue turns a saved one off when it starts. Hands-free is now a headset at
 the right end of the "To the Desk lead" line over the lead's box (ui/chat/handsfree.js), shown only once Settings →
 Voice → Hands-free with the Desk lead is on (off by default). On, it reads each reply of the lead aloud, then listens:
-your words come into the box, and it keeps listening through any pauses. Ending what you say with "that's all" sends
-what came before it (without those words); then the reply is read and it listens again. "That's all" alone sends
+your words come into the box, and it keeps listening through any pauses. Ending what you say with "send it to Cue" sends
+what came before it (without those words); then the reply is read and it listens again. "Send it to Cue" alone sends
 nothing. A tap on the headset or a minute with nothing said ends it, with a "Hands-free ended" line in the chat. It
 never listens while it reads. Holding right ⇧ stays as it was.
 
-**Why "that's all" and not a pause.** The first build sent after a 1.5 s pause; the words were asked for instead, so
+**Why "send it to Cue" and not a pause.** The first build sent after a 1.5 s pause; words were asked for instead, so
 a pause to think never sends half a thought. If the mic stops by itself mid-sentence, it starts again after what it
-has, and "that's all" later sends it all.
+has, and "send it to Cue" later sends it all.
+
+**Why not "that's all".** The next build sent on "that's all", and it didn't send: "that's it", said naturally, wasn't
+the phrase, and the match also missed the recognizer's own writing of it: a curly apostrophe (That’s all) or a question
+mark or comma after it. "Send it to Cue" is hard to say by accident and is matched however the recognizer writes it:
+any case, its punctuation and quotes around or after it, and Cue as Q, queue, cu, kew, que or Cue's. Only at the end
+of what you said: "send it to Cue and also…" keeps listening. Your own full stop before it stays in what's sent.
 
 **Sound playing meanwhile.** Music or a video is paused through Now Playing from the moment it's turned on until it
 ends (as Listen does for one reply), not just while a reply is read, and Cue never listens while it reads, so its own
@@ -65,8 +71,8 @@ on, else cue-listen), which is known to work.
 
 **Checking it with sound on** (needs a Mac with speakers; tests can't play sound): turn hands-free on in Settings →
 Voice, start a video with talking in a browser tab and leave it playing, tap the headset, say "what's left", wait a
-few seconds, then say "that's all". Expect the video to pause, nothing to be sent during the wait, and "what's left"
-to be sent to the lead after "that's all"; its reply is read out, then the headset says Listening again. Tap the
+few seconds, then say "send it to Cue". Expect the video to pause, nothing to be sent during the wait, and "what's
+left" to be sent to the lead after "send it to Cue"; its reply is read out, then the headset says Listening again. Tap the
 headset: the video plays again. The UI test (tests/ui/specs/desk-handsfree.spec.mjs) covers the window's part: the
-box's own mic started as its button starts it, a pause sending nothing, "that's all" sending what came before it and
-going on, a mic that stops by itself, what's playing held for the whole time.
+box's own mic started as its button starts it, a pause sending nothing, "send it to Cue" sending what came before it and
+going on, the phrase found with the recognizer's punctuation, apostrophes and spellings, a mic that stops by itself, what's playing held for the whole time.

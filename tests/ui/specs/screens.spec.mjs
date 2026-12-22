@@ -48,6 +48,22 @@ const deskLayout = async (page) => {
   await page.locator('.dkn-card .dkn-row[data-desk-item="d3"] .dkn-ks .cur').waitFor();
 };
 /** The new layout drawn: its sessions, Items' card, Up next and Done today. */
+/** Hands-free on the Desk lead's line (#1890), reading the lead's reply: the outlined "Reading 2/3" pill with its bars,
+ *  "Reading" over the box. Turned on in Settings, the headset tapped, a reply come in, its first sentence said. */
+const handsFreeReading = async (page) => {
+  await openDesk(page);
+  await page.evaluate(() => invoke("set_setting", { key: "voice.hands_free", value: true }));
+  await page.locator(".field-lead [data-hf]").waitFor();
+  await page.locator(".field-lead [data-hf]").click();
+  await page.evaluate(() => {
+    const s = CueBridge.world.state.sessions.find((x) => x.session_id === "lead");
+    s.thread.push({ role: "agent", text: "Two items are still going. One asks you about the gap. Everything else is ready.", at_ms: Date.now() });
+    Object.assign(s, { state: "idle", doing: "" });
+    CueBridge.emit("state", CueBridge.world.snapshot());
+  });
+  await page.locator(".field-lead .hf-read").waitFor();
+  await page.evaluate(() => listenUtter.onend());
+};
 const deskLayoutDrawn = async (p) => { await p.locator(".dk-c .dkn-side").waitFor(); await p.locator(".dk-c .dkn-card .dkn-row").first().waitFor(); await p.locator('.dk-c [data-dkn-drawer="done"]').waitFor(); };
 
 /** name → { scenario, flags, viewport, setup(page): what to open, done(page): what's on screen once it's drawn } */
@@ -245,6 +261,8 @@ const SCREENS = {
     },
     done: (p) => p.locator('.dk-moves .mg[data-mg="check"] .mg-ans').waitFor(),
   },
+  "desk-handsfree-reading": { scenario: "desk", setup: handsFreeReading, done: (p) => expect(p.locator(".field-lead .hf-read")).toContainText("Reading 2/3") },
+  "desk-handsfree-reading-dark": { scenario: "desk", setup: async (p) => { await p.emulateMedia({ colorScheme: "dark" }); await handsFreeReading(p); }, done: (p) => expect(p.locator(".field-lead .hf-read")).toContainText("Reading 2/3") },
   "desk-layout-narrowest-dark": { scenario: "desk", viewport: NARROWEST, setup: async (p) => { await p.emulateMedia({ colorScheme: "dark" }); await deskLayout(p); }, done: deskLayoutDrawn },
 };
 

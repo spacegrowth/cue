@@ -1,7 +1,7 @@
 // Cue UI chat — Hands-free with the Desk lead (#1890, option A of #1888): a headset at the right end of the "To the
 // Desk lead" line over the lead's box (box/markup.js leadLineHtml). On, it reads each reply of the lead aloud
 // (Listen, chat/listen.js), then listens: what you say comes into the box as the mic does (chat/compose.js
-// dictation), through any pauses, and ending what you say with "that's all" sends it (without those words); then the
+// dictation), through any pauses, and ending what you say with "send it to Cue" sends it (without those words); then the
 // reply is read and it listens again. A tap on the headset, or a minute with nothing said, ends it, with a quiet
 // "Hands-free ended" line in the lead's chat. It never listens while it reads. Off, the headset alone.
 // Holding right ⇧ to talk (voice/talk.rs, cue-voice) is a thing of its own and stays as it was.
@@ -9,13 +9,22 @@ let handsFree = null;   // { sid, key, phase: "listen" | "read" | "wait", since,
 const hfEnds = new Map();   // the lead's session → [{ at, why }]: its "Hands-free ended" lines, while the window is open
 // "That's all" heard at the end: sent once the recognizer has had a moment to settle its last words.
 const HF_SETTLE_MS = 700, HF_QUIET_MS = 60000;
-const HF_DONE = /[\s,.;:!-]*\b(?:that'?s|that is) all\b[\s.!]*$/i;
+/** What you said before "send it to Cue" at its end, however the recognizer wrote it: any case, its punctuation and
+ *  quotes around or after it ("Send it to Cue.", "send it to cue?"), and Cue as it may spell it (Q, queue, cu, kew,
+ *  que, cue's); null when it doesn't end so. "" when that's all there was. */
+function hfBeforeSend(said) {
+  const t = String(said || "").replace(/[\s.,;:!?…"'’”)\]-]+$/u, "");
+  // What separates it from your words is left out, but not your own sentence's end (". Send it to Cue" keeps the ".").
+  const m = /(?:^|[\s,;:—–"“‘'-]+)send\s+it\s+to\s+(?:cue|cue['’]s|q|queue|kew|que|cu)$/iu.exec(t);
+  return m ? t.slice(0, m.index).replace(/[\s,;:—–"“‘'-]+$/u, "").trim() : null;
+}
+const hfSaysSend = (said) => hfBeforeSend(said) != null;
 const HEADSET_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="7" rx="1.5"/><rect x="17" y="14" width="4" height="7" rx="1.5"/></svg>`;
 
 /** Settings → Voice → Hands-free (voice.hands_free): off until turned on; off, there's no headset. Only in Cue's main
  *  window, not the notch panel (body.mini). */
 const handsFreeAllowed = () => state.settings?.voice?.hands_free === true && !document.body?.classList.contains("mini");
-const HF_ABOUT = "A headset at the right end of the “To the Desk lead” line. On, Cue reads each reply of the lead aloud, then listens: end what you say with “that's all” to send it, and it reads the reply and listens again. A tap on the headset, or a minute with nothing said, ends it. Music and videos are paused while it's on. New: it may not be perfect yet.";
+const HF_ABOUT = "A headset at the right end of the “To the Desk lead” line. On, Cue reads each reply of the lead aloud, then listens: end what you say with “send it to Cue” to send it, and it reads the reply and listens again. A tap on the headset, or a minute with nothing said, ends it. Music and videos are paused while it's on. New: it may not be perfect yet.";
 function handsFreeSettingsHtml() {
   const rowHtml = setRow("Hands-free with the Desk lead", HF_ABOUT, toggle("voice.hands_free", handsFreeAllowed()));
   return `<div class="set-group">Hands-free</div>${rowHtml}`;
@@ -28,7 +37,9 @@ function handsFreeBtnHtml(key) {
   if (!h) return `<button class="hf-btn" data-hf="${esc(key)}" aria-pressed="false" aria-label="Hands-free: read the lead's replies aloud and listen for yours">${HEADSET_ICON}</button>`;
   const l = listening, reading = h.phase === "read" && l, of = reading && l.n ? [Math.min(l.i + 1, l.n), l.n].join("/") : "";
   const whatHtml = h.phase === "listen" ? "Listening" : reading ? `Reading <span data-hf-of="1">${esc(of)}</span>` : "Waiting";
-  const barsHtml = h.phase === "listen" ? `<span class="hf-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>` : "";
+  // Bars while it listens, and while it reads (moving as it speaks, still while paused): the pill is alive both ways,
+  // solid for listening, outlined for reading. The Mac's speech gives no level to follow, so they move as speech plays.
+  const barsHtml = h.phase === "listen" || reading ? `<span class="hf-bars${reading && !l.playing ? " still" : ""}" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>` : "";
   return `<button class="hf-btn hf-on hf-${h.phase === "listen" ? "listen" : "read"}" data-hf="${esc(key)}" aria-pressed="true" aria-label="Hands-free is on. End hands-free">${HEADSET_ICON}<span class="hf-what">${whatHtml}</span>${barsHtml}</button>`;
 }
 /** A tap on the headset: on, or ended. */
@@ -83,7 +94,7 @@ function hfMicOff() {
   clearTimeout(h.pauseT); clearTimeout(h.quietT);
   if (h.mic) { h.mic = false; endDictation(h.key); }
 }
-/** The mic's words came (chat/compose.js onDictation): ending in "that's all", they're sent in a moment (unless more
+/** The mic's words came (chat/compose.js onDictation): ending in "send it to Cue", they're sent in a moment (unless more
  *  comes); any pause otherwise just waits. New words start the minute again. */
 function handsFreeHeard() {
   const h = handsFree;
@@ -93,7 +104,7 @@ function handsFreeHeard() {
   if (said === h.heard) return;
   h.heard = said;
   clearTimeout(h.pauseT); clearTimeout(h.quietT);
-  if (HF_DONE.test(said.trim())) h.pauseT = setTimeout(hfSaidAll, HF_SETTLE_MS);
+  if (hfSaysSend(said)) h.pauseT = setTimeout(hfSaidSend, HF_SETTLE_MS);
   h.quietT = setTimeout(() => handsFreeEnd("a minute with nothing said"), HF_QUIET_MS);
 }
 /** The mic's helper quit (it was told to, or stopped by itself): listening again if it's still its turn. */
@@ -104,18 +115,18 @@ function handsFreeMicDone(error) {
   const own = h.mic;
   h.mic = h.micBusy = false;
   if (h.phase !== "listen") return;
-  // Stopped by itself right after "that's all": that's sent. Mid-sentence: it listens on, after what it has.
-  if (own && HF_DONE.test(draft(h.key).text.trim())) return hfSaidAll();
+  // Stopped by itself right after "send it to Cue": that's sent. Mid-sentence: it listens on, after what it has.
+  if (own && hfSaysSend(draft(h.key).text)) return hfSaidSend();
   hfMicOn();
 }
-/** "That's all" ended what you said: what came before it is sent (those words left out), and hands-free goes on: the
- *  reply is read, then it listens again. "That's all" alone sends nothing and it listens on. */
-function hfSaidAll() {
+/** "Send it to Cue" ended what you said: what came before it is sent (those words left out), and hands-free goes on:
+ *  the reply is read, then it listens again. "Send it to Cue" alone sends nothing and it listens on. */
+function hfSaidSend() {
   const h = handsFree;
   if (!h || h.phase !== "listen") return;
   const said = draft(h.key).text.trim();
-  if (!HF_DONE.test(said)) return;
-  const text = said.replace(HF_DONE, "").trim();
+  const text = hfBeforeSend(said);
+  if (text == null) return;
   hfMicOff();
   h.heard = "";
   setBox(h.key, text);
