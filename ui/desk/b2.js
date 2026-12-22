@@ -1,14 +1,69 @@
-// Cue UI desk — parts first made for B2 of #652 (#666) that the Desk's layout (desk/c.js) still uses: where an item
-// stands in a few words (deskB2Status), Done today's list, the folded groups, and Desk settings. The strip that sat
-// over the lead's chat (how many wait on you, a chip each, Check) is gone (#1895): Items and Needs you list them.
-// styles/desk-b2.css. Loaded before desk/c.js (index.html, mini.html).
+// Cue UI desk — parts first made for B2 of #652 (#666) that the Desk's layout (desk/c.js) still uses: the strip over
+// the lead's chat when its panel is hidden (Now and Waits on you; the Working pill unfolds the sessions at work in
+// place, a line each), where an item stands in a few words (deskB2Status), Done today's list, the folded groups, and
+// Desk settings. styles/desk-b2.css. Loaded before desk/c.js (index.html, mini.html).
+
+/** The Working pill in the strip is unfolded. */
+let deskB2Unfold = false;
+const DESK_B2_CARET = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
 
 /** Desk `d`'s open items, as the lead's line and the All tab count them. */
 const deskB2Open = (d) => (d?.items || []).filter((i) => i.state !== "done" && i.state !== "dropped").length;
+/** How many wait on you on Desk `d`, the same in the strip's words and on the Waits on you tab: what that tab lists (its
+ *  questions, what's ready to check, the steps and asks held while away) and the lead's own ask. */
+function deskB2WaitN(d, taskApprovals) {
+  const g = deskGroups(d.project, taskApprovals), ask = deskLeadEnded(d) ? null : deskLeadAsk(d);
+  return g.asks.length + g.check.length + deskAwayWaiting(d, taskApprovals).n + (ask ? 1 : 0);
+}
 /** Desk `d`'s finished items done today: the Done today tab's rows and its count. */
 const deskB2DoneToday = (d) => deskDoneList(d).filter(deskDoneToday);
 /** The way back to the list: "Items 40". */
 const deskB2ItemsWord = (d) => `Items ${deskB2Open(d)}`;
+/** "a", "a and b", "a, b and c". */
+const deskB2Names = (ns) => (ns.length < 2 ? ns.join("") : `${ns.slice(0, -1).join(", ")} and ${ns.at(-1)}`);
+
+// ---------- the strip over the lead's chat ----------
+
+/** Now or Waits on you, one of them (#666, so the strip never runs out of room): while anything waits on you, how many,
+ *  a chip per item (the first 5, +N › for the rest) and Check on the first; with nothing waiting, the Working pill,
+ *  unfolding a line per session at work and who else waits on you or has work queued. */
+function deskB2Strip(d, waits, working, ask, taskApprovals) {
+  const n = deskB2WaitN(d, taskApprovals);
+  if (n || ask || waits.length) {
+    const shown = waits.slice(0, ask ? 4 : 5);
+    const words = `<span class="dk2b-wn">${n} wait${n === 1 ? "s" : ""} on you</span>`;
+    const lead = ask ? `<button class="dk2b-chip ask" data-desk-tab="lead">${esc(deskLeadName(d))} asks</button>` : "";
+    const chips = shown.map((i) => `<button class="dk2b-chip" data-desk-chk-item="${esc(i.id)}">#${esc(i.id)}</button>`).join("");
+    const more = waits.length > shown.length ? `<button class="dk2b-more" data-desk2b-tab="you">+${waits.length - shown.length} ›</button>` : "";
+    const check = waits.length ? `<button class="btn small primary dk2b-check" data-desk-chk-item="${esc(waits[0].id)}">Check #${esc(waits[0].id)}</button>` : "";
+    return `<section class="dk2b-strip"><div class="dk2b-sr">${words}<span class="dk2b-chips">${lead}${chips}</span>${more}${check}</div></section>`;
+  }
+  const pill = `<button class="dk2b-work${deskB2Unfold ? " on" : ""}" data-desk2b-work aria-expanded="${deskB2Unfold}"><i class="dk2b-wdot" aria-hidden="true"></i>Working ${working.length}${DESK_B2_CARET}</button>`;
+  return `<section class="dk2b-strip${deskB2Unfold ? " open" : ""}"><div class="dk2b-sr">${pill}</div>${deskB2Unfold ? deskB2Working(d, working) : ""}</section>`;
+}
+/** The unfolded Working list: a line per session at work (its name, its item, what it's running and since when, the
+ *  item's steps); a click opens its item on the right (its chat when it holds none). Then a line naming the sessions
+ *  that wait on you or have work queued, and All N sessions. */
+function deskB2Working(d, working) {
+  const o = deskOpen;
+  const rows = working.map(({ sid, name, on }) => {
+    const s = sessionOf(sid);
+    const doing = s?.compacting_ms ? "Compacting…" : s?.running ? `Running: ${s.running}` : s?.doing || "Thinking…";
+    const at = s?.compacting_ms || s?.doing_ms || s?.since_ms || 0;
+    const lit = on ? o?.kind === "item" && deskIdIs(on, o.id) : o?.kind === "chat" && o.sid === sid;
+    const go = on ? `data-desk-chk-item="${esc(on.id)}"` : deskChatAttrs(sid, d);
+    const step = on && on.state !== "done" ? Math.max(0, deskProgAt(on)) + 1 : 0;
+    return `<button class="dk2b-wrow${lit ? " on" : ""}" ${go} data-desk2b-sid="${esc(sid)}"><i class="dk2b-wdot" aria-hidden="true"></i><b class="dk2b-wnm">${esc(name)}</b><span class="dk2b-wid">${on ? `#${esc(on.id)}` : ""}</span><span class="dk2b-wdo">${esc(doing)}${at ? ` · <span data-ago="${at}">${ago(at)}</span>` : ""}</span>${on ? deskB2Track(on) : "<span></span>"}<span class="dk2b-wst">${step ? `${step}/6` : ""}</span></button>`;
+  }).join("");
+  // Who else: the sessions whose items wait on you, and those with an item queued for them.
+  const waitNames = [...new Set(d.items.filter(deskWaits).map((i) => (i.holder ? deskHolderOf(i) : "")).filter(Boolean))];
+  const queued = d.items.filter((i) => i.state === "queued" && (i.holder || i.next_for)).slice(0, 2).map((i) => `${i.holder ? deskHolderOf(i) : deskHolderOf({ holder: i.next_for })} has #${i.id} queued`);
+  const say = [waitNames.length ? `${deskB2Names(waitNames.slice(0, 3))}${waitNames.length > 3 ? ` and ${waitNames.length - 3} more` : ""} ${waitNames.length === 1 ? "waits" : "wait"} on you` : "", ...queued].filter(Boolean).join(" · ");
+  const all = deskB2SessionCount(d);
+  return `<div class="dk2b-wlist">${rows || `<div class="dk2b-wnone">No session is at work right now.</div>`}<div class="dk2b-wfoot"><span class="dk2b-wsay">${esc(say)}</span><span class="grow"></span><button class="dk2b-alls" data-desk2b-sessions>All ${all} session${all === 1 ? "" : "s"} ›</button></div></div>`;
+}
+/** The sessions All N sessions lists: the lead and the Desk's sessions in its folder. */
+const deskB2SessionCount = (d) => (state.sessions || []).filter((s) => deskHasSession(d, s.session_id)).length;
 
 // ---------- the list: tabs, groups, a row per item in four columns ----------
 
@@ -122,6 +177,7 @@ function deskB2Fold(key, label, n, body) {
 // ---------- clicks ----------
 
 deskClicks({
+  desk2bWork: () => { deskB2Unfold = !deskB2Unfold; renderMain(); },
   desk2bFold: (el) => {
     const k = el.dataset.desk2bFold;
     if (!deskB2Folds.delete(k)) deskB2Folds.add(k);
