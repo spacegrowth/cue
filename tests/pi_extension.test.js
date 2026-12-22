@@ -184,25 +184,6 @@ function run(scenario, env, args = []) {
   assert.deepStrictEqual(r.event.windows, [{ pct: 55, minutes: 300, resets_ms: 1900000000000 }]);
   assert.deepStrictEqual(r.bucket.windows, r.event.windows, "a model's own bucket isn't the plan's");
 
-  // Pi's prefilter (#1864): what reaches Cue for a Desk lead's check, read from the file's text (its regexes aren't exported).
-  const src = fs.readFileSync(path.join(__dirname, "../pi/cue.ts"), "utf8");
-  const env = {};
-  for (const name of ["COMMAND_AT", "MAYBE_GUARDED", "MAYBE_TESTS", "HANDED_OFF", "NAMES_OWN", "WRITES_FILE"]) {
-    const m = src.match(new RegExp(`const ${name} = ([\\s\\S]*?);\\n`));
-    assert.ok(m, name);
-    env[name] = new Function(...Object.keys(env), `return ${m[1]}`)(...Object.values(env));
-  }
-  const sent = (c) => ["MAYBE_GUARDED", "MAYBE_TESTS", "HANDED_OFF", "NAMES_OWN", "WRITES_FILE"].some((n) => env[n].test(c));
-  for (const c of [
-    "git commit -am x", "npm install left-pad", "make", "A=\"a b\" make", "bash -c \"make\"", "if true; then make; fi", "time git push origin main",
-    "sqlite3 db \"update t set a=1\"", "echo '{}' > ~/.cue/config.json", "echo '{}' > ~/.claude/settings.json", "tests/run.sh unit",
-    "echo x > src/a.rs", "echo x>src/a.rs", "echo '{}'>src/a.json", "echo \"x\">src/a.rs", "cat a >> src/a.rs", "echo x >| src/a.rs",
-    "echo x >& out.txt", "sed -i '' s/a/b/ src/a.rs", "sed -E -i s/a/b/ src/a.rs", "cp x src/b.rs", "mv x src/b.rs", "echo x | tee src/a.rs",
-    "install -m 644 a src/b", "rsync -a x/ src/", "ditto a src/b", "if x; then cp a src/b; fi",
-  ]) assert.ok(sent(c), `sent to Cue: ${c}`);
-  for (const c of ["ls", "grep x f", "ls 2>/dev/null", "jq . f 2>&1 | head", "ls >/dev/null 2>&1", "ls &>/dev/null", "grep -rn install README.md", "grep -rn tee src", "rg 'sed -i' docs", "cat cp.txt", "echo makefile"])
-    assert.ok(!sent(c), `not sent: ${c}`);
-
   fs.rmSync(dir, { recursive: true, force: true });
   fs.rmSync(home, { recursive: true, force: true });
   console.log("pi_extension: ok");

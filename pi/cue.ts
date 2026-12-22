@@ -1158,40 +1158,6 @@ const MCP_OFF_ENTRY = "cue-mcp-off";
  */
 const MAYBE_GUARDED = /\b(git|rm|rmdir|unlink|shred|trash|srm|find|gh|npm|pnpm|yarn|cargo|twine|gem|poetry|flit|release\.sh|drop|truncate|delete)\b/i;
 
-/** Where a command's program starts: after a separator or a shell's `-c "`, past wrappers, keywords and `A=b`. */
-const COMMAND_AT = String.raw`(?:^|[;&|(\x60\n]|-\w*c\s+["'])\s*(?:(?:sudo|env|time|nohup|command|exec|xargs|nice|timeout|then|do|else|elif|if|while|until)(?:\s+-\S+(?:\s+(?!-)\S+)?)*(?:\s+\d\S*)?\s+|[{!]\s+|\w+=(?:"[^"]*"|'[^']*'|\S)*\s+)*(?:\S*\/)?`;
-
-/**
- * An install, a build or a database write, read where a command starts (never a word an argument names, as in
- * `grep install README`): a Desk lead and its crew hand those off (Cue's desk/hub/lead/lead_shell.rs).
- */
-const HANDED_OFF = new RegExp(
-	COMMAND_AT +
-		String.raw`(?:make|xcodebuild|ninja|gradlew?|sqlite3|tauri\s+build|swift\s+build|build\S*\.sh|\S*install\.sh|python\S*\s+-m\s+(?:pip3?|uv)\s+(?:\S+\s+){0,2}(?:install|uninstall)|` +
-		String.raw`(?:bun|pip3?|uv|brew|gem|go|apt|apt-get|port|poetry|bundle|composer|mas|pipx|npx)\s+(?:\S+\s+){0,2}(?:i|install|add|uninstall|remove|reinstall|upgrade|update|ci|link)|bun\s+(?:build|run\s+build)|(?:bun|npx)\s+tauri\s+build)\b`,
-	"i",
-);
-
-/**
- * Cue's own settings or database, or Claude Code's settings (Cue's hooks), named anywhere in a command (a redirect, cp,
- * sed -i, a one-line script): Cue reads whether it writes them (lead_shell.rs). Only Cue's usual folder, `~/.cue/`: with
- * Cue's data folder set elsewhere, a command naming those files there isn't sent (unless another check here sends it).
- */
-const NAMES_OWN = /\.cue\/(?:config\.json|cue\.db)|\.claude\/settings[\w.-]*\.json/;
-
-/**
- * A command that writes a file, sent for Cue's place test (a lead's write into the project is refused, its scratch
- * folder's passes): a redirect to a file (not to an fd as `2>&1`, nor /dev/null; right after a quote too, as in
- * `echo "x">f`, so a quoted `'>'` is sent and Cue passes it), or tee, sed -i, cp, mv, install, rsync or ditto where a
- * command starts. Checked in tests/pi_extension.test.js.
- */
-const WRITES_FILE = new RegExp(
-	String.raw`(?:^|[^\\>=<])\d*>>?\|?\s*(?!&\s*(?:\d+|-)(?![^\s;&|)])|&?\s*\/dev\/|=)&?\s*[^\s;&|)<>]|` +
-		COMMAND_AT +
-		String.raw`(?:tee|cp|mv|install|rsync|ditto|g?sed\s+(?:\S+\s+)*?-(?:[A-Za-z]*i|-in-place))\b`,
-	"i",
-);
-
 function branchHere(cwd: string): string {
 	try {
 		const b = execFileSync("git", ["-C", cwd, "rev-parse", "--abbrev-ref", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 2000 }).trim();
@@ -1260,7 +1226,7 @@ function guardCall(event: any, cwd: string): { tool_name: string; tool_input: ob
 		return p ? { tool_name: event.toolName, tool_input: { path: p } } : undefined;
 	}
 	const command = String(event.input?.command ?? "");
-	if (event.toolName !== "bash" || !(MAYBE_GUARDED.test(command) || MAYBE_TESTS.test(command) || HANDED_OFF.test(command) || NAMES_OWN.test(command) || WRITES_FILE.test(command))) return undefined;
+	if (event.toolName !== "bash" || !(MAYBE_GUARDED.test(command) || MAYBE_TESTS.test(command))) return undefined;
 	return { tool_name: event.toolName, tool_input: event.input };
 }
 

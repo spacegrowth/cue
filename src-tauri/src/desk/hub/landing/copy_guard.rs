@@ -16,7 +16,7 @@ use crate::desk::hub::prelude::*;
 use crate::desk::ItemTree;
 
 /// git verbs that change a checkout's files or its branch.
-pub(crate) const WRITES: &[&str] = &["commit", "merge", "rebase", "cherry-pick", "revert", "reset", "checkout", "switch", "restore", "add", "rm", "mv", "stash", "apply", "am", "pull"];
+const WRITES: &[&str] = &["commit", "merge", "rebase", "cherry-pick", "revert", "reset", "checkout", "switch", "restore", "add", "rm", "mv", "stash", "apply", "am", "pull"];
 
 /// The file an edit tool changes.
 fn edited_path(tool: &str, input: &Value) -> Option<String> {
@@ -64,7 +64,7 @@ fn canon(p: &str) -> String {
 }
 
 /// Whether `path` is `dir` or in it.
-pub(crate) fn inside(path: &str, dir: &str) -> bool {
+fn inside(path: &str, dir: &str) -> bool {
     let (p, d) = (canon(path), canon(dir));
     !d.is_empty() && (p == d || p.starts_with(&format!("{}/", d.trim_end_matches('/'))))
 }
@@ -86,14 +86,14 @@ fn outside(path: &str, repo: &str, copies: &[ItemTree]) -> bool {
 }
 
 /// One git command: its folder (`-C`), its verb and its words after it.
-pub(crate) struct GitCall {
-    pub(crate) dir: Option<String>,
-    pub(crate) verb: String,
-    pub(crate) args: Vec<String>,
+struct GitCall {
+    dir: Option<String>,
+    verb: String,
+    args: Vec<String>,
 }
 
 /// The git commands in shell `command` run from `cwd`, each with the folder it runs in (after any `cd`).
-pub(crate) fn git_calls(command: &str, cwd: &str) -> Vec<(String, GitCall)> {
+fn git_calls(command: &str, cwd: &str) -> Vec<(String, GitCall)> {
     let home = std::env::var("HOME").unwrap_or_default();
     let mut at = cwd.to_string();
     let mut out = Vec::new();
