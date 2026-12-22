@@ -1,19 +1,21 @@
 // Cue UI chat — Hands-free with the Desk lead (#1890, option A of #1888): a headset at the right end of the "To the
 // Desk lead" line over the lead's box (box/markup.js leadLineHtml). On, it reads each reply of the lead aloud
 // (Listen, chat/listen.js), then listens: what you say comes into the box as the mic does (chat/compose.js
-// dictation), and a 1.5 s pause sends it. "That's all", a tap on the headset, or a minute with nothing said ends it,
-// with a quiet "Hands-free ended" line in the lead's chat. It never listens while it reads. Off, the headset alone.
+// dictation), through any pauses, and ending what you say with "that's all" sends it (without those words); then the
+// reply is read and it listens again. A tap on the headset, or a minute with nothing said, ends it, with a quiet
+// "Hands-free ended" line in the lead's chat. It never listens while it reads. Off, the headset alone.
 // Holding right ⇧ to talk (voice/talk.rs, cue-voice) is a thing of its own and stays as it was.
 let handsFree = null;   // { sid, key, phase: "listen" | "read" | "wait", since, read (reply keys done), mic (on), micBusy (its helper still running), pauseT, quietT }
 const hfEnds = new Map();   // the lead's session → [{ at, why }]: its "Hands-free ended" lines, while the window is open
-const HF_PAUSE_MS = 1500, HF_QUIET_MS = 60000;
+// "That's all" heard at the end: sent once the recognizer has had a moment to settle its last words.
+const HF_SETTLE_MS = 700, HF_QUIET_MS = 60000;
 const HF_DONE = /[\s,.;:!-]*\b(?:that'?s|that is) all\b[\s.!]*$/i;
 const HEADSET_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="7" rx="1.5"/><rect x="17" y="14" width="4" height="7" rx="1.5"/></svg>`;
 
 /** Settings → Voice → Hands-free (voice.hands_free): off until turned on; off, there's no headset. Only in Cue's main
  *  window, not the notch panel (body.mini). */
 const handsFreeAllowed = () => state.settings?.voice?.hands_free === true && !document.body?.classList.contains("mini");
-const HF_ABOUT = "A headset at the right end of the “To the Desk lead” line. On, Cue reads each reply of the lead aloud, then listens: a pause sends what you said; “that's all”, a tap or a minute with nothing said ends it. Music and videos are paused or lowered while it's on. New: it may not be perfect yet.";
+const HF_ABOUT = "A headset at the right end of the “To the Desk lead” line. On, Cue reads each reply of the lead aloud, then listens: end what you say with “that's all” to send it, and it reads the reply and listens again. A tap on the headset, or a minute with nothing said, ends it. Music and videos are paused while it's on. New: it may not be perfect yet.";
 function handsFreeSettingsHtml() {
   const rowHtml = setRow("Hands-free with the Desk lead", HF_ABOUT, toggle("voice.hands_free", handsFreeAllowed()));
   return `<div class="set-group">Hands-free</div>${rowHtml}`;
@@ -38,8 +40,8 @@ function handsFreeToggle(key) {
   if (dictating) { invoke("dictate_stop"); dictating = null; }
   // What it already said isn't read again: only replies from now on.
   handsFree = { sid, key, phase: "listen", since: now(), read: new Set(readerReplies(null, s).map((r) => r.key)), mic: false, micBusy: false, pauseT: 0, quietT: 0, heard: "" };
-  // Music or a video playing pauses for as long as it's on (terminal/music.rs, as Listen does); what can't be paused
-  // is lowered while it listens (cue-listen's voice processing), which also keeps the speakers out of what it hears.
+  // Music or a video playing pauses for as long as it's on (terminal/music.rs, as Listen does), so it isn't written
+  // down as yours; Cue's own voice never is, as it never listens while it reads.
   invoke("music_hold").catch(() => {});
   hfListen();
 }
@@ -72,23 +74,26 @@ function hfMicOn() {
   const h = handsFree;
   h.mic = h.micBusy = true;
   dictating = { key: h.key, base: draft(h.key).text.trimEnd(), stopping: false, hf: true };
-  invoke("dictate_start", { handsFree: true }).catch((e) => { dictating = null; h.mic = h.micBusy = false; handsFreeEnd(`the mic couldn't start (${e})`); });
+  // The box's own mic, as its button starts it (chat/compose.js): no voice processing, which on a Mac turns the mic
+  // into five channels the recognizer hears nothing in (#1890: on, it never heard you).
+  invoke("dictate_start").catch((e) => { dictating = null; h.mic = h.micBusy = false; handsFreeEnd(`the mic couldn't start (${e})`); });
 }
 function hfMicOff() {
   const h = handsFree;
   clearTimeout(h.pauseT); clearTimeout(h.quietT);
   if (h.mic) { h.mic = false; endDictation(h.key); }
 }
-/** The mic's words came (chat/compose.js onDictation): a pause from now sends them; a minute starts again. */
+/** The mic's words came (chat/compose.js onDictation): ending in "that's all", they're sent in a moment (unless more
+ *  comes); any pause otherwise just waits. New words start the minute again. */
 function handsFreeHeard() {
   const h = handsFree;
   if (!h || h.phase !== "listen") return;
-  // Only new words count: the same words again (a recognizer going over what it has) doesn't hold off the pause.
+  // Only new words count: the same words again (a recognizer going over what it has) isn't you talking.
   const said = draft(h.key).text;
   if (said === h.heard) return;
   h.heard = said;
   clearTimeout(h.pauseT); clearTimeout(h.quietT);
-  h.pauseT = setTimeout(hfPaused, HF_PAUSE_MS);
+  if (HF_DONE.test(said.trim())) h.pauseT = setTimeout(hfSaidAll, HF_SETTLE_MS);
   h.quietT = setTimeout(() => handsFreeEnd("a minute with nothing said"), HF_QUIET_MS);
 }
 /** The mic's helper quit (it was told to, or stopped by itself): listening again if it's still its turn. */
@@ -99,21 +104,23 @@ function handsFreeMicDone(error) {
   const own = h.mic;
   h.mic = h.micBusy = false;
   if (h.phase !== "listen") return;
-  if (own && draft(h.key).text.trim()) return hfPaused();
+  // Stopped by itself right after "that's all": that's sent. Mid-sentence: it listens on, after what it has.
+  if (own && HF_DONE.test(draft(h.key).text.trim())) return hfSaidAll();
   hfMicOn();
 }
-/** 1.5 s with nothing more said: it's sent. "That's all" at its end ends hands-free (what came before it is sent). */
-function hfPaused() {
+/** "That's all" ended what you said: what came before it is sent (those words left out), and hands-free goes on: the
+ *  reply is read, then it listens again. "That's all" alone sends nothing and it listens on. */
+function hfSaidAll() {
   const h = handsFree;
   if (!h || h.phase !== "listen") return;
   const said = draft(h.key).text.trim();
-  if (!said) return;
-  const done = HF_DONE.test(said), text = said.replace(HF_DONE, "").trim();
+  if (!HF_DONE.test(said)) return;
+  const text = said.replace(HF_DONE, "").trim();
   hfMicOff();
   h.heard = "";
   setBox(h.key, text);
-  if (text && !hfSend(h.key)) return handsFreeEnd("its box was closed");
-  if (done) return handsFreeEnd("you said “that's all”");
+  if (!text) return hfListen();
+  if (!hfSend(h.key)) return handsFreeEnd("its box was closed");
   h.phase = "wait";
   h.sentAt = now();
   renderMain();

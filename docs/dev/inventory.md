@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 404 |
 | Lock-graph edges | 81 |
 | Spawn sites | 111 |
-| External calls: fs / db / process / notify / login / socket | 778 / 567 / 90 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 778 / 567 / 89 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -1832,7 +1832,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `uploads.rs::save` | db::private_dir | 1 |
 | `uploads.rs::save_kept` | db::private_dir | 1 |
 
-### process (90)
+### process (89)
 
 | In | Call | Times |
 |---|---|---|
@@ -1898,7 +1898,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `safe_git.rs::run_bytes` | (program computed) | 1 |
 | `safe_git.rs::run_env` | (program computed) | 1 |
 | `safe_git.rs::run_said` | (program computed) | 1 |
-| `terminal/dictation.rs::command` | (program computed) | 2 |
+| `terminal/dictation.rs::start` | (program computed) | 1 |
 | `terminal/focus/agents.rs::agents_installed` | (program computed) | 1 |
 | `terminal/focus/apps.rs::activate_app` | open | 1 |
 | `terminal/focus/exec.rs::app_running` | pgrep | 1 |

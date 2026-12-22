@@ -1,6 +1,7 @@
 // Hands-free with the Desk lead (#1890, option A of #1888): a headset at the right end of the "To the Desk lead" line.
-// On, it listens (the mic into the box), a 1.5 s pause sends, the lead's reply is read aloud ("Reading 1/n", the line
-// over the box says Reading), then it listens again; "that's all" or a tap ends it with a quiet line in the chat.
+// On, it listens (the mic into the box) through pauses; ending with "that's all" sends what came before it, the lead's
+// reply is read aloud ("Reading 1/n", the line over the box says Reading), then it listens again; a tap ends it with a
+// quiet line in the chat.
 import { test, expect, openDesk } from "./cue.mjs";
 
 /** The mic's words as cue-listen sends them (terminal/dictation.rs's "dictation" event). */
@@ -16,7 +17,7 @@ const handsFreeOn = async (page) => {
   await page.keyboard.press("Escape");
 };
 
-test("the headset listens, a pause sends, the reply is read aloud, then it listens; “that's all” ends it (#1890)", async ({ page, cue }) => {
+test("the headset listens through pauses, “that's all” sends, the reply is read aloud, then it listens again (#1890)", async ({ page, cue }) => {
   await page.setViewportSize({ width: 1500, height: 950 });
   await cue.open("desk");
   await openDesk(page);
@@ -32,20 +33,26 @@ test("the headset listens, a pause sends, the reply is read aloud, then it liste
   const ends = await page.evaluate(() => { const l = document.querySelector(".field-lead").getBoundingClientRect(), b = document.querySelector(".field-lead [data-hf]").getBoundingClientRect(); return Math.round(l.right - b.right); });
   expect(ends).toBeLessThanOrEqual(1);
   await hf.click();
-  // The mic with the Mac's voice processing (echo cancellation, other sound lowered); what's playing paused.
-  await cue.called("dictate_start", { handsFree: true });
+  // The box's own mic, started as its button starts it: nothing more asked of it (voice processing turned a Mac's mic
+  // into five channels the recognizer heard nothing in, so hands-free never heard you). What's playing paused.
+  await cue.called("dictate_start");
+  expect((await cue.calls("dictate_start")).at(-1).args ?? {}).toEqual({});
   await cue.called("music_hold");
   await expect(hf).toContainText("Listening");
   await expect(hf.locator(".hf-bars i")).toHaveCount(5);
-  // Your words come into the box; the box's own mic isn't lit (the headset says it).
+  // Your words come into the box, after the helper's own first line; the box's own mic isn't lit (the headset says it).
+  await hear(page, { listening: true });
   await hear(page, { text: "what's left before" });
   await hear(page, { text: "what's left before the release" });
   const box = page.locator(".composer.to-lead textarea");
   await expect(box).toHaveValue("what's left before the release");
   await expect(page.locator(".composer.to-lead .mic.on")).toHaveCount(0);
-  // The recognizer going over the same words again (sound in the room) doesn't hold off the pause.
-  await hear(page, { text: "what's left before the release" });
-  // A pause sends it, and the mic is closed while the lead answers.
+  // A pause sends nothing: it keeps listening, and goes on after what it has.
+  await page.waitForTimeout(2000);
+  expect(await cue.calls("desk_send")).toHaveLength(0);
+  await expect(hf).toContainText("Listening");
+  // Ending with "that's all" sends what came before it, without those words; the mic is closed while the lead answers.
+  await hear(page, { text: "what's left before the release, that's all." });
   await cue.called("desk_send", { text: "what's left before the release" });
   await cue.called("dictate_stop");
   await hear(page, { done: true });
@@ -64,12 +71,17 @@ test("the headset listens, a pause sends, the reply is read aloud, then it liste
   await page.locator(".ls-line [data-listen-stop]").click();
   await expect(hf).toContainText("Listening");
   await expect.poll(async () => (await cue.calls("dictate_start")).length).toBe(starts + 1);
-  // "That's all": it ends, the headset alone again, and the chat says why.
+  // The next "that's all" sends again, and hands-free goes on.
   await hear(page, { text: "OK that's all" });
-  await expect(hf).toHaveAttribute("aria-pressed", "false");
   await cue.called("desk_send", { text: "OK" });
-  await expect(page.locator(".hf-end")).toContainText("Hands-free ended · you said “that's all”");
-  // What it paused plays again only now, not between replies.
+  await expect(hf).toContainText("Waiting");
+  await expect(hf).toHaveAttribute("aria-pressed", "true");
+  // What it paused hasn't played again between replies.
+  expect(await cue.calls("music_release")).toHaveLength(0);
+  // A tap ends it: the headset alone again, the chat says why, and what it paused plays again.
+  await hf.click();
+  await expect(hf).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator(".hf-end")).toContainText("Hands-free ended · you tapped the headset");
   expect(await cue.calls("music_release")).toHaveLength(1);
 });
 
@@ -84,4 +96,46 @@ test("a tap on the headset ends it, and nothing is sent (#1890)", async ({ page,
   await expect(hf).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator(".hf-end")).toContainText("Hands-free ended · you tapped the headset");
   expect(await cue.calls("desk_send")).toHaveLength(0);
+});
+
+test("the mic stopping by itself mid-sentence listens on after what it heard; “that's all” sends it all (#1890)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await handsFreeOn(page);
+  const hf = page.locator(".field-lead [data-hf]");
+  await hf.click();
+  await cue.called("dictate_start");
+  await hear(page, { listening: true });
+  await hear(page, { text: "tell 1886 to keep the gap", final: true });
+  await hear(page, { done: true });
+  // Not sent: the mic starts again, after what it has.
+  await expect.poll(async () => (await cue.calls("dictate_start")).length).toBe(2);
+  expect(await cue.calls("desk_send")).toHaveLength(0);
+  await hear(page, { text: "and the 8 px one too that's all" });
+  await cue.called("desk_send", { text: "tell 1886 to keep the gap and the 8 px one too" });
+  await expect(hf).toContainText("Waiting");
+});
+
+test("“that's all” alone sends nothing and it listens on (#1890)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await handsFreeOn(page);
+  const hf = page.locator(".field-lead [data-hf]");
+  await hf.click();
+  await cue.called("dictate_start");
+  await hear(page, { text: "that's all" });
+  await expect(page.locator(".composer.to-lead textarea")).toHaveValue("");
+  await expect(hf).toContainText("Listening");
+  expect(await cue.calls("desk_send")).toHaveLength(0);
+});
+
+test("a mic that can't start ends hands-free and says why (#1890)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await handsFreeOn(page);
+  const hf = page.locator(".field-lead [data-hf]");
+  await hf.click();
+  await hear(page, { error: "Cue isn't allowed to use the microphone." });
+  await expect(hf).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator(".hf-end")).toContainText("Hands-free ended · the mic stopped");
 });

@@ -17,12 +17,17 @@ fn helper() -> Result<std::path::PathBuf, String> {
     if p.exists() { Ok(p) } else { Err("dictation isn't installed with this build of Cue".into()) }
 }
 
-pub fn start(app: AppHandle, d: &Dictation, hands_free: bool) -> Result<(), String> {
+pub fn start(app: AppHandle, d: &Dictation) -> Result<(), String> {
     let mut slot = crate::locking::lock(&d.0, "dictation");
     if slot.is_some() {
         return Ok(()); // already listening
     }
-    let mut cmd = command(hands_free)?;
+    // cue-voice's (NVIDIA's model) once talking is on, else an add-on's own, else cue-listen (all the same lines).
+    #[cfg(feature = "ext")]
+    let own = crate::voice::talk::dictation().or_else(crate::ext::dictation);
+    #[cfg(not(feature = "ext"))]
+    let own = crate::voice::talk::dictation();
+    let mut cmd = match own { Some(c) => c, None => Command::new(helper()?) };
     let mut child: Child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
     *slot = child.stdin.take();
     let out = child.stdout.take().ok_or("no output from the dictation helper")?;
@@ -37,25 +42,6 @@ pub fn start(app: AppHandle, d: &Dictation, hands_free: bool) -> Result<(), Stri
         let _ = app.emit("dictation", serde_json::json!({"done": true}));
     });
     Ok(())
-}
-
-/// The helper to run. Hands-free (#1890): always cue-listen, with `--voice-processing` (the Mac's echo cancellation,
-/// so what the speakers play isn't taken for you talking, and other apps' sound lowered while it listens). Else
-/// cue-voice's (NVIDIA's model) once talking is on, else an add-on's own, else cue-listen (all the same lines).
-fn command(hands_free: bool) -> Result<Command, String> {
-    if hands_free {
-        let mut c = Command::new(helper()?);
-        c.arg("--voice-processing");
-        return Ok(c);
-    }
-    #[cfg(feature = "ext")]
-    let own = crate::voice::talk::dictation().or_else(crate::ext::dictation);
-    #[cfg(not(feature = "ext"))]
-    let own = crate::voice::talk::dictation();
-    match own {
-        Some(c) => Ok(c),
-        None => Ok(Command::new(helper()?)),
-    }
 }
 
 /// Stop listening; the final text still arrives as an event, then {"done": true}.

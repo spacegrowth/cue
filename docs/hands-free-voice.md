@@ -44,21 +44,29 @@ the reply window) and talk_tests (picking by name, the switch).
 "Hey Cue" is gone from Settings → Voice, and Cue turns a saved one off when it starts. Hands-free is now a headset at
 the right end of the "To the Desk lead" line over the lead's box (ui/chat/handsfree.js), shown only once Settings →
 Voice → Hands-free with the Desk lead is on (off by default). On, it reads each reply of the lead aloud, then listens:
-your words come into the box, and a 1.5 s pause sends them. "That's all", a tap on the headset or a minute with
-nothing said ends it, with a "Hands-free ended" line in the chat. It never listens while it reads. Holding right ⇧
-stays as it was.
+your words come into the box, and it keeps listening through any pauses. Ending what you say with "that's all" sends
+what came before it (without those words); then the reply is read and it listens again. "That's all" alone sends
+nothing. A tap on the headset or a minute with nothing said ends it, with a "Hands-free ended" line in the chat. It
+never listens while it reads. Holding right ⇧ stays as it was.
+
+**Why "that's all" and not a pause.** The first build sent after a 1.5 s pause; the words were asked for instead, so
+a pause to think never sends half a thought. If the mic stops by itself mid-sentence, it starts again after what it
+has, and "that's all" later sends it all.
 
 **Sound playing meanwhile.** Music or a video is paused through Now Playing from the moment it's turned on until it
-ends (as Listen does for one reply), not just while a reply is read. While it listens, cue-listen runs with the
-Mac's voice processing (`--voice-processing`): its echo cancellation takes the speakers' sound out of what the mic
-hears, and macOS lowers other apps' sound (ducking set to its most on macOS 14 and later). Lowering other apps while
-Cue reads isn't possible on the Mac without keeping the mic open (or turning the whole Mac down, Cue's voice too),
-so there it pauses what Now Playing can pause instead. A pause is found from the words alone: only new words hold it
-off, so the recognizer going over the same words again doesn't keep it from sending.
+ends (as Listen does for one reply), not just while a reply is read, and Cue never listens while it reads, so its own
+voice isn't heard. Sound that Now Playing can't pause isn't lowered.
 
-**Checking a pause still sends with sound on** (needs a Mac with speakers; tests can't play sound): turn hands-free on
-in Settings → Voice, start a video with talking in a browser tab and leave it playing, tap the headset, say "what's
-left" and stop. Expect the video to pause (or, if it can't be, go quieter) and, 1.5 s after you stop, "what's left"
-to be sent to the lead; its reply is read out, then the headset says Listening again. Tap the headset: the video
-plays again. The UI test (tests/ui/specs/desk-handsfree.spec.mjs) covers the window's part: voice processing asked
-for, what's playing held for the whole time, the same words again not holding off the pause.
+**Why not the Mac's voice processing (echo cancellation, other apps lowered).** The first build ran the mic with it
+(cue-listen --voice-processing). On a Mac it turns the mic's one channel into several (five on a MacBook's mic
+array), and the recognizer heard nothing: on, hands-free never heard you. With AirPods for the mic and the Mac's
+speakers it fails outright. Hands-free now listens exactly as the box's mic button does (cue-voice's when talking is
+on, else cue-listen), which is known to work.
+
+**Checking it with sound on** (needs a Mac with speakers; tests can't play sound): turn hands-free on in Settings →
+Voice, start a video with talking in a browser tab and leave it playing, tap the headset, say "what's left", wait a
+few seconds, then say "that's all". Expect the video to pause, nothing to be sent during the wait, and "what's left"
+to be sent to the lead after "that's all"; its reply is read out, then the headset says Listening again. Tap the
+headset: the video plays again. The UI test (tests/ui/specs/desk-handsfree.spec.mjs) covers the window's part: the
+box's own mic started as its button starts it, a pause sending nothing, "that's all" sending what came before it and
+going on, a mic that stops by itself, what's playing held for the whole time.
