@@ -37,8 +37,8 @@ const MIC_OFF_ICON = `<svg class="hf-mo" width="13" height="13" viewBox="0 0 24 
 /** Settings → Voice → Hands-free (voice.hands_free): off until turned on; off, there's no headset. Only in Cue's main
  *  window, not the notch panel (body.mini). */
 const handsFreeAllowed = () => state.settings?.voice?.hands_free === true && !document.body?.classList.contains("mini");
-/** Its About, with the send phrase that's set. */
-const hfAbout = () => `A headset at the right end of the “To the Desk lead” line. On, Cue reads each reply of the lead aloud, then listens: end what you say with “${hfPhrase()}” to send it, and it reads the reply and listens again. A tap on the headset, or a minute with nothing said, ends it. Music and videos are paused while it's on. The speaker beside it only reads: each new reply is read aloud, the mic stays off, and a video playing pauses just while a reply is read. New: it may not be perfect yet.`;
+/** Its About, one short line with the send phrase that's set (#1917: how it works is in docs/hands-free-voice.md). */
+const hfAbout = () => `Reads the lead's replies aloud and listens; say “${hfPhrase()}” to send.`;
 function handsFreeSettingsHtml() {
   const rowHtml = setRow("Hands-free with the Desk lead", esc(hfAbout()), toggle("voice.hands_free", handsFreeAllowed()));
   // The send phrase (app/inputs.js saves it as you leave the field; emptied, it's "send it" again).
