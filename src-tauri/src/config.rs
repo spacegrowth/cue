@@ -696,9 +696,9 @@ fn wanted(hook: &str, harness: &str, on_mac: bool) -> Vec<(&'static str, Value)>
     // project's Desk asks first about (on a machine, a push to main always is: hub/guard.rs). Here and on a machine.
     // Claude Code runs its commands through Bash; Codex names its shell tools in more ways, and deletes with a patch.
     // On this Mac edits are checked too: a Desk item's holder stays in its own copy (desk/hub/landing/copy_guard.rs,
-    // #483), and copies are only here.
+    // #483), and copies are only here. And Claude's subagent tool: a Desk lead starts crew with a CREW: line (#1864).
     let matcher = match (harness, on_mac) {
-        ("claude", true) => "Bash|Edit|Write|MultiEdit|NotebookEdit",
+        ("claude", true) => "Bash|Edit|Write|MultiEdit|NotebookEdit|Agent|Task",
         ("claude", false) => "Bash",
         _ => "*",
     };
@@ -752,7 +752,7 @@ pub fn refresh_hooks() {
         let Some(cfg) = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { continue };
         let ours = |e: &str| cfg.pointer(&format!("/hooks/{e}")).is_some_and(|g| g.to_string().contains("cue-hook"));
         let want = wanted(&hook, harness, true);
-        if want.iter().any(|(e, _)| ours(e)) && !want.iter().all(|(e, _)| ours(e)) {
+        if hooks_stale(&cfg, &want) {
             if let Err(e) = add_hooks(std::path::Path::new(&file), &hook, harness) {
                 eprintln!("cue: couldn't add new hooks for {harness}: {e}");
             }
@@ -766,8 +766,33 @@ pub fn refresh_hooks() {
     }
 }
 
+/// Whether connected settings `cfg` need Cue's hooks written again: one of `want` missing, or one whose matcher changed
+/// since it was written (#1864: the guard's took Claude's subagent tool too). Not connected: never.
+fn hooks_stale(cfg: &Value, want: &[(&str, Value)]) -> bool {
+    let mine = |e: &str| cfg.pointer(&format!("/hooks/{e}")).and_then(Value::as_array).and_then(|l| l.iter().find(|g| g.to_string().contains("cue-hook")).cloned());
+    if !want.iter().any(|(e, _)| mine(e).is_some()) {
+        return false;
+    }
+    want.iter().any(|(e, g)| mine(e).is_none_or(|m| m.get("matcher") != g.get("matcher")))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_hook_whose_matcher_changed_is_written_again() {
+        use serde_json::json;
+        let want = super::wanted("/b/cue-hook", "claude", true);
+        let now = super::merge_hooks(json!({}), "/b/cue-hook", "claude", true).unwrap();
+        assert!(!super::hooks_stale(&now, &want), "as written now");
+        let mut old = now.clone();
+        old["hooks"]["PreToolUse"][0]["matcher"] = json!("Bash|Edit|Write|MultiEdit|NotebookEdit");
+        assert!(super::hooks_stale(&old, &want), "an older guard, without Agent|Task");
+        assert!(!super::hooks_stale(&json!({ "hooks": { "PreToolUse": [{ "matcher": "Bash", "hooks": [{ "command": "mine" }] }] } }), &want), "not connected");
+        let fixed = super::merge_hooks(old, "/b/cue-hook", "claude", true).unwrap();
+        assert_eq!(fixed["hooks"]["PreToolUse"].as_array().unwrap().len(), 1);
+        assert!(!super::hooks_stale(&fixed, &want));
+    }
+
     /// Every setting the window saves (a Settings switch or choice, or a call from its scripts) is one Cue
     /// takes: a key left off ALLOWED fails as "unknown setting" only when someone flips it.
     #[test]

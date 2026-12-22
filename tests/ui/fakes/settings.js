@@ -514,6 +514,13 @@ CueBridge.area("settings", (w) => {
         w.changed(10);
         return d.lands;
       }
+      // Lead hands work off (#1864, desk/hub/lead/lead_guard.rs set_hands_off): on or off, sent on its own.
+      if ("lead_hands_off" in lands) {
+        if (typeof lands.lead_hands_off !== "boolean") throw "Lead hands work off is on or off";
+        d.lands = { ...d.lands, lead_hands_off: lands.lead_hands_off };
+        w.changed(10);
+        return d.lands;
+      }
       // Where its work lands (#1020, machine_pref.rs save_lands_on): This Mac, or a machine the Desk has a folder on.
       if ("lands_on" in lands) {
         const ms = d.machines || { machine: "", machines: [] }, on = lands.lands_on || "";
