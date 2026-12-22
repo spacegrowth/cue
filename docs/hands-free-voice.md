@@ -113,3 +113,49 @@ on goes over to read only.
 **Checking it with sound on:** start a video with talking, tap the speaker, and type a question to the lead. Expect
 the video to keep playing while it waits, pause while the lead's reply is read, and play again after; the mic never
 lights. The UI test covers the window's part (no mic started, what's playing held only for the reply, the end line).
+
+## Permission prompts read aloud and answered by voice (#1918)
+
+While the headset is on (not read only), every prompt waiting on you is read aloud in a few plain words, then it
+listens for your answer (ui/chat/handsfree_asks.js). That covers prompts from any session, Claude Code, Pi or Codex, a crew
+member's too, and the steps Ask me before held while you were away. Prompts are read one at a time, oldest first,
+and before the lead's next reply. A prompt that comes while you're mid-sentence (words in the box) waits until
+you've sent. Prompts already waiting when you tap the headset are read too.
+
+- **"allow"** answers that one prompt as its Allow button does (Approve plan, for a plan). You can add "it", "yes" or
+  "please" around it, and nothing else: "allow it after the tests" or "yes" alone is not an allow. Nothing is ever
+  allowed without a clear "allow".
+- **"deny"**, **"no"** or **"don't allow"** answers it as Deny (Keep planning, No) does.
+- **Anything else, or nothing for 10 seconds,** leaves it on screen for you. Each prompt is read once.
+
+Then it says "Allowed.", "Denied." or "Left on screen." and goes on: the next prompt, else the lead's reply, else it
+listens for you. What you say to a prompt never goes into the box. If you answer a prompt on screen while it
+waits for your voice, the mic stops and nothing more is sent. "Always…" and "↪" (tell it what to do instead) are
+only on screen.
+
+What it says for each kind (from tests/ui/specs/desk-handsfree-asks.spec.mjs, one spec each):
+
+| Prompt | Read as |
+|---|---|
+| Claude Code, a command with its reason | "Bug 16 wants to run the tests. Allow?" |
+| Claude Code, a command with no reason | "… wants to run node build. Allow?" (its first part, no flags, a path by its last part) |
+| Edit, MultiEdit / Write / NotebookEdit | "… wants to edit listen." / "… wants to write plan." / "… wants to edit the notebook look." |
+| Read / Glob, Grep | "… wants to read hosts." / "… wants to look through files." |
+| WebFetch / WebSearch | "… wants to open a web page on example.com." / "… wants to search the web for …" |
+| Task (an agent) / Skill | "… wants to start an agent to find the flaky test." / "… wants to use the … skill." |
+| An MCP server's tool | "… wants to use create issue from linear." |
+| ExitPlanMode | "… has a plan ready: Split the parser. Allow?" |
+| Any other tool | "… wants to use TodoWrite." |
+| Pi: bash, edit, write, an extension's tool | as Claude Code's ("Bug 12 wants to run git push origin 12.", "… wants to use web search.") |
+| Codex: a command / one that reaches the internet | "Bug 14 wants to install the packages." / "… wants to reach the internet to run curl example.com." |
+| Codex: a file change / more access | "… wants to edit a and 2 more files." / "… wants more access: Write to the cache folder." |
+| A crew member's ask | "Bug 16's parser-tests wants to run the parser tests." |
+| Ask me before (a push to main, a release, a delete) | "… wants to run git push origin main. This can't be undone. Allow?" |
+| A step Ask me before held while you were away | "Bug 20 wants to release. This can't be undone. Allow?" |
+| A prompt in a session's terminal | "Bug 16 asks something in its terminal. Answer it there." (no answer is listened for) |
+
+Questions (AskUserQuestion, a form) aren't permission prompts and aren't read.
+
+**Checking it with sound on:** turn on hands-free, tap the headset, and have a session ask to run a command. Expect it
+to be read, the headset to say "Allow?", and "allow" to run it, with "Allowed." said back. Saying anything else
+leaves the card on screen.

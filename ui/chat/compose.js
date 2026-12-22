@@ -40,6 +40,8 @@ function onDictation(p) {
   if (p.error) { toast(p.error); dictating = null; renderMain(); if (hf) handsFreeMicDone(p.error); return; }
   if (p.done) { dictating = null; renderMain(); if (hf) handsFreeMicDone(); return; }
   if (p.text == null || !dictating) return;
+  // Hands-free waiting for "allow" or "deny" (chat/handsfree_asks.js, #1918): the words are its answer, not the box's.
+  if (dictating.ask) return handsFreeAskHeard(p.text);
   const d = dictating, was = draft(d.key).text, next = dictationInto(d, was, p.text);
   d.wrote = next;
   if (next === was) return;   // the same words again (a recognizer going over what it has): nothing new

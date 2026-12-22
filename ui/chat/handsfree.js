@@ -65,11 +65,13 @@ function hfSpeakerHtml(key, h) {
 function hfHeadsetHtml(key, h) {
   if (!h) return `<button class="hf-btn" data-hf="${esc(key)}" aria-pressed="false" aria-label="Hands-free: read the lead's replies aloud and listen for yours">${HEADSET_ICON}</button>`;
   const l = listening, reading = h.phase === "read" && l, of = reading && l.n ? [Math.min(l.i + 1, l.n), l.n].join("/") : "";
-  const whatHtml = h.phase === "listen" ? "Listening" : reading ? `Reading <span data-hf-of="1">${esc(of)}</span>` : "Waiting";
+  // Waiting for your answer to a permission prompt it read (#1918): "Allow?", listening.
+  const ear = h.phase === "listen" || h.phase === "answer";
+  const whatHtml = h.phase === "listen" ? "Listening" : h.phase === "answer" ? "Allow?" : reading ? `Reading <span data-hf-of="1">${esc(of)}</span>` : "Waiting";
   // Bars while it listens, and while it reads (moving as it speaks, still while paused): the pill is alive both ways,
   // solid for listening, outlined for reading. The Mac's speech gives no level to follow, so they move as speech plays.
-  const barsHtml = h.phase === "listen" || reading ? `<span class="hf-bars${reading && !l.playing ? " still" : ""}" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>` : "";
-  return `<button class="hf-btn hf-on hf-${h.phase === "listen" ? "listen" : "read"}" data-hf="${esc(key)}" aria-pressed="true" aria-label="Hands-free is on. End hands-free">${HEADSET_ICON}<span class="hf-what">${whatHtml}</span>${barsHtml}</button>`;
+  const barsHtml = ear || reading ? `<span class="hf-bars${reading && !l.playing ? " still" : ""}" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>` : "";
+  return `<button class="hf-btn hf-on hf-${ear ? "listen" : "read"}" data-hf="${esc(key)}" aria-pressed="true" aria-label="Hands-free is on. End hands-free">${HEADSET_ICON}<span class="hf-what">${whatHtml}</span>${barsHtml}</button>`;
 }
 /** A tap on the headset (`ro` false) or the speaker (`ro` true): on, or ended. The other one on goes over to this one. */
 function handsFreeToggle(key, ro = false) {
@@ -85,7 +87,8 @@ function handsFreeToggle(key, ro = false) {
   // playing for each reply it reads and plays it again after (chat/listen.js).
   if (ro) { handsFree = { sid, key, ro: true, phase: "wait", since: now(), read }; renderMain(); return handsFreeTick(); }
   if (dictating) { invoke("dictate_stop"); dictating = null; }
-  handsFree = { sid, key, phase: "listen", since: now(), read, mic: false, micBusy: false, pauseT: 0, quietT: 0, said: false, before: draft(key).text };
+  // asked: the permission prompts it has read (chat/handsfree_asks.js, #1918); ask: the one it's on.
+  handsFree = { sid, key, phase: "listen", since: now(), read, mic: false, micBusy: false, pauseT: 0, quietT: 0, said: false, before: draft(key).text, asked: new Set(), ask: null, askT: 0 };
   hfListen();
 }
 /** Hands-free `h` ended by a tap: the words it heard since the last send leave the box, which is again as it was
@@ -116,7 +119,7 @@ function handsFreeEnd(why, quiet = false) {
   const h = handsFree;
   if (!h) return;
   handsFree = null;
-  clearTimeout(h.pauseT); clearTimeout(h.quietT);
+  clearTimeout(h.pauseT); clearTimeout(h.quietT); clearTimeout(h.askT);
   if (h.mic) endDictation(h.key);
   if (h.phase === "read" && listening) listenStop();
   if (!h.ro) invoke("music_release").catch(() => {});   // read only held nothing: Listen's Stop played it again
@@ -172,6 +175,7 @@ function handsFreeMicDone(error) {
   if (error) return handsFreeEnd("the mic stopped");
   const own = h.mic;
   h.mic = h.micBusy = false;
+  if (h.phase === "answer") return hfAskMicDone(h, own);   // waiting for "allow" or "deny" (#1918)
   if (h.phase !== "listen") return;
   // Stopped by itself right after "send it to Cue": that's sent. Mid-sentence: it listens on, after what it has.
   if (own && hfSaysSend(draft(h.key).text)) return hfSaidSend();
@@ -231,6 +235,7 @@ function handsFreeTick() {
   if (!handsFreeAllowed()) return handsFreeEnd("turned off in Settings");
   if (h.ro) return hfReadOnlyTick(h, s);
   if (h.phase === "listen" && listening?.playing && !draft(h.key).text.trim()) { hfMicOff(); h.phase = "read"; return; }   // Listen pressed by hand: not while it reads
+  if (hfAskTick(h)) return;   // a permission prompt waiting: read, and answered by voice, before the next reply (#1918)
   if (h.phase === "read" || (h.phase === "listen" && draft(h.key).text.trim())) return;
   const all = hfReplies(s), fresh = all.filter((r) => !h.read.has(r.key) && r.at_ms >= h.since);
   const next = fresh.find((r) => s.state !== "working" || all.indexOf(r) < all.length - 1);
@@ -288,6 +293,7 @@ function hfRead(r) {
 function handsFreeReadDone() {
   const h = handsFree;
   if (!h || h.phase !== "read") return;
+  if (h.ask && hfAskReadDone(h)) return;   // "Allow?" said: it listens for your answer (#1918)
   h.phase = "wait";
   // Read only waits for the next reply; hands-free listens when there's none.
   queueMicrotask(() => { if (handsFree !== h) return; handsFreeTick(); if (h.phase === "wait" && !h.ro) hfListen(); });
