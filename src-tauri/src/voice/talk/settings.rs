@@ -33,14 +33,8 @@ pub fn settings() -> Option<Value> {
         "In any app: hold right ⇧ (or ⌥Space), talk, let go to send it to the chat open in Cue (else the session that moved last). While holding, esc cancels and left ⇧ pauses. While it works it's a chip at the top; when it answers, the pill comes back and waits: Listen (or tap right ⇧) reads it out."
     };
     let read = if p["read"] == false { "off" } else { "on" };
-    let wake_on = p["wake"] == true;
-    let wake = json!({ "title": "Listen for “Hey Cue”",
-        "sub": if wake_on { "The mic stays on while the Mac is unlocked; nothing leaves it until you say “Hey Cue”. Off when the screen locks. Say “Hey Cue, ask four ninety-seven…” to pick a session by its name, else it goes to the chat open in Cue. A mark in the menu bar shows it's listening." } else { "Off. On: say “Hey Cue” and what you want, without touching the Mac. The mic stays on while the Mac is unlocked; nothing leaves it until you say “Hey Cue”." },
-        "pick": { "id": "wake", "value": if wake_on { "on" } else { "off" }, "options": [["on", "On"], ["off", "Off"]] } });
-    let mut rows = vec![talk, wake];
-    if wake_on {
-        rows.push(json!({ "title": "After an answer", "sub": "It's read out at once, then it listens 6 s for your reply: no “Hey Cue” needed. Nothing said: back to waiting for “Hey Cue”." }));
-    }
+    // No "Listen for Hey Cue" (#1890): hands-free is the headset on the Desk lead's message line, in the window.
+    let mut rows = vec![talk];
     rows.extend(json!([
         { "title": "Hold right ⇧ to talk", "sub": key },
         { "title": "Listening", "sub": model,

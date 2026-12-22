@@ -69,6 +69,7 @@ function renameSession(rn) {
 const CARD_CLICKS = [
   rule("[data-rename]", renameSession),
   rule("[data-mic]", (mic) => toggleDictation(mic.dataset.mic)),
+  rule("[data-hf]", (hf) => handsFreeToggle(hf.dataset.hf)),   // the headset on the Desk lead's line (#1890)
   rule("[data-park]", (pb) => { const [sid, on] = pb.dataset.park.split(/:(?=[01]$)/); setParked(sid, on === "1"); }),
   rule("[data-forget]", (fg) => invoke("forget_session", { sessionId: fg.dataset.forget }).then(() => toast("Removed from Cue")).catch((e) => toast(`Couldn't: ${e}`))),
   rule("[data-hide-idle]", (hide) => hideIdle(hide.dataset.hideIdle)),

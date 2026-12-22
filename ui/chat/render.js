@@ -254,6 +254,7 @@ function chatHtml(it, s, harness, paged = false, page = null) {
   const chose = it && !isPending(it) && it.resolved_ms && !shown ? [{ at: it.resolved_ms, html: keyed(resultLine(it), "chose") }] : [];
   const ran = sid ? (ranLog.get(sid) || []).map((e, n) => ({ at: e.at, html: keyed(ranCard(sid, e, n), K(`ran:${e.at}`)) })) : [];
   const restarts = sid ? (state.restarted?.[sid] || []).map((r, n, all) => ({ at: r.at_ms, html: keyed(restartLine(sid, r, n === all.length - 1), K(`rs:${r.at_ms}`)) })) : [];
+  if (sid && typeof handsFreeEndRows === "function") restarts.push(...handsFreeEndRows(sid, K));   // "Hands-free ended · …" (#1890)
   const { reviews, reviewAt } = reviewFolds(ex, s?.team || []);
   const fold = page?.folds?.(ex);
   // Every chat draws its turns' steps (#897, the Desk lead's too), unless Settings → Steps hides them.

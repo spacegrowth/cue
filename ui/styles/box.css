@@ -44,6 +44,27 @@
 .field-lead { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0; color: var(--accent); font: 700 var(--type-label)/var(--type-label-lh) var(--sans); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; user-select: none; -webkit-user-select: none; }
 .field-lead .dk-kic { width: 14px; height: 14px; flex: none; }
 .field-lead span { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-weight: 600; font-size: var(--type-small); letter-spacing: 0; text-transform: none; }
+/* Hands-free (#1890): the headset at the line's right end, level with the box's edge. Off: the icon alone, in the line's
+   quiet colour. Listening: a solid pill with level bars. Reading (and waiting on the lead): an outlined pill. */
+.field-lead .hf-btn { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; min-width: 24px; padding: 0 4px; border: 1.5px solid transparent; border-radius: 999px; background: none; color: var(--muted); font: 600 var(--type-small)/1 var(--sans); letter-spacing: 0; text-transform: none; cursor: pointer; }
+.field-lead .hf-btn:hover { color: var(--accent); }
+.field-lead .hf-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.field-lead .hf-btn svg { width: 15px; height: 15px; flex: none; }
+.field-lead .hf-btn span { overflow: visible; color: inherit; font: inherit; }
+.field-lead .hf-btn.hf-on { padding: 0 10px 0 8px; }
+.field-lead .hf-btn.hf-listen { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.field-lead .hf-btn.hf-read { border-color: var(--accent); color: var(--accent); }
+.field-lead .hf-btn .hf-what span { font-weight: 500; font-variant-numeric: tabular-nums; }
+.hf-bars { display: inline-flex; align-items: center; gap: 2px; height: 12px; }
+.hf-bars i { width: 2px; height: 100%; border-radius: 1px; background: currentColor; transform-origin: center; animation: hf-bar 1s ease-in-out infinite; }
+.hf-bars i:nth-child(2) { animation-delay: -.2s; } .hf-bars i:nth-child(3) { animation-delay: -.5s; } .hf-bars i:nth-child(4) { animation-delay: -.35s; } .hf-bars i:nth-child(5) { animation-delay: -.7s; }
+@keyframes hf-bar { 0%, 100% { transform: scaleY(.35); } 50% { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { .hf-bars i { animation: none; transform: scaleY(.7); } }
+/* Its end, in the lead's chat: one quiet centred line between two rules. */
+.hf-end { display: flex; align-items: center; gap: 12px; margin: 10px 0; color: var(--muted); font-size: var(--type-small); }
+.hf-end::before, .hf-end::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.hf-end-w { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.hf-end-w svg { width: 14px; height: 14px; }
 
 /* "You ran": a "!" line and what it printed, as a card from you (dark, like a terminal). */
 .cv-ran { max-width: 86%; }

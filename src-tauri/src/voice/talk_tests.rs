@@ -232,23 +232,14 @@ fn hands_free_picks_the_session_you_name() {
     assert_eq!(spoken_pick(&sessions(&[]), None, "hello"), None, "no session runs");
 }
 
-/// The "Hey Cue" switch: off until turned on, saved for cue-voice, and the reply row shows only while it's on.
+/// "Hey Cue" is gone from Settings → Voice (#1890), on or off; holding right ⇧ stays.
 #[test]
-fn hey_cue_is_turned_on_and_off_in_settings() {
-    let v = Voice::with(json!({"talk": true}));
+fn hey_cue_is_no_longer_in_settings() {
+    let _v = Voice::with(json!({"talk": true, "wake": true}));
     noted_status(&json!({"status": {"model": "ready"}}));
-    let wake = || settings().unwrap()["rows"].as_array().unwrap().iter().find(|r| r["title"] == "Listen for “Hey Cue”").unwrap()["pick"]["value"].clone();
-    let after = || settings().unwrap()["rows"].as_array().unwrap().iter().any(|r| r["title"] == "After an answer");
-    assert_eq!(wake(), "off");
-    assert!(!after());
-    set("wake", "on").unwrap();
-    assert_eq!(wake(), "on");
-    assert!(row("After an answer").contains("6 s"));
-    let saved: Value = serde_json::from_str(&std::fs::read_to_string(v.home.join("voice.json")).unwrap()).unwrap();
-    assert_eq!(saved["wake"], true, "cue-voice reads it from voice.json");
-    set("wake", "off").unwrap();
-    assert_eq!(wake(), "off");
-    assert!(!after());
+    let titles: Vec<String> = settings().unwrap()["rows"].as_array().unwrap().iter().map(|r| r["title"].as_str().unwrap_or("").to_string()).collect();
+    assert!(!titles.iter().any(|t| t.contains("Hey Cue") || t == "After an answer"), "{titles:?}");
+    assert!(titles.iter().any(|t| t == "Hold right ⇧ to talk"), "{titles:?}");
 }
 
 /// Talking to a session Cue hosts, on each agent (#1714): what you said goes to it, the ask for a short answer added by

@@ -1,0 +1,159 @@
+// Cue UI chat — Hands-free with the Desk lead (#1890, option A of #1888): a headset at the right end of the "To the
+// Desk lead" line over the lead's box (box/markup.js leadLineHtml). On, it reads each reply of the lead aloud
+// (Listen, chat/listen.js), then listens: what you say comes into the box as the mic does (chat/compose.js
+// dictation), and a 1.5 s pause sends it. "That's all", a tap on the headset, or a minute with nothing said ends it,
+// with a quiet "Hands-free ended" line in the lead's chat. It never listens while it reads. Off, the headset alone.
+// Holding right ⇧ to talk (voice/talk.rs, cue-voice) is a thing of its own and stays as it was.
+let handsFree = null;   // { sid, key, phase: "listen" | "read" | "wait", since, read (reply keys done), mic (on), micBusy (its helper still running), pauseT, quietT }
+const hfEnds = new Map();   // the lead's session → [{ at, why }]: its "Hands-free ended" lines, while the window is open
+const HF_PAUSE_MS = 1500, HF_QUIET_MS = 60000;
+const HF_DONE = /[\s,.;:!-]*\b(?:that'?s|that is) all\b[\s.!]*$/i;
+const HEADSET_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="7" rx="1.5"/><rect x="17" y="14" width="4" height="7" rx="1.5"/></svg>`;
+
+/** Settings → Voice → Hands-free (voice.hands_free): off until turned on; off, there's no headset. Only in Cue's main
+ *  window, not the notch panel (body.mini). */
+const handsFreeAllowed = () => state.settings?.voice?.hands_free === true && !document.body?.classList.contains("mini");
+const HF_ABOUT = "A headset at the right end of the “To the Desk lead” line. On, Cue reads each reply of the lead aloud, then listens: a pause sends what you said; “that's all”, a tap or a minute with nothing said ends it. Music and videos are paused or lowered while it's on. New: it may not be perfect yet.";
+function handsFreeSettingsHtml() {
+  const rowHtml = setRow("Hands-free with the Desk lead", HF_ABOUT, toggle("voice.hands_free", handsFreeAllowed()));
+  return `<div class="set-group">Hands-free</div>${rowHtml}`;
+}
+/** The headset on the lead's line, for the box `key`: alone while off; a solid "Listening" pill with level bars, an
+ *  outlined "Reading 2/3" one while it reads, "Waiting" while the lead answers. A tap turns it on or ends it. */
+function handsFreeBtnHtml(key) {
+  if (!handsFreeAllowed()) return "";
+  const h = handsFree?.key === key ? handsFree : null;
+  if (!h) return `<button class="hf-btn" data-hf="${esc(key)}" aria-pressed="false" aria-label="Hands-free: read the lead's replies aloud and listen for yours">${HEADSET_ICON}</button>`;
+  const l = listening, reading = h.phase === "read" && l, of = reading && l.n ? [Math.min(l.i + 1, l.n), l.n].join("/") : "";
+  const whatHtml = h.phase === "listen" ? "Listening" : reading ? `Reading <span data-hf-of="1">${esc(of)}</span>` : "Waiting";
+  const barsHtml = h.phase === "listen" ? `<span class="hf-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>` : "";
+  return `<button class="hf-btn hf-on hf-${h.phase === "listen" ? "listen" : "read"}" data-hf="${esc(key)}" aria-pressed="true" aria-label="Hands-free is on. End hands-free">${HEADSET_ICON}<span class="hf-what">${whatHtml}</span>${barsHtml}</button>`;
+}
+/** A tap on the headset: on, or ended. */
+function handsFreeToggle(key) {
+  if (handsFree?.key === key) return handsFreeEnd("you tapped the headset");
+  if (handsFree) handsFreeEnd("", true);
+  const sid = sidOfKey(key), s = sid && sessionOf(sid);
+  if (!s) return toast("No Desk lead to talk to");
+  if (dictating) { invoke("dictate_stop"); dictating = null; }
+  // What it already said isn't read again: only replies from now on.
+  handsFree = { sid, key, phase: "listen", since: now(), read: new Set(readerReplies(null, s).map((r) => r.key)), mic: false, micBusy: false, pauseT: 0, quietT: 0, heard: "" };
+  // Music or a video playing pauses for as long as it's on (terminal/music.rs, as Listen does); what can't be paused
+  // is lowered while it listens (cue-listen's voice processing), which also keeps the speakers out of what it hears.
+  invoke("music_hold").catch(() => {});
+  hfListen();
+}
+/** Ends it: the mic and the reading stop, and (with a reason) the lead's chat says why. */
+function handsFreeEnd(why, quiet = false) {
+  const h = handsFree;
+  if (!h) return;
+  handsFree = null;
+  clearTimeout(h.pauseT); clearTimeout(h.quietT);
+  if (h.mic) endDictation(h.key);
+  if (h.phase === "read" && listening) listenStop();
+  invoke("music_release").catch(() => {});
+  if (!quiet && why) hfEnds.set(h.sid, [...(hfEnds.get(h.sid) || []), { at: now(), why }]);
+  renderMain();
+}
+/** The lead's chat's "Hands-free ended · <why>" lines (chat/render.js chatHtml), each where it ended. */
+function handsFreeEndRows(sid, K) {
+  return (hfEnds.get(sid) || []).map((e) => ({ at: e.at, html: keyed(`<div class="hf-end"><span class="hf-end-w">${MIC_ICON}Hands-free ended · ${esc(e.why)}</span></div>`, K(`hf:${e.at}`)) }));
+}
+/** Its turn to listen: the mic on into the box (once the last helper has quit), a minute to say something. */
+function hfListen() {
+  const h = handsFree;
+  h.phase = "listen";
+  clearTimeout(h.quietT);
+  h.quietT = setTimeout(() => handsFreeEnd("a minute with nothing said"), HF_QUIET_MS);
+  if (!h.micBusy) hfMicOn();
+  renderMain();
+}
+function hfMicOn() {
+  const h = handsFree;
+  h.mic = h.micBusy = true;
+  dictating = { key: h.key, base: draft(h.key).text.trimEnd(), stopping: false, hf: true };
+  invoke("dictate_start", { handsFree: true }).catch((e) => { dictating = null; h.mic = h.micBusy = false; handsFreeEnd(`the mic couldn't start (${e})`); });
+}
+function hfMicOff() {
+  const h = handsFree;
+  clearTimeout(h.pauseT); clearTimeout(h.quietT);
+  if (h.mic) { h.mic = false; endDictation(h.key); }
+}
+/** The mic's words came (chat/compose.js onDictation): a pause from now sends them; a minute starts again. */
+function handsFreeHeard() {
+  const h = handsFree;
+  if (!h || h.phase !== "listen") return;
+  // Only new words count: the same words again (a recognizer going over what it has) doesn't hold off the pause.
+  const said = draft(h.key).text;
+  if (said === h.heard) return;
+  h.heard = said;
+  clearTimeout(h.pauseT); clearTimeout(h.quietT);
+  h.pauseT = setTimeout(hfPaused, HF_PAUSE_MS);
+  h.quietT = setTimeout(() => handsFreeEnd("a minute with nothing said"), HF_QUIET_MS);
+}
+/** The mic's helper quit (it was told to, or stopped by itself): listening again if it's still its turn. */
+function handsFreeMicDone(error) {
+  const h = handsFree;
+  if (!h) return;
+  if (error) return handsFreeEnd("the mic stopped");
+  const own = h.mic;
+  h.mic = h.micBusy = false;
+  if (h.phase !== "listen") return;
+  if (own && draft(h.key).text.trim()) return hfPaused();
+  hfMicOn();
+}
+/** 1.5 s with nothing more said: it's sent. "That's all" at its end ends hands-free (what came before it is sent). */
+function hfPaused() {
+  const h = handsFree;
+  if (!h || h.phase !== "listen") return;
+  const said = draft(h.key).text.trim();
+  if (!said) return;
+  const done = HF_DONE.test(said), text = said.replace(HF_DONE, "").trim();
+  hfMicOff();
+  h.heard = "";
+  setBox(h.key, text);
+  if (text && !hfSend(h.key)) return handsFreeEnd("its box was closed");
+  if (done) return handsFreeEnd("you said “that's all”");
+  h.phase = "wait";
+  h.sentAt = now();
+  renderMain();
+  handsFreeTick();
+}
+/** The box's own Send, as a click would: the Desk's lead box or the lead's chat box. */
+function hfSend(key) {
+  const b = document.querySelector(`textarea[data-text="${CSS.escape(key)}"]`)?.closest(".composer")?.querySelector(".btn.send");
+  if (!b || b.disabled) return false;
+  b.click();
+  return true;
+}
+/** Each redraw: the lead's new replies are read, one by one, when it isn't your turn to talk (or you've said nothing
+ *  yet); a reply is read once it's whole (the lead has stopped, or wrote on after it). */
+function handsFreeTick() {
+  const h = handsFree;
+  if (!h) return;
+  const s = sessionOf(h.sid);
+  if (!s) return handsFreeEnd("the lead ended");
+  if (!handsFreeAllowed()) return handsFreeEnd("turned off in Settings");
+  if (h.phase === "listen" && listening?.playing && !draft(h.key).text.trim()) { hfMicOff(); h.phase = "read"; return; }   // Listen pressed by hand: not while it reads
+  if (h.phase === "read" || (h.phase === "listen" && draft(h.key).text.trim())) return;
+  const all = readerReplies(null, s), fresh = all.filter((r) => !h.read.has(r.key) && r.at_ms >= h.since);
+  const next = fresh.find((r) => s.state !== "working" || all.indexOf(r) < all.length - 1);
+  if (next) return hfRead(next);
+  // Sent, and the lead stopped without a reply to read (its answer was only Desk lines): your turn again.
+  if (h.phase === "wait" && s.state !== "working" && now() - (h.sentAt || 0) > 5000) hfListen();
+}
+function hfRead(r) {
+  const h = handsFree;
+  h.read.add(r.key);
+  hfMicOff();
+  h.phase = "read";
+  const said = addOn.plain(r.text), fold = replyFold(said);
+  listenPlay(h.sid, r.key, false, 0, md(fold.full == null ? said : fold.short));
+}
+/** Listen stopped (read to its end, or its Stop): the next reply, else your turn. */
+function handsFreeReadDone() {
+  const h = handsFree;
+  if (!h || h.phase !== "read") return;
+  h.phase = "wait";
+  queueMicrotask(() => { if (handsFree !== h) return; handsFreeTick(); if (h.phase === "wait") hfListen(); });
+}

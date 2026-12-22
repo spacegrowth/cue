@@ -652,7 +652,7 @@ function settingsSheet() {
     <div class="set-group">Agents driving agents</div>
     ${setRow("Show sessions another agent drives in Waiting", "Off: when a helper agent finishes (one another agent started and labelled with CUE_DRIVEN_BY), its lead handles it, so it stays in Working as \"waiting on its lead\" with no item or notification. Turn on to treat them like your own sessions.", toggle("agents.show_driven", st.agents?.show_driven ?? false))}`,
     chat: setChatPane(st, keep),
-    voice: voiceSettings() + extRows("Voice"),
+    voice: voiceSettings() + (typeof handsFreeSettingsHtml === "function" ? handsFreeSettingsHtml() : "") + extRows("Voice"),
     insights: insSettings(st) + tipsSettings(st),
     usage: `
     <div class="set-group">Usage</div>

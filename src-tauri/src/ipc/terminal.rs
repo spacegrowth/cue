@@ -7,9 +7,11 @@ use crate::terminal::dictation;
 use tauri::Manager;
 
 /// The mic button: start or stop dictating (words arrive as "dictation" events). Starting starts a helper.
+/// `hands_free` (the headset on the Desk lead's line, #1890): the mic with the Mac's voice processing, which takes the
+/// speakers' sound out of what it hears and lowers other apps' sound while it listens.
 #[tauri::command]
-pub(crate) async fn dictate_start(app: tauri::AppHandle) -> Result<(), String> {
-    blocking(move || dictation::start(app.clone(), &app.state::<dictation::Dictation>())).await?
+pub(crate) async fn dictate_start(app: tauri::AppHandle, hands_free: Option<bool>) -> Result<(), String> {
+    blocking(move || dictation::start(app.clone(), &app.state::<dictation::Dictation>(), hands_free == Some(true))).await?
 }
 
 #[tauri::command]

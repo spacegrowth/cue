@@ -2,8 +2,9 @@
 // (a session's chat box, the Desk's boxes, the mini panel's, btw's, a forward's note); each says how it
 // looks through its options (docs/refactor-plan.md, Phase 3).
 
-/** The line just above the Desk lead's own box, outside its border (#1789): the Dispatcher's icon, "To the Desk lead", its name. */
-const leadLineHtml = (name, iconHtml = typeof deskKindIcon === "function" ? deskKindIcon("desk") : "") => `<div class="field-lead">${iconHtml}To the Desk lead${name ? `<span>· ${esc(name)}</span>` : ""}</div>`;
+/** The line just above the Desk lead's own box, outside its border (#1789): the Dispatcher's icon, "To the Desk lead", its
+ *  name; at its right end, in the main window, the hands-free headset for the box `key` (#1890, chat/handsfree.js). */
+const leadLineHtml = (name, iconHtml = typeof deskKindIcon === "function" ? deskKindIcon("desk") : "", key = "") => `<div class="field-lead">${iconHtml}To the Desk lead${name ? `<span>· ${esc(name)}</span>` : ""}${key && typeof handsFreeBtnHtml === "function" ? handsFreeBtnHtml(key) : ""}</div>`;
 /** A message box's HTML. `o`:
  *  - key: its draft key (data-text, data-mic, data-attach, data-drop). text: its words (the draft's when left out).
  *  - look: "desk" (.dk-box, the default) or "composer" (a session's chat box: .composer > .field).
@@ -28,7 +29,7 @@ const leadLineHtml = (name, iconHtml = typeof deskKindIcon === "function" ? desk
 function boxHtml(o) {
   const key = o.key, k = esc(key);
   const text = o.text ?? draft(key).text;
-  const on = dictating?.key === key;
+  const on = dictating?.key === key && !dictating.hf;   // hands-free's listening shows on its headset, not the mic
   const chips = o.chips === false ? "" : draftChips(key);
   const sug = o.sug || "";
   const send = o.send || {};
@@ -36,7 +37,7 @@ function boxHtml(o) {
     const ta = `<textarea rows="${o.rows || 2}" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" data-text="${k}"${sug ? ` class="sug"${o.sugSid ? ` data-sug-sid="${esc(o.sugSid)}"` : ""} aria-label="${esc(`Suggested: ${sug}. Tab types it in.`)}"` : ""} placeholder="${esc(sug ? " " : o.placeholder || "")}">${esc(text)}</textarea>`;
     const mic = o.mic === false ? "" : `<button class="icon-btn mic ${on ? "on" : ""}" data-mic="${k}" aria-label="Dictate">${MIC_ICON}</button>`;
     const attach = o.drop && o.attach !== false ? `<button class="icon-btn" data-attach="${k}" aria-label="Add image">${IMAGE_ICON}</button>` : "";
-    const leadHtml = o.lead == null ? "" : leadLineHtml(o.lead);
+    const leadHtml = o.lead == null ? "" : leadLineHtml(o.lead, undefined, key);
     return `<div class="composer${o.held ? " held" : ""}${leadHtml ? " to-lead" : ""}"${o.held ? " inert" : ""}>${leadHtml}<div class="field ${o.drop ? "drop" : ""} ${o.bang ? "bang" : ""}${leadHtml ? " to-lead" : ""}" data-drop="${o.drop ? k : ""}"${leadHtml ? ' role="group" aria-label="Message the Desk lead"' : ""}>${o.cmd || ""}${o.top || ""}${o.drop ? chips : ""}<div class="field-row">
     ${o.pre ? `<span class="field-to" data-desk-pre="">${Array.isArray(o.pre) ? `<span class="field-to1">${esc(o.pre[0])}</span><span class="field-to2">${esc(o.pre[1])}</span>` : esc(o.pre)}</span>` : ""}<div class="ta-wrap">${ta}${sugLineHtml(sug)}</div>
     ${mic}

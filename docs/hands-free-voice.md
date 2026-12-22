@@ -38,3 +38,27 @@ said: back to waiting). Cue matches the session's name, folder or number at the 
 "cue-497, …", "tell 497 to…"), else the chat open in Cue. After a hands-free answer is read out, "Reply?" waits
 6 s for a reply to the same session. Esc cancels either. Tests: VoiceCoreTests (wake word, on/off, end of speech,
 the reply window) and talk_tests (picking by name, the switch).
+
+## Replaced: the headset on the Desk lead's line (#1890, option A of #1888)
+
+"Hey Cue" is gone from Settings → Voice, and Cue turns a saved one off when it starts. Hands-free is now a headset at
+the right end of the "To the Desk lead" line over the lead's box (ui/chat/handsfree.js), shown only once Settings →
+Voice → Hands-free with the Desk lead is on (off by default). On, it reads each reply of the lead aloud, then listens:
+your words come into the box, and a 1.5 s pause sends them. "That's all", a tap on the headset or a minute with
+nothing said ends it, with a "Hands-free ended" line in the chat. It never listens while it reads. Holding right ⇧
+stays as it was.
+
+**Sound playing meanwhile.** Music or a video is paused through Now Playing from the moment it's turned on until it
+ends (as Listen does for one reply), not just while a reply is read. While it listens, cue-listen runs with the
+Mac's voice processing (`--voice-processing`): its echo cancellation takes the speakers' sound out of what the mic
+hears, and macOS lowers other apps' sound (ducking set to its most on macOS 14 and later). Lowering other apps while
+Cue reads isn't possible on the Mac without keeping the mic open (or turning the whole Mac down, Cue's voice too),
+so there it pauses what Now Playing can pause instead. A pause is found from the words alone: only new words hold it
+off, so the recognizer going over the same words again doesn't keep it from sending.
+
+**Checking a pause still sends with sound on** (needs a Mac with speakers; tests can't play sound): turn hands-free on
+in Settings → Voice, start a video with talking in a browser tab and leave it playing, tap the headset, say "what's
+left" and stop. Expect the video to pause (or, if it can't be, go quieter) and, 1.5 s after you stop, "what's left"
+to be sent to the lead; its reply is read out, then the headset says Listening again. Tap the headset: the video
+plays again. The UI test (tests/ui/specs/desk-handsfree.spec.mjs) covers the window's part: voice processing asked
+for, what's playing held for the whole time, the same words again not holding off the pause.

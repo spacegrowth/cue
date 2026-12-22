@@ -22,11 +22,14 @@ function endDictation(key) {
   dictating = null;
 }
 function onDictation(p) {
-  if (p.error) { toast(p.error); dictating = null; return renderMain(); }
-  if (p.done) { dictating = null; return renderMain(); }
+  // Hands-free (chat/handsfree.js) is told too: its mic quit, or words came.
+  const hf = typeof handsFreeMicDone === "function";
+  if (p.error) { toast(p.error); dictating = null; renderMain(); if (hf) handsFreeMicDone(p.error); return; }
+  if (p.done) { dictating = null; renderMain(); if (hf) handsFreeMicDone(); return; }
   if (p.text == null || !dictating) return;
   const { key, base } = dictating;
   setBox(key, base ? `${base} ${p.text}` : p.text);
+  if (dictating.hf) handsFreeHeard();
 }
 /** A text box's words, kept as its draft and put in the box in place (no full redraw), caret at the end. */
 function setBox(key, text) {

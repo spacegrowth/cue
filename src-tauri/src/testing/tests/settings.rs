@@ -60,6 +60,7 @@ fn round_trips() -> Vec<(&'static str, Value, Value)> {
         same("hosted.close_cold", json!(true)),
         same("updates.beta", json!(true)),
         same("voice.pick", json!("af_heart")),
+        same("voice.hands_free", json!(true)),
     ]
 }
 

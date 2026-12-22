@@ -41,6 +41,20 @@ func start() {
     if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
 
     let input = engine.inputNode
+    // Hands-free (#1890, Cue passes --voice-processing): the Mac's voice processing on the mic. Its echo cancellation
+    // takes what the speakers play out of what's heard, so a pause is still a pause with sound on, and while it runs
+    // macOS lowers other apps' sound. Before the format is read: it changes the mic's format.
+    if CommandLine.arguments.contains("--voice-processing") {
+        _ = engine.mainMixerNode   // voice processing needs the engine's output side in the graph too
+        do {
+            try input.setVoiceProcessingEnabled(true)
+            if #available(macOS 14.0, *) {
+                input.voiceProcessingOtherAudioDuckingConfiguration = AVAudioVoiceProcessingOtherAudioDuckingConfiguration(enableAdvancedDucking: false, duckingLevel: .max)
+            }
+        } catch {
+            emit(["note": "voice processing is off: \(error.localizedDescription)"])
+        }
+    }
     let format = input.outputFormat(forBus: 0)
     guard format.sampleRate > 0 else { fail("No microphone found.") }
     input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in request.append(buffer) }

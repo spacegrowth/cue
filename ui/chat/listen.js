@@ -342,6 +342,7 @@ function setProgress() {
 function listenTell() {
   const l = listening;
   document.querySelectorAll("[data-listen-of]").forEach((el) => { el.textContent = l ? `${Math.min(l.i + 1, l.n)} of ${l.n}` : ""; });
+  document.querySelectorAll("[data-hf-of]").forEach((el) => { el.textContent = l?.n ? `${Math.min(l.i + 1, l.n)}/${l.n}` : ""; });
   document.querySelectorAll(".ls-fill").forEach((el) => { el.style.width = l ? `${Math.round((Math.min(l.i + 1, l.n) / Math.max(1, l.n)) * 100)}%` : "0"; });
 }
 /** Done with this reply: on to the next when it was started in the reader with "Then the next reply" (its session
@@ -360,10 +361,11 @@ function listenNext() {
   renderMain();
   listenSay();
 }
-function listenPlay(sid, key, reader = false, from = 0) {
+/** `html`: the reply as drawn, for one not on screen (hands-free reads the lead's replies wherever you are). */
+function listenPlay(sid, key, reader = false, from = 0, html = null) {
   if (!window.speechSynthesis && !kokoroOn()) return toast("This Mac can't read it out");
   const cur = current();
-  listening = { sid, key, i: from, n: 0, playing: true, reader, all: cur ? readerReplies(cur.it, cur.s) : [], follow: true };
+  listening = { sid, key, i: from, n: 0, playing: true, reader, all: cur ? readerReplies(cur.it, cur.s) : [], follow: true, ...(html == null ? {} : { html }) };
   invoke("music_hold").catch(() => {});   // what was playing (a video, music) pauses while it reads, and plays again at Stop
   renderMain();
   listenSay();
@@ -403,8 +405,10 @@ function listenStop() {
   const was = listening;
   listening = null;
   listenUnmark();
-  if (was) invoke("music_release").catch(() => {});
+  // Hands-free keeps it paused till it ends (chat/handsfree.js).
+  if (was && !(typeof handsFree !== "undefined" && handsFree)) invoke("music_release").catch(() => {});
   if (was) renderMain();
+  if (was && typeof handsFreeReadDone === "function") handsFreeReadDone();   // hands-free: the next reply, else your turn
 }
 function listenFaster(n) {
   listenSpeed = n;
@@ -455,12 +459,13 @@ function listenBtn(key) {
 }
 /** Read under a reply: the book alone, the reader on a press. */
 const readBtn = (key) => `<button class="mg-btn rp-ic rd-btn" data-read="${esc(key)}" aria-label="Read this reply full screen">${BOOK_ICON}</button>`;
-/** Above the chat's box while a reply is read out: in its own session, how far; in another, whose (a click goes there); Skip code & tables, as in the reader. */
+/** Above the chat's box while a reply is read out ("Reading"): in its own session, how far; in another, whose (a click goes there); Skip code & tables, as in the reader. */
 function listenLine(sid) {
   const l = listening;
   if (!l || !sid) return "";
   const where = l.key.startsWith("file:") ? `<button class="ls-where" data-view="read">${esc(l.key.split("/").pop())}</button>` : l.sid === sid ? `sentence <span data-listen-of="1">${Math.min(l.i + 1, l.n)} of ${l.n}</span>` : `<button class="ls-where" data-listen-open="${esc(l.sid)}">${esc(nameOf(l.sid, sessionOf(l.sid)?.project))}</button>`;
-  return `<div class="ls-line" data-key="listen"><b>${l.playing ? "Listening" : "Paused"}</b><span class="dim"> · ${where}${listenSpeed ? ` · ${LISTEN_SPEEDS[listenSpeed]}×` : ""}</span><span class="grow"></span>
+  // "Reading", not "Listening" (#1890): listening is the mic's, hands-free's pill says it.
+  return `<div class="ls-line" data-key="listen"><b>${l.playing ? "Reading" : "Paused"}</b><span class="dim"> · ${where}${listenSpeed ? ` · ${LISTEN_SPEEDS[listenSpeed]}×` : ""}</span><span class="grow"></span>
     ${listenPlainBox()}<button class="btn" data-listen-toggle="1" aria-label="${l.playing ? "Pause" : "Go on"}">${l.playing ? PAUSE_ICON : PLAY_ICON}</button><button class="btn" data-listen-stop="1">Stop</button></div>`;
 }
 /** The reader's foot while it reads the reply open there: a sentence back, pause, a sentence on, how far, speed,

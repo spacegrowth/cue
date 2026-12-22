@@ -257,6 +257,7 @@ function placeFloating() {
   if (typeof deskGivePlace === "function") deskGivePlace();   // Give to…'s menu sized before its scroll is put back (#308)
   const lc = current();
   listenKeep(lc?.s?.session_id || lc?.it?.session_id);   // a reply read out: its marks back on the redrawn chat
+  if (typeof handsFree !== "undefined" && handsFree) queueMicrotask(handsFreeTick);   // hands-free: a new reply of the lead's is read
 }
 /** Sessions scrolled: the card that was at its top back where it was; that card gone, the list starts on the
  *  whole card now at its top (never one cut off). */

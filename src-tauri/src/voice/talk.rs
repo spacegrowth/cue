@@ -6,7 +6,9 @@
 //! session's next replies for half an hour are read out too, and the turn under way survives a restart of Cue.
 //! They talk in JSON lines over its stdin and stdout.
 //!
-//! Hands-free (Settings → Voice: Listen for "Hey Cue"): cue-voice keeps the mic armed for "Hey Cue" and sends what
+//! Hands-free in the window (#1890) is the headset on the Desk lead's message line (ui/chat/handsfree.js), not here.
+//! Settings no longer offers "Hey Cue", and Cue turns a saved one off at start; what follows is cue-voice's side of it.
+//! "Hey Cue" (#538, no longer in Settings): cue-voice keeps the mic armed for "Hey Cue" and sends what
 //! you said after it (`heard`); this side picks the session from the name you say ("ask four ninety-seven…",
 //! `spoken_pick`), else the open chat, and sends the rest. cue-voice reads its answer at once and then listens 6
 //! seconds for a reply.
@@ -275,6 +277,10 @@ pub fn start(app: &tauri::App, hub: Arc<Hub>) {
     // cue-voice runs only while talking is on: off, it would only sit there. Turned on in Settings, it starts then.
     let app = app.handle().clone();
     *crate::locking::lock(&LAUNCH, "talk launch") = Some(Box::new(move || launch(&exe, app.clone(), hub.clone(), live.clone(), open_rx.clone())));
+    // "Hey Cue" left Settings (#1890): one turned on before stays off, so the mic isn't kept open unseen.
+    if prefs()["wake"] == true {
+        let _ = set("wake", "off");
+    }
     if prefs()["talk"] == true {
         relaunch();
     }
