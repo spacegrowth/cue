@@ -168,6 +168,30 @@ fn says_whats_left(text: &str) -> bool {
     ["what's left", "left to do", "still to do", "remaining:", "not done yet", "blocked on", "waiting on", "waits on", "waiting for", "waits for"].iter().any(|w| t.contains(w))
 }
 
+/// What Cue asks a holder whose turn said its item is finished in words, with no DONE line (#1882).
+pub(crate) fn finished_words(id: &str) -> String {
+    format!("You said #{id} is finished, but wrote no DONE line, so it stays in Working. Write DONE: #{id} on a line of its own (with its branch and commit), or say what's left")
+}
+
+/// The turn ends saying, in words, that its work is finished (#1882): "#12 is ready to land", "The work is committed",
+/// "There's nothing more to do on it", "Waiting for you to check it", with no question after. Only its last three lines
+/// (its Desk lines left out) count, and a line about what comes later ("once the build is done") doesn't.
+pub(crate) fn says_finished(text: &str) -> bool {
+    const DONE: [&str; 20] = [
+        "is done", "it's done", "all done", "is finished", "it's finished", "is complete", "ready to land", "ready for your check", "ready to check", "ready for you to check",
+        "ready for review", "nothing more to do", "nothing left to do", "nothing else to do", "waiting for cue to land", "waiting for you to check", "is committed", "are committed", "all committed", "committed on ",
+    ];
+    const LATER: [&str; 8] = ["once ", "when ", "after ", "i'll ", "i will ", "until ", "before ", "as soon as "];
+    let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty() && !crate::desk::hub::turn::heard::desk_line_start(l)).collect();
+    if lines.last().is_none_or(|l| l.ends_with('?')) {
+        return false;
+    }
+    lines.iter().rev().take(3).any(|l| {
+        let t = l.to_lowercase().replace('\u{2019}', "'");
+        DONE.iter().any(|w| t.contains(w)) && !LATER.iter().any(|w| t.contains(w))
+    })
+}
+
 /// What the turn ends saying it waits on, in one line (#249): a line near its end that waits on something ("Waiting
 /// on the test run"), or says work it started runs on ("still compiling", "The build for 57d72d4e has started").
 pub(crate) fn waits_line(text: &str) -> Option<String> {
@@ -348,8 +372,9 @@ fn stop_words(it: &DeskItem, holder: &str, last: &str) -> String {
     format!(
         "#{id} ({title}) stopped: {holder} ended its turn on it with no DONE and no question for the owner. Its last reply: \"{last}\"\n\
          Settle it: ROUTE #{id} to {holder} again with what to do next as the why, or route it on (ROUTE: #{id} -> \
-         <session or new> | why: what's left). If its work is done and committed, DONE: #{id} closes it (CLOSE: #{id} | \
-         commit: <sha> | why: … names the commit); DROP: #{id} | why: … if it's no longer wanted. {holder} is told to stop \
+         <session or new> | why: what's left). If its work is finished and committed in its own copy, LAND: #{id} | \
+         why: … moves it to Landing; if it's on main already, DONE: #{id} closes it (CLOSE: #{id} | commit: <sha> | \
+         why: … names the commit); DROP: #{id} | why: … if it's no longer wanted. {holder} is told to stop \
          either way; only if the owner must decide, ASK: #{id} | <question> | choices: … Until then it isn't shown as \
          waiting on the owner.",
         id = it.id,
@@ -375,9 +400,12 @@ pub(crate) fn stalls_asked(st: &mut Store, sid: &str, text: &str, on: &[String],
         return;
     }
     let h = Holder { kind: "session".into(), sid: sid.to_string(), ..Default::default() };
-    let left = says_whats_left(text);
+    // Finished in words with no DONE (#1882): asked for its DONE once, then the lead's, whatever wait or plain words
+    // for you ("Waiting for you to check it") it ends on.
+    let finished = says_finished(text);
+    let left = !finished && says_whats_left(text);
     let busy = still_at_it(st, sid);
-    let asks = ask_of(st, &h).is_some() || ends_on_a_question(text);
+    let asks = ask_of(st, &h).is_some() || (!finished && ends_on_a_question(text));
     // Its own tests or build still running in the background (#435): at work on them (#556), whatever its words say.
     let running = st.sessions.get(sid).is_some_and(|s| !s.running.is_empty());
     // Its TO LEAD: words just went to the lead (#474): it waits on the lead's answer, not stopped.
@@ -385,12 +413,15 @@ pub(crate) fn stalls_asked(st: &mut Store, sid: &str, text: &str, on: &[String],
     // Its ASK ITEM went to a related item's session (#1824): it waits on that answer.
     let asked_peer = || crate::desk::parse::lines(text).into_iter().find_map(|l| if let crate::desk::parse::Line::PeerAsk { id, .. } = l { Some(format!("waiting on #{id}'s answer")) } else { None });
     let asked_lead = || asked_lead().or_else(asked_peer);
-    let waits = waits_line(text).or_else(asked_lead);
+    let said_waits = waits_line(text).filter(|_| !finished);
+    // It says it waits, but nothing it started runs on and it asked nobody (#1882): nothing will wake it.
+    let idle_wait = said_waits.is_some() && !running && !busy && asked_lead().is_none();
+    let waits = said_waits.or_else(asked_lead);
     let mut ask = Vec::new();
     // Its turn asks you something (#475): each item still at work with it waits on you with that, through its later
     // turns, until you answer (`DeskItem::asks`). A card it asks with is shown as itself.
-    let yours = if ask_of(st, &h).is_none() { question_for_you(text) } else { None };
-    let turn = Turn { sid, text, h, yours, waits, running, left, busy, asks };
+    let yours = if ask_of(st, &h).is_none() && !finished { question_for_you(text) } else { None };
+    let turn = Turn { sid, text, h, yours, waits, running, left, busy, asks, finished, idle_wait };
     for (id, updated) in still {
         if stall_held(st, &turn, &id, updated, now, fx) {
             continue;
@@ -421,6 +452,10 @@ struct Turn<'a> {
     busy: bool,
     /// It asks you, or ends on a question.
     asks: bool,
+    /// It says in words its work is finished, with no DONE (#1882).
+    finished: bool,
+    /// It says it waits on something, with nothing of its own running and nobody asked (#1882).
+    idle_wait: bool,
 }
 
 /// Item `id` (changed at `updated`), still at work after `turn`: true when it waits on you, or is the lead's to
@@ -475,6 +510,10 @@ fn stall_settled(st: &mut Store, turn: &Turn, id: &str, updated: u64, now: u64, 
     if turn.waits.is_some() || turn.running || st.desk.item(id).is_some_and(in_line) {
         st.desk.run.left_said.insert(id.to_string(), (sid.to_string(), updated));
         st.desk.run.nudged.remove(id);
+        // Waiting on nothing that runs (#1882): the item still shows its wait, and the lead hears why it may sit there.
+        if turn.idle_wait && !turn.asks && !st.desk.item(id).is_some_and(in_line) {
+            waits_to_lead(st, sid, id, now, fx);
+        }
         return None;
     }
     // It said what's left of it, or what it waited on: not asked "Done?" until the item changes (sent again, routed;
@@ -505,7 +544,7 @@ fn stall_settled(st: &mut Store, turn: &Turn, id: &str, updated: u64, now: u64, 
         return None;
     }
     st.desk.run.nudged.insert(id.to_string(), (sid.to_string(), updated));
-    Some(stall_words(id))
+    Some(if turn.finished { finished_words(id) } else { stall_words(id) })
 }
 
 /// Holder `sid`'s stop on item `id` to the Desk lead to settle, once while the item is unchanged; kept on the item
@@ -529,6 +568,28 @@ fn to_lead(st: &mut Store, sid: &str, id: &str, now: u64, fx: &mut Effects) {
     // lead is free (never to one a usage limit stopped), and `told` is marked as it goes (desk/hub/lead/feed.rs).
     fx.stopped.push(id.to_string());
     crate::desk::feed::add(&mut st.desk.feed, &project, id, crate::desk::feed::ChangeKind::Stopped, words, &updated.to_string(), now);
+}
+
+/// Holder `sid`'s turn on item `id` ended saying it waits, with nothing of its own running and nobody asked (#1882):
+/// the item still shows that wait, and the Desk lead hears why it may sit in Working and what moves it on, once while
+/// the item is unchanged (key "wait:<its last change>"). Not a stop: a later stop of it is told as one.
+fn waits_to_lead(st: &mut Store, sid: &str, id: &str, now: u64, fx: &mut Effects) {
+    let Some(it) = st.desk.item(id) else { return };
+    let Some((updated, w)) = it.waits.clone() else { return };
+    let last = st.sessions.get(sid).and_then(last_reply).unwrap_or_default();
+    let holder = st.sessions.get(sid).map(crate::desk::hub::core::desk::shown_name).unwrap_or_else(|| sid.to_string());
+    let words = format!(
+        "#{id} ({title}) waits on nothing that runs: {holder} ended its turn on it saying \"{w}\", with no DONE, and \
+         nothing it started (a build, tests, helpers) is still running, so it won't move by itself. If that wait is real \
+         (another item landing, the owner), leave it. Else settle it: ROUTE #{id} to {holder} again with what to do next \
+         as the why; if its work is finished and committed in its own copy, LAND: #{id} | why: … moves it to Landing; \
+         DROP: #{id} | why: … if it's no longer wanted. Its last reply: \"{last}\"",
+        title = it.title,
+    );
+    let project = it.project.clone();
+    if crate::desk::feed::add(&mut st.desk.feed, &project, id, crate::desk::feed::ChangeKind::Stopped, words, &format!("wait:{updated}"), now).is_some() {
+        fx.said.push(id.to_string());
+    }
 }
 
 /// What holder `h` did last while at work on its item, and when (#285): its latest step, else its last words; for a

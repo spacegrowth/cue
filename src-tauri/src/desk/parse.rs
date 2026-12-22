@@ -64,7 +64,8 @@ pub enum Line {
     Note { id: String, text: String },
     /// The lead unsticking item `id` itself (#347): `what` is "close" (`CLOSE: #<id> | commit: <sha> | why: …`: its
     /// work is already on main; `commit` when said), "take_copy" (`TAKE COPY: #<id> | why: …`: its copy back from a
-    /// stuck or finished item), "land_first" (`LAND FIRST: #<id> | why: …`: up in the landing line), "copy_first"
+    /// stuck or finished item), "land_first" (`LAND FIRST: #<id> | why: …`: up in the landing line), "land" (`LAND:
+    /// #<id> | why: …`: a stopped item with committed work to Landing, #1882), "copy_first"
     /// (`COPY FIRST: #<id> | why: …`: to the front of the line for a free copy, #572) or "start"
     /// (`START: #<id> | why: …`: a waiting item, now), "pause" (`PAUSE: #<id> | why: …`: an item in any state stops at a
     /// safe point and keeps its place, #365, #1727), "resume" (`RESUME: #<id> | why: …`: a paused one carries on) or

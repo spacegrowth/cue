@@ -550,6 +550,8 @@ pub(crate) fn tick(h: &Hub, usage: bool) {
     h.team_quiet_tick();
     // Desk items whose holder is stuck mid-turn (desk/hub/stall/stuck.rs): its lead told once a stuck spell.
     h.desk_stuck_tick();
+    // Desk items whose work was merged before their session said DONE (desk/hub/stall/merged_early.rs): moved on.
+    h.desk_merged_tick();
     // Carried preview ports whose item is done (desk/preview.rs).
     h.desk_preview_tick();
     // Loops' clocks and schedules (hub/loops/).

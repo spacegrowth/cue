@@ -12,6 +12,8 @@ pub(super) fn work_line(word: &str, body: &str) -> Option<Line> {
         "LOOKS RIGHT" => unstick("looks_right", &dashed(body)),
         "TAKE COPY" => unstick("take_copy", body),
         "LAND FIRST" => unstick("land_first", body),
+        // LAND (#1882): an item whose session stopped on it with its work committed goes to Landing on the lead's word.
+        "LAND" => unstick("land", &dashed(body)),
         "COPY FIRST" => unstick("copy_first", body),
         "START" => unstick("start", body),
         "PARK" => unstick("hold", body),

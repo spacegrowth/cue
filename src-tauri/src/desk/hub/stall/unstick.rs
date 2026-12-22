@@ -25,6 +25,8 @@ pub(crate) struct OnMain {
     /// When it last went to work (seconds; #1223): for the lead's DONE, a commit naming it on the line since then is
     /// its work landed by hand. 0: only `commit` is looked for (CLOSE).
     pub(crate) named_since: u64,
+    /// The lead's LAND (#1882, stall/lead_land.rs): moved to Landing once its copy's commits are read, not closed.
+    pub(crate) land: bool,
 }
 
 /// The lead's `what` ("close" | "take_copy" | "land_first" | "start") on item `id` of `project`. Err: what the lead
@@ -41,6 +43,7 @@ pub(crate) fn unstick(st: &mut Store, project: &str, by: &By, what: &str, id: &s
         "hold" => "not parked",
         "unpark" => "not unparked",
         "drop" => "not dropped",
+        "land" => "not moved to Landing",
         _ => "not started",
     };
     // LAND FIRST may move up another Desk's item on the same code (#540; desk/across.rs).
@@ -72,6 +75,7 @@ pub(crate) fn unstick(st: &mut Store, project: &str, by: &By, what: &str, id: &s
         "hold" => hold(st, by.name, id, why, now, fx).map(|text| step(st, project, by, "hold", id, &text, why, now, fx)),
         "unpark" => unpark(st, project, by, id, why, now, fx),
         "drop" => drop_said(st, project, by, id, why, now, fx),
+        "land" => crate::desk::hub::stall::lead_land::land(st, project, by, id, why).map(|o| fx.on_main.push(o)),
         _ => start(st, project, by, id, why, now, fx),
     }
 }
@@ -165,7 +169,7 @@ pub(crate) fn on_main_of(st: &Store, project: &str, by: &By, id: &str, commit: &
     folders.retain(|f| !f.is_empty());
     folders.dedup();
     let onto = it.tree.as_ref().map(|t| t.onto.clone()).unwrap_or_default();
-    Some(OnMain { project: project.into(), id: id.into(), commit, folders, by: by.name.into(), by_sid: by.sid.into(), why: why.into(), onto, named_since: 0 })
+    Some(OnMain { project: project.into(), id: id.into(), commit, folders, by: by.name.into(), by_sid: by.sid.into(), why: why.into(), onto, named_since: 0, land: false })
 }
 
 /// TAKE COPY: its copy goes (kept, with its branch, when it has work in it), so the item waiting longest for one starts.
@@ -512,6 +516,9 @@ impl Hub {
     /// CLOSE's item closed once its commit is on the main line, as Looks right closes one; its copy goes (kept when
     /// it holds work that isn't on main). Not found there: the lead is told where Cue looked.
     pub(crate) fn desk_close_on_main(&self, o: OnMain) {
+        if o.land {
+            return self.desk_lead_land(o);
+        }
         // Its session stopped on it (#1244): a commit naming it, made since it went to work, holds its work too.
         let lines = desk_lines(self, &o);
         self.read_lines(&o, &lines);

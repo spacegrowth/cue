@@ -69,6 +69,7 @@ fn line_word(line: &Line) -> &'static str {
             "looks_right" => "LOOKS RIGHT",
             "take_copy" => "TAKE COPY",
             "land_first" => "LAND FIRST",
+            "land" => "LAND",
             "copy_first" => "COPY FIRST",
             "pause" => "PAUSE",
             "resume" => "RESUME",

@@ -963,6 +963,10 @@ impl Hub {
         if let Some(r) = self.desk_undo_change(id) {
             return r;
         }
+        // The lead's LAND (#1882): back at work with its session, put back here.
+        if let Some(r) = self.desk_undo_land(id) {
+            return r;
+        }
         let d = self.write(|st| -> Result<DeskDecision, String> {
             let d = st.desk.decisions.iter_mut().find(|d| d.id == id).ok_or("no such decision")?;
             match d.undo.as_str() {

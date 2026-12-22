@@ -354,21 +354,8 @@ fn dones(st: &mut Store, sid: &str, text: &str, now: u64, fx: &mut Effects) -> O
                 (r.said_branch, r.said_commit) = parse::done_names(text, &said).unwrap_or_default();
             }
             let by = if it.crew.is_empty() { it.holder.as_ref().map(|h| h.name.clone()).unwrap_or_default() } else { it.crew.clone() };
-            it.checks.push(crate::desk::model::DeskCheck { at: now, by, ..Default::default() });
+            begin_finishing(it, by, now);
             fx.checked.push(id.clone());
-            it.state = "finishing".into();
-            // A new DONE: last round's CHECK line is gone; this turn's (`checks`, after) is the one shown (#526).
-            (it.paused, it.asks, it.check, it.check_back) = (None, None, None, false);
-            it.finish = Some(crate::desk::hub::landing::finish::begun(now, it.finish.as_ref()));
-            // The lead's LAND FIRST while it was at work (#1397): it lands next, as one moved up in the line does.
-            if it.land_next > 0 {
-                if let Some(f) = it.finish.as_mut() {
-                    f.first = it.land_next;
-                }
-                it.land_next = 0;
-            }
-            it.after = None;
-            it.updated = secs(now);
             fx.items.push(id.clone());
             crate::desk::hub::lead::feed::finished(st, &id, "said", now);
             said_done.push(id.clone());
@@ -385,6 +372,25 @@ fn dones(st: &mut Store, sid: &str, text: &str, now: u64, fx: &mut Effects) -> O
         check_back(st, sid, &id, fx);
     }
     finished
+}
+
+/// Item `it` from work to finishing (its commit, then the landing line), as a DONE sends it: its holder's, or the
+/// lead's LAND (#1882). `by`: who finished it, on its new check round.
+pub(crate) fn begin_finishing(it: &mut DeskItem, by: String, now: u64) {
+    it.checks.push(crate::desk::model::DeskCheck { at: now, by, ..Default::default() });
+    it.state = "finishing".into();
+    // A new DONE: last round's CHECK line is gone; this turn's (`checks`, after) is the one shown (#526).
+    (it.paused, it.asks, it.check, it.check_back) = (None, None, None, false);
+    it.finish = Some(crate::desk::hub::landing::finish::begun(now, it.finish.as_ref()));
+    // The lead's LAND FIRST while it was at work (#1397): it lands next, as one moved up in the line does.
+    if it.land_next > 0 {
+        if let Some(f) = it.finish.as_mut() {
+            f.first = it.land_next;
+        }
+        it.land_next = 0;
+    }
+    it.after = None;
+    it.updated = secs(now);
 }
 
 /// Item `id`'s holder `sid` just said DONE (#668): its check line comes back to it once when it gave no steps, or its
@@ -457,7 +463,7 @@ pub(crate) fn new_item(st: &Store, project: &str, kind: &str, title: &str, done_
 /// its own copy (ui/core/md.js MD_DESK_WORDS), which a test keeps the same as this one. DECIDED is read in any case.
 pub(crate) const DESK_WORDS: &[&str] = &[
     "ITEM", "ROUTE", "ASK", "DONE", "NOT DONE", "CHECK", "CONTEXT", "DESIGNS", "IF PICKED", "PICKED", "TITLE", "SEE", "SPLIT", "CUT", "MERGE", "NOTE", "FEATURE", "CLOSE", "LOOKS RIGHT", "TAKE COPY",
-    "LAND FIRST", "COPY FIRST", "START", "PARK", "HOLD", "UNHOLD", "TELL DESK", "TELL DESKS", "FINDING", "DISAGREE", "UNPARK", "DROP", "PAUSE", "RESUME", "ANSWER", "PASS", "LANDS", "TO LEAD",
+    "LAND FIRST", "LAND", "COPY FIRST", "START", "PARK", "HOLD", "UNHOLD", "TELL DESK", "TELL DESKS", "FINDING", "DISAGREE", "UNPARK", "DROP", "PAUSE", "RESUME", "ANSWER", "PASS", "LANDS", "TO LEAD",
     "COPY", "LOOP", "MOVE", "SHOW", "INSTALL", "RUN AGAIN", "PREVIEW", "ASK ITEM", "REPLY ITEM", "CHOICE", "RENAME",
 ];
 

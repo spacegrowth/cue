@@ -175,7 +175,11 @@ fn applies(st: &Store, r: &Change) -> bool {
     match r.kind {
         ChangeKind::NewItem => it.state == "new" && it.holder.is_none(),
         // Not once it's in line for a free copy (#633): it waits for that, it isn't stopped.
-        ChangeKind::Stopped => it.state == "working" && !crate::desk::hub::landing::trees::in_line(it) && it.stop.is_some_and(|(u, _)| u.to_string() == r.key),
+        // Or waiting on nothing that runs (#1882, key "wait:<its last change>"), while it still says that wait.
+        ChangeKind::Stopped => it.state == "working" && !crate::desk::hub::landing::trees::in_line(it) && match r.key.strip_prefix("wait:") {
+            Some(k) => it.waits.as_ref().is_some_and(|(u, _)| u.to_string() == k),
+            None => it.stop.is_some_and(|(u, _)| u.to_string() == r.key),
+        },
         ChangeKind::StuckLanding => match r.key.strip_prefix("checks:") {
             Some(n) => it.checks.len().to_string() == n,
             // Its key is `landing_stuck`'s: the step and when it last moved.

@@ -892,8 +892,16 @@ pub(crate) fn copy_wait(st: &Store, project: &str, repo: &str) -> String {
     let mut held: Vec<String> = st.desk.items.iter().filter(|i| i.tree.as_ref().is_some_and(|t| t.repo == repo)).map(|i| format!("#{}", i.id)).collect();
     held.sort();
     let at_once = crate::desk::hub::answer::desk_lands_known(project, repo).at_once;
+    // Copies held by items whose session sits idle on them (#1882): they won't free one by themselves.
+    let idle = |i: &&DeskItem| i.state == "working" && i.holder.as_ref().is_some_and(|h| !crate::desk::hub::core::desk::at_work(st, h));
+    let mut stuck: Vec<String> = st.desk.items.iter().filter(|i| i.tree.as_ref().is_some_and(|t| t.repo == repo)).filter(idle).map(|i| format!("#{}", i.id)).collect();
+    stuck.sort();
+    let stuck = match stuck.is_empty() {
+        true => String::new(),
+        false => format!("; {}'s session sits idle on it: LAND (work committed) or TAKE COPY frees one", stuck.join(", ")),
+    };
     format!(
-        "waiting for a free copy of its repository on this Mac ({} of {at_once} held, by {}): it starts by itself once one lands or is dropped, or on a new session on another machine ticked for this Desk once one has room",
+        "waiting for a free copy of its repository on this Mac ({} of {at_once} held, by {}{stuck}): it starts by itself once one lands or is dropped, or on a new session on another machine ticked for this Desk once one has room",
         held.len(),
         if held.is_empty() { "none".to_string() } else { held.join(", ") }
     )

@@ -69,7 +69,8 @@ fn extra(m: &Moment) -> Vec<(&'static str, &'static str)> {
     add(m.prompt, "allow", "ANSWER: #<id> | the owner said “<their words>”      (a holder waiting on a permission prompt: Cue answers Allow only when you quote the owner's yes from the message you're answering, never on your own judgment; a NOTE waits till the prompt is answered)");
     add(m.asks, "pass", "PASS: #<id> | why: <reason>      (a holder's question only the owner can decide)");
     add(m.asks || m.asking || m.prompt, "park", "PARK: #<id> | why: <reason>      (only when the owner asks, wherever they write from: an item asking them or at work parks too; one asking keeps its question for when it's back, one at work stops at a clean point first, keeping its copy; more in desk:pause-park)");
-    add(m.stuck || m.copy_wait, "take_copy", "TAKE COPY: #<id> | why: <reason>      (take back the copy of a stuck or finished item: its work stays on its branch, the item waiting longest for a copy gets it; more in desk:landing)");
+    add(m.stuck || m.copy_wait, "take_copy", "TAKE COPY: #<id> | why: <reason>      (a stuck or finished item's copy back, its work kept; desk:landing)");
+    add(m.stuck, "land", "LAND: #<id> | why: <reason>      (a stopped item, work committed in its copy: to Landing; Undo puts it back)");
     add(m.copy_wait, "copy_first", "COPY FIRST: #<id> | why: <reason>      (move an item waiting for a free copy to the front of that line)");
     add(m.copy_wait || m.waiting_after, "start", "START: #<id> | why: <reason>      (start a waiting item now: not after the item it waits on, nor for a free copy)");
     add(m.after_landing, "run_again", "RUN AGAIN: #<id>      (an item on main whose steps after landing or install never ran or stopped: run them now; more in desk:landing)");
@@ -145,7 +146,7 @@ mod tests {
             (Moment { asks: true, ..Default::default() }, &["answer", "pass", "park"]),
             (Moment { prompt: true, ..Default::default() }, &["allow", "park"]),
             (Moment { asking: true, ..Default::default() }, &["park"]),
-            (Moment { stuck: true, ..Default::default() }, &["take_copy"]),
+            (Moment { stuck: true, ..Default::default() }, &["take_copy", "land"]),
             (Moment { copy_wait: true, ..Default::default() }, &["take_copy", "copy_first", "start"]),
             (Moment { waiting_after: true, ..Default::default() }, &["start"]),
             (Moment { after_landing: true, ..Default::default() }, &["run_again"]),
