@@ -38,7 +38,7 @@ fn ends_turn(w: &World, sid: &str) {
 /// once its turn ends; never lost.
 #[test]
 fn a_note_held_while_its_holder_is_busy_goes_in_when_its_turn_ends() {
-    let w = World::new();
+    let w = World::new().keeps_till_turn_end();
     let (sid, project) = holder(&w);
     let it = w.hub().desk_add(&project, "bug", "Spacing", "", Some(&sid)).unwrap();
     w.settle();
@@ -98,7 +98,7 @@ fn every_quick_phrase_on_an_item_to_check_reaches_its_holder_and_it_stays_to_che
 /// the item stays to check meanwhile.
 #[test]
 fn a_quick_phrase_while_its_holder_is_busy_waits_and_the_item_stays_to_check() {
-    let w = World::new();
+    let w = World::new().keeps_till_turn_end();
     let (sid, project) = holder(&w);
     let it = w.hub().desk_add(&project, "bug", "Spacing", "", Some(&sid)).unwrap();
     w.hub().desk_set_state(&it.id, "to_check");

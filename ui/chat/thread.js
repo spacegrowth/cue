@@ -258,7 +258,21 @@ function withCancel(m, sid, text, at) {
  *  says Queued, not Sending (that's for one still on its way to the box). Its line, as msgLine takes it; null when
  *  `s` isn't busy. */
 // Compacting (Claude's own too, set off by the message, #1361): busy, and it reads it once that's done; never Send again.
-const typedQueued = (s) => (s?.compacting_ms ? { st: "queued", say: "<b>Compacting</b> · reads it after", typed: true, bare: true } : s?.state === "working" ? { st: "queued", say: "<b>Queued</b> · goes in when it's free", typed: true } : null);
+const typedQueued = (s) => (s?.compacting_ms ? { st: "queued", say: "<b>Compacting</b> · reads it after", typed: true, bare: true } : s?.state === "working" ? { st: "queued", say: queuedSay(s), typed: true } : null);
+/** What a message handed to busy session `s` waits for (#1868): the step it's on, which the agent finishes before it
+ *  reads it ("waiting for its step to finish: Run the node tests"), else just its next step. `to`: who it's for. */
+function queuedSay(s, to = "") {
+  const head = `<b>Queued${to ? ` for ${esc(to)}` : ""}</b>`;
+  const step = s?.state === "working" && typeof doingWords === "function" ? String(doingWords(s) || "").replace(/…$/, "").trim() : "";
+  return step && !/^Thinking$/.test(step) ? `${head} · waiting for its step to finish: ${esc(step)}` : `${head} · goes in at its next step`;
+}
+/** What a message Cue keeps for busy session `s` waits for (#1868, hub/send.rs keep_why): it compacting, your answer
+ *  on its prompt, or its turn's end. */
+function heldSay(s) {
+  if (s?.compacting_ms) return "<b>Not sent yet</b> · waiting for it to finish compacting";
+  if (s?.state === "deciding") return "<b>Not sent yet</b> · waiting for your answer on its prompt, then for its turn to end";
+  return "<b>Not sent yet</b> · Cue sends it when its turn ends";
+}
 /** Your message `e`, on its way to session `s` while it's mid-turn on work this chat doesn't show (#1463, chat/who.js
  *  chatBusyElsewhere, `ex` the chat's thread, `chat` which chat): delivered (all in its input) or queued, and `who` is
  *  busy with something else. Its line, as

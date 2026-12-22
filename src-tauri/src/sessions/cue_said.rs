@@ -369,6 +369,8 @@ mod tests {
         let _g = crate::db::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         std::env::set_var("CUE_HOME", &dir);
         crate::db::reset();
+        // Settings -> Chat: kept till its turn ends (#1868: else yours goes in at its next step).
+        crate::config::set("send.busy", serde_json::json!("turn")).unwrap();
         let origin = crate::model::Origin { session_id: "s6".into(), harness: "claude".into(), ..Default::default() };
         let hub = crate::hub::Hub::new(None);
         hub.event(origin, "active", "refactor the router".into(), vec![], "");

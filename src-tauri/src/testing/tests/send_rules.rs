@@ -19,8 +19,8 @@ const ALLOWED: [(&str, &str); 23] = [
     ("hub/send.rs", "self.send_saved_hosted(session_id, typed, saved, busy, now, held)"),
     ("hub/send.rs", "self.send_direct(session_id, text, saved, now)"),
     ("hub/send.rs", "self.keys().type_into(&origin, "),
-    // its turn over (a kept message went, #1125): no longer busy
-    ("hub/send.rs", "self.send_to_hosted_held(session_id, typed, saved, false, held)"),
+    // the hosted half of deliver: its turn over (a kept message went, #1125), or queued for its next step (#1868)
+    ("hub/send.rs", "self.send_to_hosted_held(session_id, typed, saved, queued, held)"),
     ("hub/send.rs", "self.keys().type_into(origin, command)"),
     ("hub/send.rs", "self.hosted().send(&origin.session_id, command)"),
     // the hosted half of deliver

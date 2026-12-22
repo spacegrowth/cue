@@ -155,6 +155,8 @@ fn a_message_sent_while_it_works_is_kept_in_cue_until_taken_back() {
     let _g = crate::db::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     std::env::set_var("CUE_HOME", &dir);
     crate::db::reset();
+    // Settings → Chat: kept till its turn ends (#1868: else it goes in at its next step).
+    crate::config::set("send.busy", serde_json::json!("turn")).unwrap();
     // No terminal to type into: anything typed would fail, so a pass means nothing was typed.
     let origin = Origin { session_id: "s5".into(), harness: "claude".into(), ..Default::default() };
     let hub = Hub::new(None);

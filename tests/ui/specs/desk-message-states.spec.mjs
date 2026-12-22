@@ -45,7 +45,7 @@ test("Not done is your own bubble in the item's chat, in every state, never Cue'
   // Queued in its agent.
   await cue.change((st) => { const s = st.sessions.find((x) => x.session_id === "host"); s.queued = s.held; s.held = null; });
   await expect(mine.locator(".msg-line")).toHaveClass(/ml-queued/);
-  await expect(mine.locator(".ml-words")).toHaveText("Queued for host-lead · it reads this after its current step");
+  await expect(mine.locator(".ml-words")).toHaveText("Queued for host-lead · waiting for its step to finish: Testing the fix");
   // Typed, Cue hasn't seen it take it yet.
   await cue.change((st) => { const s = st.sessions.find((x) => x.session_id === "host"); s.thread = [...(s.thread || []), { ...s.queued, pending: true }]; s.queued = null; s.state = "idle"; });
   await expect(mine.locator(".msg-line")).toHaveClass(/ml-sending/);

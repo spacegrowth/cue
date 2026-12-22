@@ -78,8 +78,12 @@ fn a_note_to_a_busy_holder_is_queued_and_says_so() {
     w.hosted_says(&sid, HostedEvent::Taken { text: "Keep working".into() });
     w.hub().desk_item_act(&it.id, "note", "Use 8px").unwrap();
     w.settle();
-    assert!(w.snapshot().session(&sid)["held"]["text"].as_str().unwrap_or("").contains("Use 8px"));
-    assert_eq!(step(&w, &project, &it.id, "to ")["delivery"]["went"], "kept");
+    // Handed over mid-turn, read at its next step (#1868): queued, not kept in Cue.
+    let s = w.snapshot();
+    assert!(s.session(&sid)["held"].is_null(), "{}", s.session(&sid));
+    assert!(s.session(&sid)["queued"]["text"].as_str().unwrap_or("").contains("Use 8px"), "{}", s.session(&sid));
+    // Its step says it went (handed over); the item's chat says Queued from the session's own state.
+    assert_eq!(step(&w, &project, &it.id, "to ")["delivery"]["went"], "sent");
 }
 
 #[test]
@@ -195,7 +199,7 @@ fn a_note_with_no_holder_on_a_closed_or_asking_item_is_refused_for_the_lead() {
 /// ("note_now") stops the turn it's on and goes the moment that turn ends (#1125), so it reads it next.
 #[test]
 fn a_note_sent_now_to_a_holder_at_work_goes_at_once() {
-    let w = World::new();
+    let w = World::new().keeps_till_turn_end();
     let (sid, project) = holder(&w);
     let it = w.hub().desk_add(&project, "bug", "Spacing", "", Some(&sid)).unwrap();
     w.hub().desk_set_state(&it.id, "working");

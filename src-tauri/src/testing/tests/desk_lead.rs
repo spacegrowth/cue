@@ -452,7 +452,7 @@ fn a_message_to_the_lead_answers_how_it_went() {
     assert_eq!(idle["went"], "sent", "at its prompt: it went straight in");
     w.turn_starts(&l);
     let busy = crate::ipc::desk_send_now(w.hub(), &project, "and the footer", &[], false).unwrap();
-    assert_eq!(busy["went"], "kept in Cue: it goes when this turn ends", "mid-turn: kept, and it says so");
+    assert_eq!(busy["went"], "queued: it reads this at its next step", "mid-turn: queued for its next step (#1868), and it says so");
 }
 
 /// #630: ⌘↵ in the lead's chat, as in a session's. With the lead at work, a plain send is kept in Cue for its turn's
@@ -460,7 +460,7 @@ fn a_message_to_the_lead_answers_how_it_went() {
 /// over just before the stop was thrown away with the stopped turn).
 #[test]
 fn a_message_sent_now_to_a_lead_at_work_goes_at_once() {
-    let w = World::new();
+    let w = World::new().keeps_till_turn_end();
     let (_, project) = holder(&w);
     let l = new_lead(&w, &project);
     crate::ipc::desk_send_with(w.hub(), &project, "look at the board").unwrap();

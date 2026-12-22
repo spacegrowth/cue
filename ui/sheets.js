@@ -613,6 +613,8 @@ function setGeneralPane(st) {
 }
 /** Settings → Chat → Replies: How they write (reply.style), for every session and Desk lead; Short + full at first. */
 const replyStyleRowHtml = (st) => setRow("How they write", "Every session in Cue and every Desk lead, on Claude Code, Codex or Pi. Short: a few plain lines, the result first. Short + full: those lines, with the full reply folded under them. Replies follow it from their next message.", seg("reply.style", st.reply?.style ?? "fold", [["short", "Short"], ["fold", "Short + full"], ["full", "Full"]]));
+/** Settings → Chat → Replies: A message to a busy session (send.busy, #1868): in at its next step, or kept till its turn ends. */
+const busySendRowHtml = (st) => setRow("A message to a busy session", "At its next step: it goes in now, and the agent reads it once the step it's on is done. When its turn ends: Cue keeps it until the agent has finished, and you can take it back or change it until then.", seg("send.busy", st.send?.busy ?? "step", [["step", "At its next step"], ["turn", "When its turn ends"]]));
 // Settings' Chat tab: quick phrases, steps, context and history (`keep`: how many History keeps).
 function setChatPane(st, keep) {
   return `
@@ -623,6 +625,7 @@ function setChatPane(st, keep) {
     ${setRow("Bullets with a clock", "Trying out a new look. Each thing it says while it works becomes a bullet, with when it started on the left; the one it's on pulses with its running step under it. A line's steps open from its \"N steps\". The count stays in a bar at the top while it works.", toggle("steps.bullets", st.steps?.bullets ?? false))}
     <div class="set-group">Replies</div>
     ${replyStyleRowHtml(st)}
+    ${busySendRowHtml(st)}
     <div class="set-group">Context</div>
     ${setRow("Earlier in this session", "How many past exchanges (what it said or asked, what you answered) each item keeps.", seg("context.keep", st.context?.keep ?? 5, [[5, "5"], [10, "10"], [20, "20"]]))}
     ${setRow("When a Stop hook makes the agent continue, the item shows", "The answer: the agent's final reply, with the hook's output (e.g. a checklist) tucked underneath. The last message: whatever it wrote last, usually the hook's output.", seg("turn.mode", st.turn?.mode ?? "answer", [["answer", "The answer"], ["last", "The last message"]]))}

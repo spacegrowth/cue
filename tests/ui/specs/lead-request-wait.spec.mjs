@@ -28,7 +28,7 @@ test("a reply of only SHOW to your request: Checking #N… in the chat, and the 
   const chat = page.locator(".dk-chat");
   await expect(chat.locator(".cv-rv", { hasText: "Checking #d2…" })).toHaveCount(1);
   const row = chat.locator(".cv-you", { hasText: "and the next one after that?" });
-  await expect(row).toContainText("goes in when it's free");
+  await expect(row).toContainText("goes in at its next step");
   await expect(row).not.toContainText("busy with something else");
 });
 
