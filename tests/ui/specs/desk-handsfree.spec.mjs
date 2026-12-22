@@ -30,10 +30,10 @@ test("the headset listens through pauses, “send it to Cue” sends, the reply 
   await expect(line).toHaveCount(1);
   await expect(hf).toHaveCount(0);
   await handsFreeOn(page);
-  // Off: the headset alone, at the line's right end.
+  // Off: the headset alone, at the right end of the band over the box (inside its padding, #1898).
   await expect(hf).toHaveAttribute("aria-pressed", "false");
   await expect(hf).toHaveText("");
-  const ends = await page.evaluate(() => { const l = document.querySelector(".field-lead").getBoundingClientRect(), b = document.querySelector(".field-lead [data-hf]").getBoundingClientRect(); return Math.round(l.right - b.right); });
+  const ends = await page.evaluate(() => { const el = document.querySelector(".field-lead"), l = el.getBoundingClientRect(), b = el.querySelector("[data-hf]").getBoundingClientRect(); return Math.round(l.right - parseFloat(getComputedStyle(el).paddingRight) - b.right); });
   expect(ends).toBeLessThanOrEqual(1);
   await hf.click();
   // The box's own mic, started as its button starts it: nothing more asked of it (voice processing turned a Mac's mic

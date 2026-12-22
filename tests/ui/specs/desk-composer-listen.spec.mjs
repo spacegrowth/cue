@@ -72,13 +72,12 @@ test("the lead's box, Listen and Read sit where a session's chat on the Board ha
   await openDesk(page);
   await deskCard(page).locator("[data-listen]").first().waitFor();
   const desk = await layout(deskCard(page));
-  // The lead's foot is taller by its "To the Desk lead" line above the box and the gap under it (#1789), less the band's
-  // top padding it gives up so the line sits centred in the band (#1812), and only by that; the rest sits as on the Board.
+  // The lead's foot is taller by its "To the Desk lead" band, the box's top edge (#1789, #1898), and only by that: the
+  // foot keeps the Board's padding and the rest sits as on the Board.
   const line = await deskCard(page).locator(".foot .composer > .field-lead").evaluate((el) => Math.round(el.nextElementSibling.getBoundingClientRect().top - el.getBoundingClientRect().top));
   expect(line).toBeGreaterThan(0);
-  const deskPad = await padTop(deskCard(page));
-  expect(boardPad - deskPad).toBeGreaterThan(0);
-  expect(desk.footH - board.footH).toBe(line - (boardPad - deskPad));
+  expect(await padTop(deskCard(page))).toBe(boardPad);
+  expect(desk.footH - board.footH).toBe(line);
   expect({ ...desk, footH: 0 }).toEqual({ ...board, footH: 0 });
 });
 

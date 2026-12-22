@@ -2,7 +2,7 @@
 // (a session's chat box, the Desk's boxes, the mini panel's, btw's, a forward's note); each says how it
 // looks through its options (docs/refactor-plan.md, Phase 3).
 
-/** The line just above the Desk lead's own box, outside its border (#1789): the Dispatcher's icon, "To the Desk lead", its
+/** The band that is the Desk lead's own box's top edge (#1789, #1898): the Dispatcher's icon, "To the Desk lead", its
  *  name; at its right end, in the main window, the hands-free headset for the box `key` (#1890, chat/handsfree.js). */
 const leadLineHtml = (name, iconHtml = typeof deskKindIcon === "function" ? deskKindIcon("desk") : "", key = "") => `<div class="field-lead">${iconHtml}To the Desk lead${name ? `<span>· ${esc(name)}</span>` : ""}${key && typeof handsFreeBtnHtml === "function" ? handsFreeBtnHtml(key) : ""}</div>`;
 /** A message box's HTML. `o`:

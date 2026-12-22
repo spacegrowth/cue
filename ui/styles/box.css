@@ -34,26 +34,25 @@
 .field.bang .slash-hint { color: var(--shell-hint); }
 .field.bang .icon-btn { color: var(--shell-muted); }
 
-/* The Desk lead's own box (#1789, option C): a 1.5px accent border and a small "TO THE DESK LEAD · name" line inside
-   its top edge, on the Desk and in the notch. Every other box keeps its 1px line. */
-.field.to-lead, .field.to-lead:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }
-/* The line sits centred in the band over the box (#1812): its line box has ~2px of leading over the capitals and ~1px
-   under them, so 6px of band over it and 7px between it and the box leave 8px of space on each side of its ink. */
-.foot:has(> .composer.to-lead) { padding-top: 6px; }
-.composer.to-lead { flex-direction: column; align-items: stretch; gap: 7px; }
-.field-lead { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0; color: var(--accent); font: 700 var(--type-label)/var(--type-label-lh) var(--sans); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; user-select: none; -webkit-user-select: none; }
-.field-lead .dk-kic { width: 14px; height: 14px; flex: none; }
-.field-lead span { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-weight: 600; font-size: var(--type-small); letter-spacing: 0; text-transform: none; }
-/* Hands-free (#1890): the headset at the line's right end, level with the box's edge. Off: the icon alone, in the line's
-   quiet colour. Listening: a solid pill with level bars. Reading (and waiting on the lead): an outlined pill. */
-.field-lead .hf-btn { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; min-width: 24px; padding: 0 4px; border: 1.5px solid transparent; border-radius: 999px; background: none; color: var(--muted); font: 600 var(--type-small)/1 var(--sans); letter-spacing: 0; text-transform: none; cursor: pointer; }
-.field-lead .hf-btn:hover { color: var(--accent); }
-.field-lead .hf-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The Desk lead's own box (#1898, option C of #1897): "TO THE DESK LEAD · name" is a solid accent band that is the
+   box's top edge, and a 2px accent border runs down both sides and along the bottom: one piece, in words and colour,
+   on the Desk and in the notch. Every other box keeps its 1px line. */
+.field.to-lead, .field.to-lead:focus-within { border-radius: 0 0 var(--radius-btn) var(--radius-btn); box-shadow: inset 2px 0 0 var(--accent), inset -2px 0 0 var(--accent), inset 0 -2px 0 var(--accent); }
+.composer.to-lead { flex-direction: column; align-items: stretch; gap: 0; }
+/* The band: 6px over and under its 24px row (the headset's height), the text centred on that row. */
+.field-lead { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 24px; padding: 6px 8px 6px 12px; border-radius: var(--radius-btn) var(--radius-btn) 0 0; background: var(--accent); color: var(--on-accent); font: 700 var(--type-label)/var(--type-label-lh) var(--sans); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; user-select: none; -webkit-user-select: none; }
+.field-lead .dk-kic { width: 15px; height: 15px; flex: none; margin: 0; color: inherit; }
+.field-lead span { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--on-accent); opacity: .85; font-weight: 500; font-size: var(--type-small); letter-spacing: 0; text-transform: none; }
+/* Hands-free (#1890): the headset at the band's right end. Off: the icon alone, in the band's ink. Listening: a pill in
+   the band's ink with the accent's bars. Reading (and waiting on the lead): an outlined pill. */
+.field-lead .hf-btn { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; min-width: 24px; padding: 0 4px; border: 1.5px solid transparent; border-radius: 999px; background: none; color: var(--on-accent); font: 600 var(--type-small)/1 var(--sans); letter-spacing: 0; text-transform: none; cursor: pointer; }
+.field-lead .hf-btn:hover { background: color-mix(in srgb, var(--on-accent) 14%, transparent); }
+.field-lead .hf-btn:focus-visible { outline: 2px solid var(--on-accent); outline-offset: 1px; }
 .field-lead .hf-btn svg { width: 15px; height: 15px; flex: none; }
-.field-lead .hf-btn span { overflow: visible; color: inherit; font: inherit; }
+.field-lead .hf-btn span { overflow: visible; color: inherit; opacity: 1; font: inherit; }
 .field-lead .hf-btn.hf-on { padding: 0 10px 0 8px; }
-.field-lead .hf-btn.hf-listen { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.field-lead .hf-btn.hf-read { border-color: var(--accent); color: var(--accent); }
+.field-lead .hf-btn.hf-listen { background: var(--on-accent); border-color: var(--on-accent); color: var(--accent); }
+.field-lead .hf-btn.hf-read { border-color: var(--on-accent); color: var(--on-accent); }
 /* Read only (#1902): the speaker just left of the headset; waiting, its pill is dashed with a crossed-out mic. */
 .field-lead .hf-btn + .hf-btn { margin-left: 2px; }
 .field-lead .hf-btn.hf-ro { border-style: dashed; }

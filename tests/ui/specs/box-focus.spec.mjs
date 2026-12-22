@@ -1,6 +1,7 @@
 // The message box while you type in it (#845): every chat's box gets the same quiet focus edge, a 1px line a little
 // stronger than at rest (--line-focus), never the old 2px accent frame. Light and dark, laptop and the smallest window.
-// The one box drawn otherwise is the Desk lead's own (#1789): its 1.5px accent border, at rest and while you type.
+// The one box drawn otherwise is the Desk lead's own (#1789, #1898): its 2px accent border on both sides and the bottom
+// (the accent band is its top edge), at rest and while you type.
 import { test, expect, openDesk } from "./cue.mjs";
 
 const SHOTS = process.env.BOX_FOCUS_SHOTS;
@@ -18,10 +19,10 @@ async function check(box, page, name) {
   await box.focus();
   await expect(box).toBeFocused();
   const e = await edge(box);
-  // The Desk lead's own box keeps its 1.5px accent border while you type (#1789, option C on #1786).
+  // The Desk lead's own box keeps its 2px accent border while you type (#1898, option C on #1897).
   if (e.cls.includes("to-lead")) {
     const accent = await box.evaluate((t) => { const f = t.closest(".field"), p = document.createElement("i"); p.style.color = "var(--accent)"; f.append(p); const c = getComputedStyle(p).color; p.remove(); return c; });
-    expect(e.shadow, `${name}: the lead's 1.5px accent border`).toBe(`${accent} 0px 0px 0px 1.5px inset`);
+    expect(e.shadow, `${name}: the lead's 2px accent border`).toBe(`${accent} 2px 0px 0px 0px inset, ${accent} -2px 0px 0px 0px inset, ${accent} 0px -2px 0px 0px inset`);
   } else if (e.cls.includes("field")) {
     expect(e.shadow, `${name}: 1px inset line`).toMatch(/inset/);
     expect(e.shadow, `${name}: 1px, not 2px`).toMatch(/0px 0px 0px 1(\.5)?px/);

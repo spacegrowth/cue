@@ -1,6 +1,6 @@
-// #1789 (option C on #1786): the Desk lead's own message box says who it goes to. A small "TO THE DESK LEAD · name"
-// line just above the box's top edge (outside it, in the band behind it), in the accent, and a 1.5px accent border, on the Desk's lead chat in the main window
-// and on its tab in the notch, light and dark. Every other box keeps its 1px line and no such line: an item's box on
+// #1789 (option C on #1786), restyled by #1898 (option C on #1897): the Desk lead's own message box says who it goes to.
+// "TO THE DESK LEAD · name" is a solid accent band that is the box's top edge, and a 2px accent border runs down both
+// sides and along the bottom, on the Desk's lead chat in the main window and on its tab in the notch, light and dark. Every other box keeps its 1px line and no such line: an item's box on
 // the Desk, a Board session's box, and a crew lead's chat in the notch. Screenshots of the lead's chat in both windows,
 // compared with their baselines (shots.mjs).
 import { test, expect, openDesk } from "./cue.mjs";
@@ -10,41 +10,61 @@ import { PNG } from "pngjs";
 const SCREEN = { width: 1512, height: 982 };
 const NOTCH = { width: 560 + 2 * 14, height: Math.round(SCREEN.height * 0.5) };
 
-/** The box's border: its inset ring's width and colour, and the accent it should be in. */
+/** The box's border: the widths of its inset edges (left, right, bottom, top) and whether each is in the accent. */
 const ring = (field) => field.evaluate((el) => {
-  const cs = getComputedStyle(el), m = /inset 0px 0px 0px ([\d.]+)px/.exec(cs.boxShadow) || /([\d.]+)px inset/.exec(cs.boxShadow);
-  const probe = document.createElement("i");
+  const cs = getComputedStyle(el), probe = document.createElement("i");
   probe.style.color = "var(--accent)";
   el.appendChild(probe);
   const accent = getComputedStyle(probe).color;
   probe.remove();
-  return { width: m ? Number(m[1]) : 0, accent: cs.boxShadow.includes(accent), shadow: cs.boxShadow };
+  const edges = { left: 0, right: 0, bottom: 0, top: 0 };
+  let allAccent = true;
+  for (const m of cs.boxShadow.matchAll(/(rgba?\([^)]*\)) (-?[\d.]+)px (-?[\d.]+)px 0px 0px inset/g)) {
+    const [, colour, x, y] = m, dx = Number(x), dy = Number(y);
+    if (colour !== accent) allAccent = false;
+    if (dx > 0) edges.left = dx; else if (dx < 0) edges.right = -dx;
+    else if (dy < 0) edges.bottom = -dy; else if (dy > 0) edges.top = dy;
+  }
+  // An even ring all round (a plain box's 1px line): its spread.
+  const even = /0px 0px 0px ([\d.]+)px inset/.exec(cs.boxShadow);
+  return { ...edges, even: even ? Number(even[1]) : 0, accent: allAccent && !even, shadow: cs.boxShadow };
 });
 
-/** The line sits just above the box's top edge, outside its border, left-aligned with the box. */
-async function expectAbove(field) {
+/** #1898: the line is a solid accent band that is the box's top edge: it meets the box with no gap, spans its width,
+ *  and the box's 2px accent border runs down both sides and along the bottom, with none along the top. */
+async function expectJoined(field) {
   const at = await field.evaluate((f) => {
-    const l = f.parentElement.querySelector(":scope > .field-lead").getBoundingClientRect(), r = f.getBoundingClientRect();
-    return { gap: r.top - l.bottom, left: l.left - r.left };
+    const el = f.parentElement.querySelector(":scope > .field-lead"), l = el.getBoundingClientRect(), r = f.getBoundingClientRect();
+    const probe = document.createElement("i");
+    probe.style.color = "var(--accent)";
+    f.appendChild(probe);
+    const accent = getComputedStyle(probe).color;
+    probe.remove();
+    return { gap: r.top - l.bottom, left: l.left - r.left, right: l.right - r.right, fill: getComputedStyle(el).backgroundColor === accent };
   });
-  expect(at.gap).toBeGreaterThanOrEqual(0);
-  expect(at.gap).toBeLessThan(10);
-  expect(Math.abs(at.left)).toBeLessThan(2);
+  expect(Math.abs(at.gap), JSON.stringify(at)).toBeLessThan(0.5);
+  expect(Math.abs(at.left), JSON.stringify(at)).toBeLessThan(0.5);
+  expect(Math.abs(at.right), JSON.stringify(at)).toBeLessThan(0.5);
+  expect(at.fill, "the band is filled with the accent").toBe(true);
+  const b = await ring(field);
+  expect([b.left, b.right, b.bottom, b.top], b.shadow).toEqual([2, 2, 2, 0]);
+  expect(b.accent, b.shadow).toBe(true);
 }
 
-/** #1812: the line sits centred in the band over the box. Read from its drawn pixels (the ink, not the line box, whose
+/** #1812, kept for #1898: the words sit centred in the band. Read from its drawn pixels (the ink, not the line box, whose
  *  leading isn't even): the space over the ink and under it within 1px, and the icon's, the capitals' and the name's
  *  centres within 1px of each other. Run at 2x (a Retina screen), so half pixels count. */
 async function expectCentred(page, field) {
   const box = await field.evaluate((f) => {
-    const foot = f.closest(".foot"), l = foot.querySelector(".composer > .field-lead"), fr = foot.getBoundingClientRect();
+    const l = f.parentElement.querySelector(":scope > .field-lead"), lr = l.getBoundingClientRect();
     const span = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.right]; };
-    return { top: fr.top + parseFloat(getComputedStyle(foot).borderTopWidth), bottom: f.getBoundingClientRect().top, left: fr.left, width: fr.width,
-      icon: span(l.querySelector("svg")), name: span(l.querySelector("span")) };
+    return { top: lr.top, bottom: lr.bottom, left: lr.left, width: lr.width,
+      icon: span(l.querySelector("svg")), name: span(l.querySelector(":scope > span")) };
   });
   const png = PNG.sync.read(await page.screenshot({ clip: { x: box.left, y: box.top, width: box.width, height: box.bottom - box.top }, scale: "device" }));
   const s = png.width / box.width, px = (x, y) => png.data.subarray((y * png.width + x) * 4, (y * png.width + x) * 4 + 3);
-  const bg = px(png.width - 4, png.height >> 1);
+  // The band's own fill, from just right of the name (the headset sits at the far end).
+  const bg = px(Math.round((box.name[1] + 4 - box.left) * s), png.height >> 1);
   /** Top, bottom and centre (CSS px from the band's top) of what's drawn between x0 and x1. */
   const ink = (x0, x1) => {
     let top = null, bot = null;
@@ -54,7 +74,8 @@ async function expectCentred(page, field) {
     }
     return { top: top / s, bottom: (bot + 1) / s, centre: (top + bot + 1) / 2 / s };
   };
-  const all = ink(box.left, box.left + box.width);
+  // The words and icon only: from the band's left padding to the end of the name.
+  const all = ink(box.icon[0], box.name[1]);
   const at = { over: all.top, under: box.bottom - box.top - all.bottom };
   expect(Math.abs(at.over - at.under), JSON.stringify(at)).toBeLessThanOrEqual(1);
   const c = [ink(...box.icon).centre, ink(box.icon[1] + 1, box.name[0] - 14).centre, ink(box.name[0] + 12, box.name[1]).centre];
@@ -87,7 +108,7 @@ for (const scheme of ["light", "dark"]) {
     const name = await page.evaluate(() => deskLeadName(state.desk.projects.find((p) => p.project === "cue")));
     expect(name).not.toBe("");
     await expect(line).toHaveText(`To the Desk lead· ${name}`);
-    await expectAbove(field);
+    await expectJoined(field);
     // The box starts with the quick phrases.
     const quick = await field.evaluate((f) => {
       const q = f.querySelector(".quick");
@@ -95,9 +116,6 @@ for (const scheme of ["light", "dark"]) {
     });
     expect(quick).not.toBeNull();
     expect(quick).toBeLessThan(12);
-    const b = await ring(field);
-    expect(b.width, b.shadow).toBe(1.5);
-    expect(b.accent, b.shadow).toBe(true);
     // Typing into it keeps the border the accent's.
     await field.locator("textarea").focus();
     expect((await ring(field)).accent).toBe(true);
@@ -116,7 +134,8 @@ test("main window: an item's box on the Desk keeps its plain look", async ({ pag
   await expect(item).not.toHaveClass(/\bto-lead\b/);
   await expect(item.locator(".field-lead")).toHaveCount(0);
   const b = await ring(item);
-  expect(b.width).toBe(1);
+  expect(b.even, b.shadow).toBe(1);
+  expect(b.accent, b.shadow).toBe(false);
 });
 
 test("main window: a Board session's box keeps its plain look", async ({ page, cue }) => {
@@ -139,10 +158,7 @@ for (const scheme of ["light", "dark"]) {
     await expect(field).toHaveClass(/\bto-lead\b/);
     const name = await page.evaluate(() => deskLeadNameOf("lead"));
     await expect(page.locator(".m-chat .foot .composer > .field-lead")).toHaveText(`To the Desk lead· ${name}`);
-    await expectAbove(field);
-    const b = await ring(field);
-    expect(b.width, b.shadow).toBe(1.5);
-    expect(b.accent, b.shadow).toBe(true);
+    await expectJoined(field);
     await page.waitForTimeout(300);
     await shot(page, page.locator("body"), `lead-box-notch-${scheme}`);
   });
@@ -159,7 +175,7 @@ test("notch: a crew lead that runs no Desk keeps the plain box", async ({ cue, p
 });
 
 // #1812: "This text is actually not centered." The line sat 12px under the band's top and 5px over the box.
-test.describe("the line is centred in the band over the lead's box (2x)", () => {
+test.describe("the words are centred in the band on the lead's box (2x)", () => {
   test.use({ deviceScaleFactor: 2 });
   for (const scheme of ["light", "dark"]) {
     test(`main window (${scheme})`, async ({ page, cue }) => {
