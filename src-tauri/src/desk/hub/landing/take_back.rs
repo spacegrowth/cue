@@ -4,8 +4,8 @@
 //! project rebuilds settled as a landing settles it, settle.rs), moved onto main as a landing is, others' unsaved edits
 //! in the main checkout kept (land_keep.rs). The item is opened again with its holder, told how to put its change back
 //! in its copy, and the app is put back on the last commit that passed while it runs the broken one (`app_put_back`).
-//! Main closes (main_closed.rs) only when the change can't be taken back cleanly: later work changed the same lines,
-//! main kept moving, or git refused.
+//! Main closes (main_closed.rs) only when the change can't be taken back cleanly: later work changed the same lines
+//! (or the same screenshot, which is never settled to the item's old copy, #1908), main kept moving, or git refused.
 
 use crate::desk::hub::landing::full_run_kit::FullRunState;
 use crate::desk::hub::landing::git::{because, git};
@@ -81,16 +81,26 @@ fn back_commit(top: &str, commit: &str, tip: &str, subject: &str) -> Result<Stri
         tree
     } else {
         let files: Vec<&str> = out.lines().skip(1).take_while(|l| !l.is_empty()).collect();
-        match crate::desk::hub::landing::settle::settled(top, &tree, tip, &parent, &files) {
-            Some((settled, _)) => settled,
-            None => return Err(format!("work landed after it changed the same lines, in {}", files.join(", "))),
-        }
+        settled_back(top, &tree, tip, &parent, &files)?
     };
     if tree.is_empty() {
         return Err("git couldn't work out how to take it back".into());
     }
     let tree = crate::desk::hub::landing::inventory::fresh_tree(top, &tree).unwrap_or(tree);
     git("", top, &[], &["commit-tree", &tree, "-p", tip, "-m", &back_message(subject)]).map(|c| c.trim().to_string()).filter(|c| !c.is_empty()).ok_or("git couldn't make the commit that takes it back".into())
+}
+
+/// A take-back's clash in `files` (merge `tree` of main's head `tip` and `parent`, what was there before the item)
+/// settled only where main's copy is the right one: files the landing rebuilds. A clash in any other file, a screenshot
+/// baseline too, means work that landed after the item changed that file: taking `parent`'s copy (#1908, what
+/// `cue-settle=item` would do, as landing an item) would undo that later work, so nothing is taken back then.
+fn settled_back(top: &str, tree: &str, tip: &str, parent: &str, files: &[&str]) -> Result<String, String> {
+    use crate::desk::hub::landing::settle::{settled, sides, Side};
+    let later = || format!("work landed after it changed the same files, so taking it back would undo that work too, in {}", files.join(", "));
+    match sides(top, tip, files) {
+        Some(s) if s.iter().all(|(_, side)| *side == Side::Rebuilt) => settled(top, tree, tip, parent, files).map(|(t, _)| t).ok_or_else(later),
+        _ => Err(later()),
+    }
 }
 
 /// What came of taking a failed run's item commits back off main (Install: Right away).
@@ -245,10 +255,37 @@ mod tests {
         let head = commit(&p, "a.txt", "broken, then more\n", "Header (#13)");
         let repo = p.to_string_lossy().to_string();
         let why = take_back(&repo, "", &bad, "Footer (#12)").expect_err("clashes");
-        assert!(why.contains("same lines") && why.contains("a.txt"), "{why}");
+        assert!(why.contains("same files") && why.contains("a.txt"), "{why}");
         assert_eq!(g(&p, &["rev-parse", "HEAD"]), head, "nothing moved");
         // A commit main no longer has isn't taken back either.
         assert!(take_back(&repo, "", "0123456789012345678901234567890123456789", "x").is_err());
+    }
+
+    #[test]
+    fn a_baseline_a_later_item_rerecorded_stops_the_take_back_and_its_work_stays() {
+        // #1908: #1895 and then #1898 both re-recorded the same screenshot; taking #1895 back put the screenshot from
+        // before #1895 back, undoing #1898's. Baselines settle as the item's copy when an item lands, never here.
+        let (_d, p) = repo("baseline");
+        commit(&p, ".gitattributes", "baseline/** cue-settle=item\ninventory.md cue-settle=rebuilt\n", "attrs");
+        std::fs::create_dir_all(p.join("baseline")).unwrap();
+        commit(&p, "baseline/x.png", "\0png before\0", "start");
+        let bad = commit(&p, "baseline/x.png", "\0png first item\0", "Strip (#1895)");
+        let head = commit(&p, "baseline/x.png", "\0png later item\0", "Box (#1898)");
+        let why = take_back(&p.to_string_lossy(), "", &bad, "Strip (#1895)").expect_err("a later item changed the same file");
+        assert!(why.contains("same files") && why.contains("baseline/x.png"), "{why}");
+        assert_eq!(g(&p, &["rev-parse", "HEAD"]), head, "nothing moved");
+        assert_eq!(std::fs::read(p.join("baseline/x.png")).unwrap(), b"\0png later item\0", "the later item's screenshot stays");
+        // A file the landing rebuilds still settles as main has it: the take-back goes through.
+        let (_e, q) = repo("rebuilt");
+        commit(&q, ".gitattributes", "inventory.md cue-settle=rebuilt\n", "attrs");
+        commit(&q, "inventory.md", "v0\n", "start");
+        std::fs::write(q.join("a.txt"), "broken\n").unwrap();
+        g(&q, &["add", "a.txt"]);
+        let bad = commit(&q, "inventory.md", "v1\n", "Footer (#12)");
+        commit(&q, "inventory.md", "v2\n", "Header (#13)");
+        let back = take_back(&q.to_string_lossy(), "", &bad, "Footer (#12)").expect("taken back");
+        assert!(!g(&q, &["ls-tree", "--name-only", &back]).lines().any(|l| l == "a.txt"), "the item's own change is gone");
+        assert_eq!(g(&q, &["show", &format!("{back}:inventory.md")]), "v2", "main's copy of what the landing rebuilds");
     }
 
     #[test]
