@@ -41,10 +41,35 @@ impl Hub {
     /// Item `id`'s copy `t`, landed as `work`, gone on from there as it landed (#1369): its session at work in it, or
     /// its files changed since. It waits in the line, and lands again with them once that turn is over.
     pub(super) fn land_went_on(&self, id: &str, t: &ItemTree, work: &str) -> Option<Landed> {
+        if let Some(landed) = self.land_remote_moved(id) {
+            return Some(landed);
+        }
         if self.desk_copy_in_use(id) {
             return Some(self.land_wait(id, AT_WORK));
         }
         (snapshot(&t.path).as_deref() != Some(work)).then(|| self.land_wait(id, FILES_CHANGED))
+    }
+
+    /// Item `id`, worked on another machine: its branch there moved past the commit fetched at its DONE (#1877; #1864
+    /// landed without the test fix its session committed a minute after its DONE). Never landed from that older
+    /// fetch: back to its DONE's step, fetched again (remote_item.rs `desk_remote_done`), so it lands with the branch's
+    /// head, once its DONE names that commit; till then its holder is told to say DONE with it. None: not such an
+    /// item, or its branch is still at what was fetched.
+    pub(super) fn land_remote_moved(&self, id: &str) -> Option<Landed> {
+        let r = self.read(|st| st.desk.item(id).and_then(|i| i.remote.clone())).filter(|r| !r.sha.is_empty())?;
+        let at = git(&r.machine, &r.folder, &[], &["rev-parse", "-q", "--verify", &format!("refs/heads/{}^{{commit}}", r.branch)]).map(|h| h.trim().to_string());
+        let Some(head) = at.filter(|h| !h.is_empty()) else {
+            return Some(self.land_wait(id, &format!("{}: Cue can't read {} there to see it's still the commit it fetched", crate::desk::hub::landing::remote_item::NOT_ANSWERING, r.branch)));
+        };
+        if head == r.sha {
+            return None;
+        }
+        eprintln!("cue: desk: #{id}'s {} moved from {} to {} after it was fetched: fetched again", r.branch, &r.sha[..r.sha.len().min(10)], &head[..head.len().min(10)]);
+        self.finish_fin(id, |f| (f.step, f.wait) = ("commit".into(), String::new()));
+        self.remote_set(id, |r| (r.wait, r.tried_at) = (String::new(), 0));
+        let id = id.to_string();
+        self.later(0, move |h| h.desk_finish_commit(&id));
+        Some(Landed::Done)
     }
 
     /// Landed item `id`'s copy `t` let go of: removed, unless its session went on in it after all (#1369), at work in

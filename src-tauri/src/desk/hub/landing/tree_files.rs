@@ -475,6 +475,11 @@ thread_local! {
     /// starting just then.
     static MID_SNAPSHOT: std::cell::RefCell<Option<(&'static str, Box<dyn FnOnce()>)>> = const { std::cell::RefCell::new(None) };
 }
+/// Tests: `f` run once inside the next `snapshot` on this thread, at its step (see `MID_SNAPSHOT`).
+#[cfg(test)]
+pub(crate) fn during_snapshot(step: &'static str, f: impl FnOnce() + 'static) {
+    MID_SNAPSHOT.with(|m| *m.borrow_mut() = Some((step, Box::new(f))));
+}
 #[cfg(test)]
 fn mid_snapshot(step: &str) {
     let due = MID_SNAPSHOT.with(|m| if m.borrow().as_ref().is_some_and(|(s, _)| *s == step) { m.borrow_mut().take() } else { None });
@@ -577,9 +582,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    fn during_snapshot(step: &'static str, f: impl FnOnce() + 'static) {
-        super::MID_SNAPSHOT.with(|m| *m.borrow_mut() = Some((step, Box::new(f))));
-    }
+    use super::during_snapshot;
 
     /// Half of a copy's files deleted where it is, as a removal in place does.
     fn delete_half(copy: &Path) {

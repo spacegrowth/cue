@@ -339,6 +339,14 @@ fn dones(st: &mut Store, sid: &str, text: &str, now: u64, fx: &mut Effects) -> O
             // Or waiting for its branch on another machine: a DONE naming its new commit is tried at once (#596).
             let waits = |i: &DeskItem| i.remote.as_ref().is_some_and(|r| !r.wait.is_empty());
             let again = |i: &DeskItem| i.state == "finishing" && (i.finish.as_ref().is_some_and(|f| !f.question.is_empty()) || waits(i));
+            // Finishing already, its work on another machine, and this DONE names a newer commit there (#1877): kept,
+            // so its landing (which checks the branch there first, went_on.rs) fetches and lands that commit.
+            let held = |i: &DeskItem| i.state == "finishing" && i.holder.as_ref().is_some_and(|h| h.is(sid)) && !again(i);
+            if let Some(r) = st.desk.item_mut(&id).filter(|i| held(i)).and_then(|i| i.remote.as_mut()) {
+                if let Some(names) = parse::done_names(text, &said).filter(|(_, c)| !c.is_empty()) {
+                    (r.said_branch, r.said_commit) = names;
+                }
+            }
             let Some(it) = st.desk.item_mut(&id).filter(|i| i.holder.as_ref().is_some_and(|h| h.is(sid)) && (matches!(i.state.as_str(), "working" | "queued") || again(i))) else { continue };
             it.made = parse::made_in(text, here);
             // Work on another machine: the branch and commit its DONE names are the ones Cue lands (#596).

@@ -527,8 +527,9 @@ impl Hub {
         }
         // Its Desk's branch for finished work as set now, not as it was when its copy was made (#1221).
         let t = self.land_follows_desk(id, &it, t);
-        // Main red (#1380): only what mends it lands till a full run passes again.
-        let onto = match self.land_line(id, &it, &t, onto).and_then(|o| self.land_closed(id, &it, &t, &o).map_or(Ok(o), Err)) {
+        // Main red (#1380): only what mends it lands till a full run passes again. Worked on another machine, its branch
+        // there moved since it was fetched (#1877): fetched again first.
+        let onto = match self.land_line(id, &it, &t, onto).and_then(|o| self.land_closed(id, &it, &t, &o).or_else(|| self.land_remote_moved(id)).map_or(Ok(o), Err)) {
             Ok(onto) => onto,
             Err(landed) => return landed,
         };

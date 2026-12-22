@@ -256,6 +256,9 @@ src-tauri/src/desk/hub/landing/install_shown.rs rust desk_install desk_install_p
 src-tauri/src/desk/hub/landing/trees_testing.rs rust @copies
 src-tauri/src/desk/hub/landing/try_first.rs    rust desk_check_first desk_combos desk_try_matrix desk_try_preview
 src-tauri/src/desk/hub/landing/remote_item.rs  rust desk_remote desk_remote_pr
+# a copy gone on while it lands (#1369), and work on another machine moved since it was fetched (#1877)
+src-tauri/src/desk/hub/landing/went_on.rs      rust @copies desk_remote
+src-tauri/src/testing/tests/desk_remote_moved.rs rust desk_remote_moved
 src-tauri/src/desk/hub/landing/remote_pr.rs    rust desk_remote_pr desk_remote
 src-tauri/src/desk/hub/landing/remote_setup.rs rust desk_remote
 
