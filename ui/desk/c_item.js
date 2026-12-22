@@ -48,8 +48,10 @@ function deskCItemBar(i, bare = false) {
   // Who has it, on the header's quiet line; its session's Stop with the item's own buttons, faded while it isn't working
   // (#1200: always in its place, as every chat header's Stop is).
   const sid = deskHolderSid(i), hs = sid && sessionOf(sid), d = deskOf(i.project);
-  const meta = hs ? `with ${deskChatLink(sid, deskHolderName(sid), d)}${deskItemNow(i) ? "" : ` · ${esc(deskHeadWord(hs).toLowerCase())}`}` : i.holder?.name ? `with <b>${esc(i.holder.name)}</b>` : bare ? deskB2Status(i)[0] : "";
-  const stop = hs && !bare && !done ? chatHeadStop(sid, hs, "small") : "";
+  // Its session gone on to its next item (#1903): what it's doing now, and its Stop, are that item's.
+  const went = hs && deskItemWentOn(i, d);
+  const meta = hs ? `with ${deskChatLink(sid, deskHolderName(sid), d)}${deskItemNow(i) || went ? "" : ` · ${esc(deskHeadWord(hs).toLowerCase())}`}` : i.holder?.name ? `with <b>${esc(i.holder.name)}</b>` : bare ? deskB2Status(i)[0] : "";
+  const stop = hs && !bare && !done && !went ? chatHeadStop(sid, hs, "small") : "";
   // Its way to land after that, on a Desk with more than one (#954).
   const head = deskHead({ kind: i.kind || "task", mark: `${kind}#${id}`, name: deskRowBellHtml(i) + esc(i.title), state: check && !backing && !deskLooksSoon.has(i.id) && !deskPickOptions(i).length ? "" : deskCHeadState(i), turn: !!i.giving_out || deskLandMoves(i), meta: chatMetaLine(hs ? sid : "", [deskRepeatedHtml(i), deskFromLoop(i), meta, deskCRepoTag(i), deskWayTag(i), deskLandsTag(i)].filter(Boolean).join(" · "), undefined, i.machine ?? sessionOf(sid)?.machine), side: done ? "" : deskCWorksIn(i), acts: acts + stop, item: true });
   // What's under the header, only when there is some: how a finished item went, where its work is kept, Send back's
@@ -293,6 +295,7 @@ function deskCSessChat(sid, from, d, foot, itemHead = "", item = null) {
   // (#1729, picked A on #1726): no "Idle", no item title (its name says it), no folder. On an item's page the item's
   // header stands in for it.
   const on = !item && deskSessItems(d, sid)[0], k = deskSessKind(sid, d), word = deskHeadWord(s).split(" · ")[0];   // "Working", not "Working · 2 scripts running": its tabs count those
+  const went = item && deskItemWentOn(item, d);
   const head = item ? "" : deskHead({ kind: k, mark: DESK_MARKS[k], name: esc(deskHolderName(sid)), state: word === "Idle" ? "" : word, sid, s,
     noHtml: on ? `<button class="item-no dkh-no" data-desk-chk-item="${esc(on.id)}">#${esc(on.id)}</button>` : null, meta: chatMetaLine(sid), cls: "dkh-sess" });
   // No strip under it (#865): the header is all, as the lead's chat; where it stands is the header's state word.
@@ -313,12 +316,15 @@ function deskCSessChat(sid, from, d, foot, itemHead = "", item = null) {
     // Its earlier holders' work on it (#1147), each over a hand-off band, then its holder's own: the item's whole story.
     // Its holder's own chat from its current stint on (A, B, then back to A: A's first stretch is above B, once), and no
     // "Start of the conversation" row over it once all of that is in (whatever runs it: the band says where it began).
-    const held = item ? deskItemEarlierTop(item, sid) : "", since = held ? deskItemOwnFrom(item, sid) : 0, ho = older.get(sid);
-    const start = !!held && (!!ho?.done || !!ho?.tdone || olderPastSince(sid, since));
-    const drawn = deskChatRows(s, { ...(lead ? { you: deskLeadNote } : { chat: item ? "item" : "session" }), ...(pending.length ? { pending } : {}), ...(notes.length ? { extra: notes } : {}), ...(start ? { noOlder: true } : {}), ...(since ? { since } : {}) });
+    // Its holder had another item before this one (#1903): its chat from where this one went to it.
+    const held = item ? deskItemEarlierTop(item, sid) : "", since = item ? deskItemOwnFrom(item, sid, d) : 0, ho = older.get(sid);
+    const start = (!!held || !!since) && (!!ho?.done || !!ho?.tdone || olderPastSince(sid, since));
+    // Its session gone on to its next item (#1903): its chat up to then, as it stood (nothing live), then where it went.
+    const cs = went ? { ...s, state: "idle", doing: "", queued: null, held: null } : s;
+    const drawn = deskChatRows(cs, { ...(lead ? { you: deskLeadNote } : { chat: item ? "item" : "session" }), ...(pending.length ? { pending } : {}), ...(notes.length ? { extra: notes } : {}), ...(start ? { noOlder: true } : {}), ...(since ? { since } : {}), ...(went ? { until: went.until } : {}) });
     // What you asked, above all of it (#1634): the item's, or, opened from the left, the item it's on.
     const first = deskCItemFirstHtml(item || on);
-    const rows = first + held + ((s.thread || []).length ? drawn : notes.map((n) => n.html).join("") + drawn), where = !notYet || asks ? statusLine(null, s) : "";
+    const rows = first + held + ((s.thread || []).length ? drawn : notes.map((n) => n.html).join("") + drawn) + (went ? deskItemWentOnLine(item, went) : ""), where = went ? "" : !notYet || asks ? statusLine(null, s) : "";
     const empty = !rows && !where ? `<div class="dk-empty" data-key="empty">Nothing said yet.</div>` : "";
     // By the way's panel over the chat, as on the Board (its button is in the head above, #832); the status line under
     // it as on the Board too: a hand-off on its way, not just where it is. Its agents are on the box (below).
@@ -329,7 +335,7 @@ function deskCSessChat(sid, from, d, foot, itemHead = "", item = null) {
   // Its agents on the box, as on the Board (chat/pane.js paneFoot, agents.js boardAgents, step 5 of
   // docs/chat-surfaces-inventory.md): out of the chat's scroll, so they stay put however far up you read. Not while its
   // Agents or Scripts tab is open: that lists them.
-  const strip = ["agents", "scripts"].includes(tab) ? "" : boardAgents(sid);
+  const strip = went || ["agents", "scripts"].includes(tab) ? "" : boardAgents(sid);
   // An item's page (its holder's chat under its bar) goes back to the list as an item without a holder does; a session
   // opened from the left has no back (deskChatBack).
   // Restarting (⋯ → Restart session, or Cue starting it again): its chat and box under the restart card, as on the

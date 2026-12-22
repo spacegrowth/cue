@@ -123,7 +123,8 @@ function deskChatRows(s, page) {
   // short lines (#616) wherever it shows, so one message is drawn one way. Any other session's chat draws its lines
   // for Cue as every chat does (core/md.js cueLineHook, #833): left out, IF PICKED one quiet line, DESIGNS a button.
   // From a time on (`page.since`, an item's page with its earlier holders' stints above, #1147): nothing before it.
-  convSince = page?.since ? { sid, at: page.since } : null;
+  // Up to a time (`page.until`, #1903): a closed item's page ends where its session went on to its next item.
+  convSince = page?.since || page?.until ? { sid, at: page.since || 0, until: page.until ?? null } : null;
   try { return chatHtml(null, s, s.harness || "claude", true, { ...deskChatPage(sid), ...page }); } finally { convSince = null; }
 }
 /** How session `sid`'s chat is drawn wherever it shows, on the Desk or the Board (#872): Cue's messages to it and its

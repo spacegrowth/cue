@@ -70,9 +70,15 @@ async function loadOlder(sid, fromTranscript = false, pressed = false) {
   // (The chat desk/view.js deskSettle keeps at its end: the right one while something is open, B2.)
   if (shown && view === "desk" && shown === document.querySelector(".dk-right .dk-chat")) deskChatEnd = false;
 }
-/** A chat drawn from a time on, while it's drawn: { sid, at } (desk/page.js deskChatRows, for an item's page whose
- *  earlier holders' stints are drawn above its holder's own, #1147); conversation leaves out what came before. */
+/** A chat drawn from a time on, while it's drawn: { sid, at, until } (desk/page.js deskChatRows, for an item's page whose
+ *  earlier holders' stints are drawn above its holder's own, #1147); conversation leaves out what came before. `until`
+ *  (#1903, a closed item whose session went on to its next item): what came from then on is left out too, steps and all. */
 let convSince = null;
+/** Whether time `at` is past the end of session `sid`'s chat as it's drawn now (convSince's `until`). */
+const convPastUntil = (sid, at) => convSince?.sid === sid && convSince.until != null && at >= convSince.until;
+/** Session `sid`'s step feed `turns` as its chat draws them now: up to convSince's `until` (#1903, a closed item's page),
+ *  the turns and steps from then on being its session's next item's. */
+const convTurnsUntil = (sid, turns) => turns.filter((t) => !convPastUntil(sid, t.at_ms)).map((t) => (t.items.some((x) => convPastUntil(sid, x.at_ms)) ? { ...t, items: t.items.filter((x) => !convPastUntil(sid, x.at_ms)) } : t));
 /** Whether session `sid`'s chat, drawn from a time on, has what it has loaded reaching back past that time: there's
  *  nothing more of it to load. */
 function olderPastSince(sid, at = convSince?.sid === sid ? convSince.at : 0) {
@@ -154,7 +160,7 @@ function conversation(it, s) {
   }
   if (o && s?.thread?.length) o.seen = s.thread;
   // Drawn from a time on (an item's page whose earlier holders' stints are drawn above, #1147): nothing before it.
-  if (convSince?.sid === sid) ex = ex.filter((e) => e.at_ms >= convSince.at);
+  if (convSince?.sid === sid) ex = ex.filter((e) => e.at_ms >= convSince.at && !convPastUntil(sid, e.at_ms));
   // What you queued shows once, as queued: not also as the thread's copy of it (recorded at about the
   // same time; Claude Code's own report of it may come first, or carry the same words with more around them).
   // Only the same words, or a long enough message inside more: a short one ("ok") or none at all (just an image)

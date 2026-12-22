@@ -234,9 +234,14 @@ const deskItemHeldStart = (x, prev) => (x?.from ? Math.max(x.from - DESK_HELD_LE
 const deskItemHeldMsgs = (msgs, x, prev) => { const from = deskItemHeldStart(x, prev); return msgs.filter((e) => e.at_ms >= from && (x.until == null || e.at_ms <= x.until)); };
 /** Where item `i`'s holder `sid`'s own chat starts on its page when earlier stints are drawn above it (#1147): its
  *  current stint's start, so an item that went A, B, then back to A shows A's first stretch once, above B. 0 for none. */
-function deskItemOwnFrom(i, sid) {
+function deskItemOwnFrom(i, sid, d = null) {
   const { before, own } = deskItemHeldBefore(i, sid);
-  return before.length ? deskItemHeldStart(own, before.at(-1)) : 0;
+  if (before.length) return deskItemHeldStart(own, before.at(-1));
+  // #1903: a session that had another item before this one (Desk `d`), its work on that one not this item's: its
+  // chat here starts where this one went to it, no further back than where the one before ended.
+  if (!d || !own?.from || i.holder?.kind !== "session") return 0;
+  const prev = (d.items || []).filter((o) => o.id !== i.id).flatMap((o) => o.stints || []).filter((x) => x?.sid === sid && x.from < own.from).sort((a, b) => a.from - b.from).at(-1);
+  return prev ? deskItemHeldStart(own, prev) : 0;
 }
 
 /** Session `sid`'s chat (#1339): where each item it held went on to, at the moment it went: "#12 Header jumps moved
@@ -258,6 +263,29 @@ function deskMovedOff(d, sid) {
     });
   }
   return rows;
+}
+
+/** Item `i`'s session that has gone on to another item since (#1903): its time on `i` is over (you closed it, or its
+ *  next item went to it: its stint's `until`) and it holds that next item now. { sid, until, next: that item }, else
+ *  null. Its page then draws that session's chat up to `until` only, and ends with where it went (deskItemWentOnLine). */
+function deskItemWentOn(i, d) {
+  const sid = i?.holder && i.holder.kind !== "crew" ? i.holder.sid : "";
+  if (!sid || !d) return null;
+  const { own } = deskItemHeldBefore(i, sid);
+  if (!own?.until) return null;
+  // When session `sid` took item `o` after its stint on `i` began (undefined: never, or no times for it).
+  const tookAt = (o) => (o.stints || []).find((x) => x?.sid === sid && x.from >= own.from)?.from;
+  const next = (own.next && d.items.find((o) => o.id === own.next && o.id !== i.id)) || deskSessItems(d, sid).find((o) => o.id !== i.id && tookAt(o) != null);
+  return next ? { sid, until: own.until, next } : null;
+}
+/** The line a closed item's page ends with when its session went on to another item (#1903): "host-lead went on to
+ *  #12 Header jumps", that item and the session a click away. */
+function deskItemWentOnLine(i, w) {
+  const name = deskHolderName(w.sid) || i.holder?.name || "Its session";
+  const whoHtml = sessionOf(w.sid) ? `<button class="dk-ref" data-desk-chat-of="${esc(w.sid)}">${esc(name)}</button>` : esc(name);
+  const verb = ["working", "needs_you", "finishing", "to_check"].includes(w.next.state) ? "now builds" : "went on to";
+  const nextHtml = deskAboutBtn(w.next.id, w.next, w.next.title);
+  return `<div class="dk-hoff dk-moved dk-wenton" data-key="wenton:${esc(i.id)}" data-went-on="${esc(w.next.id)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h13"/><path d="m13 7 5 5-5 5"/><path d="M20 5v14"/></svg><div class="dk-hoff-w"><div class="dk-hoff-a">${whoHtml} ${esc(verb)} ${nextHtml}</div><div class="dk-hoff-b">${esc(deskEarlierHm(w.until))} · its work on this item ends here; what it does now is on that item's page</div></div></div>`;
 }
 
 /** What goes over item `i`'s holder's (`sid`) own messages in its chat: each earlier holder's messages on it, oldest
