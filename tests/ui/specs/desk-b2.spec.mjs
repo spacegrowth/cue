@@ -1,17 +1,10 @@
-// The Desk's lead's chat card and what opens in its place (B2 #666, kept on the one layout #738/#748): Now and Waits
-// on you in one strip over the chat (the Working pill unfolds the sessions at work, a chip per item that waits, Check);
-// an item opening in the chat's place with back to the lead's chat, Items staying beside it; no lead's panel (692dc421); dark.
-import { test, expect, openDesk, deskShowStrip } from "./cue.mjs";
+// The Desk's lead's chat card and what opens in its place (B2 #666, kept on the one layout #738/#748): no strip over
+// the chat (#1895: Items and Needs you list what waits on you); an item opening in the chat's place with back to the
+// lead's chat, Items staying beside it; no lead's panel (692dc421); dark.
+import { test, expect, openDesk } from "./cue.mjs";
 import { listOrder, statusOf, openDone, backToLead, upHeadOf } from "./desk.mjs";
 
 const chat = (page) => page.locator(".dk-card.dk2b-chat");
-const strip = (page) => chat(page).locator(".dk2b-strip");
-// Nothing waits on you: the strip shows the Working pill in place of what waits (#666).
-const noWaits = (cue) => cue.change((st) => {
-  const d = st.desk.projects.find((x) => x.project === "cue");
-  for (const i of d.items) if (i.state === "needs_you" || i.state === "to_check") Object.assign(i, { state: "queued", ask: null });
-  st.items = st.items.filter((r) => !(r.kind === "question" || r.kind === "permission"));
-});
 
 test("the lead's chat card in the middle, the list beside it; no Desk-switching row on the page", async ({ page, cue }) => {
   await page.setViewportSize({ width: 1800, height: 1095 });
@@ -21,59 +14,6 @@ test("the lead's chat card in the middle, the list beside it; no Desk-switching 
   expect(l.x).toBeGreaterThan(c.x + c.width);
   // No Desk-switching row or pills on the page itself.
   await expect(page.locator(".dk-board .dk-strip, .dk-board .dk2-desks")).toHaveCount(0);
-});
-
-test("the Working pill unfolds the sessions at work and folds them again", async ({ page, cue }) => {
-  await cue.open("desk");
-  await openDesk(page);
-  await noWaits(cue);
-  await deskShowStrip(page);
-  const pill = strip(page).locator("[data-desk2b-work]");
-  // At work in this Desk (#1444, as Items' Working has it): host-lead on #d5, and the lead's crew member
-  // search-centre on #d3.
-  await expect(pill).toHaveText(/Working 2/);
-  await expect(pill).toHaveAttribute("aria-expanded", "false");
-  await expect(strip(page).locator(".dk2b-wlist")).toHaveCount(0);
-  await pill.click();
-  await expect(pill).toHaveAttribute("aria-expanded", "true");
-  const rows = strip(page).locator(".dk2b-wrow");
-  await expect(rows).toHaveCount(2);
-  await expect(rows.filter({ hasText: "search-centre" })).toContainText("#d3");
-  await expect(rows.filter({ hasText: "host-lead" })).toContainText("#d5");
-  await expect(rows.filter({ hasText: "host-lead" }).locator(".dk2b-trk i")).toHaveCount(6);
-  await expect(strip(page).locator(".dk2b-alls")).toHaveText(/^All \d+ sessions? ›$/);
-  await strip(page).locator("[data-desk2b-work]").click();
-  await expect(strip(page).locator(".dk2b-wlist")).toHaveCount(0);
-  await expect(strip(page).locator("[data-desk2b-work]")).toHaveAttribute("aria-expanded", "false");
-});
-
-test("the strip says how many wait on you, a chip each, and Check opens the first in the chat's place", async ({ page, cue }) => {
-  await cue.open("desk");
-  await openDesk(page);
-  await deskShowStrip(page);
-  await expect(strip(page).locator(".dk2b-wn")).toHaveText(/^\d+ waits? on you$/);
-  // One or the other: with something waiting, no Working pill.
-  await expect(strip(page).locator("[data-desk2b-work]")).toHaveCount(0);
-  const chips = strip(page).locator(".dk2b-chip[data-desk-chk-item]");
-  await expect(chips.first()).toHaveText(/^#d\d+$/);
-  const check = strip(page).locator(".dk2b-check");
-  const id = await check.getAttribute("data-desk-chk-item");
-  await expect(check).toHaveText(`Check #${id}`);
-  const last = await chips.last().getAttribute("data-desk-chk-item");
-  await check.click();
-  const open = page.locator(".dk-card.dk-right.dk2b-open");
-  // The item's own head leads the page (#865, 8bdfd866d7).
-  const head = open.locator("[data-desk-page] .dkh .dkh-k");
-  await expect(head).toHaveText(new RegExp(`#${id}$`));
-  // The list stays beside it, its row lit, the lead's chat gone till back.
-  await expect(page.locator(".dk-c > .dkn-items")).toHaveCount(1);
-  await expect(chat(page)).toHaveCount(0);
-  await expect(page.locator(`.dkn-items .dkn-row.on[data-desk-item="${id}"]`)).toHaveCount(1);
-  // A chip opens its own item (back to the chat first, where the strip is).
-  await backToLead(page);
-  await strip(page).locator(`.dk2b-chip[data-desk-chk-item="${last}"]`).click();
-  await expect(page.locator(`.dkn-items .dkn-row.on[data-desk-item="${last}"]`)).toHaveCount(1);
-  await expect(head).toHaveText(new RegExp(`#${last}$`));
 });
 
 test("an item queued for a session says so in Up next", async ({ page, cue }) => {
@@ -116,11 +56,8 @@ test("the current step's dots move only while a session works on it right now (#
 test("a working session opens its item in the chat's place, with back to the lead's chat", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
-  await noWaits(cue);
-  await deskShowStrip(page);
   const lead = await chat(page).locator(".dk-ph").textContent();
-  await strip(page).locator("[data-desk2b-work]").click();
-  await strip(page).locator(".dk2b-wrow", { hasText: "host-lead" }).click();
+  await page.locator('.dkn-items [data-desk-item="d5"] .dkn-tt').click();
   const open = page.locator(".dk-card.dk-right.dk2b-open");
   await expect(page.locator('.dkn-items .dkn-row.on[data-desk-item="d5"]')).toHaveCount(1);
   // Its chat with the item's own head over it (#865, 8bdfd866d7).
@@ -148,16 +85,19 @@ test("opening the lead's chat (⌘K) with an item open goes back to the lead's c
   await expect(page.locator(".dk-c > .dkn-items")).toHaveCount(1);
 });
 
-// 692dc421: the lead's chat has no panel and no Hide panel; its Now and Waits on you are always the strip over the chat,
-// even at the Board's design width where the panel used to show.
-test("the lead's chat has no panel and no Hide panel: the strip is over its chat from the moment the page opens", async ({ page, cue }) => {
+// 692dc421: the lead's chat has no panel and no Hide panel; #1895: nor the strip of what waits on you over it, even at
+// the Board's design width where the panel used to show. Items' Ready to check and Needs you still list them.
+test("the lead's chat has no panel, no Hide panel and no strip of what waits on you", async ({ page, cue }) => {
   await page.setViewportSize({ width: 1800, height: 1095 });
   await cue.open("desk");
   await openDesk(page);
-  await expect(chat(page).locator(".dk2b-strip")).toBeVisible();
+  await expect(chat(page).locator(".dk-chat")).toBeVisible();
   await expect(chat(page).locator("[data-desk-panel]")).toHaveCount(0);
-  // The page's aside holds only the strip now: no Now of its own, none of the panel's sections (Activity) showing.
-  await expect(chat(page).locator(".dk-panel > .dk2b-strip")).toBeVisible();
+  await expect(page.locator(".dk2b-strip, .dk2b-wn, .dk2b-check")).toHaveCount(0);
+  await expect(chat(page)).not.toContainText(/waits? on you/);
+  // What waits on you is still in Items: Ready to check and Asking you.
+  await expect(page.locator('.dkn-card .dkn-gh[data-desk2b-group="you"]')).toHaveCount(1);
+  // The page's aside is empty: no Now of its own, none of the panel's sections (Activity) showing.
   await expect(chat(page).locator(".dk-pnow")).toHaveCount(0);
   await expect(chat(page).locator(".dk-panel .dk-psec:visible")).toHaveCount(0);
   await expect(chat(page).locator('[data-desk-page="dispatcher"]')).toHaveClass(/\bhid\b/);
@@ -169,12 +109,7 @@ test("dark theme draws the page in its own colors", async ({ page, cue }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await cue.open("desk");
   await openDesk(page);
-  await noWaits(cue);
-  await deskShowStrip(page);
-  await strip(page).locator("[data-desk2b-work]").click();
-  // The pill's redraw done first; each colour then read off the element on the page at that moment (a handle taken
-  // before a redraw is a detached element, whose computed colours are empty).
-  await expect(strip(page).locator(".dk2b-wlist")).toBeVisible();
+  await expect(chat(page)).toBeVisible();
   const css = (sel, prop) => page.evaluate(([sel, prop]) => getComputedStyle(document.querySelector(sel))[prop], [sel, prop]);
   const lum = (c) => { const [r, g, b] = c.match(/[\d.]+/g).map(Number); return (r + g + b) / 3; };
   expect(lum(await css(".dk-card.dk2b-chat", "backgroundColor"))).toBeLessThan(90);
@@ -322,20 +257,15 @@ test("a part kept through a draw is drawn afresh when a box or tick in it went i
   expect(out).toEqual({ a: "drawn", b: false, keptSame: true });
 });
 
-test("Done today counts only today's, and says so when there are none; Waiting on you counts what the strip says", async ({ page, cue }) => {
+test("Done today counts only today's, and says so when there are none", async ({ page, cue }) => {
   await cue.open("desk");
   await cue.change((st) => {
     const d = st.desk.projects.find((x) => x.project === "cue");
     d.items.push({ id: "y1", title: "Finished yesterday", state: "done", kind: "task", created_ms: st.now_ms - 2 * 86400000, done_at: new Date(st.now_ms - 2 * 86400000).toISOString(), updated: new Date(st.now_ms - 2 * 86400000).toISOString() });
   });
   await openDesk(page);
-  await deskShowStrip(page);
   await openDone(page);
   const done = page.locator('.dkn-items [data-dkn-drawer="done"]');
-  const waits = Number((await strip(page).locator(".dk2b-wn").textContent()).match(/^\d+/)[0]);
-  // What waits on you is Asking you's and Ready to check's together (#1586).
-  const n = async (key) => Number(await page.locator(`.dkn-card .dkn-gh[data-desk2b-group="${key}"] > span:not(.dkn-fa)`).textContent());
-  expect(await n("blocked") + await n("you")).toBe(waits);
   const today = await page.evaluate(() => deskDoneList(deskOf("cue")).filter(deskDoneToday).map((i) => i.id));
   expect(today).not.toContain("y1");
   if (today.length) {

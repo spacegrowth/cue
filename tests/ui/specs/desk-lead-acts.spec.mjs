@@ -36,8 +36,6 @@ test("the lead's own moves are in Activity, not in its chat; its ask waits in th
   await expect(page.locator(".dkn-card .dkn-b-blocked .dkn-row[data-desk-c-lead]")).toHaveCount(1);
   const youN = page.locator('.dkn-card .dkn-gh[data-desk2b-group="you"] > span');
   await expect(youN).toHaveText("1");
-  const strip = page.locator(".dk2b-chat .dk2b-strip");
-  await expect(strip.locator(".dk2b-chip.ask")).toHaveCount(1);
   // Its item number in Activity opens the item.
   await page.locator('.dk-right .dk-tab[data-desk-tab="moves"]').click();
   await page.locator(".dk-moves .dk-mv:not(.dk-mv-ln)").first().locator('[data-desk-chk-item="d3"]').click();
@@ -50,12 +48,9 @@ test("the lead's own moves are in Activity, not in its chat; its ask waits in th
   await expect(page.locator('.dkn-card .dkn-gh[data-desk2b-group="blocked"] > span')).toHaveText("1");
   await expect(page.locator(".dkn-card .dkn-b-blocked .dkn-row[data-desk-c-lead]")).toHaveCount(0);
   await expect(youN).toHaveText("1");
-  await expect(strip.locator(".dk2b-chip.ask")).toHaveCount(0);
-  // On a small window the strip over the chat says what waits (B2, #666); no Just did there.
+  // On a small window the lead's chat has no Just did over it either.
   await page.setViewportSize({ width: 1100, height: 800 });
-  await expect(strip.locator(".dk2b-wn")).toHaveText(/^\d+ waits? on you$/);
-  await expect(strip.locator('.dk2b-chip[data-desk-chk-item="d1"]')).toHaveText("#d1");
-  await expect(strip).not.toContainText("Just did");
+  await expect(page.locator(".dk2b-chat")).not.toContainText("Just did");
   // In Activity, as it happened: each one with why; the old one too.
   await page.setViewportSize({ width: 1728, height: 1000 });
   await page.locator('.dk-right .dk-tab[data-desk-tab="moves"]').click();
