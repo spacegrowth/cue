@@ -88,14 +88,21 @@ fn the_item_a_failure_was_traced_to_lands_its_fix_while_main_is_closed() {
 fn a_failure_only_flaky_tests_make_leaves_main_open() {
     let w = World::new();
     let (runner, dir, project, id, h, _) = in_cue_passed(&w);
-    lands(&w, &dir, &project, "Header jumps", &id, &h, "a.txt");
-    let mut end = failed(None, None);
+    let at = lands(&w, &dir, &project, "Header jumps", &id, &h, "a.txt");
+    // As 4b1f4e3766's run (#1889): everything it failed on passed when run once more, and the script says it failed.
+    let mut end = failed(None, Some("culprit unknown: what failed passed when run once more, so it fails only sometimes"));
     if let crate::desk::hub::landing::full_run_kit::FullRunEnd::Result(r) = &mut end {
         r.flaky = r.failed.clone();
     }
     runner.ends_with(end);
     looks(&w);
-    assert!(!told_lead(&w, &project).contains("Main is closed"), "{}", told_lead(&w, &project));
+    // What the lead and Activity were told of it.
+    let told = format!("{}\n{}", told_lead(&w, &project), super::desk_full_run::told(&w, &project));
+    assert!(!told.contains("Main is closed") && !told.contains("Full run failed"), "{told}");
+    // It counts as passed: the line says so and names the flaky tests, and it's the last commit that passed.
+    assert!(told.contains("Full run passed on main") && told.contains("hub::tests::header_stays, tests/rail.test.js failed once and passed when run again: they fail only sometimes."), "{told}");
+    let repo = runner.asks().last().expect("its run was asked for").repo.clone();
+    assert_eq!(crate::desk::hub::landing::full_run::last_passed(&repo), Some(at));
     one_more(&w, &dir, &project, "Footer", "b.txt");
 }
 

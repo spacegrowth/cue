@@ -289,6 +289,11 @@ fn slept_words(r: &Running, slept_now: Option<u64>) -> String {
     format!("Full run on main at {} doesn't count: this Mac slept for {long} during it, so what failed may only have timed out. No item was reopened and main wasn't closed for it; it runs again now that the Mac is awake.", short(&r.at))
 }
 
+/// " <tests> failed once and passed when run again: they fail only sometimes." for a run that passed on the rerun.
+fn flaky_words(res: &FullRunResult) -> String {
+    if res.flaky.is_empty() { String::new() } else { format!(" {} failed once and passed when run again: they fail only sometimes.", kit::failed_words(&res.flaky)) }
+}
+
 /// " It ran on this machine instead: <why>." when it did.
 fn instead_words(r: &Running) -> String {
     if r.instead.is_empty() { String::new() } else { format!(" It ran on this machine instead: {}.", r.instead) }
@@ -429,7 +434,7 @@ impl Hub {
     /// machine couldn't make it: it's made here next). `slept_now`: how long this Mac has slept since it started.
     #[allow(clippy::too_many_arguments)]
     fn full_run_ended(&self, desk: &str, repo: &str, s: &mut FullRunState, r: &Running, end: FullRunEnd, slept_now: Option<u64>, now: u64) -> Option<Told> {
-        let res = match end {
+        let mut res = match end {
             FullRunEnd::Result(res) => res,
             FullRunEnd::NotMade(why) if !r.on.is_empty() => {
                 s.started = String::new();
@@ -438,6 +443,9 @@ impl Hub {
             }
             FullRunEnd::NotMade(why) => return Some(not_made_here(s, r, &why)),
         };
+        // All it failed on passed when run once more (#1889: 4b1f4e3766's run, three such Rust tests, was kept and
+        // told as a failure): it passed, and its line names them.
+        res.passed |= res.only_flaky();
         // It failed here and this Mac slept through it (#1652): its timeouts may be the sleep's, so it counts as not
         // run. Nothing is kept of it, no item is blamed, main isn't closed for it: it's made again at main's head.
         if !res.passed && r.on.is_empty() && crate::desk::hub::landing::full_run_sleep::slept_through(r.slept, slept_now) {
@@ -455,7 +463,7 @@ impl Hub {
             s.passed_when = if res.ended == 0 { now } else { res.ended };
             (s.passed, s.good, s.failing, s.unrun_since) = (r.at.clone(), r.at.clone(), String::new(), 0);
             (s.held_since, s.held_item) = (0, String::new());
-            return Some(Told::line(ChangeKind::FullRunPassed, format!("Full run passed on main{}.{}", kit::ids_words(&batch(repo, r)), instead_words(r))));
+            return Some(Told::line(ChangeKind::FullRunPassed, format!("Full run passed on main{}.{}{}", kit::ids_words(&batch(repo, r)), flaky_words(&res), instead_words(r))));
         }
         // Each commit it was traced to, and the item it is. A commit that changed only documents broke nothing (the
         // script says so too; one on another machine may be older).

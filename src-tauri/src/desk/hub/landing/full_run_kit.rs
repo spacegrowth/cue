@@ -125,6 +125,12 @@ impl FullRunResult {
         }
         self.culprit.iter().filter(|c| !c.commit.is_empty()).map(|c| Traced { commit: c.commit.clone(), subject: c.subject.clone(), failed: self.failed.clone() }).collect()
     }
+
+    /// Whether it failed only on what passed when run once more (#1889): each of `failed` is in `flaky`. The script
+    /// still says it failed; Cue counts it as passed, naming those tests.
+    pub(crate) fn only_flaky(&self) -> bool {
+        !self.passed && !self.failed.is_empty() && self.failed.iter().all(|f| self.flaky.contains(f))
+    }
 }
 
 /// A result file's text read: None when it isn't one.
