@@ -819,6 +819,8 @@ impl Hub {
             // The agent has this text: a message of yours Cue was still unsure about is settled by it.
             st.sessions.got_message(session_id, &message, "its prompt hook");
         });
+        // A lead's question you answered by writing to it closes (#1907).
+        self.desk_you_wrote(session_id, message);
         self.changed();
     }
 

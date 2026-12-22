@@ -658,6 +658,8 @@ impl Hub {
             st.hosted_started_again.remove(&sid);
             st.peer_waking.remove(&sid);
         });
+        // A lead's question you answered by writing to it closes (#1907).
+        self.desk_you_wrote(&sid, &text);
         if self.read(|st| st.sessions.state(&sid).as_deref() == Some("working")) {
             // Nothing settled: the message that started this turn, already taken when the turn started.
             if self.write(|st| st.sessions.got_message(&sid, &text, "it took it mid-turn")) {

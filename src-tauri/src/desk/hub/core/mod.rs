@@ -3,6 +3,7 @@
 pub(crate) mod desk;
 pub(crate) mod cue_cards;
 pub(crate) mod card_words;
+pub(crate) mod chat_answers;
 pub(crate) mod lead_told;
 pub(crate) mod lead_cut;
 pub(crate) mod machine_named;
