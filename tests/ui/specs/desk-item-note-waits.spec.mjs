@@ -11,7 +11,7 @@ const openItem = async (page, id) => {
 };
 // The board's words for a message kept in Cue, and for one queued in a Pi agent (#688: the Desk no longer says its own).
 const WAIT = "Not sent yet · Cue sends it when its turn ends";
-const QUEUED = "Queued for host-lead · waiting for its step to finish: Testing the fix";
+const QUEUED = "Queued for host-lead · it reads this after its current step";
 
 test("a note kept for its busy session shows your words and that it goes in next, then the Working line once taken", async ({ page, cue }) => {
   await cue.open("desk");

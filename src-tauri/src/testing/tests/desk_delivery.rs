@@ -5,7 +5,7 @@ use crate::testing::World;
 
 #[test]
 fn a_queued_send_back_keeps_its_delivery_link_after_relaunch() {
-    let mut w = World::new().keeps_till_turn_end();
+    let mut w = World::new();
     let (sid, project) = super::desk::holder(&w);
     let item = w.hub().desk_add(&project, "bug", "Spacing", "", Some(&sid)).unwrap();
     w.hosted_says(&sid, HostedEvent::Taken { text: "Keep working".into() });

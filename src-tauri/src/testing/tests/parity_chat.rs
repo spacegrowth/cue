@@ -73,7 +73,7 @@ fn send_and_reply_on_codex() {
 }
 
 fn several_as_one_turn(agent: &str) {
-    let w = World::new().keeps_till_turn_end();
+    let w = World::new();
     let sid = working(&w, agent);
     let before = w.hosted.sent().len();
     w.send_to(&sid, "keep the old API");
@@ -128,39 +128,9 @@ fn send_now_while_it_works_on_codex() {
     send_now_while_it_works("codex");
 }
 
-/// #1868: sent mid-turn it's handed over at once, queued: the agent reads it at its next step, not after the turn's
-/// every step. It goes once, and its turn's end sends nothing more.
-fn mid_turn_goes_in_at_its_next_step(agent: &str) {
-    let w = World::new();
-    let sid = working(&w, agent);
-    let before = w.hosted.sent().len();
-    w.send_to(&sid, "also check the docs");
-    assert_eq!(sent_since(&w, before), ["also check the docs"], "{agent}: handed over mid-turn");
-    let s = w.snapshot();
-    assert!(s.session(&sid)["held"].is_null(), "{agent}: not kept in Cue: {}", s.session(&sid));
-    assert_eq!(s.session(&sid)["queued"]["text"], "also check the docs", "{agent}: queued, read at its next step");
-    takes(&w, &sid, "also check the docs");
-    ends(&w, agent, &sid, "Done, docs too.");
-    assert_eq!(sent_since(&w, before), ["also check the docs"], "{agent}: once");
-}
-
-#[test]
-fn mid_turn_goes_in_at_its_next_step_on_claude() {
-    mid_turn_goes_in_at_its_next_step("claude");
-}
-#[test]
-fn mid_turn_goes_in_at_its_next_step_on_pi() {
-    mid_turn_goes_in_at_its_next_step("pi");
-}
-#[test]
-fn mid_turn_goes_in_at_its_next_step_on_codex() {
-    mid_turn_goes_in_at_its_next_step("codex");
-}
-
-/// Sent mid-turn with Settings → Chat set to keep it till the turn ends: kept in Cue, taken back to the box (Esc, Edit),
-/// changed, and sent again it goes once, as changed.
+/// Sent mid-turn it's kept in Cue: taken back to the box (Esc, Edit), changed, and sent again it goes once, as changed.
 fn kept_edited_taken_back(agent: &str) {
-    let w = World::new().keeps_till_turn_end();
+    let w = World::new();
     let sid = working(&w, agent);
     let before = w.hosted.sent().len();
     w.send_to(&sid, "never mind");

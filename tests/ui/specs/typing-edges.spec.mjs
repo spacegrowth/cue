@@ -122,7 +122,7 @@ test("A message handed to a busy session says Queued and never offers Send again
   await openCard(page, "n1");
   await markLastYours(cue, "relay", { pending: true, step: "queued" });
   const row = page.locator(".active-pane .cv-you.pending").last();
-  await expect(row).toContainText("Queued · goes in at its next step");
+  await expect(row).toContainText("Queued · goes in when it's free");
   await expect(row).not.toContainText("Received");
   await expect(row.locator('button[data-act="slow-again"], button[data-act="resend"]')).toHaveCount(0);
   await expect(row.locator(".ml-sep")).toHaveCount(0);
@@ -204,27 +204,6 @@ test("Your kept message says it isn't sent yet", async ({ cue, page }) => {
     st.sessions.find((x) => x.session_id === "eng").held = { role: "you", text: "use the new pool", at_ms: Date.now(), images: [] };
   });
   await expect(page.locator(".active-pane .cv-you.held")).toContainText("◌ Not sent yet · Cue sends it when its turn ends");
-});
-
-// #1868: kept only when it can't go in at the next step, it says what it waits for.
-test("A kept message says what it waits for: compacting, or your answer on its prompt", async ({ cue, page }) => {
-  await openWorking(page, "eng");
-  const held = page.locator(".active-pane .cv-you.held .ml-words");
-  await cue.change((st) => {
-    Object.assign(st.sessions.find((x) => x.session_id === "eng"), { compacting_ms: Date.now(), held: { role: "you", text: "use the new pool", at_ms: Date.now(), images: [] } });
-  });
-  await expect(held).toHaveText("Not sent yet · waiting for it to finish compacting");
-  await cue.change((st) => { Object.assign(st.sessions.find((x) => x.session_id === "eng"), { compacting_ms: 0, state: "deciding" }); });
-  await expect(held).toHaveText("Not sent yet · waiting for your answer on its prompt, then for its turn to end");
-});
-
-// #1868: handed to it mid-turn, it says the step it waits on, by what the step does.
-test("A queued message names the step it waits for", async ({ cue, page }) => {
-  await openWorking(page, "eng");
-  await cue.change((st) => {
-    Object.assign(st.sessions.find((x) => x.session_id === "eng"), { doing: "Running: cargo test", queued: { role: "you", text: "and the docs", at_ms: Date.now(), images: [] } });
-  });
-  await expect(page.locator(".active-pane .cv-you.queued .ml-words").last()).toContainText("· waiting for its step to finish: Running: cargo test");
 });
 
 test("Cancel on a kept message puts it back in the box, cursor there, without sending it (#1349)", async ({ cue, page }) => {

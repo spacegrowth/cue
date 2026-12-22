@@ -41,13 +41,13 @@ test("a session's chat: a turn begun on nothing in it is busy with something els
   await lay(page, "relay", { notice: false, step: "queued", turn: "working" });
   const row = page.locator(".active-pane .cv-you.pending").last();
   await expect(row).toContainText(/Queued · .+ is busy with something else/);
-  await expect(row).not.toContainText("goes in at its next step");
+  await expect(row).not.toContainText("goes in when it's free");
   // A turn on your own words (taken as it began): plain waiting, as it always said.
   await page.evaluate(() => {
     const s = sessionOf("relay");
     s.thread.splice(2, 0, { at_ms: s.since_ms - 1000, role: "you", text: "check the retries too" });
     renderMain();
   });
-  await expect(row).toContainText("Queued · goes in at its next step");
+  await expect(row).toContainText("Queued · goes in when it's free");
   await expect(row).not.toContainText("busy with something else");
 });

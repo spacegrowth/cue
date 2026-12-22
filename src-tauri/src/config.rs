@@ -234,11 +234,6 @@ pub fn turn_mode() -> String {
     load().pointer("/turn/mode").and_then(Value::as_str).filter(|m| *m == "last").unwrap_or("answer").to_string()
 }
 
-/// Settings → Chat → A message to a busy session (#1868): "turn" keeps it in Cue till its turn ends; else its next step.
-pub fn busy_keeps_till_turn_end() -> bool {
-    load().pointer("/send/busy").and_then(Value::as_str) == Some("turn")
-}
-
 /// Settings → Get beta builds: updates from the beta channel (ipc/updates.rs).
 pub fn beta_updates() -> bool {
     beta_updates_in(&load())
@@ -357,7 +352,7 @@ pub fn history_keep() -> usize {
 
 /// The settings the window may save. A key it saves that isn't here fails as "unknown setting" (the test
 /// below reads the window's scripts for every key they save).
-pub(crate) const ALLOWED: &[&str] = &["history.keep", "notify.finished", "notify.decisions", "notify.cold", "notify.sound", "pi.gate", "appearance.mode", "appearance.zoom", "context.keep", "turn.mode", "send.busy", "agents.show_driven", "login.open", "quick.phrases", "steps.mode", "steps.bullets", "reply.style", "setup.done", "usage.file", "usage.claude", "usage.codex", "sessions.tmux", "project.all", "project.hue", "project.pins", "project.names", "project.moves", "project.folders", "project.made", "project.oneway", "project.lands", "project.machine", "project.build", "project.model", "project.asked", "project.never", "owner.names", "insights.on", "insights.queue", "insights.snooze", "insights.skills", "tips.on", "updates.beta", "voice.pick", "mini.mode", "hosted.rest_min", "hosted.close_cold"];
+pub(crate) const ALLOWED: &[&str] = &["history.keep", "notify.finished", "notify.decisions", "notify.cold", "notify.sound", "pi.gate", "appearance.mode", "appearance.zoom", "context.keep", "turn.mode", "agents.show_driven", "login.open", "quick.phrases", "steps.mode", "steps.bullets", "reply.style", "setup.done", "usage.file", "usage.claude", "usage.codex", "sessions.tmux", "project.all", "project.hue", "project.pins", "project.names", "project.moves", "project.folders", "project.made", "project.oneway", "project.lands", "project.machine", "project.build", "project.model", "project.asked", "project.never", "owner.names", "insights.on", "insights.queue", "insights.snooze", "insights.skills", "tips.on", "updates.beta", "voice.pick", "mini.mode", "hosted.rest_min", "hosted.close_cold"];
 
 /// Set one dotted key ("history.keep", "notify.finished", "pi.gate"), keeping everything else.
 pub fn set(key: &str, value: Value) -> Result<(), String> {
@@ -387,7 +382,7 @@ fn checked(key: &str, value: Value) -> Result<Value, String> {
         return Err(format!("unknown setting {key}"));
     }
     match key {
-        "pi.gate" | "appearance.mode" | "mini.mode" | "notify.sound" | "turn.mode" | "send.busy" | "steps.mode" | "reply.style" | "voice.pick" => checked_choice(key, &value),
+        "pi.gate" | "appearance.mode" | "mini.mode" | "notify.sound" | "turn.mode" | "steps.mode" | "reply.style" | "voice.pick" => checked_choice(key, &value),
         "project.all" | "project.hue" | "project.pins" | "project.made" | "project.names" | "project.moves" | "project.folders" | "project.oneway" | "project.lands" | "project.machine" | "project.build" | "project.model" | "project.asked" | "project.never" => checked_project(key, value),
         "insights.skills" | "quick.phrases" | "owner.names" => checked_list(key, value),
         _ => checked_plain(key, value),
@@ -417,10 +412,6 @@ fn checked_choice(key: &str, value: &Value) -> Result<Value, String> {
         "turn.mode" => match value.as_str() {
             Some(m @ ("answer" | "last")) => json!(m),
             _ => return Err("turn mode must be answer or last".into()),
-        },
-        "send.busy" => match value.as_str() {
-            Some(m @ ("step" | "turn")) => json!(m),
-            _ => return Err("a message to a busy session goes at its step or its turn".into()),
         },
         // Steps in the chat: one line each (open one with a tap), everything open, or hidden.
         "steps.mode" => match value.as_str() {
