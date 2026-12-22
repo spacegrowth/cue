@@ -55,10 +55,10 @@ test("a stopped item whose holder is idle says Stopped in all four places, with 
 /** deskItemNow of item `id` as the window has it now: null, or its short words and whether it waits on you. */
 const nowOf = (page, id = "d5") => page.evaluate((id) => { const n = deskItemNow(deskItem("cue", id)); return n && { short: n.short, you: n.you }; }, id);
 /** What waits on you on the cue Desk, counted each way the window counts it: the header's chip (hvDeskGoing), Home's
- *  list of Desks (deskWaitingItems), Items' Asking you and Ready to check; Waiting on you's rows; the Progress popover. */
+ *  list of Desks (deskWaitingItems), the Desk's own strip (deskB2WaitN); Waiting on you's rows; the Progress popover. */
 const counts = (page) => page.evaluate(() => {
   const d = deskOf("cue"), ta = deskTaskApprovals(d);
-  return { head: hvDeskGoing(d).waits, home: deskWaitingItems(d).length, desk: (({ asks, check }) => asks.length + check.length)(deskGroups("cue", ta)), asks: deskGroups("cue", ta).asks.map((i) => i.id), prog: deskProgress("cue", ta) };
+  return { head: hvDeskGoing(d).waits, home: deskWaitingItems(d).length, desk: deskB2WaitN(d, ta), asks: deskGroups("cue", ta).asks.map((i) => i.id), prog: deskProgress("cue", ta) };
 });
 
 test("only a release that waits on you counts: other lines that say release or pushed don't (#1147)", async ({ page, cue }) => {

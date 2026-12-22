@@ -157,26 +157,26 @@ test("an idle row with a script running says #item · 1 script running, no pill,
   expect(cut).toBe(false);
 });
 
-// 692dc421: the lead's chat has no panel (no Now in a panel, no Hide panel); #1895: no strip of what waits on you over
-// it either. Items' groups carry the count.
-test("what waits on you is in Items, with no count in the header and no strip over the lead's chat, which has no panel", async ({ page, cue }) => {
+// 692dc421: the lead's chat has no panel (no Now in a panel, no Hide panel); the strip, always shown, carries the count.
+test("one count: the lead's strip says Blocked on you and Waiting on you together, with no count in the header; the lead's chat has no panel", async ({ page, cue }) => {
   await open(page, cue);
   await expect(page.locator(".top")).not.toContainText("wait on you");
-  // Blocked on you (absent while nothing is) and Waiting on you, in Items.
+  // Blocked on you (absent while nothing is) and Waiting on you: the strip counts both.
   const counts = await page.locator('.dkn-card .dkn-gh:is([data-desk2b-group="you"], [data-desk2b-group="blocked"]) > span').allTextContents();
   expect(counts.length).toBeGreaterThan(0);
-  // The lead's aside is empty: no strip, no Now of its own, none of the panel's sections showing, no Hide panel.
-  await expect(page.locator(".dk-c .dk2b-chat .dk2b-strip")).toHaveCount(0);
+  const n = String(counts.reduce((a, c) => a + Number(c.trim()), 0));
+  // The lead's aside is the strip only: no Now of its own, none of the panel's sections showing, no Hide panel.
   await expect(page.locator(".dk-c .dk2b-chat .dk-pnow")).toHaveCount(0);
   await expect(page.locator(".dk-c .dk2b-chat .dk-panel .dk-psec:visible")).toHaveCount(0);
   await expect(page.locator(".dk-c .dk2b-chat [data-desk-panel]")).toHaveCount(0);
+  await expect(page.locator(".dk2b-chat .dk2b-wn")).toHaveText(`${n} wait on you`);
   // The first that waits on you, #d1, opens its session's chat (#744).
   await page.locator('.dkn-card .dkn-row[data-desk-item="d1"] .dkn-tt').click();
   await expect(page.locator('.dkn-card .dkn-row.on[data-desk-item="d1"]')).toHaveCount(1);
   await expect(page.locator('.dk-c > .dk-right .dkn-sp[data-desk-page="session"] .dkh-k')).toHaveText("Bug #d1");
-  // Back to the lead's chat (an item has its back again, #813): still no strip over it.
+  // Back to the lead's chat (an item has its back again, #813): the strip says the same number.
   await backToLead(page);
-  await expect(page.locator(".dk2b-chat .dk2b-strip")).toHaveCount(0);
+  await expect(page.locator(".dk2b-chat .dk2b-wn")).toHaveText(`${n} wait on you`);
 });
 
 test("Items: a row per item with its strip, the step it's at striped; ready to check is a ✓, asking is red words, no buttons", async ({ page, cue }) => {

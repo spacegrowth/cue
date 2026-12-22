@@ -934,7 +934,7 @@ const deskCOrderArrowHtml = () => {
 // Asking you, which goes first of all, and Ready to check, which shows after Working, Landing and Paused (#1586).
 function deskCWaitBands(d, s) {
   const { aw, waits, heldIds, asks } = s;
-  // The lead's own ask waits on you too, as the header counts it: one count.
+  // The lead's own ask waits on you too, as the header and the strip count it (deskB2WaitN): one count.
   const ask = d && !deskLeadEnded(d) ? deskLeadAsk(d) : null;
   const leadSays = ask ? esc(deskOneLine(summary(ask) || "Asks you something")) : "";
   const leadAsk = !ask ? "" : `<div class="dk-it dkn-row ask" role="button" tabindex="0" data-desk-c-lead><div class="dkn-t"><span class="dkn-tt">${esc(deskLeadName(d))}</span><div class="dkn-fl"><span class="dkn-full ask">${leadSays}</span></div><span class="dkn-sub">The Desk lead</span></div><div class="dkn-pl"></div><div class="dkn-okc"></div></div>`;

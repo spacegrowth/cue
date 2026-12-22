@@ -100,6 +100,13 @@ export const deskSessionsSettled = (page) => page.waitForFunction(() => new Prom
   const card = document.querySelector(".dk-card.dk-sessions");
   setTimeout(() => requestAnimationFrame(() => r(!stepsBusy && !!card?.isConnected)), 400);
 }), null, { polling: 100 });
+/** The strip over the lead's chat (Working, what waits on you, Check) in the panel's place: B2 opens with the panel
+ *  shown (#666), so Hide panel first when it is. */
+export const deskShowStrip = async (page) => {
+  if (await page.locator(".dk2b-chat .dk2b-strip").count()) return;
+  await page.locator('.dk2b-chat [data-desk-panel="dispatcher-hidden"]').click();
+  await page.locator(".dk2b-chat .dk2b-strip").waitFor();
+};
 /** The lead's full panel (Now, Waits on you, Working, Activity) shown: B2 opens with it shown (#666), and
  *  a chat card too narrow for it (the 1280 default) has no Show panel, so the window is made as wide as the Board's
  *  design size (1800) first when it's narrower. */

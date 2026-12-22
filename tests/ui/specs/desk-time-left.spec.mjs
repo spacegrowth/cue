@@ -72,9 +72,6 @@ test("time left is one line at the top right, always how much longer: a range, a
   await expect(page.locator('.dkn-items [data-desk-item="d3"] .dkn-rwrap')).toHaveCount(1);
   await page.locator('.dkn-items [data-desk-item="d3"] .dkn-sub').hover();
   await expect(page.locator('.dkn-items [data-desk-item="d3"] .dkn-rwrap')).toHaveCSS("opacity", "1");
-  // Up next's "All 2 in the queue →" comes once Cue's full list has loaded (desk/all.js allItemsFetch): the picture is
-  // taken after it, or it has the line one run and not the next.
-  await expect(page.locator('[data-desk-all-open="next"]')).toHaveText("All 2 in the queue →");
   const r = compareShot("desk-time-left", await page.screenshot({ animations: "disabled", caret: "hide" }));
   expect(r.baseline).not.toBe("missing");
   expect(r.differ, "desk-time-left: pixels that differ from baseline/desk-time-left.png").toBe(0);

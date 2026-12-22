@@ -718,8 +718,8 @@ test("the chats' pages: the Dispatcher's NOW (its state, routing, with sessions,
     renderMain();
   });
   // The Dispatcher's page (#200): its header names it; its tabs (its chat, named for the lead, and Decisions) over the
-  // chat. 692dc421c7: the lead's chat has no panel (no NOW of its own, no Hide panel), even this wide; and no strip of
-  // what waits on you over it (#1895): Items lists those.
+  // chat. 692dc421c7: the lead's chat has no panel (no NOW of its own, no Hide panel), even this wide; the strip over
+  // the chat says how many wait on you, a chip each, and Check #… for the first that waits.
   const pg = page.locator('.dk-right .dk-pg[data-desk-page="dispatcher"]');
   // The shared header since #865 (a1c241a979): its kind .dkh-k, the lead's name .dkh-n.
   await expect(pg.locator("h1 .dkh-k")).toHaveText("Dispatcher");
@@ -728,7 +728,12 @@ test("the chats' pages: the Dispatcher's NOW (its state, routing, with sessions,
   await expect(pg.locator(".dk-ptabs")).toContainText("Decisions");
   await expect(pg.locator(".dk-pnow")).toHaveCount(0);
   await expect(pg.locator("[data-desk-panel]")).toHaveCount(0);
-  await expect(page.locator(".dk2b-chat .dk2b-strip")).toHaveCount(0);
+  const now = page.locator(".dk2b-chat .dk2b-strip");
+  await expect(now).toBeVisible();
+  // What waits on you, as Items' READY TO CHECK has it, newest first (#1437): #d2 ready to check, then #d1's question.
+  await expect(now.locator(".dk2b-wn")).toHaveText("2 wait on you");
+  await expect(now.locator(".dk2b-chip[data-desk-chk-item]")).toHaveText(["#d2", "#d1"]);
+  await expect(now.locator(".dk2b-check")).toHaveText("Check #d2");
   await page.screenshot({ path: `${dir}/cue-desk-lead-chat-light.png` });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.screenshot({ path: `${dir}/cue-desk-lead-chat-dark.png` });
@@ -736,9 +741,17 @@ test("the chats' pages: the Dispatcher's NOW (its state, routing, with sessions,
 
   // The review stays available, and clearing the question removes the waiting action.
   await page.evaluate(() => { state.items = state.items.filter((i) => i.id !== "n-focus-ask"); renderMain(); });
-  // Working (its ask answered): #d2, ready to check, still waits, its ✓ on its row in Items.
+  // #d1 leaves; #d2, ready to check, still waits: Check goes to it.
+  await expect(now.locator(".dk2b-check")).toHaveText("Check #d2");
+  // Working (its ask answered): #d2 still waits, on its own (the strip has no "Routing #…" words since 692dc421c7).
   await page.evaluate(() => { sessionOf("lead").state = "working"; state.items = state.items.filter((i) => i.session_id !== "lead"); renderMain(); });
+  await expect(now.locator(".dk2b-wn")).toHaveText("1 waits on you");
+  await expect(now.locator(".dk2b-check")).toHaveText("Check #d2");
   await expect(page.locator('.dkn-row[data-desk-item="d2"] .dk-ok')).toBeVisible();
+  // None waits: no Check button; the strip's Working pill counts the sessions at work instead.
+  await page.evaluate(() => { const d = deskOf("cue"); d.items.find((i) => i.id === "d2").state = "done"; renderMain(); });
+  await expect(now.locator(".dk2b-check")).toHaveCount(0);
+  await expect(now.locator("[data-desk2b-work]")).toHaveText(/^Working \d+/);
 
   // A session holding an item: its chat with the Board's top bar for it (#744); under it what it's on, its number
   // opening the item.
