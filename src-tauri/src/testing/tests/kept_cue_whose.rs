@@ -59,3 +59,25 @@ fn a_note_kept_for_a_busy_session_is_cues_and_your_message_kept_for_it_is_yours(
     assert_eq!(text, "Note from the Desk lead: use 8px, not 6.\n\nfix the footer");
     assert_eq!(parts, vec!["Note from the Desk lead: use 8px, not 6.".to_string()], "yours aren't Cue's");
 }
+
+/// #1909: Cue's answer to the lead's INSTALL line, kept while the lead worked, then Cue restarted (the install): when it
+/// goes, its copy in the lead's chat is Cue's answer (Activity's), never a message of yours.
+#[test]
+fn cues_answer_kept_through_a_restart_still_goes_as_cues() {
+    let mut w = World::new();
+    let (_, project) = holder(&w);
+    let lead = new_lead(&w, &project);
+    w.hosted_says(&lead, HostedEvent::Taken { text: "Keep working".into() });
+    let words = "INSTALL: Installing main (82e8e45) through Cue now: the Desk shows it.";
+    crate::desk::hub::lead::desk_send_cue(w.hub(), &project, words, Kind::Answer).unwrap();
+    w.settle();
+    assert!(kept(&w, &lead).1.iter().any(|p| p == words), "kept, Cue's");
+    w.relaunch();
+    w.hub().send_held(&lead, false).unwrap();
+    w.settle();
+    let snap = w.snapshot();
+    let s = snap.session(&lead);
+    let copy = s["thread"].as_array().unwrap().iter().rev().find(|e| e["text"].as_str().is_some_and(|t| t.contains(words))).cloned().unwrap_or_default();
+    assert_eq!(copy["cue"], true, "Cue's, not yours: {copy}");
+    assert_eq!(copy["kind"], "answer", "{copy}");
+}

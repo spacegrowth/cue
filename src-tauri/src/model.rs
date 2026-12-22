@@ -112,6 +112,10 @@ pub struct Exchange {
     /// the rest; they go after yours, a message of their own.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cue_parts: Vec<String>,
+    /// Each of `cue_parts`' kind (Kind::as_str), in the same order, saved with them (#1909): Cue's memory of its own
+    /// words is gone after a restart, and a part kept through one still goes as Cue's, never as yours.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cue_kinds: Vec<String>,
     /// A turn's reply ("agent") only: who the turn it ends answers, stamped by the hub as it's noted (#1439,
     /// sessions/answers.rs): "you" when what the turn took in holds any message of yours, "cue" when it was only
     /// Cue's (a notice, a session's question, another Desk's message). Empty: from before the stamp, or no turn known.

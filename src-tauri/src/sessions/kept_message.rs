@@ -80,7 +80,9 @@ impl Sessions {
         }
         h.text = rest;
         let rest = h.text.clone();
-        h.cue_parts.retain(|p| rest.contains(p.as_str()));
+        let kinds = std::mem::take(&mut h.cue_kinds);
+        let parts: Vec<(String, String)> = std::mem::take(&mut h.cue_parts).into_iter().zip(kinds.into_iter().map(Some).chain(std::iter::repeat(None))).filter(|(p, _)| rest.contains(p.as_str())).map(|(p, k)| (p, k.unwrap_or_default())).collect();
+        (h.cue_parts, h.cue_kinds) = parts.into_iter().unzip();
         h.images.drain(..sent.images.len().min(h.images.len()));
         h.at_ms = now_ms();
         h.unsent = false;

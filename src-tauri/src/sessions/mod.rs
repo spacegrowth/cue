@@ -546,8 +546,10 @@ impl Sessions {
         self.0.values().cloned().collect()
     }
 
-    /// Put saved sessions back after a restart. The watcher drops any whose agent has since exited.
-    pub fn restore(&mut self, saved: Vec<Session>) {
+    /// Put saved sessions back after a restart. The watcher drops any whose agent has since exited. The ids of those
+    /// whose turn this restart cut (#1909: a Desk lead's goes to its Desk's Activity, not its chat).
+    pub fn restore(&mut self, saved: Vec<Session>) -> Vec<String> {
+        let mut cut = vec![];
         for mut s in saved {
             // A hosted session's Claude ended with the Cue that ran it: it comes back paused, at its prompt (a turn it
             // was in ended there too), so a message to it starts a turn rather than waiting behind one.
@@ -556,6 +558,7 @@ impl Sessions {
                 if matches!(s.state.as_str(), "working" | "deciding" | "agent") {
                     s.state = "stopped".into();
                     s.cut_by_restart = true;
+                    cut.push(s.origin.session_id.clone());
                 }
                 // Its messages to other sessions still going out: their calls' results ended with it.
                 peers::unsettled(&mut s);
@@ -565,6 +568,8 @@ impl Sessions {
                 self.0.insert(s.origin.session_id.clone(), s);
             }
         }
+        self.relearn_waiting();
+        cut
     }
 
     /// A hosted session's process: the one it runs as now, or None (paused).

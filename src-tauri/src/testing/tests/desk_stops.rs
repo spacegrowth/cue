@@ -311,3 +311,24 @@ fn a_note_from_the_items_page_takes_it_off_waiting_on_you() {
     ends(&w, &h, "Moved and shrank it.\n\nKeep the old colour?");
     assert_eq!(state(), "needs_you", "a new question waits on you again");
 }
+
+/// Cue restarted while the Desk lead was mid-turn (#1909): its Desk's Activity says so once, as Cue's, never as a line
+/// in the lead's chat; another restart with the lead still stopped says nothing more.
+#[test]
+fn a_lead_cut_by_a_restart_is_said_in_activity_once() {
+    let mut w = World::new();
+    let (_, project) = holder(&w);
+    let l = new_lead(&w, &project);
+    w.ask(json!({ "type": "send_to", "session_id": l, "text": "how's it going" }));
+    w.hosted_says(&l, HostedEvent::Taken { text: "how's it going".into() });
+    w.settle();
+    assert_eq!(w.snapshot().state(&l), "working");
+    let cut = |w: &World| desk(w, &project)["decisions"].as_array().unwrap().iter().filter(|d| d["text"].as_str().is_some_and(|t| t.starts_with("Cue restarted mid-turn"))).cloned().collect::<Vec<_>>();
+    w.relaunch();
+    let said = cut(&w);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0]["by"], "Cue");
+    assert_eq!(said[0]["why"], "your next message starts it again");
+    w.relaunch();
+    assert_eq!(cut(&w).len(), 1, "said once");
+}

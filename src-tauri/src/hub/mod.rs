@@ -380,10 +380,11 @@ impl Hub {
         // This Mac's only: a session on a machine has its machine's process id.
         let left: Vec<i32> = sessions.iter().filter(|s| s.origin.hosted && s.origin.machine.is_empty()).filter_map(|s| s.origin.agent_pid).collect();
         ports.hosted.end_left(&left);
-        st.sessions.restore(sessions);
+        let cut = st.sessions.restore(sessions);
         st.items = waiting;
         st.parked = crate::db::parked();
         Self::desk_restore(&mut st);
+        crate::desk::hub::core::lead_cut::note(&mut st, &cut, now_ms());
         crate::desk::hub::lead::checks::note_installed();
         crate::desk::hub::landing::install::note_running();
         st.rates = crate::usage::saved_rates(now_ms());

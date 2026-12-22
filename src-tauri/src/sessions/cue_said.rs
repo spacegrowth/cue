@@ -260,8 +260,22 @@ impl Sessions {
         if text.trim().is_empty() || !self.1.all_cue(text) {
             return;
         }
+        let kind = self.1.kind_of(text).unwrap_or(Kind::Notice).as_str().to_string();
         if let Some(h) = self.0.get_mut(session_id).and_then(|s| s.held.as_mut()) {
             h.cue_parts.push(text.trim().to_string());
+            h.cue_kinds.push(kind);
+        }
+    }
+
+    /// Cue's words still waiting after a restart (#1909: its memory of them went with the Cue that sent them): each
+    /// kept part, by the kind saved with it, and each queued message of Cue's, known as Cue's again. So when one goes,
+    /// its copy in the chat is Cue's (Activity's on the Desk), never a message of yours.
+    pub(super) fn relearn_waiting(&mut self) {
+        let held = self.0.values().filter_map(|s| s.held.as_ref()).flat_map(|h| h.cue_parts.iter().enumerate().map(|(i, p)| (p.clone(), h.cue_kinds.get(i).cloned().unwrap_or_default())));
+        let queued = self.0.values().filter_map(|s| s.queued.as_ref()).filter(|q| q.cue).map(|q| (q.text.clone(), q.kind.clone()));
+        let words: Vec<(String, String)> = held.chain(queued).collect();
+        for (text, kind) in words {
+            self.cue_says(&text, Kind::named(&kind));
         }
     }
 

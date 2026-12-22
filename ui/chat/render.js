@@ -593,10 +593,10 @@ function chatWaitRows(s, page, K) {
   // go as a message of their own, Activity's once sent).
   const relay = s?.held && typeof deskRelaySplit === "function" && deskRelaySplit(s.held.text);
   let held = relay ? (relay.yours ? { ...s, held: chatKeptCue(s.held, relay.yours) } : null) : s?.held?.cue_parts?.length ? { ...s, held: chatKeptCue(s.held, deskSaid(s.held.text)) } : s;
-  // A session's chat, on the Desk or the Board (#872, #905): Cue's messages leave it for Activity whether sent, kept or
-  // queued; the lead's note is never a "Not sent yet" box in its holder's chat. Your words about an item that Cue
-  // passes on (youHeadOf: from its page, a send-back) stay, as yours.
-  const out = !!page?.dkOut && !page?.lines, yours = (text) => !!youHeadOf(page, { role: "you", text });
+  // A Desk chat, the lead's too (#872, #905, #1909: Cue's answer to its INSTALL kept till its turn ends): Cue's messages
+  // leave it for Activity whether sent, kept or queued (chatPlace); the lead's note is never a "Not sent yet" box in its
+  // holder's chat. Your words about an item that Cue passes on (youHeadOf: its page's, a send-back) stay, as yours.
+  const out = !!page?.dkOut, yours = (text) => !!youHeadOf(page, { role: "you", text });
   const gone = out ? (held?.held?.cue_parts || []).filter((p) => !yours(p)) : [];
   if (out && held?.held && chatFrom(held.held) === "cue" && !yours(held.held.text)) held = null;
   else if (gone.length) {
@@ -811,8 +811,8 @@ function whereNow(it, s, steps = true) {
     const tail = l.scope === "all" ? "Cue will tell you when it resets." : "Switch models with /model to keep going.";
     return `<div class="mg-status cv-status limit"><span class="lim-dot"></span><span><b>${head}</b>${when}. ${what} didn't run. ${tail}</span></div>`;
   }
-  // Cue quit (restarted, reinstalled) while a session it hosts was mid-turn: that turn ended there, not by you.
-  if (s?.state === "stopped" && s.cut_by_restart) return `<div class="mg-status cv-status">Cue restarted mid-turn, so that turn ended · your next message starts it again</div>`;
+  // Cue quit while a session it hosts was mid-turn: that turn ended, not by you. A Desk lead's is Activity's (#1909).
+  if (s?.state === "stopped" && s.cut_by_restart) return typeof isDeskLead === "function" && isDeskLead(s.session_id) ? "" : `<div class="mg-status cv-status">Cue restarted mid-turn, so that turn ended · your next message starts it again</div>`;
   if (s?.state === "stopped") return `<div class="mg-status cv-status">Stopped by you · it's at its prompt</div>`;
   if (!s && it && !isPending(it)) return `<div class="mg-status cv-status">This session has ended.</div>`;
   return "";

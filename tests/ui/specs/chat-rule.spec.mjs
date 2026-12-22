@@ -361,20 +361,25 @@ test("a session's question for the lead (question) is Activity's, never your bub
   await expect(page.locator(".dk-moves")).toContainText("stuck in a loop");
 });
 
-for (const where of ["the Board", "a Desk session's chat"]) {
+for (const where of ["the Board", "a Desk session's chat", "the Desk lead's chat"]) {
   // #905: as Cue's sent messages (#872), its kept and queued ones aren't in a session's chat: Activity has them once sent.
+  // #1909: nor in the lead's (Cue's answer to its INSTALL line, kept till its turn ended, was drawn there).
   test(`Cue's kept and queued messages (a kind, no cue mark, as the hub sends them) are not in ${where}, never your bubble`, async ({ page, cue }) => {
     await cue.open("desk");
     await noEarlier(cue);
-    await cue.change((st, [NOTICE, NUDGE, MINE]) => {
-      const s = st.sessions.find((x) => x.session_id === "site"), now = Date.now();
+    const sid = where === "the Desk lead's chat" ? "lead" : "site";
+    await cue.change((st, [NOTICE, NUDGE, MINE, sid]) => {
+      const s = st.sessions.find((x) => x.session_id === sid), now = Date.now();
       Object.assign(s, { state: "working", since_ms: now - 5000 });
       s.thread = [{ role: "you", text: MINE, at_ms: now - 60000, images: [] }];
-      s.held = { role: "you", text: NOTICE, kind: "notice", at_ms: now - 30000, images: [] };
+      s.held = { role: "you", text: NOTICE, kind: sid === "lead" ? "answer" : "notice", at_ms: now - 30000, images: [] };
       s.queued = { role: "you", text: NUDGE, kind: "nudge", at_ms: now - 20000, images: [] };
-    }, [NOTICE, NUDGE, MINE]);
+    }, [NOTICE, NUDGE, MINE, sid]);
     let chat;
-    if (where === "the Board") {
+    if (sid === "lead") {
+      await openDesk(page);
+      chat = page.locator(".dk-chat");
+    } else if (where === "the Board") {
       await page.evaluate(() => { view = "board"; setActive(null, "site"); renderMain(); });
       chat = page.locator(".active-pane");
     } else {
