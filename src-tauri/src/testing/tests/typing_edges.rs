@@ -146,7 +146,7 @@ fn an_image_that_wont_decode_is_refused_naming_it() {
 
 #[test]
 fn a_kept_message_keeps_its_image_and_types_its_path_when_the_turn_ends() {
-    let w = World::new();
+    let w = World::new().keeps_till_turn_end();
     let a = w.session("a");
     a.prompt("long job");
     send_with(&w, "a", "and this one", vec![image("x.png")]);
@@ -169,7 +169,7 @@ fn a_reply_with_an_image_says_so_in_history() {
 
 #[test]
 fn messages_sent_one_after_another_while_it_works_go_together_once_in_the_order_written() {
-    let w = World::new();
+    let w = World::new().keeps_till_turn_end();
     waiting(&w, "a");
     let words = ["one", "two", "three", "four", "five"];
     for t in words {
@@ -201,7 +201,7 @@ fn a_message_to_a_session_cue_never_heard_of_is_refused() {
 
 #[test]
 fn a_message_kept_for_a_session_that_ends_is_not_typed_anywhere() {
-    let w = World::new();
+    let w = World::new().keeps_till_turn_end();
     let a = w.session("a");
     a.prompt("long job");
     w.send_to("a", "after that");
@@ -238,7 +238,7 @@ fn send_now_whose_esc_is_refused_fails_and_types_nothing() {
 
 #[test]
 fn send_now_leaves_a_message_kept_earlier_to_go_when_the_new_turn_ends() {
-    let w = World::new();
+    let w = World::new().keeps_till_turn_end();
     let a = w.session("a");
     a.prompt("long job");
     w.send_to("a", "kept for later");
@@ -251,7 +251,7 @@ fn send_now_leaves_a_message_kept_earlier_to_go_when_the_new_turn_ends() {
 
 #[test]
 fn a_kept_message_sent_now_from_its_bubble_stops_the_turn_and_goes() {
-    let w = World::new();
+    let w = World::new().keeps_till_turn_end();
     w.session("a").prompt("long job");
     w.send_to("a", "this first");
     let r = w.hub().send_held("a", true);
@@ -263,7 +263,7 @@ fn a_kept_message_sent_now_from_its_bubble_stops_the_turn_and_goes() {
 
 #[test]
 fn a_kept_message_taken_back_is_not_typed_when_the_turn_ends() {
-    let w = World::new();
+    let w = World::new().keeps_till_turn_end();
     let a = w.session("a");
     a.prompt("long job");
     w.send_to("a", "never mind");
@@ -275,7 +275,7 @@ fn a_kept_message_taken_back_is_not_typed_when_the_turn_ends() {
 
 #[test]
 fn cancel_while_the_kept_message_is_being_typed_is_too_late_and_it_still_goes() {
-    let w = World::new();
+    let w = World::new().keeps_till_turn_end();
     let a = w.session("a");
     a.prompt("long job");
     w.send_to("a", "run the tests");
@@ -299,7 +299,7 @@ fn cancel_while_the_kept_message_is_being_typed_is_too_late_and_it_still_goes() 
 
 #[test]
 fn a_kept_message_that_failed_goes_once_sent_again_and_loses_its_failure_mark() {
-    let w = World::new();
+    let w = World::new().keeps_till_turn_end();
     let a = w.session("a");
     a.prompt("go");
     w.send_to("a", "next step");
@@ -331,7 +331,7 @@ fn the_message_sent_right_after_stop_goes_apart_and_one_much_later_does_not() {
 
 #[test]
 fn a_review_queued_behind_a_message_kept_for_its_lead_waits_until_that_message_goes() {
-    let w = World::new();
+    let w = World::new().keeps_till_turn_end();
     let l = w.session("L");
     l.prompt("lead");
     let key = w.hub().queued_teammate("L", "a1");

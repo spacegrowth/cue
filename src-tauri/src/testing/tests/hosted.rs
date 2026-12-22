@@ -225,7 +225,7 @@ fn send_now_after_the_reply_ended_goes_at_once_and_stops_nothing() {
 /// first words, a second or more later: the message is taken at the first.
 #[test]
 fn a_message_to_an_idle_one_is_taken_when_its_turn_starts() {
-    let w = World::new();
+    let w = World::new().keeps_till_turn_end();
     let sid = started(&w, "");
     w.send_to(&sid, "add a test");
     w.turn_starts(&sid);
@@ -260,7 +260,7 @@ fn a_turn_nothing_of_yours_started_takes_nothing() {
 /// the box), and it goes when the turn ends.
 #[test]
 fn a_message_sent_mid_turn_is_kept_in_cue_and_goes_when_the_turn_ends() {
-    let w = World::new();
+    let w = World::new().keeps_till_turn_end();
     let sid = running(&w, "long job");
     let before = w.hosted.sent().len();
     w.send_to(&sid, "also check the docs");
@@ -320,7 +320,7 @@ fn a_compaction_between_turns_shows_the_last_reply_once() {
 
 #[test]
 fn a_message_kept_mid_turn_can_be_taken_back() {
-    let w = World::new();
+    let w = World::new().keeps_till_turn_end();
     let sid = running(&w, "long job");
     let before = w.hosted.sent().len();
     w.send_to(&sid, "never mind");
@@ -334,7 +334,7 @@ fn a_message_kept_mid_turn_can_be_taken_back() {
 /// straight away (#1125: handed over before the stop, Codex threw it away with the stopped turn).
 #[test]
 fn send_now_on_a_kept_message_stops_the_turn_and_it_goes_as_that_ends() {
-    let w = World::new();
+    let w = World::new().keeps_till_turn_end();
     let sid = running(&w, "long job");
     w.send_to(&sid, "do this instead");
     let before = w.hosted.sent().len();
@@ -417,7 +417,7 @@ fn answering_its_teammates_ask_leaves_it_at_its_prompt_so_your_message_goes_in_a
 /// user]" isn't read as a turn you stopped, so no "Interrupted" card.
 #[test]
 fn send_now_on_a_hosted_session_is_no_interrupted_card() {
-    let w = World::new();
+    let w = World::new().keeps_till_turn_end();
     let sid = running(&w, "long job");
     let log = w.hub().session_origin(&sid).unwrap().transcript_path;
     w.send_to(&sid, "do this instead");
