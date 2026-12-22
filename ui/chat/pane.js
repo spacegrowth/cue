@@ -2,7 +2,8 @@
 /** "Tell me": told when this turn is done, even with Cue in front. ⌘D (watchTurn) or ⋯ → Tell me when this is
  *  done (tellItem), from the turn's first second; the tada in place of the title's dot and the line under the
  *  chat (tips.js tellTip) say it's on. */
-const atWork = (s) => s?.state === "working" || s?.state === "agent";
+// Its crew at work counts too (#1867): ⌘D takes it, and the tada waits for them.
+const atWork = (s) => s?.state === "working" || s?.state === "agent" || sessCrewAtWork(s) > 0;
 function setWatch(sid, on) {
   const s = sessionOf(sid);
   if (s) s.watch_ms = on ? Date.now() : 0;   // shown now; Cue's next update says the same

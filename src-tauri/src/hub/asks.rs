@@ -206,9 +206,10 @@ impl Hub {
     }
 
     /// "Tell me": be told when this turn is done, or not (`on` false). Only while it's at it (working, or
-    /// waiting on its background agents).
+    /// waiting on its background agents, or with a crew member of its at work, #1867).
     pub fn set_watch(&self, session_id: &str, on: bool) {
-        let changed = self.write(|st| (!on || st.sessions.turn_started(session_id).is_some()) && st.sessions.set_watch(session_id, on));
+        let at_it = |st: &crate::hub::Store| st.sessions.turn_started(session_id).is_some() || st.sessions.crew_at_work(session_id);
+        let changed = self.write(|st| (!on || at_it(st)) && st.sessions.set_watch(session_id, on));
         if changed {
             self.changed();
         }
@@ -799,6 +800,41 @@ mod tests {
         hub.event(origin, "active", "next".into(), vec![], "");
         assert_eq!(watch_ms(&hub), 0, "the next turn isn't watched");
         assert_eq!(told_ms(&hub), 0, "and the line about the last one goes");
+        std::env::remove_var("CUE_HOME");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tell_me_waits_for_its_crew_too() {
+        let dir = std::env::temp_dir().join(format!("cue-tell-crew-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let _g = crate::db::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        std::env::set_var("CUE_HOME", &dir);
+        crate::db::reset();
+        let origin = Origin { session_id: "w2".into(), harness: "claude".into(), ..Default::default() };
+        let hub = Hub::new(None);
+        let watch_ms = |h: &Hub| h.read(|st| st.sessions.get("w2").map(|s| s.watch_ms).unwrap());
+        let told_ms = |h: &Hub| h.read(|st| st.sessions.get("w2").map(|s| s.told_ms).unwrap());
+        let crew = |h: &Hub, state: &str| h.write(|st| st.sessions.get_mut("w2").unwrap().team = vec![crate::sessions::team::Teammate { call: "c1".into(), agent_id: "a1".into(), name: "guard-final".into(), state: state.into(), ..Default::default() }]);
+        // Its own turn over (your turn), a crew member of its still at work: ⌘D takes it.
+        hub.event(origin.clone(), "stopped", "Started the crew.".into(), vec![], "");
+        crew(&hub, "working");
+        hub.set_watch("w2", true);
+        assert!(watch_ms(&hub) > 0, "its crew at work: there's something to be told about");
+        // A turn of its ending while the crew works: not done yet, the ask stays.
+        hub.event(origin.clone(), "active", "how is it going?".into(), vec![], "");
+        hub.event(origin.clone(), "stopped", "Still on it.".into(), vec![], "");
+        assert!(watch_ms(&hub) > 0, "its crew still at work: the ask stays");
+        assert_eq!(told_ms(&hub), 0, "and nobody was told yet");
+        // The crew done, its report wakes it; that turn's end is the one you're told of.
+        crew(&hub, "done");
+        hub.event(origin.clone(), "active", "<task-notification>guard-final reported</task-notification>".into(), vec![], "");
+        hub.event(origin, "stopped", "All done.".into(), vec![], "");
+        assert_eq!(watch_ms(&hub), 0, "the ask is spent");
+        assert!(told_ms(&hub) > 0, "you were told once the crew was done");
+        // Nothing at work any more: ⌘D has nothing to tell you about.
+        hub.set_watch("w2", true);
+        assert_eq!(watch_ms(&hub), 0);
         std::env::remove_var("CUE_HOME");
         let _ = std::fs::remove_dir_all(&dir);
     }

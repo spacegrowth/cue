@@ -47,7 +47,8 @@ function deskKindCell(d, kind) {
 /** Who's on a Desk: its lead, then the sessions and crew at work. */
 function deskOnIt(d, ss) {
   const leadSid = deskLead(d)?.sid, lead = deskLeadName(d);
-  const busy = ss.filter((s) => s.session_id !== leadSid && deskSessState(s)[1] === "working").map((s) => deskHolderName(s.session_id));
+  // A session counts at work itself, or while its own agents run on (#1867); its crew members are named below.
+  const busy = ss.filter((s) => s.session_id !== leadSid && deskSessWithHelpers(s, false)[0] === "").map((s) => deskHolderName(s.session_id));
   for (const s of ss) for (const t of sessionOf(s.session_id)?.team || []) if (deskMateBusy(t)) busy.push(t.name);
   return `${lead ? `<b>${esc(lead)}</b>` : `<span class="dh-none">no lead yet</span>`}${busy.length ? ` · ${esc(busy.join(", "))}` : ""}`;
 }

@@ -501,9 +501,11 @@ async function lvAct(act, d) {
 function liveRows() {
   const rows = state.sessions.map((s) => {
     const it = state.items.find((i) => i.session_id === s.session_id && i.status === "pending");
-    const st = it && it.kind !== "waiting" ? "asks" : it || s.state === "waiting" ? "yours" : s.state === "working" ? "working" : s.state;
-    const what = s.compacting_ms && st !== "asks" ? "Compacting…" : st === "asks" ? plain(summary(it)) : st === "working" ? (s.doing || (chatPromptOf(s) ? `› ${chatPromptOf(s)}` : "")) : plain(firstLine(lastSaid(s)));
-    return { sid: s.session_id, harness: s.harness, name: nameOf(s.session_id, s.project), project: s.project || projOf(s.cwd), cwd: s.cwd || "", machine: s.machine || "", st, since: it?.created_ms ?? s.since_ms, what, run: st === "working" && !!s.doing, it, quiet: false, cold: st !== "asks" && sessCold(s) };
+    // Its turn over while its crew or its own agents work (#1867): working, as the Desk lists it, saying so.
+    const crewWords = it || s.state === "waiting" ? "" : sessCrewWords(s), crew = !!crewWords;
+    const st = it && it.kind !== "waiting" ? "asks" : it || s.state === "waiting" ? "yours" : s.state === "working" || crew ? "working" : s.state;
+    const what = s.compacting_ms && st !== "asks" ? "Compacting…" : st === "asks" ? plain(summary(it)) : crewWords || (st === "working" ? (s.doing || (chatPromptOf(s) ? `› ${chatPromptOf(s)}` : "")) : plain(firstLine(lastSaid(s))));
+    return { sid: s.session_id, harness: s.harness, name: nameOf(s.session_id, s.project), project: s.project || projOf(s.cwd), cwd: s.cwd || "", machine: s.machine || "", st, since: it?.created_ms ?? s.since_ms, what, run: st === "working" && !!(s.doing || crewWords), it, quiet: false, cold: st !== "asks" && !crew && sessCold(s) };
   });
   for (const q of state.live || []) {
     rows.push({ sid: q.session_id, harness: q.harness, name: q.name || baseName(q.cwd) || "session", project: q.project || projOf(q.cwd), cwd: q.cwd || "", machine: q.machine || "", st: q.status === "busy" ? "working" : "idle", since: q.since_ms, what: "", run: false, quiet: true });

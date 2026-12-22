@@ -122,9 +122,25 @@ function bgCounts(s) {
   if (!s) return { scripts: 0, agents: 0, failed: false };
   const scripts = +s.scripts || 0;
   const crew = (s.team || []).filter((t) => t.agent_id && (t.state === "working" || t.state === "reviewing")).length;
-  const agents = s.background != null ? Math.max(0, (+s.background || 0) - scripts - crew) : s.state === "agent" ? Math.max(0, (+s.helpers || 0) - crew) : 0;
+  // At its prompt waiting on its own agents ("agent", `helpers`): those count whatever `background` says (#1867).
+  // Cue reads `background` as 0 for a session it hosts but doesn't see running from here (on another machine, before
+  // it's picked up again), while `helpers` still has them at work: the session fell under Idle with its crew busy.
+  const waitedOn = s.state === "agent" ? Math.max(0, (+s.helpers || 0) - crew) : 0;
+  const agents = Math.max(waitedOn, s.background != null ? Math.max(0, (+s.background || 0) - scripts - crew) : 0);
   const failed = !!s.task_failed_ms && s.state !== "working" && (!s.since_ms || s.task_failed_ms >= s.since_ms);
   return { scripts, agents, failed };
+}
+/** How many of session `s`'s crew and own agents are at work while its turn is over (#1867): its crew members at work
+ *  or in review, and the agents it runs in the background besides them. 0 while it's in a turn itself. */
+function sessCrewAtWork(s) {
+  if (!s || s.state === "working") return 0;
+  const busy = (s.team || []).filter((t) => t.state === "working" || t.state === "reviewing");
+  return Math.max(busy.length, busy.filter((t) => t.agent_id).length + bgCounts(s).agents);
+}
+/** sessCrewAtWork in words, for a row that says why the session is still working: "its crew member is at work". */
+function sessCrewWords(s) {
+  const n = sessCrewAtWork(s);
+  return n ? `${n === 1 ? "its crew member is" : `${n} of its crew are`} at work` : "";
 }
 /** Session `sid`'s scripts that failed since its turn ended (its chat's full rows): they stay in its tray, red, and
  *  the Agents tab counts them, till its next turn starts. */

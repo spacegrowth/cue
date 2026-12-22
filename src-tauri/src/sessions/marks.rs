@@ -71,9 +71,18 @@ impl Sessions {
         true
     }
 
-    /// Its turn ended: whether you asked to be told (and the ask is spent).
+    /// Its turn ended: whether you asked to be told (and the ask is spent). Not while a crew member of its is still at
+    /// work (#1867): the ask stays for the turn its crew's reports wake.
     pub fn take_watch(&mut self, session_id: &str) -> bool {
+        if self.crew_at_work(session_id) {
+            return false;
+        }
         self.0.get_mut(session_id).is_some_and(|s| std::mem::take(&mut s.watch_ms) > 0)
+    }
+
+    /// A crew member of its at work, or in review (#1867): it's at work through them, whatever its own state.
+    pub fn crew_at_work(&self, session_id: &str) -> bool {
+        self.0.get(session_id).is_some_and(|s| s.team.iter().any(|t| t.working() || t.state == "reviewing"))
     }
 
     /// The turn you asked about ended, after `took` ms: its chat says so until the next one starts.
