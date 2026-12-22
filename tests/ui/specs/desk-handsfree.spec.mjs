@@ -42,7 +42,7 @@ test("the headset listens through pauses, “send it to Cue” sends, the reply 
   // The box's own mic, started as its button starts it: nothing more asked of it (voice processing turned a Mac's mic
   // into five channels the recognizer heard nothing in, so hands-free never heard you). What's playing paused.
   await cue.called("dictate_start");
-  expect((await cue.calls("dictate_start")).at(-1).args ?? {}).toEqual({});
+  expect((await cue.calls("dictate_start")).at(-1).args ?? {}).toEqual({ run: expect.any(Number) });
   await cue.called("music_hold");
   await expect(hf).toContainText("Listening");
   await expect(hf.locator(".hf-bars i")).toHaveCount(5);
@@ -420,6 +420,115 @@ test("the box's mic keeps what came before a pause too, and a whole text at the 
   // NVIDIA's model gives the whole of it again at the end: it takes their place.
   await hear(page, { text: "Fix the header, then the footer.", final: true });
   await expect(box).toHaveValue("Fix the header, then the footer.");
+});
+
+test("words you change in the box while it listens are what's sent, and new words go after them (#1914)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await handsFreeOn(page);
+  const hf = page.locator(".field-lead [data-hf]"), box = page.locator(".composer.to-lead textarea");
+  await hf.click();
+  await cue.called("dictate_start");
+  await hear(page, { listening: true });
+  await hear(page, { text: "tell 1886 to keep the cap" });
+  await expect(box).toHaveValue("tell 1886 to keep the cap");
+  // You fix a misheard word by hand. The recognizer goes on with its own text, the old word still in it: only the
+  // words after what it already gave are added, and yours stay.
+  await box.fill("tell 1886 to keep the 12 px gap");
+  await hear(page, { text: "tell 1886 to keep the cap" });
+  await expect(box).toHaveValue("tell 1886 to keep the 12 px gap");
+  await hear(page, { text: "tell 1886 to keep the cap and the header" });
+  await expect(box).toHaveValue("tell 1886 to keep the 12 px gap and the header");
+  // After a pause it starts over: added after the box as it is, with a word you took out meanwhile staying out.
+  await box.fill("tell 1886 to keep the 12 px gap");
+  await hear(page, { text: "then the footer" });
+  await expect(box).toHaveValue("tell 1886 to keep the 12 px gap then the footer");
+  // The mic stops by itself and starts again: still the box as you left it.
+  await hear(page, { done: true });
+  await expect.poll(async () => (await cue.calls("dictate_start")).length).toBe(2);
+  await hear(page, { text: "Send it." });
+  await cue.called("desk_send", { text: noted("tell 1886 to keep the 12 px gap then the footer") });
+  expect(await cue.calls("desk_send")).toHaveLength(1);
+});
+
+test("a box you clear while it listens stays cleared: only what you say after it is there, and sent (#1914)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await handsFreeOn(page);
+  const hf = page.locator(".field-lead [data-hf]"), box = page.locator(".composer.to-lead textarea");
+  await hf.click();
+  await cue.called("dictate_start");
+  await hear(page, { text: "What's left before the release" });
+  await hear(page, { text: "And the loop gap" });
+  await expect(box).toHaveValue("What's left before the release And the loop gap");
+  await box.fill("");
+  // The recognizer goes over the words it has, then goes on: nothing from before the clear comes back.
+  await hear(page, { text: "And the loop gap" });
+  await expect(box).toHaveValue("");
+  await hear(page, { text: "And the loop gap is fine" });
+  await expect(box).toHaveValue("is fine");
+  await box.fill("");
+  await hear(page, { text: "Only the header" });
+  await expect(box).toHaveValue("Only the header");
+  // A whole text again at the end (as NVIDIA's model gives) doesn't bring back what you cleared either.
+  await hear(page, { text: "What's left before the release, and the loop gap is fine. Only the header.", final: true });
+  await expect(box).toHaveValue("Only the header");
+  await hear(page, { text: "Send it to Cue." });
+  await cue.called("desk_send", { text: noted("Only the header") });
+  await expect(hf).toContainText("Waiting");
+});
+
+test("a tap on the headset clears what it heard, and turning it on again starts with nothing from before (#1914)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await handsFreeOn(page);
+  const hf = page.locator(".field-lead [data-hf]"), box = page.locator(".composer.to-lead textarea");
+  // What you typed before turning it on is yours: it's there again after.
+  await box.fill("typed before");
+  await hf.click();
+  await cue.called("dictate_start");
+  const run = (await cue.calls("dictate_start")).at(-1).args.run;
+  await hear(page, { text: "what's left before the release", run });
+  await expect(box).toHaveValue("typed before what's left before the release");
+  await hf.click();
+  await expect(hf).toHaveAttribute("aria-pressed", "false");
+  await expect(box).toHaveValue("typed before");
+  await box.fill("");
+  // On again at once. The mic that was stopped still sends its last words and its end: neither reaches the new one.
+  await hf.click();
+  await expect(hf).toContainText("Listening");
+  await expect.poll(async () => (await cue.calls("dictate_start")).length).toBe(2);
+  const next = (await cue.calls("dictate_start")).at(-1).args.run;
+  expect(next).not.toBe(run);
+  await hear(page, { text: "what's left before the release", final: true, run });
+  await hear(page, { done: true, run });
+  await expect(box).toHaveValue("");
+  await expect(hf).toContainText("Listening");
+  expect((await cue.calls("dictate_start")).length).toBe(2);
+  await hear(page, { text: "only the header send it", run: next });
+  await cue.called("desk_send", { text: noted("only the header") });
+  expect(await cue.calls("desk_send")).toHaveLength(1);
+});
+
+test("after a minute with nothing said it ends, and what it heard stays in the box to send or clear (#1914)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await handsFreeOn(page);
+  const hf = page.locator(".field-lead [data-hf]"), box = page.locator(".composer.to-lead textarea");
+  await hf.click();
+  await cue.called("dictate_start");
+  await hear(page, { text: "what's left before the release" });
+  // The minute, without the wait: its timer is run now.
+  await page.evaluate(() => handsFreeEnd("a minute with nothing said"));
+  await expect(page.locator(".hf-end")).toContainText("Hands-free ended · a minute with nothing said");
+  await expect(box).toHaveValue("what's left before the release");
+  expect(await cue.calls("desk_send")).toHaveLength(0);
+  // Cleared by hand, it's cleared; on again, nothing from before comes back.
+  await box.fill("");
+  await hf.click();
+  await expect(hf).toContainText("Listening");
+  await hear(page, { text: "the header" });
+  await expect(box).toHaveValue("the header");
 });
 
 test("the speaker reads new replies with the mic off, pauses a video only while it reads, and a tap ends it (#1902)", async ({ page, cue }) => {

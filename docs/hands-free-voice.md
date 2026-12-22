@@ -77,6 +77,28 @@ headset: the video plays again. The UI test (tests/ui/specs/desk-handsfree.spec.
 box's own mic started as its button starts it, a pause sending nothing, "send it to Cue" sending what came before it and
 going on, the phrase found with the recognizer's punctuation, apostrophes and spellings, a mic that stops by itself, what's playing held for the whole time.
 
+## The box is the one place your words are (#1914)
+
+**What went wrong.** The mic kept its own copy of everything it had heard since it started (the box before it, then
+each stretch of words), and on every new word wrote the box again from that copy. So a word you changed or took out
+in the box came back with the next word heard, and a box you cleared filled up again. And a mic that is stopped still
+sends its last words and its end a moment later: hands-free turned off and on again took those for the new mic's, so
+the words from before came back, and the old mic's end closed the new one.
+
+**How it works now.** Nothing heard is kept apart. Each update looks at the box as it is: unchanged since the mic
+last wrote, the words it's still hearing are brought up to date in place; changed by you (typed, taken out, all
+cleared), the box as you left it stands, and only words said from then on are added after it. The words the mic
+already gave are yours to keep or not, and a whole text given again at the end doesn't bring them back. "Send it"
+sends what the box says. Each start of the mic has a run of its own, stamped on every line its helper sends
+(terminal/dictation.rs); the window takes only the run it started last, so a stopped mic's late words and end go
+nowhere. The box's own mic button works the same way.
+
+**Ending it.** A tap on the headset (or the speaker, to go over to read only) clears what it heard and hadn't sent:
+the box is again as it was before those words (what you had typed before turning it on; empty once you changed the
+heard words by hand). Turned on again, it starts with nothing from before. **A long gap:** after a minute with
+nothing said or typed, hands-free ends and what it heard stays in the box, to send, change or clear by hand; typing
+in the box counts as not being quiet.
+
 ## Read only: a speaker beside the headset (#1902, option B of #1901)
 
 For listening without talking, such as with a video playing that hands-free would write down: a speaker just left of

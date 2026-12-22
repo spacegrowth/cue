@@ -10,10 +10,20 @@ const reply = (it) => deliver(it.session_id, `s:${it.session_id}`, (text, images
 function toggleDictation(key) {
   if (dictating?.key === key) { dictating.stopping = true; invoke("dictate_stop"); return renderMain(); }
   if (dictating) invoke("dictate_stop");
-  dictating = { key, base: draft(key).text.trimEnd(), stopping: false };
-  invoke("dictate_start").catch((e) => { dictating = null; toast(`Can't dictate: ${e}`); renderMain(); });
+  dictating = dictationFor(key);
+  dictateStart().catch((e) => { dictating = null; toast(`Can't dictate: ${e}`); renderMain(); });
   renderMain();
   document.querySelector(`textarea[data-text="${CSS.escape(key)}"]`)?.focus();
+}
+/** The mic into box `key` (`hf`: hands-free's). The box is what counts (#1914): `wrote` is the box as the mic last
+ *  left it, only to tell when you changed it since; `base`, `segs` and `last` are what it's adding this time
+ *  (dictationInto), dropped as soon as the box differs. */
+const dictationFor = (key, hf = false) => ({ key, hf, stopping: false, base: draft(key).text.trimEnd(), wrote: draft(key).text, segs: [], raw: [], last: null, cut: 0, edited: false });
+let dictRun = 0;   // the mic's run this window started last: only its words and its end count (onDictation)
+/** The mic's helper started, under a run of its own (terminal/dictation.rs stamps each of its lines with it). */
+function dictateStart() {
+  dictRun = Math.max(dictRun + 1, Date.now() * 1000 + Math.floor(Math.random() * 1000));   // never one this window, or another, used
+  return invoke("dictate_start", { run: dictRun });
 }
 /** Sending ends dictation: what's in the box is what goes. */
 function endDictation(key) {
@@ -24,26 +34,48 @@ function endDictation(key) {
 function onDictation(p) {
   // Hands-free (chat/handsfree.js) is told too: its mic quit, or words came.
   const hf = typeof handsFreeMicDone === "function";
+  // A mic that was stopped still sends its last words and its end a moment later (#1914: stopped and started again,
+  // hands-free got the words from before, and the old mic's end closed the new one): not the one listening now.
+  if (p.run != null && p.run !== dictRun) return;
   if (p.error) { toast(p.error); dictating = null; renderMain(); if (hf) handsFreeMicDone(p.error); return; }
   if (p.done) { dictating = null; renderMain(); if (hf) handsFreeMicDone(); return; }
   if (p.text == null || !dictating) return;
-  const { key, base } = dictating;
-  const said = dictationSaid(dictating, p.text);
-  setBox(key, base ? `${base} ${said}` : said);
-  if (dictating.hf) handsFreeHeard();
+  const d = dictating, was = draft(d.key).text, next = dictationInto(d, was, p.text);
+  d.wrote = next;
+  if (next === was) return;   // the same words again (a recognizer going over what it has): nothing new
+  setBox(d.key, next);
+  if (d.hf) handsFreeHeard();
 }
-/** Everything said since the mic started, from the recognizer's text `t`. Each update is its whole text so far, but
- *  after a pause Apple's starts over with only the words since it (#1890: what came before a gap was lost): an update
- *  that doesn't go on from the last one (another first word, or much shorter) keeps the last as said and adds after
- *  it. One that goes on from the very start (a whole text again at the end, as NVIDIA's gives) takes all their place. */
-function dictationSaid(d, t) {
+const DICT_WORD = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu;
+/** Recognizer text `t` after its first `n` words (and what separates them from the next). */
+function dictAfter(t, n) {
+  if (!n) return t;
+  const m = [...String(t).matchAll(DICT_WORD)];
+  return m.length <= n ? "" : t.slice(m[n - 1].index + m[n - 1][0].length).replace(/^[\s.,;:!?…'’"”)\]-]+/u, "");
+}
+/** Box `box` with the recognizer's text `t` in it: what the box becomes. The box is the one place your words are
+ *  (#1914: the mic kept everything it heard and wrote it all back on each new word, over what you changed or cleared).
+ *  Changed since the mic last wrote (words typed, changed, taken out, all cleared), the box as it is now is what the
+ *  mic adds after, and only the words that come from here on are added: the ones it already gave are yours to keep or
+ *  not (`cut`: how many of the recognizer's current text those are).
+ *  Each update is the recognizer's whole text so far, but after a pause Apple's starts over with only the words since it
+ *  (#1890: what came before a gap was lost): an update that doesn't go on from the last one (another first word, or
+ *  much shorter) leaves the last in the box and adds after it. One that goes on from the very start (a whole text again
+ *  at the end, as NVIDIA's gives) takes all their place, unless you changed the box since: then it stays as you left it. */
+function dictationInto(d, box, t) {
   const words = (s) => String(s || "").toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
   const goesOn = (a, b) => { const x = words(a), y = words(b); return !x.length || (y[0] === x[0] && y.length >= x.length - 2); };
-  d.segs ||= [];
+  if (box !== d.wrote) {
+    d.base = box.trimEnd(); d.segs = [];
+    if (d.last != null) { d.cut = (d.last.match(DICT_WORD) || []).length; d.edited = true; }
+  }
   if (d.last == null || goesOn(d.last, t)) d.last = t;
-  else if (d.segs.length && goesOn([...d.segs, d.last].join(" "), t)) { d.segs = []; d.last = t; }
-  else { d.segs.push(d.last); d.last = t; }
-  return [...d.segs, d.last].filter((s) => s.trim()).join(" ");
+  else if (d.raw.length && goesOn([...d.raw, d.last].join(" "), t)) {
+    if (d.edited) return box;
+    d.raw = []; d.segs = []; d.last = t;
+  } else { d.segs.push(dictAfter(d.last, d.cut)); d.raw.push(d.last); d.last = t; d.cut = 0; }
+  const said = [...d.segs, dictAfter(d.last, d.cut)].filter((s) => s.trim()).join(" ");
+  return !said ? box : d.base ? `${d.base} ${said}` : said;
 }
 /** A text box's words, kept as its draft and put in the box in place (no full redraw), caret at the end. */
 function setBox(key, text) {

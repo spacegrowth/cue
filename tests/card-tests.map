@@ -309,6 +309,8 @@ src-tauri/src/logs/transcript/conversation.rs  rust lead_chat_whole parity_chat_
 src-tauri/src/sessions/answers.rs              rust sessions desk_checking_reply desk_yours_asked
 src-tauri/src/sessions/cue_said.rs             rust sessions desk_checking_reply send_rules
 src-tauri/src/terminal/**                    rust typing typing_edges typing_failures redraw
+# the window's calls for the terminal, the mic and reading aloud: thin, each into terminal/ (its own tests run)
+src-tauri/src/ipc/terminal.rs                rust terminal::dictation:: typing
 src-tauri/src/machines/**                      rust machines machine_stream
 src-tauri/src/notify/**                        rust notifications
 src-tauri/src/uploads.rs                       rust uploads

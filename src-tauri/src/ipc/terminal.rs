@@ -8,8 +8,8 @@ use tauri::Manager;
 
 /// The mic button: start or stop dictating (words arrive as "dictation" events). Starting starts a helper.
 #[tauri::command]
-pub(crate) async fn dictate_start(app: tauri::AppHandle) -> Result<(), String> {
-    blocking(move || dictation::start(app.clone(), &app.state::<dictation::Dictation>())).await?
+pub(crate) async fn dictate_start(app: tauri::AppHandle, run: Option<u64>) -> Result<(), String> {
+    blocking(move || dictation::start(app.clone(), &app.state::<dictation::Dictation>(), run.unwrap_or(0))).await?
 }
 
 #[tauri::command]

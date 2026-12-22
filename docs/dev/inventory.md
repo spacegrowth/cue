@@ -415,7 +415,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `safe_git.rs::BIN` | `std::sync::OnceLock<PathBuf>` | — |
 | `send_timing.rs::OPEN` | `Mutex<Option<Open>>` | "send timing" (1 sites) |
 | `startup/edit.rs::LOADED` | `Mutex<Option<HashSet<String>>>` | "edit.loaded" (2 sites) |
-| `terminal/dictation.rs::Dictation.0` | `Mutex<Option<ChildStdin>>` | "dictation" (3 sites) |
+| `terminal/dictation.rs::Dictation.0` | `Mutex<Option<(ChildStdin,Arc<AtomicU64>)>>` | "dictation" (3 sites) |
 | `terminal/focus/agents.rs::FOUND` | `std::sync::OnceLock<Vec<String>>` | — |
 | `terminal/input.rs::START` | `OnceLock<Instant>` | — |
 | `terminal/music.rs::WORKER` | `OnceLock<Mutex<Sender<bool>>>` | — |
