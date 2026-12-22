@@ -61,11 +61,23 @@ struct Told {
     note: Vec<(String, String)>,
     /// The same failure the lead was told of last: not told again (#820).
     quiet: bool,
+    /// Told, but it asks nothing of the lead (#1866): no item reopened, main still open. Activity and its next Desk
+    /// block carry it; it never wakes the lead.
+    calm: bool,
+    /// Traced to an item: it always wakes the lead, never taken for a repeat.
+    traced: bool,
 }
 
 impl Told {
     fn line(kind: ChangeKind, words: String) -> Told {
-        Told { kind, words, reopen: Vec::new(), note: Vec::new(), quiet: false }
+        Told { kind, words, reopen: Vec::new(), note: Vec::new(), quiet: false, calm: false, traced: false }
+    }
+
+    /// The feed row's key: its words, keyed quiet when it's `calm`, traced when it's `traced`.
+    fn key(&self) -> String {
+        use crate::desk::feed::{QUIET, TRACED};
+        let head = if self.calm { QUIET } else if self.traced { TRACED } else { "" };
+        format!("{head}{}", self.words)
     }
 }
 
@@ -156,7 +168,9 @@ fn failed_on_nobody(s: &mut FullRunState, r: &Running, res: &FullRunResult, foun
     let after = if unbuilt { format!("No item was reopened; main at {} doesn't build, so the app isn't updated to it.", short(&r.at)) } else { "No item was reopened and the app still updates.".to_string() };
     let shut = if crate::desk::hub::landing::main_closed::shuts(res, &|_| docs_only) { crate::desk::hub::landing::main_closed::closed_words(None) } else { String::new() };
     let words = format!("Full run failed on main, on tests no item in this batch caused: {}. Why: {why}. {after}{shut}{}{}{}", kit::failed_words(&res.failed), instead_words(r), traced_words(res, found), row_tail(res, r));
-    Told::line(ChangeKind::FullRunFailed, words)
+    // Main still open and still building: nothing for the lead to settle (#1866).
+    let calm = shut.is_empty() && !unbuilt;
+    Told { calm, ..Told::line(ChangeKind::FullRunFailed, words) }
 }
 
 /// Whether run result `res` failed at its build: its commit doesn't build (scripts/full-run.sh names the step "build").
@@ -193,7 +207,7 @@ fn failed_on_items(s: &mut FullRunState, r: &Running, res: &FullRunResult, found
             s.back_after = back.done.last().map(|(.., b)| b.clone()).unwrap_or_default();
         }
     }
-    let mut told = Told::line(ChangeKind::FullRunFailed, String::new());
+    let mut told = Told { traced: true, ..Told::line(ChangeKind::FullRunFailed, String::new()) };
     let (one, mut said, mut newest) = (found.len() == 1, Vec::new(), String::new());
     for (c, it, docs) in found {
         let broke = if c.failed.is_empty() { &res.failed } else { &c.failed };
@@ -257,7 +271,8 @@ fn not_made_here(s: &mut FullRunState, r: &Running, why: &str) -> Told {
     (s.not_made, s.not_made_space) = (r.at.clone(), space);
     let when = if space { "once main moves or the disk has room again" } else { "once main moves" };
     let mut told = Told::line(ChangeKind::FullRunFailed, format!("Full run couldn't be made on main at {}: {}. Nothing was reopened; it's tried again {when}.", short(&r.at), why.trim()));
-    told.quiet = again;
+    // Nothing reopened, nothing for the lead to do: it's made again by itself (#1866).
+    (told.quiet, told.calm) = (again, true);
     told
 }
 
@@ -378,7 +393,7 @@ impl Hub {
             self.desk_done(crate::desk::hub::core::desk::Effects { sends, ..Default::default() });
         }
         if !t.quiet {
-            self.desk_feed_line(desk, t.kind, &t.words, &t.words);
+            self.desk_feed_line(desk, t.kind, &t.words, &t.key());
         }
         running
     }

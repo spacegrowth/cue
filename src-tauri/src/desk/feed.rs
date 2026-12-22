@@ -67,8 +67,22 @@ pub const NUMBERS: &str = "(Desk changes ";
 /// What the key of an Away row turning it off starts with (silent: `Change::wake_in`).
 pub const AWAY_OFF: &str = "off:";
 
+/// What the key of a row that asks nothing of the lead starts with (#1866: a full run that couldn't be made, or failed
+/// on no item with main still open): silent, whatever its kind.
+/// Not "quiet:", which keys a machine gone quiet (remote_item.rs), a question that wakes the lead.
+pub const QUIET: &str = "asks-nothing:";
+
+/// What the key of a full run failure traced to an item starts with: it always wakes the lead, never a repeat.
+pub const TRACED: &str = "traced:";
+
 /// How long a grouped row waits for a wake before it goes on its own.
 pub const GROUPED_ALONE_MS: u64 = 5 * 60_000;
+
+/// How many quiet notices wait for the lead's next Desk block (#1866): the oldest go first. Activity keeps them all.
+pub const NOTICES_KEPT: usize = 12;
+
+/// How much of a quiet notice the Desk block carries: a finished item's answer is on its Ready to check card.
+const NOTICE_CHARS: usize = 300;
 
 impl ChangeKind {
     pub const ALL: [ChangeKind; 18] = [
@@ -105,11 +119,12 @@ impl ChangeKind {
             | ChangeKind::Machine
             | ChangeKind::FullRunFailed => Wake::AtOnce,
             ChangeKind::NeedsYou | ChangeKind::Away => Wake::Grouped,
-            // Finished, landed, installed: nothing for the lead to do, so no turn of its own (#820). They go with
-            // its next message; a stuck or failed one raises its own row, which wakes it. Ready for your check is
-            // the exception (`Change::wake_in`, #1374). A clash back with its holder needs nothing from the lead
-            // either, nor does Away turning off (`Change::wake_in`), #1400: alone, each started a turn whose only
-            // reply was filler in its chat (docs/rules/README.md, rule 1).
+            // Finished (said DONE, landed, ready for your check), installed, a full run passed: nothing for the lead
+            // to do, so no turn of its own (#820, #1866: ready for your check woke it alone after five minutes, #1374,
+            // and its whole reply was filler; you see it on Ready to check). Activity shows them at once and the
+            // lead's next Desk block carries them; a stuck or failed one raises its own row, which wakes it. A clash
+            // back with its holder needs nothing from the lead either, nor does Away turning off (`Change::wake_in`),
+            // #1400: alone, each started a turn whose only reply was filler in its chat (docs/rules/README.md, rule 1).
             ChangeKind::YouDid | ChangeKind::FullRunPassed | ChangeKind::FullRunSlept | ChangeKind::Finished | ChangeKind::Installed | ChangeKind::Clash => Wake::Silent,
         }
     }
@@ -162,15 +177,17 @@ pub struct Change {
 }
 
 impl Change {
-    /// How this row wakes the lead (`ChangeKind::wake_in`), but an item now ready for your check (a Finished row keyed
-    /// "check:…", lead/feed.rs `finished`) is grouped, not silent (#1374): the lead always hears it, even when nothing
-    /// else wakes it (a holder's TO LEAD note or your words to it never carry the feed), so it can tell you.
-    /// Away turning off (keyed "off:…", lead/feed.rs `desk_feed_away`) is silent (#1400): the lead has nothing to do for
-    /// it, and alone it only drew a welcome-back in its chat. Away turning on brings the rules it decides by: grouped.
+    /// Whether it's a notice of Cue's (#1866): finished, installed, a full run that passed or slept, one keyed `QUIET`.
+    /// Not what you did, a clash or Away turning off: silent too, they still go with the lead's next message.
+    pub fn notice(&self) -> bool {
+        self.key.starts_with(QUIET) || matches!(self.kind, ChangeKind::Finished | ChangeKind::Installed | ChangeKind::FullRunPassed | ChangeKind::FullRunSlept)
+    }
+
+    /// How this row wakes the lead (`ChangeKind::wake_in`), but one keyed `QUIET` (#1866) and Away turning off (keyed
+    /// "off:…", lead/feed.rs `desk_feed_away`) are silent (#1400): the lead has nothing to do for them, and alone each
+    /// only drew filler in its chat. Away turning on brings the rules it decides by: grouped.
     pub fn wake_in(&self, away: bool) -> Wake {
-        if self.kind == ChangeKind::Finished && self.key.starts_with("check:") {
-            Wake::Grouped
-        } else if self.kind == ChangeKind::Away && self.key.starts_with(AWAY_OFF) {
+        if self.key.starts_with(QUIET) || (self.kind == ChangeKind::Away && self.key.starts_with(AWAY_OFF)) {
             Wake::Silent
         } else {
             self.kind.wake_in(away)
@@ -202,6 +219,15 @@ pub struct Feed {
     pub sending: bool,
     /// Rows numbered but not saved yet (`desk_save` writes them with the items).
     pub unsaved: Vec<u64>,
+    /// Quiet rows (#1866, `Feed::sort`): asking nothing of the lead, they never go in a message of the feed; each is
+    /// put in Activity once, and its words wait in `notices` for the lead's next Desk block. `sorted`: rows up to
+    /// here were sorted; `quiet`: those of them past "heard" that are quiet. Not saved: after a restart, rows past
+    /// "heard" are sorted again (one may show twice in Activity then).
+    pub sorted: u64,
+    pub quiet: Vec<u64>,
+    pub notices: Vec<String>,
+    /// The last Desk-level row sorted (no item): its kind and `shape`. The same again is a repeat, quiet.
+    pub last_line: Option<(ChangeKind, String)>,
 }
 
 impl Feed {
@@ -223,9 +249,64 @@ impl Feed {
             return false;
         }
         self.heard = self.sent.clone();
-        self.rows.retain(|r| r.n > self.heard.n);
+        self.drop_heard();
         true
     }
+
+    /// Rows up to "heard" let go.
+    pub fn drop_heard(&mut self) {
+        let heard = self.heard.n;
+        self.rows.retain(|r| r.n > heard);
+        self.quiet.retain(|n| *n > heard);
+    }
+
+    /// Rows `live` (past what was sorted, those that still apply, in order) sorted (#1866): Cue's notices that ask
+    /// nothing of the lead (`Change::notice`, silent with Away in force or not, `away`), and a Desk-level row saying what the last one
+    /// said (`shape`: a full run that couldn't be made, twenty times over), are marked quiet and their words kept for
+    /// the next Desk block. `last`: the last row number looked at. The quiet ones, for Activity.
+    pub fn sort<'a>(&mut self, live: &[&'a Change], last: u64, away: bool) -> Vec<&'a Change> {
+        self.sorted = self.sorted.max(last);
+        let mut quiet = Vec::new();
+        for r in live {
+            // Never Away (its rules change with each) nor a full run failure traced to an item: those ask the lead.
+            let repeat = r.item.is_empty() && r.kind != ChangeKind::Away && !r.key.starts_with(TRACED) && {
+                let line = (r.kind, shape(&r.words));
+                let same = self.last_line.as_ref() == Some(&line);
+                self.last_line = Some(line);
+                same
+            };
+            if repeat || (r.notice() && r.wake_in(away) == Wake::Silent) {
+                self.quiet.push(r.n);
+                self.notices.push(r.words.trim().to_string());
+                quiet.push(*r);
+            }
+        }
+        let extra = self.notices.len().saturating_sub(NOTICES_KEPT);
+        self.notices.drain(..extra);
+        quiet
+    }
+}
+
+/// `words` with every word holding a digit (a commit, a time, a count, an item number) left out: two Desk notices that
+/// differ only there say the same thing.
+pub fn shape(words: &str) -> String {
+    words.split_whitespace().filter(|w| !w.chars().any(|c| c.is_ascii_digit())).collect::<Vec<_>>().join(" ")
+}
+
+/// What the lead's Desk block says of `notices` (#1866): Cue's notices since its last, none asking anything of it.
+pub fn notices_note(notices: &[String]) -> String {
+    if notices.is_empty() {
+        return String::new();
+    }
+    let line = |w: &str| {
+        let w = w.split_whitespace().collect::<Vec<_>>().join(" ");
+        if w.chars().count() > NOTICE_CHARS { format!("- {}…", w.chars().take(NOTICE_CHARS).collect::<String>()) } else { format!("- {w}") }
+    };
+    let lines: Vec<String> = notices.iter().map(|w| line(w)).collect();
+    crate::owner::in_prompt(&format!("\nCue's notices since your last message (already in Activity; nothing to do for them, so don't answer them):\n{}\n", lines.join("\n")))
+}
+
+impl Feed {
 
     /// The kept message with the sent rows went to the lead, whose turns ended so far are `turn`: the turn it starts
     /// is the one that hears them.
@@ -365,15 +446,41 @@ mod tests {
         assert!(!wakes(&[&off], u64::MAX, false), "Away off never wakes");
         let on = Change { kind: ChangeKind::Away, key: "1".into(), ..g.clone() };
         assert!(wakes(&[&on], 1_000 + GROUPED_ALONE_MS, false), "Away on goes on its own");
-        // Its holder said DONE, or it landed: silent. Ready for your check: grouped, so the lead always hears it (#1374).
-        for key in ["said:1", "landed:1"] {
+        // Its holder said DONE, it landed, it's ready for your check: silent (#1866; it was grouped, #1374).
+        for key in ["said:1", "landed:1", "check:1"] {
             let s = Change { kind: ChangeKind::Finished, key: key.into(), ..g.clone() };
-            assert!(!wakes(&[&s], u64::MAX, false), "{key}");
+            assert!(!wakes(&[&s], u64::MAX, true), "{key}");
         }
-        let check = Change { kind: ChangeKind::Finished, key: "check:1".into(), ..g.clone() };
-        assert!(!wakes(&[&check], 1_000 + GROUPED_ALONE_MS - 1, false) && wakes(&[&check], 1_000 + GROUPED_ALONE_MS, false), "ready for your check goes on its own");
+        // A full run that asks nothing of the lead is keyed quiet: silent though its kind wakes at once.
+        let failed = Change { kind: ChangeKind::FullRunFailed, item: String::new(), ..r.clone() };
+        assert!(wakes(&[&failed], 0, false));
+        assert!(!wakes(&[&Change { key: format!("{QUIET}x"), ..failed.clone() }], u64::MAX, false));
         let ask = Change { kind: ChangeKind::NeedsYou, ..g.clone() };
         assert!(!wakes(&[&ask], 1_000, false) && wakes(&[&ask], 1_000, true), "a holder's ask wakes at once under Away");
         assert!(ChangeKind::ALL.iter().all(|k| ChangeKind::parse(k.as_str()) == Some(*k)));
+    }
+
+    #[test]
+    fn notices_that_ask_nothing_and_repeats_are_sorted_quiet_while_a_stop_and_a_new_failure_are_not() {
+        let line = |n: u64, kind, item: &str, words: &str| Change { desk: "d".into(), n, item: item.into(), kind, words: words.into(), key: n.to_string(), created_ms: 0 };
+        let rows = [
+            line(1, ChangeKind::Finished, "4", "#4 finished: it landed on the main line. Nothing to do unless it gets stuck."),
+            line(2, ChangeKind::Stopped, "5", "#5 stopped."),
+            line(3, ChangeKind::FullRunFailed, "", "Full run couldn't be made on main at 1a2b3c4: no room. It's tried again once main moves."),
+            line(4, ChangeKind::FullRunFailed, "", "Full run couldn't be made on main at 9f8e7d6: no room. It's tried again once main moves."),
+            line(5, ChangeKind::FullRunPassed, "", "Full run passed on main."),
+            line(6, ChangeKind::FullRunFailed, "", "Full run couldn't be made on main at 0c0c0c0: no room. It's tried again once main moves."),
+            line(7, ChangeKind::Installed, "", "Installed."),
+        ];
+        let mut f = Feed::default();
+        let live: Vec<&Change> = rows.iter().collect();
+        let quiet = f.sort(&live, 7, false);
+        assert_eq!(quiet.iter().map(|r| r.n).collect::<Vec<_>>(), vec![1, 4, 5, 7], "the first failure wakes, its repeat doesn't; after a pass it's news again");
+        assert_eq!((f.sorted, f.quiet.clone(), f.notices.len()), (7, vec![1, 4, 5, 7], 4));
+        let note = notices_note(&f.notices);
+        assert!(note.contains("- #4 finished: it landed") && note.contains("nothing to do for them"), "{note}");
+        (f.heard.n, f.rows) = (4, rows.to_vec());
+        f.drop_heard();
+        assert_eq!((f.rows.len(), f.quiet.clone()), (3, vec![5, 7]));
     }
 }

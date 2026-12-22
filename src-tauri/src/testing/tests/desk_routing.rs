@@ -29,9 +29,11 @@ fn an_item_routed_goes_to_its_holder_and_done_puts_it_to_check() {
     ends(&w, &h, &format!("Fixed.\nDECIDED: kept the sticky header — it was asked for\nDONE: #{id}"));
     let desk_now = desk(&w, &project);
     assert_eq!(item(&desk_now, "Header jumps")["state"], "to_check");
-    assert_eq!(desk_now["decisions"][0]["by"], "cue-teams");
-    assert_eq!(desk_now["decisions"][0]["item_id"], id.as_str());
-    assert_eq!(desk_now["decisions"][0]["call"], true, "a DECIDED line is a call: {desk_now}");
+    // Cue's notice that it finished is Activity's (#1866): the holder's call is the newest of the rest.
+    let call = desk_now["decisions"].as_array().unwrap().iter().find(|d| d["act"] != "cue").unwrap();
+    assert_eq!(call["by"], "cue-teams");
+    assert_eq!(call["item_id"], id.as_str());
+    assert_eq!(call["call"], true, "a DECIDED line is a call: {desk_now}");
 }
 
 /// An item's files are those changed for it: by its holder's crew started after it went to work, inside their

@@ -6,7 +6,7 @@
 
 use crate::desk::feed::{self, Change, ChangeKind, Mark, Wake};
 use crate::desk::hub::prelude::*;
-use crate::desk::DeskItem;
+use crate::desk::{DeskDecision, DeskItem};
 
 /// What a lead is told with the Desk's summary right after its conversation was compacted (`desk_lead_compacted`).
 pub(crate) const LEAD_COMPACTED: &str = "Your conversation was just compacted. Here is the Desk as it stands; nothing to do unless something in it needs you.";
@@ -284,7 +284,11 @@ impl Hub {
     fn desk_feed_send_to(self: &Arc<Self>, desk: &str) {
         self.desk_feed_flush();
         let now = now_ms();
-        let go = self.write(|st| feed_go(st, desk, now));
+        let (go, quiet) = self.write(|st| feed_go(st, desk, now));
+        if !quiet.is_empty() {
+            self.desk_saving(|| quiet.iter().for_each(crate::db::desk_put_decision));
+            self.redraw();
+        }
         let Some(go) = go else { return };
         self.desk_feed_save(desk, &go.told, &go.marks);
         // Only the marks moved (nothing left that applies).
@@ -429,7 +433,39 @@ impl Hub {
 
 /// Under the store's lock: Desk `desk`'s rows its lead is to be sent now, its marks moved to them and the stops in
 /// them marked told (no text: only the marks moved, past rows that no longer apply); None when nothing goes (no rows, the lead not free, nothing that wakes it yet).
-fn feed_go(st: &mut Store, desk: &str, now: u64) -> Option<Go> {
+fn feed_go(st: &mut Store, desk: &str, now: u64) -> (Option<Go>, Vec<DeskDecision>) {
+    let quiet = sort_quiet(st, desk, now);
+    (go_now(st, desk, now), quiet)
+}
+
+/// Under the store's lock, whatever the lead is doing: Desk `desk`'s rows not sorted yet sorted (`Feed::sort`, #1866),
+/// each quiet one put in Activity as Cue's (the lead never hears it in a message of the feed; its next Desk block
+/// carries it). Those moves, to be saved.
+fn sort_quiet(st: &mut Store, desk: &str, now: u64) -> Vec<DeskDecision> {
+    let Some(lead) = st.desk.lead_sid(desk).map(str::to_string) else { return Vec::new() };
+    let away = crate::desk::hub::away::away::away_in_force(st, desk);
+    let Some(f) = st.desk.feed.get(desk) else { return Vec::new() };
+    let from = f.from_for(&lead).max(f.sorted);
+    let pending: Vec<Change> = f.rows.iter().filter(|r| r.n > from).cloned().collect();
+    let Some(last) = pending.last().map(|r| r.n) else { return Vec::new() };
+    let live: Vec<&Change> = feed::still_apply(&pending, |r| applies(st, r));
+    let quiet: Vec<(Option<String>, String)> = match st.desk.feed.get_mut(desk) {
+        Some(f) => f.sort(&live, last, away).into_iter().map(|r| (Some(r.item.clone()).filter(|i| !i.is_empty()), crate::owner::in_prompt(r.words.lines().next().unwrap_or("").trim()))).collect(),
+        None => return Vec::new(),
+    };
+    quiet
+        .into_iter()
+        .map(|(item_id, text)| {
+            let id = st.desk.decision_id(now);
+            let d = DeskDecision { id, project: desk.to_string(), item_id, by: "Cue".into(), text, at: now / 1000, undo: "none".into(), act: "cue".into(), ..Default::default() };
+            st.desk.decisions.push(d.clone());
+            d
+        })
+        .collect()
+}
+
+/// `feed_go`'s send: the rows the lead is to hear now, the quiet ones left out.
+fn go_now(st: &mut Store, desk: &str, now: u64) -> Option<Go> {
     let (lead, parked) = match lead_of(st, desk)? {
         Lead::Free(sid) => (sid, false),
         Lead::Parked(sid) => (sid, true),
@@ -440,7 +476,7 @@ fn feed_go(st: &mut Store, desk: &str, now: u64) -> Option<Go> {
     let from = f.from_for(&lead);
     let pending: Vec<Change> = f.rows.iter().filter(|r| r.n > from).cloned().collect();
     let last = pending.last()?.n;
-    let live: Vec<&Change> = feed::still_apply(&pending, |r| applies(st, r));
+    let live: Vec<&Change> = feed::still_apply(&pending, |r| applies(st, r)).into_iter().filter(|r| !f.quiet.contains(&r.n)).collect();
     // Nothing left that applies: the marks move past them, with nothing to send or hear.
     if live.is_empty() {
         let f = st.desk.feed.get_mut(desk)?;
@@ -448,7 +484,7 @@ fn feed_go(st: &mut Store, desk: &str, now: u64) -> Option<Go> {
         f.sent = Mark { n: last, lead: lead.clone() };
         if nothing_out {
             f.heard = f.sent.clone();
-            f.rows.retain(|r| r.n > last);
+            f.drop_heard();
         }
         return Some(Go { lead, parked, summary: false, text: String::new(), told: Vec::new(), marks: (f.sent.clone(), f.heard.clone()) });
     }
