@@ -38,7 +38,7 @@ test("the quick-add line: Enter adds an item of no kind (the lead says which), t
   await expect(page.locator("[data-desk-new]")).toHaveCount(0);
   await expect(page.locator(".dk-qa button", { hasText: /^(Bug|Feature|Task)$/ })).toHaveCount(0);
   const line = page.locator('.dk-qa [data-qa="line"]');
-  await expect(line).toHaveAttribute("placeholder", "Add an item…");
+  await expect(line).toHaveAttribute("placeholder", "Search or add an item…");
   await line.fill("Dark mode for the Desk");
   await line.press("Enter");
   await cue.called("desk_add", { project: "cue", kind: "", title: "Dark mode for the Desk" });

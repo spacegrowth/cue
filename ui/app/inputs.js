@@ -20,6 +20,8 @@ function onInput(e) {
   if (id.startsWith("dk-act-find:")) { deskMovesShown.delete(id.slice(12)); return renderMain(); }
   // The Away tab's search (#863): the times away that match, as you type.
   if (id.startsWith("dk-away-find:")) return renderMain();
+  // The box at the top of Items (#1872): the list keeps only what matches, as you type.
+  if (id.startsWith("desk-qa:")) { saveDrafts(); return renderMain(); }
   if (id === "new-cwd") { nfFolderOpen = true; nfFolderQ = e.target.value; nfFolderSel = -1; saveDrafts(); return renderMain(); }
   if (id === "new-pi-model") { newPiModel = e.target.value.replace(/\s+/g, ""); remember("newPiModel", newPiModel); remember("newPiModelOther", newPiModel); return; }
   if (id === "new-model-id") { newModel = e.target.value.replace(/\s+/g, ""); remember("newModel", newModel); remember("newModelOther", newModel); return; }

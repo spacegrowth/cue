@@ -604,11 +604,13 @@ const deskQaKeys = (project = deskSelection()) => ({ line: `desk-qa:${project}` 
 const deskQaEl = (which = "line") => document.querySelector(`.dk-board .dk-qa [data-qa="${which}"]`);
 const deskQaFocusEl = (which) => deskQaEl(which)?.focus();
 
-/** At the top of Items: "Add an item…" with its picture button (or paste or drop one on it), and the pictures added.
- *  Nothing more: the lead writes what you'll see, and the session's check (#382, #400). */
+/** At the top of Items: "Search or add an item…" (find_box.js: it searches the list as you type, and adds when nothing
+ *  matches) with its picture button (or paste or drop one on it), and the pictures added. Nothing more: the lead
+ *  writes what you'll see, and the session's check (#382, #400). */
 function deskQuickAdd() {
   const k = deskQaKeys();
-  return `<div class="dk-qa" data-drop="${esc(k.line)}"><div class="dk-qa-row"><input class="dk-qa-in" data-qa="line" data-text="${esc(k.line)}" placeholder="Add an item…" spellcheck="false" value="${esc(draft(k.line).text)}"/><button class="icon-btn" data-attach="${esc(k.line)}" aria-label="Add an image">${IMAGE_ICON}</button></div>${draftChips(k.line)}</div>`;
+  const magHtml = `<svg class="dk-qa-mg" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3.3 3.3"/></svg>`;
+  return `<div class="dk-qa" data-drop="${esc(k.line)}"><div class="dk-qa-row">${magHtml}<input class="dk-qa-in" data-qa="line" data-text="${esc(k.line)}" placeholder="Search or add an item…" aria-label="Search or add an item" spellcheck="false" value="${esc(draft(k.line).text)}"/><button class="icon-btn" data-attach="${esc(k.line)}" aria-label="Add an image">${IMAGE_ICON}</button></div>${draftChips(k.line)}</div>`;
 }
 /** What you added that isn't on the Desk yet (#940): a row each at the foot of Up next, where a new item lands,
  *  "Adding…" till the item it made is in the list (then that row takes its place); one that failed says why for a
@@ -707,12 +709,8 @@ async function deskQaAdd(titles = null) {
   renderMain();
   deskQaFocusEl("line");
 }
-/** Keys in the quick-add line: Enter adds. True when it was the line's. */
-function deskQaKey(e, key) {
-  if (key !== deskQaKeys().line) return false;
-  if (e.key === "Enter") { deskQaAdd(); return true; }
-  return false;
-}
+/** Keys in the quick-add line (find_box.js deskFindKey: Enter, ⌘Enter, Esc). True when it was the line's. */
+const deskQaKey = (e, key) => key === deskQaKeys().line && deskFindKey(e);
 /** ⌘N on a project's Desk: the quick-add line. */
 function deskQaFocus() {
   const el = deskQaEl("line");

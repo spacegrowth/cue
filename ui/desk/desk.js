@@ -71,7 +71,9 @@ const deskMs = (t) => (!t ? 0 : t < 1e12 ? t * 1000 : t);
 /** Project `p`'s Desk ({ project, lead, items, decisions, members: its sessions' ids }), or an empty one. A dropped item is gone from it. */
 const deskOf = (p) => {
   const d = (state.desk?.projects || []).find((x) => x.project === p);
-  return d ? { ...d, items: d.items.filter((i) => i.state !== "dropped") } : { project: p, lead: null, items: [], decisions: [] };
+  // While its Items list draws with a search (find_box.js deskFindDraw), only the items that match.
+  const shown = (i) => i.state !== "dropped" && (typeof deskFindOn === "undefined" || deskFindOn?.project !== p || deskFindOn.ids.has(i.id));
+  return d ? { ...d, items: d.items.filter(shown) } : { project: p, lead: null, items: [], decisions: [] };
 };
 // An item by its number, or by the tag it had before items were numbered (its alias), so old lines still find it.
 const deskIdIs = (i, id) => i.id === id || (!!i.alias && i.alias === id);
