@@ -49,3 +49,20 @@ test("All sessions: the lead's crew under its card, the finished one folded (#18
   await expect(left.locator('[data-desk-crew="id-old"]')).toHaveCount(0);
   await expect(left.locator(".dk-lcard .dk-st")).toContainText("working");
 });
+
+test("the lead's CREW lines never show raw: its chat keeps its answer, Activity says who it gave what (#1864)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  const text = "Checking the release now.\n\nCREW: release-check | read the release log and say why v2 stalled | model: haiku\nCREW TO: search-centre | also look at the header spec\nCREW STOP: focus-fix";
+  await page.evaluate((t) => { sessionOf("lead").thread.push({ at_ms: Date.now(), role: "agent", text: t }); renderMain(); }, text);
+  const reply = page.locator(".dk-chat .cv-agent").last();
+  await expect(reply.locator(".cv-text > p:first-child")).toHaveText("Checking the release now.");
+  await expect(page.locator(".dk-chat")).not.toContainText("CREW");
+  await expect(page.locator(".dk-chat")).not.toContainText("model: haiku");
+  await page.evaluate(() => deskOpenActivity());
+  const lines = page.locator(".dk-moves .dk-ln .mg-lh");
+  await expect(lines.filter({ hasText: "release-check" })).toHaveText("Gave crew member release-check: read the release log and say why v2 stalled");
+  await expect(lines.filter({ hasText: "search-centre" })).toHaveText("Told crew member search-centre: also look at the header spec");
+  await expect(lines.filter({ hasText: "focus-fix" })).toHaveText("Stopped crew member focus-fix");
+  await expect(page.locator(".dk-moves")).not.toContainText("CREW");
+});

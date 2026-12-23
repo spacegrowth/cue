@@ -10,7 +10,7 @@ const deskCut = (key, cls, html, text) => reqCut(`dk:${key}`, `<div class="${cls
  *  block, so not here; ASK is left out of the text (#427): Cue files it as a question, which the chat shows once as a
  *  small card ("Asked: …", your answer beside it once you give it) and the pop-up answers. NOTE (#449) is a small card
  *  too: "Note to cue-387 · Feature #418", the message under it. */
-const DESK_SAY = /^[-*+ ]*(ITEM|ROUTE|DONE|CONTEXT|DESIGNS|TITLE|SEE|MERGE|ASK|LOOP|NOTE|TELL DESKS|TELL DESK|FINDING|START|CLOSE|LOOKS RIGHT|PARK|HOLD|UNPARK|DROP|PAUSE|RESUME|TAKE COPY|LAND FIRST|COPY FIRST|SHOW|UNHOLD)\**\s*:(.*)$/;
+const DESK_SAY = /^[-*+ ]*(ITEM|ROUTE|DONE|CONTEXT|DESIGNS|TITLE|SEE|MERGE|ASK|LOOP|NOTE|TELL DESKS|TELL DESK|FINDING|START|CLOSE|LOOKS RIGHT|PARK|HOLD|UNPARK|DROP|PAUSE|RESUME|TAKE COPY|LAND FIRST|COPY FIRST|SHOW|UNHOLD|CREW TO|CREW STOP|CREW)\**\s*:(.*)$/;
 const DESK_KINDS = ["bug", "feature", "task"];
 /** Lines a Desk chat never draws (#1624): the lead's INBOX and INBOX DONE lines (the Inbox has them, #1855). */
 const DESK_UNSHOWN = /^[-*+ ]*(?:\d+[.)]\s+)?`?\**INBOX(?: DONE)?\**`?\s*:/;
@@ -38,7 +38,7 @@ function deskLineHtml(line, inline, ctx = null) {
   const kinds = { ITEM: deskLineItem, SEE: deskLineSee, ROUTE: deskLineRoute, DONE: deskLineDone, TITLE: deskLineTitle,
     MERGE: deskLineMerge, NOTE: deskLineNote, SHOW: deskLineShow, DESIGNS: deskLineDesigns, "TELL DESK": deskLineTell, "TELL DESKS": deskLineTell, FINDING: deskLineFinding,
     CHECK: deskLineCheck, "IF PICKED": deskLinePicked, "TO LEAD": deskLineSaid, "USER VERIFY": deskLineSaid, "NOT DONE": deskLineSaid,
-    "DECIDED (minor)": deskLineMinor };
+    "DECIDED (minor)": deskLineMinor, CREW: deskLineCrew, "CREW TO": deskLineCrew, "CREW STOP": deskLineCrew };
   const run = DESK_ACTS[m[1]] ? deskLineAct : kinds[m[1]] || deskLineContext;
   const html = run(k);
   // Marked as the Desk's own (desk/runs.js): it leaves the chat for Activity (a count line says it), unless it's for you.
@@ -101,6 +101,8 @@ const DESK_SIGNS = {
   designs: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
   title: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4", see: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z",
   context: "M5 7h14M5 12h14M5 17h9", "user-verify": "M6 4l14 8-14 8z", "not-done": "M7 7l10 10M17 7L7 17",
+  crew: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19a6 6 0 0 1 12 0M16 5.5a3 3 0 0 1 0 5.5M18 19a6 6 0 0 0-2-4.5",
+  "crew-to": "M4 12h15M13 6l6 6-6 6", "crew-stop": "M7 7l10 10M17 7L7 17",
   start: "M7 5l11 7-11 7z", close: "M5 12.5l4.5 4.5L19 7", "looks-right": "M5 12.5l4.5 4.5L19 7", act: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z",
 };
 /** Kind `kind`'s sign: its tile and drawing (the done ones filled in the accent, desk-lead.css .dk-sg). */
@@ -131,6 +133,18 @@ function deskLineSaid(k) {
   if (band) return band;
   const say = { "TO LEAD": "To the lead:", "USER VERIFY": "For you to try:", "NOT DONE": "Not done:" }[m[1]];
   return ln(`<span class="mg-v">${say}</span> <span class="dk-ln-w">${inline(body)}</span>`);
+}
+/** A lead's CREW, CREW TO or CREW STOP line (#1864, hub/team/members.rs): "Gave crew member ayla-check: its task",
+ *  "Told crew member …: words", "Stopped crew member …"; never the raw line. The member itself is under the lead's card. */
+function deskLineCrew(k) {
+  const { m, inline, p, name, ln, who } = k;
+  const member = name(p[0]);
+  if (!member) return "";
+  const words = p.slice(1).filter((s) => !/^model\s*:/i.test(s)).join(" · ");
+  const memberHtml = who(member), wordsHtml = inline(words);
+  if (m[1] === "CREW STOP") return ln(`<span class="mg-v">Stopped crew member</span> ${memberHtml}`);
+  if (!words) return "";
+  return ln(`<span class="mg-v">${m[1] === "CREW TO" ? "Told crew member" : "Gave crew member"}</span> ${memberHtml}<span class="mg-v">:</span> <span class="dk-ln-w">${wordsHtml}</span>`);
 }
 /** A DECIDED (minor) line (deskLineHtml): "Small call: what", why under it once opened. */
 function deskLineMinor(k) {
