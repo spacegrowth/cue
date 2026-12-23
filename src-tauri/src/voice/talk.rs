@@ -162,9 +162,10 @@ static RETELL: Mutex<Option<mpsc::UnboundedSender<Value>>> = Mutex::new(None);
 
 /// cue-voice in its dictation mode, for the mic in Cue's text boxes (the same lines as cue-listen's): once talking
 /// is on, so NVIDIA's model is here. `turns` (hands-free, #1921): with the end-of-turn model too, talking on or not
-/// (Apple silicon only; elsewhere hands-free keeps to its send phrase).
-pub fn dictation(turns: bool) -> Option<Command> {
-    if !(turns || prefs()["talk"] == true) || cfg!(not(target_arch = "aarch64")) {
+/// (Apple silicon only; elsewhere hands-free keeps to its send phrase). `only_me` (hands-free, #1923): only speech in
+/// your voice is written down (the window asks for it once your voice print is there, voice/print.rs).
+pub fn dictation(turns: bool, only_me: bool) -> Option<Command> {
+    if !(turns || only_me || prefs()["talk"] == true) || cfg!(not(target_arch = "aarch64")) {
         return None;
     }
     let exe = helper()?;
@@ -172,6 +173,9 @@ pub fn dictation(turns: bool) -> Option<Command> {
     c.arg("listen");
     if turns {
         c.arg("--turns");
+    }
+    if only_me {
+        c.arg("--only-me");
     }
     Some(c)
 }
@@ -189,7 +193,7 @@ fn noted_status(line: &Value) -> bool {
 }
 
 /// cue-voice, shipped next to Cue's binary; in tests, the stand-in a test puts in its place (`voice_tests`).
-fn helper() -> Option<std::path::PathBuf> {
+pub(super) fn helper() -> Option<std::path::PathBuf> {
     #[cfg(test)]
     return voice_tests::helper();
     #[cfg(not(test))]

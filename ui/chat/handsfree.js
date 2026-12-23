@@ -44,7 +44,7 @@ function handsFreeSettingsHtml() {
   // The send phrase (app/inputs.js saves it as you leave the field; emptied, it's "send it" again).
   const phraseHtml = setRow("Send phrase", `The last words you say that send it. Only counts at the very end. Empty: “${HF_PHRASE}”.`,
     `<input class="path-in hf-phrase" data-hf-phrase value="${esc(hfPhrase())}" maxlength="40" placeholder="${HF_PHRASE}" spellcheck="false" aria-label="Send phrase"/>`);
-  return `<div class="set-group">Hands-free</div>${rowHtml}${hfTurnSettingsHtml()}${phraseHtml}`;
+  return `<div class="set-group">Hands-free</div>${rowHtml}${hfTurnSettingsHtml()}${hfVoiceSettingsHtml()}${phraseHtml}`;
 }
 /** The headset on the lead's line, for the box `key`: alone while off; a solid "Listening" pill with level bars, an
  *  outlined "Reading 2/3" one while it reads, "Waiting" while the lead answers. A tap turns it on or ends it. */
@@ -150,8 +150,10 @@ function hfMicOn() {
   dictating = dictationFor(h.key, true);
   // The box's own mic, as its button starts it (chat/compose.js): no voice processing, which on a Mac turns the mic
   // into five channels the recognizer hears nothing in (#1890: on, it never heard you). With the end-of-turn model
-  // unless it's turned off (chat/handsfree_turns.js, #1921).
-  dictateStart(hfTurnsOn()).catch((e) => { dictating = null; h.mic = h.micBusy = false; handsFreeEnd(`the mic couldn't start (${e})`); });
+  // unless it's turned off (chat/handsfree_turns.js, #1921), and for your voice alone once it's learned
+  // (chat/handsfree_voice.js, #1923).
+  h.onlyMe = hfOnlyMe();   // the mic as started: Only my voice changed since, it starts again (handsfree_voice.js)
+  dictateStart(hfTurnsOn(), h.onlyMe).catch((e) => { dictating = null; h.mic = h.micBusy = false; handsFreeEnd(`the mic couldn't start (${e})`); });
 }
 function hfMicOff() {
   const h = handsFree;
@@ -240,6 +242,7 @@ function handsFreeTick() {
   if (!s) return handsFreeEnd("the lead ended");
   if (!handsFreeAllowed()) return handsFreeEnd("turned off in Settings");
   if (h.ro) return hfReadOnlyTick(h, s);
+  hfvMicFollows(h);
   if (h.phase === "listen" && listening?.playing && !draft(h.key).text.trim()) { hfMicOff(); h.phase = "read"; return; }   // Listen pressed by hand: not while it reads
   if (hfAskTick(h)) return;   // a permission prompt waiting: read, and answered by voice, before the next reply (#1918)
   if (h.phase === "read" || (h.phase === "listen" && draft(h.key).text.trim())) return;

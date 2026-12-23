@@ -23,6 +23,8 @@ func note(_ what: String) {
 
 // `cue-voice listen`: dictation for Cue's text boxes instead (its own protocol, as cue-listen's).
 if CommandLine.arguments.dropFirst().first == "listen" { Dictate.run() }
+// `cue-voice enroll`: Settings → Voice → Learn my voice (#1923).
+if CommandLine.arguments.dropFirst().first == "enroll" { Learn.run() }
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)   // no Dock icon, no menu: it's Cue's

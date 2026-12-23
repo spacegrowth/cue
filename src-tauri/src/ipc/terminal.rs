@@ -4,13 +4,51 @@ use super::blocking;
 use crate::terminal::shells;
 use crate::terminal::term;
 use crate::terminal::dictation;
-use tauri::Manager;
+use crate::hub::Hub;
+use std::sync::Arc;
+use tauri::{Emitter, Manager};
 
 /// The mic button: start or stop dictating (words arrive as "dictation" events). Starting starts a helper; `turns`
-/// (hands-free, #1921): one that also says, at each pause, whether you've finished.
+/// (hands-free, #1921): one that also says, at each pause, whether you've finished; `only_me` (hands-free, #1923):
+/// one that writes down only your voice.
 #[tauri::command]
-pub(crate) async fn dictate_start(app: tauri::AppHandle, run: Option<u64>, turns: Option<bool>) -> Result<(), String> {
-    blocking(move || dictation::start(app.clone(), &app.state::<dictation::Dictation>(), run.unwrap_or(0), turns.unwrap_or(false))).await?
+pub(crate) async fn dictate_start(app: tauri::AppHandle, run: Option<u64>, turns: Option<bool>, only_me: Option<bool>) -> Result<(), String> {
+    let (turns, only_me) = (turns.unwrap_or(false), only_me.unwrap_or(false));
+    blocking(move || dictation::start(app.clone(), &app.state::<dictation::Dictation>(), run.unwrap_or(0), turns, only_me)).await?
+}
+
+/// Settings → Voice → Hands-free → Learn my voice (#1923): cue-voice learns it from a line you read aloud, each of its
+/// lines a "voice-enroll" event for the window. True once learned, false when cancelled; the window redraws after,
+/// so its voice.enrolled is as it is now.
+#[tauri::command]
+pub(crate) async fn voice_enroll(app: tauri::AppHandle, hub: tauri::State<'_, Arc<Hub>>) -> Result<bool, String> {
+    let hub = hub.inner().clone();
+    blocking(move || {
+        let r = crate::voice::print::enroll(|line| {
+            let _ = app.emit("voice-enroll", line);
+        });
+        hub.changed();
+        r
+    })
+    .await?
+}
+
+/// Cancel learning your voice: nothing is saved.
+#[tauri::command]
+pub(crate) async fn voice_enroll_cancel() -> Result<(), String> {
+    blocking(crate::voice::print::cancel).await
+}
+
+/// Forget my voice: the voice print goes, and hands-free writes down whoever it hears again.
+#[tauri::command]
+pub(crate) async fn voice_forget(hub: tauri::State<'_, Arc<Hub>>) -> Result<(), String> {
+    let hub = hub.inner().clone();
+    blocking(move || {
+        let r = crate::voice::print::forget();
+        hub.changed();
+        r
+    })
+    .await?
 }
 
 #[tauri::command]

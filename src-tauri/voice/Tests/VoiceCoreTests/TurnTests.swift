@@ -4,33 +4,10 @@ import XCTest
 /// Hands-free's end of a turn (#1921), on recorded samples (Samples/, the Mac's voice saying them at 16 kHz): a pause
 /// after a finished sentence is a finished turn, one mid-sentence isn't, and "… Send it." ends one too.
 final class TurnTests: XCTestCase {
-  static let samples = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Samples")
-
-  /// A sample's sound (16-bit PCM WAV, mono) as -1…1.
-  func sound(_ name: String) throws -> [Float] {
-    let d = try Data(contentsOf: Self.samples.appendingPathComponent("\(name).wav"))
-    var at = 12
-    while at + 8 <= d.count {
-      let id = String(decoding: d[at..<at + 4], as: UTF8.self)
-      let n = Int(d[at + 4]) | Int(d[at + 5]) << 8 | Int(d[at + 6]) << 16 | Int(d[at + 7]) << 24
-      if id == "data" {
-        return stride(from: at + 8, to: min(at + 8 + n, d.count) - 1, by: 2).map { Float(Int16(bitPattern: UInt16(d[$0]) | UInt16(d[$0 + 1]) << 8)) / 32768 }
-      }
-      at += 8 + n + n % 2
-    }
-    throw TurnError.bad(name)
-  }
-
   /// What the watch says, fed `s` the way the mic gives it (stretches of 1024).
   func events(_ s: [Float], rate: Double = 16000) -> [TurnWatch.Event] {
     let w = TurnWatch(rate: rate)
     return stride(from: 0, to: s.count, by: 1024).map { w.add(Array(s[$0..<min($0 + 1024, s.count)])) }.filter { $0 != .none }
-  }
-
-  /// A room's quiet hiss (about -60 dB), `secs` long.
-  func hush(_ secs: Double) -> [Float] {
-    var g = SystemRandomNumberGenerator()
-    return (0..<Int(secs * 16000)).map { _ in Float.random(in: -0.0015...0.0015, using: &g) }
   }
 
   /// The model, from where Cue keeps it, else downloaded once for the tests into the temp folder; skipped offline.

@@ -30,6 +30,18 @@ CueBridge.area("terminal", (w) => {
     }
   }
   let fullscreen = false;
+  /** Learn my voice (voice/print.rs enroll, #1923): cue-voice enroll's lines as it sends them (the model loading, 8 s
+   *  of listening with levels, learned), then the voice print there (settings' voice.enrolled). A spec drives the
+   *  lines itself with cue.override("voice_enroll", …) and cue.emit("voice-enroll", …). */
+  const enroll = { timers: [], end: null };
+  const voiceOf = () => (w.state.settings.voice ||= {});
+  function enrollPlay() {
+    const tell = (ms, line, then) => enroll.timers.push(setTimeout(() => { w.emit("voice-enroll", line); then?.(); }, ms * w.latency));
+    tell(100, { status: "loading" });
+    tell(400, { listening: true, seconds: 8 });
+    for (let i = 1; i < 16; i++) tell(400 + i * 500, { level: Math.abs(Math.sin(i)) * 0.8 });
+    tell(8400, { enrolled: true }, () => { voiceOf().enrolled = true; w.changed(10); enroll.end?.(true); enroll.end = null; });
+  }
 
   return {
     term_write: ({ sessionId, data }) => {
@@ -56,6 +68,9 @@ CueBridge.area("terminal", (w) => {
     is_fullscreen: () => fullscreen,
     dictate_start: () => null,
     dictate_stop: () => { w.emit("dictation", { done: true }); return null; },
+    voice_enroll: () => new Promise((resolve) => { enroll.end?.(false); enroll.timers.forEach(clearTimeout); enroll.timers = []; enroll.end = resolve; enrollPlay(); }),
+    voice_enroll_cancel: () => { enroll.timers.forEach(clearTimeout); enroll.timers = []; enroll.end?.(false); enroll.end = null; return null; },
+    voice_forget: () => { voiceOf().enrolled = false; w.changed(10); return null; },
     speak_send: ({ line }) => { speakLine(line); return null; },
   };
 });

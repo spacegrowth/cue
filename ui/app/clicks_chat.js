@@ -109,6 +109,10 @@ const LISTEN_CLICKS = [
   rule("[data-voice-get]", (vg) => getVoice(vg.dataset.voiceGet)),
   rule("[data-voice-pick]", (vp) => { voiceListOpen = false; pickVoice(vp.dataset.voicePick); }),
   rule("[data-kokoro-remove]", () => kokoroTell({ remove: true })),
+  // Settings → Voice → Hands-free → Only my voice (chat/handsfree_voice.js, #1923).
+  rule("[data-hfv-learn]", () => hfvLearnStart()),
+  rule("[data-hfv-cancel]", () => hfvLearnCancel()),
+  rule("[data-hfv-forget]", () => hfvForget()),
   rule("[data-listen-open]", (lo) => setActive(null, lo.dataset.listenOpen)),
   // A click in a reply being read out: it reads on from there.
   (t, e) => !t.closest("button, a, input") && !!listenFrom(e),

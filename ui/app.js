@@ -90,6 +90,7 @@ async function boot() {
   pull();   // a change between the first fetch and listening
   await T.event.listen("dictation", (e) => onDictation(e.payload));
   await T.event.listen("speak", (e) => kokoroLine(e.payload));
+  await T.event.listen("voice-enroll", (e) => onVoiceEnroll(e.payload));   // Learn my voice (chat/handsfree_voice.js, #1923)
   await T.event.listen("voice-status", () => extReload());
   // A natural voice picked: which ones are here, now, so Listen reads in it from the start (asked only by
   // Settings → Voice before, so after a restart Listen used the Mac's voice until Settings was opened).

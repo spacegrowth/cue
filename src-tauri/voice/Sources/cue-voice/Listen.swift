@@ -20,7 +20,7 @@ final class Listen {
   private var final: CheckedContinuation<Void, Never>?
   /// The sound heard (mono, at `rate`), filled on the audio thread.
   private let kept = Kept()
-  private var rate = 0.0
+  private(set) var rate = 0.0
   private var gen = 0
 
   var on: Bool { engine != nil }
@@ -108,6 +108,12 @@ final class Listen {
     }
     task = nil
     return words
+  }
+
+  /// Stop the mic; the recognizer's last words still come in (hands-free's --only-me makes its own final text).
+  func stop() {
+    stopMic()
+    request?.endAudio()
   }
 
   /// Stop listening and drop it.

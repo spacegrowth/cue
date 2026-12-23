@@ -15,12 +15,12 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 
 | What | Count |
 |---|---|
-| `#[tauri::command]` | 228 (3 sync) |
-| Lock declarations (static or field) | 165 |
-| Lock acquisitions | 404 |
+| `#[tauri::command]` | 231 (3 sync) |
+| Lock declarations (static or field) | 166 |
+| Lock acquisitions | 408 |
 | Lock-graph edges | 81 |
 | Spawn sites | 111 |
-| External calls: fs / db / process / notify / login / socket | 782 / 568 / 89 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 784 / 568 / 90 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -238,6 +238,9 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `team_hand_out` | async | `ipc/team.rs::team_hand_out` | ipc::with_hub |
 | `crew_go_back` | async | `ipc/team.rs::crew_go_back` | ipc::with_hub |
 | `dictate_start` | async | `ipc/terminal.rs::dictate_start` | ipc::blocking |
+| `voice_enroll` | async | `ipc/terminal.rs::voice_enroll` | ipc::blocking |
+| `voice_enroll_cancel` | async | `ipc/terminal.rs::voice_enroll_cancel` | ipc::blocking |
+| `voice_forget` | async | `ipc/terminal.rs::voice_forget` | ipc::blocking |
 | `dictate_stop` | async | `ipc/terminal.rs::dictate_stop` | ipc::blocking |
 | `speak_send` | async | `ipc/terminal.rs::speak_send` | ipc::blocking |
 | `music_hold` | async | `ipc/terminal.rs::music_hold` | ipc::blocking |
@@ -427,6 +430,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `terminal/term.rs::Open.master` | `Arc<Mutex<Box<dynMasterPty+Send>>>` | "pty master" (2 sites) |
 | `terminal/term.rs::Pending.0` | `Mutex<Answer>` | "term opening" (2 sites) |
 | `terminal/term.rs::M` | `OnceLock<Mutex<Terms>>` | — |
+| `voice/print.rs::ENROLLING` | `Mutex<Option<(u64,ChildStdin)>>` | "voice enroll" (4 sites) |
 | `voice/talk.rs::STATUS` | `Mutex<Value>` | "talk status" (2 sites) |
 | `voice/talk.rs::RETELL` | `Mutex<Option<mpsc::UnboundedSender<Value>>>` | "talk retell" (4 sites) |
 | `voice/talk.rs::LAUNCH` | `Mutex<Option<Launch>>` | "talk launch" (2 sites) |
@@ -638,7 +642,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (782)
+### fs (784)
 
 | In | Call | Times |
 |---|---|---|
@@ -1309,6 +1313,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `uploads.rs::prune` | Path::metadata | 1 |
 | `uploads.rs::prune` | read_dir | 1 |
 | `uploads.rs::prune` | remove_file | 1 |
+| `voice/print.rs::enrolled` | Path::exists | 1 |
+| `voice/print.rs::forget` | remove_file | 1 |
 | `voice/talk.rs::helper` | Path::exists | 1 |
 | `voice/talk.rs::hook_context_in` | rename | 1 |
 | `voice/talk.rs::load` | read_to_string | 1 |
@@ -1837,7 +1843,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `uploads.rs::save` | db::private_dir | 1 |
 | `uploads.rs::save_kept` | db::private_dir | 1 |
 
-### process (89)
+### process (90)
 
 | In | Call | Times |
 |---|---|---|
@@ -1923,6 +1929,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `uploads.rs::clipboard_has_image` | osascript | 1 |
 | `uploads.rs::clipboard_image` | osascript | 2 |
 | `uploads.rs::clipboard_image` | sips | 1 |
+| `voice/print.rs::command` | (program computed) | 1 |
 | `voice/talk.rs::dictation` | (program computed) | 1 |
 | `voice/talk.rs::launch` | (program computed) | 1 |
 

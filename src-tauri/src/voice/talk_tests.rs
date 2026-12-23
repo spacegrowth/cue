@@ -133,15 +133,18 @@ fn voice_picks_are_saved_as_cue_voice_reads_them() {
 fn a_stand_in_cue_voice_is_run_for_dictation_and_its_lines_read() {
     let v = Voice::with(json!({"talk": false}));
     v.helper_printing(&[r#"{"status": {"model": "ready", "pick": "parakeet"}}"#, "not json", r#"{"text": "open a new", "final": false}"#, r#"{"text": "open a new tab", "final": true}"#]);
-    assert!(dictation(false).is_none(), "talking off: Apple's own dictation instead");
-    // Hands-free's mic (#1921): cue-voice with the end-of-turn model, talking on or not.
-    if let Some(turns) = dictation(true) {
-        assert_eq!(turns.get_args().collect::<Vec<_>>(), ["listen", "--turns"]);
+    assert!(dictation(false, false).is_none(), "talking off: Apple's own dictation instead");
+    // Hands-free's mic (#1921): cue-voice with the end-of-turn model, talking on or not; only your voice (#1923) too.
+    let args = |c: Command| c.get_args().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>();
+    if let (Some(turns), Some(both), Some(me)) = (dictation(true, false), dictation(true, true), dictation(false, true)) {
+        assert_eq!(args(turns), ["listen", "--turns"]);
+        assert_eq!(args(both), ["listen", "--turns", "--only-me"]);
+        assert_eq!(args(me), ["listen", "--only-me"], "smart turn off: still cue-voice, for your voice alone");
     } else {
         assert!(cfg!(not(target_arch = "aarch64")), "cue-voice is there: hands-free's mic is its, talking off too");
     }
     std::fs::write(v.home.join("voice.json"), json!({"talk": true}).to_string()).unwrap();
-    let Some(mut cmd) = dictation(false) else {
+    let Some(mut cmd) = dictation(false, false) else {
         assert!(cfg!(not(target_arch = "aarch64")), "cue-voice is there and talking on");
         return;
     };
@@ -160,8 +163,39 @@ fn without_cue_voice_there_is_no_dictation_through_it() {
     let v = Voice::with(json!({"talk": true}));
     let script = v.helper_printing(&[]);
     std::fs::remove_file(script).unwrap();
-    assert!(dictation(false).is_none());
-    assert!(dictation(true).is_none());
+    assert!(dictation(false, false).is_none());
+    assert!(dictation(true, true).is_none());
+    assert_eq!(crate::voice::print::enroll(|_| {}).map_err(|e| e.contains("cue-voice")), Err(true), "no cue-voice: learning your voice says why");
+}
+
+/// Learning your voice (#1923): `cue-voice enroll` is run, each of its lines handed on, and it ends learned; its error
+/// is the answer when it couldn't. The print it keeps is what says you're enrolled, and Forget takes it away.
+#[test]
+fn a_stand_in_cue_voice_learns_your_voice_and_forget_removes_the_print() {
+    use std::os::unix::fs::PermissionsExt;
+    let v = Voice::with(json!({}));
+    let script = v.home.join("cue-voice");
+    let enroll = |body: &str| {
+        std::fs::write(&script, format!("#!/bin/sh\n[ \"$1\" = enroll ] || exit 9\n{body}")).unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        *crate::locking::lock(&HELPER, "the voice helper's stand-in") = Some(script.clone());
+        let mut lines = Vec::new();
+        (crate::voice::print::enroll(|l| lines.push(l)), lines)
+    };
+    let print = crate::voice::print::print_file();
+    let (r, lines) = enroll(&format!("echo '{{\"status\": \"loading\"}}'\necho '{{\"listening\": true, \"seconds\": 8}}'\necho '{{\"level\": 0.4}}'\necho '{{}}' > '{}'\necho '{{\"enrolled\": true}}'\n", print.display()));
+    if cfg!(not(target_arch = "aarch64")) {
+        return assert!(r.is_err(), "no cue-voice off Apple silicon");
+    }
+    assert_eq!(r, Ok(true));
+    assert_eq!(lines, [json!({"status": "loading"}), json!({"listening": true, "seconds": 8}), json!({"level": 0.4}), json!({"enrolled": true})]);
+    assert!(crate::voice::print::enrolled());
+    assert_eq!(crate::voice::print::forget(), Ok(()));
+    assert!(!crate::voice::print::enrolled(), "forgotten");
+    assert_eq!(crate::voice::print::forget(), Ok(()), "nothing to forget is fine");
+    let (r, _) = enroll("echo '{\"error\": \"I didn'\\''t hear enough. Try again somewhere quieter.\"}'\nexit 1\n");
+    assert_eq!(r, Err("I didn't hear enough. Try again somewhere quieter.".to_string()));
+    assert!(!crate::voice::print::enrolled());
 }
 
 /// A lead waiting on a background agent it started earlier is asked something by voice and answers: that reply

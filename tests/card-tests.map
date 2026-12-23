@@ -323,3 +323,6 @@ src-tauri/src/sessions/cue_said.rs             rust sessions desk_checking_reply
 src-tauri/src/btw*.rs                          rust btw:: btw_answers loops::
 src-tauri/src/desk/hub/stall/unstick.rs        rust desk_checking_reply desk_yours_asked desk_close_on_word
 src-tauri/src/voice/**                         rust
+# Only my voice (#1923): the voice print, read by Settings (voice.enrolled), learned through cue-voice enroll
+src-tauri/src/voice/print.rs                   rust settings voice::talk::
+ui/chat/handsfree_voice.js                     window desk-handsfree-voice desk-handsfree desk-handsfree-turns

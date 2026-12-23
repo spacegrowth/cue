@@ -57,6 +57,7 @@ pub(crate) const MINI_REFUSED: &[&str] = &[
     "loop_save", "loop_save_live", "loop_rules", "loop_delete", "loop_close", "loop_pin", "loop_start", "loop_start_draft", "loop_ready_draft",
     "desk_start", "desk_delete", "desk_close", "desk_set_lead", "desk_lands_set", "desk_lands_undo", "desk_card_set", "ask_before_set", "desk_away_set", "desk_model_set",
     "pick_folder", "pick_file",
+    "voice_enroll", "voice_forget",
 ];
 
 /// The settings a mini window may change (set_setting's `key`): the voice Listen reads in (chat/listen.js) and an

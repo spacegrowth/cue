@@ -201,3 +201,31 @@ quiet, the phrase at once, and the setting off.
 **Checking it with sound on:** tap the headset, say "what's left on the board", and stop. Expect it to be sent about a
 second later. Then say "I was thinking we could" and stop for two seconds: nothing is sent; finish with "ship it
 today" and stop: all of it is sent.
+
+## Only my voice (#1923)
+
+Hands-free can write down only you, not a TV or someone talking nearby. Settings → Voice → Hands-free → **Only my
+voice** → **Learn my voice**: read the line it shows aloud once ("Cue, read me what's left on the board today, then run
+the tests again and tell me when they pass."). After that the row is a switch, on; turning it off goes back to writing
+down whoever it hears. **Learn again** redoes it, **Forget my voice** deletes the print. Until you learn your voice
+it's off, whatever the switch says, so nothing changes for anyone who never sets it up.
+
+**How it works.** Learn my voice runs `cue-voice enroll` (voice/print.rs, from the window's `voice_enroll`): its lines
+come to the window as "voice-enroll" events (chat/handsfree_voice.js): `{"status": "loading"}` while the speaker model
+loads (about 30 MB, downloaded the first time), "Getting ready…"; `{"listening": true, "seconds": 8}`, "Read the line
+aloud now" with a level meter and a countdown; then `{"enrolled": true}`, the toast "Learned your voice", or
+`{"error": "…"}`, said in the row with Try again. Cancel closes its stdin and nothing is saved. The print is
+`voiceprint.json` in Cue's data folder, next to voice.json; it never leaves the Mac. Settings reads `voice.enrolled`
+(the file is there) and `voice.only_me` (on till turned off), and hands-free starts its mic with `only_me` when both
+are true: `cue-voice listen --turns --only-me` (or `--only-me` alone with "Send when I've finished" off), which passes
+on only speech in your voice. Apple silicon only, like the rest of cue-voice; elsewhere Learn my voice says so.
+
+**Tests.** src-tauri/src/voice/talk_tests.rs runs a stand-in `cue-voice enroll` (its lines handed on, learned, an
+error, Forget) and checks `--only-me` is passed; src-tauri/src/testing/tests/settings.rs checks the defaults (on, not
+enrolled) and that a print there reads as enrolled. tests/ui/specs/desk-handsfree-voice.spec.mjs plays the enroll
+lines to the window (Learn my voice, getting ready, the line with its level and countdown, the switch on; an error
+with Try again and Cancel; Forget) and checks what hands-free's mic is started with: `only_me` when learned and on, not
+when it's off or nothing is learned.
+
+**Checking it with sound on:** Learn my voice, read the line, and see the switch. Turn hands-free on with a video
+playing aloud nearby: the video's words don't come into the box, yours do.

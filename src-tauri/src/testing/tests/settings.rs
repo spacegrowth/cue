@@ -73,6 +73,8 @@ fn voice_round_trips() -> Vec<(&'static str, Value, Value)> {
         same("voice.hands_free", json!(true)),
         // Hands-free's end-of-turn model (#1921): on until turned off.
         same("voice.smart_turn", json!(false)),
+        // Only my voice (#1923): on until turned off, once your voice is learned.
+        same("voice.only_me", json!(false)),
         same("voice.send_phrase", json!("over to you")),
         // An empty send phrase is the default again (#1890).
         ("voice.send_phrase", json!("  "), json!("send it")),
@@ -259,6 +261,21 @@ fn the_mini_window_setting_reaches_the_window() {
     crate::config::set("mini.mode", json!("notch")).unwrap();
     assert_eq!(crate::config::effective()["mini"]["mode"], json!("notch"));
     assert_eq!(crate::mini::mode(), crate::mini::Mode::Notch);
+    drop(w);
+}
+
+/// Only my voice (#1923): on by default, but nothing is learned yet, so hands-free hears everyone until you enroll;
+/// once the voice print is in Cue's folder, Settings says you're enrolled (read there, never saved).
+#[test]
+fn only_my_voice_is_on_by_default_and_enrolled_once_the_print_is_there() {
+    let w = World::new();
+    let voice = || crate::config::effective()["voice"].clone();
+    assert_eq!((voice()["only_me"].clone(), voice()["enrolled"].clone()), (json!(true), json!(false)));
+    std::fs::write(crate::voice::print::print_file(), "{}").unwrap();
+    assert_eq!(voice()["enrolled"], json!(true));
+    assert!(crate::config::set("voice.enrolled", json!(true)).is_err(), "read only");
+    crate::voice::print::forget().unwrap();
+    assert_eq!(voice()["enrolled"], json!(false));
     drop(w);
 }
 
