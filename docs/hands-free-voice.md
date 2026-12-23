@@ -186,6 +186,10 @@ you go on (chat/handsfree_turns.js):
 - **Not finished**, or no model yet: it waits, and sends only after 4 s more of quiet (about 4.6 s in all), so a
   long think still ends in a send.
 - **Talking again**, or typing in the box, cancels either. A pause before anything was heard sends nothing.
+- **"Hold on"** at the end of what you say holds through the pause after it, however long: nothing is sent while you
+  think, and the headset says Holding. "Hold on" leaves the box (and doesn't come back with the recognizer's next
+  words). Once you talk again it's as usual: sent when you stop, finished, or on the send phrase. Only as the last
+  words for a moment, so "hold on to the old copy" said straight on is just words.
 
 **Tests.** voice/Tests/VoiceCoreTests/TurnTests.swift plays recorded samples (the Mac's voice, 16 kHz, in Samples/)
 through the pause watch and the real model: "What's left on the board for today?" is finished (0.99), "So I was

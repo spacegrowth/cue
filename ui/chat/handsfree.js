@@ -67,7 +67,7 @@ function hfHeadsetHtml(key, h) {
   const l = listening, reading = h.phase === "read" && l, of = reading && l.n ? [Math.min(l.i + 1, l.n), l.n].join("/") : "";
   // Waiting for your answer to a permission prompt it read (#1918): "Allow?", listening.
   const ear = h.phase === "listen" || h.phase === "answer";
-  const whatHtml = h.phase === "listen" ? "Listening" : h.phase === "answer" ? "Allow?" : reading ? `Reading <span data-hf-of="1">${esc(of)}</span>` : "Waiting";
+  const whatHtml = h.phase === "listen" ? (h.hold ? "Holding" : "Listening") : h.phase === "answer" ? "Allow?" : reading ? `Reading <span data-hf-of="1">${esc(of)}</span>` : "Waiting";
   // Bars while it listens, and while it reads (moving as it speaks, still while paused): the pill is alive both ways,
   // solid for listening, outlined for reading. The Mac's speech gives no level to follow, so they move as speech plays.
   const barsHtml = ear || reading ? `<span class="hf-bars${reading && !l.playing ? " still" : ""}" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>` : "";
@@ -120,7 +120,7 @@ function handsFreeEnd(why, quiet = false) {
   const h = handsFree;
   if (!h) return;
   handsFree = null;
-  clearTimeout(h.pauseT); clearTimeout(h.quietT); clearTimeout(h.askT); clearTimeout(h.turnT);
+  clearTimeout(h.pauseT); clearTimeout(h.quietT); clearTimeout(h.askT); clearTimeout(h.turnT); clearTimeout(h.holdT);
   if (h.mic) endDictation(h.key);
   if (h.phase === "read" && listening) listenStop();
   if (!h.ro) invoke("music_release").catch(() => {});   // read only held nothing: Listen's Stop played it again
@@ -155,7 +155,7 @@ function hfMicOn() {
 }
 function hfMicOff() {
   const h = handsFree;
-  clearTimeout(h.pauseT); clearTimeout(h.quietT); clearTimeout(h.turnT);
+  clearTimeout(h.pauseT); clearTimeout(h.quietT); clearTimeout(h.turnT); clearTimeout(h.holdT);
   if (h.mic) { h.mic = false; endDictation(h.key); }
 }
 /** The mic put new words in the box (chat/compose.js onDictation; the same words again isn't you talking, and doesn't
@@ -168,6 +168,7 @@ function handsFreeHeard() {
   h.said = true;
   clearTimeout(h.pauseT);
   if (hfSaysSend(draft(h.key).text)) h.pauseT = setTimeout(hfSaidSend, HF_SETTLE_MS);
+  hfHoldHeard(h);   // "hold on": nothing sent on the pause after it (chat/handsfree_turns.js)
   hfQuiet(h);
 }
 /** The mic's helper quit (it was told to, or stopped by itself): listening again if it's still its turn. */
@@ -195,7 +196,7 @@ function hfSaidSend() {
  *  then it listens again. Nothing to send: it listens on. */
 function hfSendText(h, text) {
   hfMicOff();
-  h.said = false; h.before = "";
+  h.said = false; h.before = ""; h.hold = false;
   setBox(h.key, text);
   if (!text) return hfListen();
   if (!hfSend(h.key)) return handsFreeEnd("its box was closed");

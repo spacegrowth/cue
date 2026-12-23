@@ -95,6 +95,48 @@ test("the send phrase still sends at once, and isn't sent itself when the model 
   expect(await page.evaluate(() => hfBeforeSend("Run the tests again. Send it.") ?? "")).toBe("Run the tests again.");
 });
 
+test("“hold on” holds through a long pause and leaves the box; talking again, it's sent when you stop (#1921)", async ({ page, cue }) => {
+  const hf = await listening(page, cue);
+  const box = page.locator(".composer.to-lead textarea");
+  await hear(page, { text: "Tell 1886 about the gap, hold on" });
+  // "Hold on" leaves the box, and the headset says it's holding.
+  await expect(box).toHaveValue("Tell 1886 about the gap");
+  await expect(hf).toContainText("Holding");
+  // A pause judged finished, then the long quiet: nothing sent.
+  await hear(page, { turn: { done: true, p: 0.9 } });
+  await page.waitForTimeout(5000);
+  expect(await cue.calls("desk_send")).toHaveLength(0);
+  // Talking again: listening as usual, the words come after it, and "hold on" doesn't come back.
+  await hear(page, { turn: { talking: true } });
+  await expect(hf).toContainText("Listening");
+  // (The recognizer going on with the whole stretch, "hold on" in it, as it does after a short pause.)
+  await hear(page, { text: "Tell 1886 about the gap, hold on, and the 8 px one." });
+  await expect(box).toHaveValue("Tell 1886 about the gap and the 8 px one.");
+  // You stop, finished: sent, no "send it" needed.
+  await hear(page, { turn: { done: true, p: 0.95 } });
+  await cue.called("desk_send", { text: noted("Tell 1886 about the gap and the 8 px one.") });
+});
+
+test("held, “send it” still sends at once (#1921)", async ({ page, cue }) => {
+  const hf = await listening(page, cue);
+  await hear(page, { text: "keep the gap, hold on" });
+  await expect(hf).toContainText("Holding");
+  // After a long pause the recognizer starts over with only the words since it.
+  await hear(page, { text: "Send it." });
+  await cue.called("desk_send", { text: noted("keep the gap") });
+});
+
+test("“hold on to …” said straight on is just words (#1921)", async ({ page, cue }) => {
+  const hf = await listening(page, cue);
+  await hear(page, { text: "hold on" });
+  await hear(page, { text: "hold on to the old copy" });
+  await page.waitForTimeout(900);
+  await expect(page.locator(".composer.to-lead textarea")).toHaveValue("hold on to the old copy");
+  await expect(hf).toContainText("Listening");
+  await hear(page, { turn: { done: true, p: 0.9 } });
+  await cue.called("desk_send", { text: noted("hold on to the old copy") });
+});
+
 test("nothing heard yet: a pause sends nothing (#1921)", async ({ page, cue }) => {
   const hf = await listening(page, cue);
   await hear(page, { turn: { done: true, p: 0.9 } });
