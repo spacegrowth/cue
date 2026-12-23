@@ -411,6 +411,22 @@ impl Hub {
         self.read(|st| st.hosted_agents.get(sid).is_some_and(|n| *n > 0) || st.sessions.team(sid).iter().any(|t| t.working()))
     }
 
+    /// What Cue keeps track of from one thing a hosted session said, before it's handled: its own messages to other
+    /// sessions (peer_sends.rs: in its chat as they go out, and how each did), whether its turn wrote words of its own
+    /// (#1933), and its background agents at work.
+    fn hosted_noted(&self, origin: &Origin, e: &HostedEvent) {
+        match e {
+            HostedEvent::ToolCall { id, name, input, agent: None } if name == "SendMessage" => self.peer_send_out(origin, id, input),
+            HostedEvent::ToolResult { id, output, failed, agent: None } => self.peer_send_back(origin, id, output, *failed),
+            HostedEvent::Exited { .. } => self.peer_sends_stopped(&origin.session_id),
+            HostedEvent::Said { text, agent: None } if !text.trim().is_empty() => {
+                self.write(|st| st.hosted_said.insert(origin.session_id.clone()));
+            }
+            _ => {}
+        }
+        self.note_agents_at_work(&origin.session_id, e);
+    }
+
     /// One thing a hosted session said, handled. `o`: its origin as it was started (the store's is used once
     /// there is one: it has the process it runs as).
     pub(crate) fn on_hosted(&self, o: &Origin, base: f64, e: HostedEvent) {
@@ -422,14 +438,7 @@ impl Hub {
         self.team_sees(&origin, &e);
         // A loop it leads (loops/).
         self.loops_on_hosted(&origin, &e);
-        // Its own messages to other sessions (peer_sends.rs): in its chat as they go out, and how each did.
-        match &e {
-            HostedEvent::ToolCall { id, name, input, agent: None } if name == "SendMessage" => self.peer_send_out(&origin, id, input),
-            HostedEvent::ToolResult { id, output, failed, agent: None } => self.peer_send_back(&origin, id, output, *failed),
-            HostedEvent::Exited { .. } => self.peer_sends_stopped(&origin.session_id),
-            _ => {}
-        }
-        self.note_agents_at_work(&origin.session_id, &e);
+        self.hosted_noted(&origin, &e);
         match e {
             HostedEvent::TurnStarted => self.hosted_turn_started(origin),
             HostedEvent::Taken { text } => self.hosted_echoed(origin, text),
@@ -480,7 +489,7 @@ impl Hub {
         self.peer_sends_stopped(&origin.session_id);
         self.write(|st| st.turn_start_unsettled.remove(&origin.session_id));
         self.set_cost(&origin.session_id, cost);
-        let (stopped, api_error) = self.write(|st| (st.hosted_stopped.remove(&origin.session_id), st.hosted_api_error.remove(&origin.session_id)));
+        let (stopped, api_error, said) = self.write(|st| (st.hosted_stopped.remove(&origin.session_id), st.hosted_api_error.remove(&origin.session_id), st.hosted_said.remove(&origin.session_id)));
         if let Some((error, said)) = api_error {
             // Its turn ended on an API error (a usage limit, say): handled as a terminal session's StopFailure.
             let said = if said.trim().is_empty() { text } else { said };
@@ -508,6 +517,10 @@ impl Hub {
             let lead_turn = super::team::review::LeadTurn::read(&origin.transcript_path, &turn, &text, unprompted);
             self.team_reply(&origin.session_id, &lead_turn);
             let (lead, all, parts) = (origin.session_id.clone(), lead_turn.all, turn.clone());
+            // A turn that wrote nothing (#1933): no reply in its chat. Its log's words "since your last prompt" are the
+            // reply before, noted already; noted again, it showed twice once a message of Cue's (its review ask) sat
+            // between the two, where the chat's own folding of a repeat doesn't reach.
+            let (text, turn) = if text.trim().is_empty() && !said { (String::new(), vec![]) } else { (text, turn) };
             self.event(origin, "stopped", text, turn, "");
             // Its judgment calls (DECIDED: lines) once its reply is in its chat, at the reply's time (crew_log.rs).
             self.crew_calls_noted(&lead, &all);

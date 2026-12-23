@@ -163,6 +163,10 @@ pub(crate) struct Store {
     /// A hosted turn's reply that was an API error (its kind, its words), until that turn's end comes back: the
     /// end is then that error (a usage limit: stopped on the limit, with Cue's carry-on), not a reply.
     hosted_api_error: HashMap<String, (String, String)>,
+    /// Hosted sessions that wrote words of their own since their last turn ended (#1933). A turn that wrote none (Claude
+    /// woke it for a background agent's end and it had nothing to add) has no reply: read from its log, "what it wrote
+    /// since your last prompt" is the reply before, in its chat already.
+    hosted_said: HashSet<String>,
     /// A paused hosted session Cue started again for a message (`wake_hosted`), until it takes it: the process it
     /// started. It ending before it takes the message means it didn't wake (#857); a slow one is waited for (#1345).
     hosted_waking: HashMap<String, i32>,

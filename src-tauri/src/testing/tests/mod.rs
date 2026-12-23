@@ -176,6 +176,7 @@ mod hosted_wake;
 mod cue_restarts;
 mod hosted_quiet;
 mod hosted_once;
+mod hosted_reply_once;
 mod inbox;
 mod inbox_desk;
 mod inbox_desk_risk;
