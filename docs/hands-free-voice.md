@@ -277,3 +277,20 @@ dropped, with its length and score but never its words. So the next time somethi
 check passed it. Test: SpeakerTests.testATVsWordsBetweenYourStretchesNeverComeWithYours.
 
 **iPhone.** No voice-print check was found in the iPhone's code, so it doesn't have this cause. When one is built there, it should start from these bars and the wait for the model.
+
+### The check never ran at all (#1925, third time)
+
+**Why.** Another person's voice in the room got through after both fixes were installed, and voice.log had no "only me:" line,
+ever, though every judged stretch writes one. The installed cue-voice was the new one (its StretchWords code is in
+the binary), so the helper wasn't stale. The switch never reached it: the window started the mic with
+`invoke("dictate_start", { only_me: true })`, but Tauri reads a command's arguments by their camelCase names
+(`onlyMe`), drops any other key without a word, and the Rust side got `None`, so false. cue-voice was started
+without `--only-me` since #1923 and wrote down everyone: a TV, other people, anyone. The earlier "not the cause: a missing
+`--only-me`" above was wrong; the UI spec checked the window's call for `only_me`, so it passed with the bug.
+
+**Fix.** The window sends `onlyMe` (chat/compose.js). tests/ui/commands.test.js now reads each command's arguments
+from the Rust source and fails when the window sends one spelled snake_case, the way this was. The spec checks `onlyMe`.
+
+**Similar voices.** Nothing here was ever judged, so how another nearby voice scores against yours isn't known yet. Now
+that the check runs, each stretch's score is in voice.log; a similar voice that passes the bar would show there
+as a kept line with a score near it, and the bar can be set from those numbers.

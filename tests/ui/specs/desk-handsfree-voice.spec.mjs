@@ -1,7 +1,7 @@
 // Hands-free listens only to your voice (#1923, chat/handsfree_voice.js). Settings → Voice → Hands-free → Only my
 // voice: Learn my voice runs cue-voice enroll (voice/print.rs), whose lines come as "voice-enroll" events ({"status":
 // "loading"}, {"listening": true, "seconds": 8}, {"level"}, {"enrolled": true} or {"error"}); learned, the row is a
-// toggle (voice.only_me, on), and hands-free's mic is started for your voice alone (dictate_start's only_me).
+// toggle (voice.only_me, on), and hands-free's mic is started for your voice alone (dictate_start's onlyMe: the name Tauri reads for its only_me, #1925).
 import { test, expect, openDesk } from "./cue.mjs";
 
 const LINE = "“Cue, read me what's left on the board today, then run the tests again and tell me when they pass.”";
@@ -96,25 +96,25 @@ async function micStart(page, cue, { enrolled, off = false }) {
 }
 
 test("hands-free's mic is for your voice alone once it's learned and Only my voice is on (#1923)", async ({ page, cue }) => {
-  expect(await micStart(page, cue, { enrolled: true })).toEqual({ run: expect.any(Number), turns: true, only_me: true });
+  expect(await micStart(page, cue, { enrolled: true })).toEqual({ run: expect.any(Number), turns: true, onlyMe: true });
 });
 
 test("Only my voice turned off: hands-free's mic hears everyone (#1923)", async ({ page, cue }) => {
   const args = await micStart(page, cue, { enrolled: true, off: true });
-  expect(args.only_me ?? false).toBe(false);
+  expect(args.onlyMe ?? false).toBe(false);
   expect(args.turns).toBe(true);
 });
 
 test("not learned yet: hands-free's mic hears everyone, as before (#1923)", async ({ page, cue }) => {
   const args = await micStart(page, cue, { enrolled: false });
-  expect(args.only_me ?? false).toBe(false);
+  expect(args.onlyMe ?? false).toBe(false);
 });
 
 const hear = (page, p) => page.evaluate((p) => onDictation(p), p);
 const NOTE = "(Hands-free: I said this aloud and Cue wrote it down, so some words may be misheard. Read it for what I mean, and ask if it's unclear. Your reply is read aloud to me: keep what's to be heard short and plain.)";
 
 test("a TV talking while it listens for your voice alone: nothing typed, nothing sent; your words still send (#1925)", async ({ page, cue }) => {
-  expect(await micStart(page, cue, { enrolled: true })).toMatchObject({ only_me: true });
+  expect(await micStart(page, cue, { enrolled: true })).toMatchObject({ onlyMe: true });
   await hear(page, { listening: true });
   // What cue-voice listen --only-me sends for each stretch of the TV's talking it drops: no words, only the pause,
   // marked as someone else's (voice/Tests/VoiceCoreTests/SpeakerTests.swift plays the TV's talking to the model).

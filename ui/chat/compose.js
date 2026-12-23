@@ -22,10 +22,11 @@ const dictationFor = (key, hf = false) => ({ key, hf, stopping: false, base: dra
 let dictRun = 0;   // the mic's run this window started last: only its words and its end count (onDictation)
 /** The mic's helper started, under a run of its own (terminal/dictation.rs stamps each of its lines with it); `turns`:
  *  hands-free's, which also says at each pause whether you've finished (chat/handsfree_turns.js, #1921); `onlyMe`:
- *  hands-free's, which writes down only your voice (chat/handsfree_voice.js, #1923). Each sent only when asked for. */
+ *  hands-free's, which writes down only your voice (chat/handsfree_voice.js, #1923). Each sent only when asked for, named
+ *  as Tauri reads it (camelCase: sent as only_me it was dropped, and hands-free heard everyone, #1925). */
 function dictateStart(turns = false, onlyMe = false) {
   dictRun = Math.max(dictRun + 1, Date.now() * 1000 + Math.floor(Math.random() * 1000));   // never one this window, or another, used
-  return invoke("dictate_start", { run: dictRun, ...(turns ? { turns: true } : {}), ...(onlyMe ? { only_me: true } : {}) });
+  return invoke("dictate_start", { run: dictRun, ...(turns ? { turns: true } : {}), ...(onlyMe ? { onlyMe: true } : {}) });
 }
 /** Sending ends dictation: what's in the box is what goes. */
 function endDictation(key) {

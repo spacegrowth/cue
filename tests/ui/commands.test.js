@@ -38,4 +38,30 @@ assert.deepStrictEqual(missing(called, registered), [], "commands the window cal
 // Every fakes file is loaded (a file left out of load.js's list would fake nothing).
 assert.deepStrictEqual(sorted(fs.readdirSync(path.join(root, "tests/ui/fakes")).map((f) => f.replace(/\.js$/, ""))), sorted(fakesList), "tests/ui/fakes files vs load.js FAKES");
 assert.ok(registered.length > 100, `found only ${registered.length} commands: the parsing broke`);
+
+// The window names a command's arguments as Tauri reads them: a Rust `only_me` is `onlyMe` from JS. Sent as
+// `only_me`, Tauri ignores it and the command gets None, as if it were never asked (#1925: hands-free's Only my voice
+// never reached cue-voice). Each invoke("x", {…}) in the window: no key spelled like one of x's snake_case arguments.
+const params = {};
+for (const f of rustFiles("src-tauri/src")) {
+  const src = read(f);
+  for (const m of src.matchAll(/#\[tauri::command([^\]]*)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+([a-z_0-9]+)\s*(?:<[^>]*>)?\(([\s\S]*?)\)\s*(?:->|\{)/g)) {
+    if (/rename_all\s*=\s*"snake_case"/.test(m[1])) continue;
+    params[m[2]] = [...m[3].matchAll(/(?:^|,)\s*(?:mut\s+)?([a-z_0-9]+)\s*:/g)].map((p) => p[1]).filter((p) => p.includes("_"));
+  }
+}
+/** The text of each invoke("name", …) call: from its name to its closing parenthesis. */
+function invokeCalls(src) {
+  const out = [];
+  for (const m of src.matchAll(/\binvoke\("([a-z_0-9]+)"/g)) {
+    let depth = 1, i = m.index + m[0].length;
+    for (; i < src.length && depth > 0; i++) depth += src[i] === "(" ? 1 : src[i] === ")" ? -1 : 0;
+    out.push([m[1], src.slice(m.index, i)]);
+  }
+  return out;
+}
+const snakeKeys = scripts.flatMap((f) => invokeCalls(read(`ui/${f}`)).flatMap(([name, call]) =>
+  [...call.matchAll(/[{,]\s*([a-z]+_[a-z_0-9]+)\s*:/g)].map((k) => k[1]).filter((k) => (params[name] || []).includes(k)).map((k) => `${f}: ${name} sends ${k}`)));
+assert.deepStrictEqual(snakeKeys, [], "arguments sent snake_case: Tauri reads them camelCase and drops these");
+assert.ok(Object.values(params).some((ps) => ps.includes("only_me")), "dictate_start's only_me not found: the argument parsing broke");
 console.log(`commands.test.js: ok (${registered.length} commands, every one faked; the window calls ${called.length} by name)`);
