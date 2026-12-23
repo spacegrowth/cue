@@ -261,4 +261,19 @@ tests too for the late words, the wait for the model and the too-short stretch.
 desk-handsfree-voice.spec.mjs plays the helper's lines for the TV's dropped stretches to the window (nothing typed or
 sent), then yours (sent).
 
+**Still through after that fix.** Two TV snippets reached the lead after the fix was installed: "70 $79" and "Here
+of Ukraine came back again and the way of refining concerns and we did have this reported Russian". The check judged
+the right sound, but the words didn't come from that sound. Apple's recognizer runs on the mic and writes down
+everything it hears. That includes a TV across the room that is too quiet against the room to count as talking, so
+it never became a stretch and was never judged. Words were kept by when they came: everything written since the last
+stretch went in with the next stretch that was kept. So the TV's sentences heard between your stretches came in
+with your next one, or with a cough of yours.
+
+**Fix.** A kept stretch's words are now written from that stretch's own sound (cue-voice StretchWords). Parakeet does
+it when it's picked and loaded, padded to a second and more; otherwise Apple's recognizer runs on that sound alone.
+Only when neither can be had are the mic's words used, as before. A stretch still waiting for the speaker model after
+20 s is dropped, not kept. The voice log (voice.log in Cue's data folder) now has a line for each stretch, kept or
+dropped, with its length and score but never its words. So the next time something gets through, it shows whether the
+check passed it. Test: SpeakerTests.testATVsWordsBetweenYourStretchesNeverComeWithYours.
+
 **iPhone.** No voice-print check was found in the iPhone's code, so it doesn't have this cause. When one is built there, it should start from these bars and the wait for the model.

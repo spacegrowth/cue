@@ -106,6 +106,52 @@ final class SpeakerTests: XCTestCase {
     XCTAssertEqual(heard.text, "Run the tests")
   }
 
+  /// A TV talking too quietly to be a stretch of talking at all is still written down by the recognizer on the mic,
+  /// and its words came with your next stretch, kept by when they came (#1925: "Here of Ukraine came back again…"
+  /// reached the lead). A kept stretch's words are now written from its own sound only; a dropped one's never are.
+  /// Only where neither recognizer can be had are the mic's words used, as before.
+  func testATVsWordsBetweenYourStretchesNeverComeWithYours() {
+    let you = Voiceprint(print: [1] + [Float](repeating: 0, count: 191))
+    let tv: [Float] = [0, 1] + [Float](repeating: 0, count: 190)
+    var next = you.print
+    var written: [Int] = []
+    let heard = YourWords(OnlyYou(you, print: { _, _ in next }), writeDown: { s, _ in
+      written.append(s.count)
+      return ["Open the board", "", "Run the tests"][written.count - 1]
+    })
+    heard.words("Open the board")
+    heard.judge([Float](repeating: 0.1, count: 1), rate: 16000)
+    // The TV under the room's own level: the recognizer hears it, no stretch is judged.
+    heard.words("Open the board Here of Ukraine came back again and the way of refining concerns")
+    heard.words("Open the board Here of Ukraine came back again and the way of refining concerns 70 $79")
+    heard.talkingAgain()
+    // A cough of yours: kept, nothing in it.
+    heard.judge([Float](repeating: 0.1, count: 2), rate: 16000)
+    next = tv
+    heard.words("and we did have this reported Russian")
+    heard.judge([Float](repeating: 0.1, count: 3), rate: 16000)
+    heard.talkingAgain()
+    next = you.print
+    heard.words("and we did have this reported Russian Run the tests")
+    heard.judge([Float](repeating: 0.1, count: 4), rate: 16000)
+    XCTAssertEqual(heard.text, "Open the board Run the tests")
+    XCTAssertEqual(written, [1, 2, 4], "only kept stretches are written down, each from its own sound")
+    // Neither recognizer here: the mic's words since the last stretch, as before.
+    let none = YourWords(OnlyYou(you, print: { _, _ in you.print }), writeDown: { _, _ in nil })
+    none.words("Open the board")
+    none.judge([0.1], rate: 16000)
+    XCTAssertEqual(none.text, "Open the board")
+  }
+
+  /// A model still loading after the longest wait drops the stretch rather than keep it unjudged (#1925).
+  func testAStretchIsDroppedWhenTheModelNeverComes() {
+    let heard = YourWords(waiting: true)
+    heard.words("stocks fell")
+    let v = heard.judge([0.1], rate: 16000, wait: 0.1)
+    XCTAssertEqual(v, .dropped(0))
+    XCTAssertEqual(heard.text, "")
+  }
+
   /// Each stretch waits for the speaker model, not kept unjudged while it loads (#1925); a model that can't be had
   /// keeps everything, as with no voice print.
   func testAStretchWaitsForTheModel() async {

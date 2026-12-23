@@ -1,5 +1,6 @@
-// Hands-free hears only you (#1923): the recognizer's words held back till the pause after them, then kept or dropped
-// with the stretch of talking they came in (OnlyYou, Speaker.swift). cue-voice's OnlyMe runs it on the mic.
+// Hands-free hears only you (#1923): each stretch of talking judged at the pause after it (OnlyYou, Speaker.swift),
+// and only a kept one's words kept: written from its own sound (#1925), else the recognizer's words since the last
+// stretch. cue-voice's OnlyMe runs it on the mic.
 import Foundation
 
 /// The words kept so far, from your talking only. Safe from any thread.
@@ -18,9 +19,16 @@ public final class YourWords: @unchecked Sendable {
   /// The longest a stretch waits for the model.
   public static let loadWait = 20.0
 
+  /// The words of a kept stretch from its own sound (#1925; cue-voice's StretchWords): "" for none, nil when it can't
+  /// be had (the recognizer's words that came since the last stretch are used then). Without it, those words always.
+  private let writeDown: (([Float], Double) -> String?)?
+
   /// `gate` nil: every stretch is kept, or with `waiting`, held till `use` gives one (or says there's none).
-  public init(_ gate: OnlyYou? = nil, waiting: Bool = false) {
+  /// `writeDown`: what a kept stretch's own sound says. The recognizer on the mic writes down everything it hears,
+  /// also a TV too quiet to be a stretch at all, so its words by when they came took a TV's sentence in with yours.
+  public init(_ gate: OnlyYou? = nil, waiting: Bool = false, writeDown: (([Float], Double) -> String?)? = nil) {
     self.gate = gate
+    self.writeDown = writeDown
     if waiting { loading.enter(); self.waiting = true }
   }
   /// The model loaded (or, nil, couldn't be: every stretch is kept then, as without a voice print).
@@ -47,15 +55,19 @@ public final class YourWords: @unchecked Sendable {
 
   /// A stretch of talking ended (`stretch`, mono at `rate`): kept or dropped, with the words heard since the last one.
   @discardableResult
-  public func judge(_ stretch: [Float], rate: Double) -> OnlyYou.Verdict {
+  public func judge(_ stretch: [Float], rate: Double, wait: Double = loadWait) -> OnlyYou.Verdict {
     guard !stretch.isEmpty else { return .kept(nil) }
-    _ = loading.wait(timeout: .now() + Self.loadWait)
+    // Still loading after the wait: dropped, not kept unjudged.
+    let loaded = loading.wait(timeout: .now() + wait) == .success
     let g = lock.withLock { gate }
-    let v = g?.judge(stretch, rate: rate) ?? .kept(nil)
+    let v = loaded ? g?.judge(stretch, rate: rate) ?? .kept(nil) : .dropped(0)
+    let mine: String?
+    if case .kept = v { mine = writeDown?(stretch, rate) } else { mine = nil }
     lock.withLock {
-      let words = said.take()
+      let heard = said.take()
       dropped = { if case .dropped = v { return true } else { return false } }()
       guard case .kept = v else { return }
+      let words = mine.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) } ?? heard
       if !words.isEmpty { kept.append(words) }
       if self.rate != rate { own = []; self.rate = rate }
       own += [Float](repeating: 0, count: Int(rate * 0.3)) + stretch
