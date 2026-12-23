@@ -109,3 +109,25 @@ test("not learned yet: hands-free's mic hears everyone, as before (#1923)", asyn
   const args = await micStart(page, cue, { enrolled: false });
   expect(args.only_me ?? false).toBe(false);
 });
+
+const hear = (page, p) => page.evaluate((p) => onDictation(p), p);
+const NOTE = "(Hands-free: I said this aloud and Cue wrote it down, so some words may be misheard. Read it for what I mean, and ask if it's unclear. Your reply is read aloud to me: keep what's to be heard short and plain.)";
+
+test("a TV talking while it listens for your voice alone: nothing typed, nothing sent; your words still send (#1925)", async ({ page, cue }) => {
+  expect(await micStart(page, cue, { enrolled: true })).toMatchObject({ only_me: true });
+  await hear(page, { listening: true });
+  // What cue-voice listen --only-me sends for each stretch of the TV's talking it drops: no words, only the pause,
+  // marked as someone else's (voice/Tests/VoiceCoreTests/SpeakerTests.swift plays the TV's talking to the model).
+  for (let i = 0; i < 4; i++) {
+    await hear(page, { turn: { talking: true } });
+    await hear(page, { turn: { done: true, other: true } });
+  }
+  await page.waitForTimeout(4800);
+  await expect(page.locator(".composer.to-lead textarea")).toHaveValue("");
+  expect(await cue.calls("desk_send")).toHaveLength(0);
+  // Then you: your words, and the pause after them.
+  await hear(page, { turn: { talking: true } });
+  await hear(page, { text: "What's left on the board for today?" });
+  await hear(page, { turn: { done: true, p: 0.99 } });
+  await cue.called("desk_send", { text: `What's left on the board for today?\n\n${NOTE}` });
+});

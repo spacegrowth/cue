@@ -6,19 +6,23 @@ import Foundation
 import VoiceCore
 
 final class OnlyMe: @unchecked Sendable {
-  let heard = YourWords()
+  /// Each stretch waits for the model (a moment at the start), so none is kept before it can be judged (#1925).
+  let heard = YourWords(waiting: true)
 
   /// Nil when no voice print is saved.
   static func make() -> OnlyMe? { Voiceprint.load().map(OnlyMe.init) }
 
-  /// Until the model is loaded (a moment at the start), every stretch is kept.
+  /// A model that can't be had keeps every stretch, as with no voice print (and says why in the voice log).
   private init(_ you: Voiceprint) {
     Task.detached { [heard] in
       do {
         try await SpeakerModel.fetch()
         let m = try SpeakerModel()
         heard.use(OnlyYou(you, print: m.print))
-      } catch { note("voice model: \(error)") }
+      } catch {
+        note("voice model: \(error)")
+        heard.use(nil)
+      }
     }
   }
 

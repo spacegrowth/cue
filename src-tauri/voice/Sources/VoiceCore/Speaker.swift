@@ -111,12 +111,15 @@ public struct Voiceprint: Codable, Equatable {
   public var model = "campplus-v2"
 
   /// How close (cosine) a stretch `seconds` long must be to count as you. Talking of 4 s or more is told apart well
-  /// (on 20 LibriSpeech speakers: the same voice 0.86–0.95, another at most 0.63), so it must reach 0.65; a short
-  /// phrase is told apart much less well (the same voice at 2 s as low as 0.4), so less is asked of it, from 0.4 at 2 s
-  /// or less: a short "send it" of yours is kept, at the cost of letting a short word of the TV's in now and then.
+  /// (on 20 LibriSpeech speakers: the same voice 0.86–0.95, another at most 0.63), so it must reach 0.65. A short
+  /// phrase is told apart less well, and asked less, but never under 0.5 (#1925): the 0.4 asked before let a news
+  /// channel's short phrases through (the Mac's own voice saying "What's left on the board for today?", 1.9 s, scored
+  /// 0.44; another man's 1–2 s pieces up to 0.45), and each one was typed and then sent. Your own short phrases
+  /// score 0.5–0.9 (your 1.5 s phrase on another day 0.53, in a room 0.57); a word alone under a second is sometimes
+  /// lower and is dropped then, so a lone "allow" may need saying again.
   public static func threshold(seconds: Double) -> Float {
     let at = Float(min(max((seconds - 2) / 2, 0), 1))
-    return 0.4 + at * 0.25
+    return 0.5 + at * 0.15
   }
   /// The least talking "Learn my voice" needs to hear, in seconds.
   public static let enough = 3.0
@@ -163,12 +166,12 @@ public struct Voiceprint: Codable, Equatable {
 }
 
 /// Whose voice each stretch of talking is (a stretch: from its start to the pause after it). No voice print: every
-/// stretch is kept. One too short to tell goes as the one before it did (kept, before any).
+/// stretch is kept. One too short to tell (under a third of a second) is dropped (#1925): kept, as it was when it
+/// followed one of yours, it let a TV's odd word in.
 public final class OnlyYou {
   public enum Verdict: Equatable { case kept(Float?), dropped(Float) }
   private let you: Voiceprint?
   private let print: ([Float], Double) throws -> [Float]?
-  private var last = true
 
   /// `print`: a stretch's voice print (SpeakerModel.print), nil when too short.
   public init(_ you: Voiceprint?, print: @escaping ([Float], Double) throws -> [Float]?) {
@@ -178,10 +181,10 @@ public final class OnlyYou {
 
   public func judge(_ stretch: [Float], rate: Double) -> Verdict {
     guard let you else { return .kept(nil) }
-    // A model that fails keeps what you said rather than lose it.
-    guard let p = (try? print(stretch, rate)) ?? nil else { return last ? .kept(nil) : .dropped(0) }
+    let p: [Float]?
+    do { p = try print(stretch, rate) } catch { return .kept(nil) }   // a model that fails keeps what you said rather than lose it
+    guard let p else { return .dropped(0) }
     let s = you.score(p)
-    last = s >= Voiceprint.threshold(seconds: Double(stretch.count) / rate)
-    return last ? .kept(s) : .dropped(s)
+    return s >= Voiceprint.threshold(seconds: Double(stretch.count) / rate) ? .kept(s) : .dropped(s)
   }
 }

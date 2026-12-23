@@ -10,22 +10,51 @@ public final class YourWords: @unchecked Sendable {
   private var kept: [String] = []
   private var own: [Float] = []
   private var rate = 0.0
+  private var dropped = false
+  /// Its model loading (`waiting`): each stretch waits for it, not kept unjudged (#1925: the mic starts afresh each
+  /// time hands-free listens, and a TV's first stretch got in while the model loaded).
+  private let loading = DispatchGroup()
+  private var waiting = false
+  /// The longest a stretch waits for the model.
+  public static let loadWait = 20.0
 
-  /// `gate` nil (its model not loaded yet): every stretch is kept till `use` gives one.
-  public init(_ gate: OnlyYou? = nil) { self.gate = gate }
-  public func use(_ gate: OnlyYou) { lock.withLock { self.gate = gate } }
+  /// `gate` nil: every stretch is kept, or with `waiting`, held till `use` gives one (or says there's none).
+  public init(_ gate: OnlyYou? = nil, waiting: Bool = false) {
+    self.gate = gate
+    if waiting { loading.enter(); self.waiting = true }
+  }
+  /// The model loaded (or, nil, couldn't be: every stretch is kept then, as without a voice print).
+  public func use(_ gate: OnlyYou?) {
+    let was = lock.withLock { () -> Bool in
+      self.gate = gate
+      defer { waiting = false }
+      return waiting
+    }
+    if was { loading.leave() }
+  }
 
   /// The recognizer's text so far.
   public func words(_ t: String) { lock.withLock { said.update(t) } }
+
+  /// Talking started again after a pause: words still coming for a stretch that was dropped (the recognizer is a
+  /// moment behind the sound) are dropped with it, not kept with what's said next (#1925).
+  public func talkingAgain() {
+    lock.withLock {
+      if dropped { _ = said.take() }
+      dropped = false
+    }
+  }
 
   /// A stretch of talking ended (`stretch`, mono at `rate`): kept or dropped, with the words heard since the last one.
   @discardableResult
   public func judge(_ stretch: [Float], rate: Double) -> OnlyYou.Verdict {
     guard !stretch.isEmpty else { return .kept(nil) }
+    _ = loading.wait(timeout: .now() + Self.loadWait)
     let g = lock.withLock { gate }
     let v = g?.judge(stretch, rate: rate) ?? .kept(nil)
     lock.withLock {
       let words = said.take()
+      dropped = { if case .dropped = v { return true } else { return false } }()
       guard case .kept = v else { return }
       if !words.isEmpty { kept.append(words) }
       if self.rate != rate { own = []; self.rate = rate }

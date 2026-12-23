@@ -48,11 +48,79 @@ final class SpeakerTests: XCTestCase {
     XCTAssertLessThan(you.score(theirs), Voiceprint.threshold(seconds: 6))
   }
 
-  func testShortPhrasesAreAskedLess() {
-    XCTAssertEqual(Voiceprint.threshold(seconds: 1), 0.4)
-    XCTAssertEqual(Voiceprint.threshold(seconds: 3), 0.525, accuracy: 1e-6)
+  func testShortPhrasesAreAskedLessButNeverUnderHalf() {
+    XCTAssertEqual(Voiceprint.threshold(seconds: 1), 0.5)
+    XCTAssertEqual(Voiceprint.threshold(seconds: 3), 0.575, accuracy: 1e-6)
     XCTAssertEqual(Voiceprint.threshold(seconds: 4), 0.65)
     XCTAssertEqual(Voiceprint.threshold(seconds: 20), 0.65)
+  }
+
+  /// A news channel on the TV (#1925): its long talking and its short phrases, another man's and the Mac's own voice,
+  /// each a stretch as the mic hears it with the recognizer's words for it: not one word kept, so nothing is typed
+  /// and nothing sent. Your voice after it, a sentence and a short phrase, still is.
+  func testATVAndAnotherVoiceAreNeverKept() async throws {
+    let m = try await model()
+    let heard = YourWords(OnlyYou(try learned(m), print: m.print))
+    func pieces(_ s: [Float], _ secs: Double) -> [[Float]] {
+      let n = Int(secs * 16000)
+      return stride(from: 0, through: s.count - n, by: n / 2).map { Array(s[$0..<$0 + n]) }
+    }
+    var tv: [(String, [Float])] = []
+    for name in ["other", "other-alike", "finished", "midsentence", "phrase"] {
+      let clean = try sound(name)
+      tv.append(("\(name) on the TV", onTV(clean)))
+      tv.append(("\(name) in the room", clean))
+      // A news reader's short phrases, a pause after each.
+      for secs in [1.0, 1.5, 2.0] {
+        for (i, p) in pieces(clean, secs).enumerated() { tv.append(("\(name) \(secs)s piece \(i)", p)); tv.append(("\(name) \(secs)s piece \(i) on the TV", onTV(p))) }
+      }
+    }
+    for (what, s) in tv {
+      heard.words("the markets today")
+      let v = heard.judge(TurnWatch.talking(in: hush(0.5) + s + hush(1.0), rate: 16000), rate: 16000)
+      if case .kept(let score) = v { XCTFail("\(what) kept at \(score ?? -1)") }
+      heard.talkingAgain()
+    }
+    XCTAssertEqual(heard.text, "", "nothing typed")
+    heard.words("Open the board")
+    heard.judge(try stretch("you"), rate: 16000)
+    heard.talkingAgain()
+    heard.words("Run the tests")
+    heard.judge(try stretch("you-short"), rate: 16000)
+    XCTAssertEqual(heard.text, "Open the board Run the tests")
+  }
+
+  /// The recognizer's words for a stretch that was dropped can come a moment after it was judged: talking again,
+  /// they're dropped with it, not kept with what you say next (#1925).
+  func testADroppedStretchsLateWordsAreNotKept() {
+    let you = Voiceprint(print: [1] + [Float](repeating: 0, count: 191))
+    var next: [Float] = [0, 1] + [Float](repeating: 0, count: 190)
+    let heard = YourWords(OnlyYou(you, print: { _, _ in next }))
+    heard.words("stocks fell")
+    heard.judge([0.1], rate: 16000)
+    heard.words("stocks fell sharply today")   // late, after the TV's stretch was judged
+    heard.talkingAgain()
+    next = you.print
+    heard.words("Run the tests")
+    heard.judge([0.1], rate: 16000)
+    XCTAssertEqual(heard.text, "Run the tests")
+  }
+
+  /// Each stretch waits for the speaker model, not kept unjudged while it loads (#1925); a model that can't be had
+  /// keeps everything, as with no voice print.
+  func testAStretchWaitsForTheModel() async {
+    let you = Voiceprint(print: [1] + [Float](repeating: 0, count: 191))
+    let heard = YourWords(waiting: true)
+    let tv: [Float] = [0, 1] + [Float](repeating: 0, count: 190)
+    DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { heard.use(OnlyYou(you, print: { _, _ in tv })) }
+    heard.words("stocks fell")
+    XCTAssertEqual(heard.judge([0.1], rate: 16000), .dropped(0))
+    XCTAssertEqual(heard.text, "")
+    let none = YourWords(waiting: true)
+    none.use(nil)
+    none.words("Open the board")
+    XCTAssertEqual(none.judge([0.1], rate: 16000), .kept(nil))
+    XCTAssertEqual(none.text, "Open the board")
   }
 
   /// You, then a TV, then you again, as the mic hears them with the recognizer's words coming as they do (its whole
@@ -86,19 +154,22 @@ final class SpeakerTests: XCTestCase {
     }
   }
 
-  func testTooShortToTellGoesAsTheOneBefore() {
+  /// Too short to tell is dropped, even right after one of yours (#1925: a TV's odd word got in that way); a model
+  /// that fails keeps what was said.
+  func testTooShortToTellIsDropped() {
+    struct Broke: Error {}
     let you = Voiceprint(print: [1] + [Float](repeating: 0, count: 191))
     let near: [Float] = [1] + [Float](repeating: 0, count: 191)
-    let far: [Float] = [0, 1] + [Float](repeating: 0, count: 190)
     var next: [Float]? = nil
-    let gate = OnlyYou(you, print: { _, _ in next })
-    XCTAssertEqual(gate.judge([0], rate: 16000), .kept(nil), "before any, kept")
-    next = far
-    XCTAssertEqual(gate.judge([0], rate: 16000), .dropped(0))
-    next = nil
-    XCTAssertEqual(gate.judge([0], rate: 16000), .dropped(0), "after one dropped, dropped")
+    var fails = false
+    let gate = OnlyYou(you, print: { _, _ in if fails { throw Broke() }; return next })
+    XCTAssertEqual(gate.judge([0], rate: 16000), .dropped(0), "before any")
     next = near
     XCTAssertEqual(gate.judge([0], rate: 16000), .kept(1))
+    next = nil
+    XCTAssertEqual(gate.judge([0], rate: 16000), .dropped(0), "after one of yours")
+    fails = true
+    XCTAssertEqual(gate.judge([0], rate: 16000), .kept(nil), "the model failing")
   }
 
   func testLearningNeedsEnoughTalking() throws {

@@ -229,3 +229,36 @@ when it's off or nothing is learned.
 
 **Checking it with sound on:** Learn my voice, read the line, and see the switch. Turn hands-free on with a video
 playing aloud nearby: the video's words don't come into the box, yours do.
+
+### A news channel still got through (#1925)
+
+**Why.** A TV news reader talks in short phrases with a pause after each, and each phrase is judged on its own.
+The bar for a short one was too low: 0.4 at 2 s or less. Played to the real model, the Mac's own voice saying "What's
+left on the board for today?" (1.9 s) scored 0.44 against the learned voice, and another man's 1–2 s pieces reached
+0.45, up to one piece in five. With dozens of phrases a minute, some were typed, and Smart Turn then heard them as a
+finished turn and sent them. Long talking was never the problem: another voice's 4 s and more scores 0.2–0.45 against
+a bar of 0.65. Three smaller holes made it worse:
+- Each time hands-free listens, the mic's helper starts again and loads the speaker model. While it loaded, every
+  stretch was kept without being judged.
+- A stretch too short to judge (under a third of a second) went the way the one before it did, so a TV's odd word
+  right after yours got in.
+- The recognizer is a moment behind the sound, so words of a dropped stretch that came late went in with what you
+  said next.
+
+Not the cause: the window (it sends only what the box says, and a dropped stretch puts nothing there), the send
+phrase, enrolment (it learns from 8 s of reading), or a missing `--only-me`.
+
+**Fix.** A short phrase must now reach 0.5, rising to 0.65 at 4 s (Voiceprint.threshold). Your own short phrases score
+0.5–0.9. A word alone under a second sometimes scores lower and is dropped, so a lone "allow" may need saying again.
+Each stretch now waits for the model to load (YourWords' `waiting`; a model that can't load keeps everything, as with
+no print). A stretch too short to judge is dropped. When talking starts again, the late words of a dropped stretch go
+with it (YourWords.talkingAgain).
+
+**Tests.** SpeakerTests.testATVAndAnotherVoiceAreNeverKept plays two other voices and the Mac's own voice, whole
+and in 1, 1.5 and 2 s pieces, both clean and as a TV across the room sounds (Samples.swift onTV: a small speaker, the
+room's echo). None of it is kept, so nothing is typed. Then your sentence and your short phrase still are. There are
+tests too for the late words, the wait for the model and the too-short stretch.
+desk-handsfree-voice.spec.mjs plays the helper's lines for the TV's dropped stretches to the window (nothing typed or
+sent), then yours (sent).
+
+**iPhone.** No voice-print check was found in the iPhone's code, so it doesn't have this cause. When one is built there, it should start from these bars and the wait for the model.

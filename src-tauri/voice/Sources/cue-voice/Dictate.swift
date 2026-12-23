@@ -84,7 +84,8 @@ final class Turns: @unchecked Sendable {
     switch w.add(s) {
     case .none: break
     // Through the same queue as a pause's answer, so Cue never hears "talking" before the pause it follows.
-    case .talking: if judge { queue.async { emit(["turn": ["talking": true]]) } }
+    // A dropped stretch's late words go with it (`only`, #1925).
+    case .talking: if judge || only != nil { queue.async { [self] in only?.heard.talkingAgain(); if judge { emit(["turn": ["talking": true]]) } } }
     case .paused(let window):
       let stretch = w.takeStretch()
       queue.async { [self] in
