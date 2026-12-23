@@ -512,7 +512,24 @@ test("a tap on the headset clears what it heard, and turning it on again starts 
   expect(await cue.calls("desk_send")).toHaveLength(1);
 });
 
-test("after a minute with nothing said it ends, and what it heard stays in the box to send or clear (#1914)", async ({ page, cue }) => {
+test("a long silence never ends it: still listening after ten quiet minutes, then your words still send (#1935)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await handsFreeOn(page);
+  const hf = page.locator(".field-lead [data-hf]"), box = page.locator(".composer.to-lead textarea");
+  await hf.click();
+  await cue.called("dictate_start");
+  await hear(page, { listening: true });
+  // Ten minutes on at once: any timer due by then (the minute that used to end it) runs.
+  await page.clock.fastForward(10 * 60 * 1000);
+  await expect(hf).toContainText("Listening");
+  await expect(page.locator(".hf-end")).toHaveCount(0);
+  expect(await cue.calls("dictate_stop")).toHaveLength(0);
+  await hear(page, { text: "what's left on the board send it" });
+  await cue.called("desk_send", { text: noted("what's left on the board") });
+});
+
+test("ended by the mic stopping, what it heard stays in the box to send or clear (#1914)", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   await handsFreeOn(page);
@@ -520,9 +537,8 @@ test("after a minute with nothing said it ends, and what it heard stays in the b
   await hf.click();
   await cue.called("dictate_start");
   await hear(page, { text: "what's left before the release" });
-  // The minute, without the wait: its timer is run now.
-  await page.evaluate(() => handsFreeEnd("a minute with nothing said"));
-  await expect(page.locator(".hf-end")).toContainText("Hands-free ended · a minute with nothing said");
+  await page.evaluate(() => handsFreeEnd("the mic stopped"));
+  await expect(page.locator(".hf-end")).toContainText("Hands-free ended · the mic stopped");
   await expect(box).toHaveValue("what's left before the release");
   expect(await cue.calls("desk_send")).toHaveLength(0);
   // Cleared by hand, it's cleared; on again, nothing from before comes back.

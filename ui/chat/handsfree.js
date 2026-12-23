@@ -2,16 +2,16 @@
 // Desk lead" line over the lead's box (box/markup.js leadLineHtml). On, it reads each reply of the lead aloud
 // (Listen, chat/listen.js), then listens: what you say comes into the box as the mic does (chat/compose.js
 // dictation), through any pauses, and ending what you say with "send it" or "send it to Cue" sends it (without those words); then the
-// reply is read and it listens again. A tap on the headset, or a minute with nothing said, ends it, with a quiet
-// "Hands-free ended" line in the lead's chat. It never listens while it reads. Off, the headset alone.
+// reply is read and it listens again. Only a tap on the headset ends it (never a silence, however long, #1935: Only
+// my voice keeps other people out), with a quiet "Hands-free ended" line in the lead's chat. It never listens while it reads. Off, the headset alone.
 // Holding right ⇧ to talk (voice/talk.rs, cue-voice) is a thing of its own and stays as it was.
 // Read only (#1902, option B of #1901): a speaker just left of the headset. On, it reads each new reply of the lead
 // aloud and never turns the mic on, so a video playing isn't written down; that video pauses only while a reply is read
 // (as Listen does), not the whole time. It stays on till a tap on its pill ends it ("Read only ended").
-let handsFree = null;   // { sid, key, ro (read only), phase: "listen" | "read" | "wait", since, read (reply keys done), mic (on), micBusy (its helper still running), pauseT, quietT, said (words heard since the last send), before (the box before them) }
+let handsFree = null;   // { sid, key, ro (read only), phase: "listen" | "read" | "wait", since, read (reply keys done), mic (on), micBusy (its helper still running), pauseT, said (words heard since the last send), before (the box before them) }
 const hfEnds = new Map();   // the lead's session → [{ at, why, ro }]: its "Hands-free ended" lines, while the window is open
 // "That's all" heard at the end: sent once the recognizer has had a moment to settle its last words.
-const HF_SETTLE_MS = 700, HF_QUIET_MS = 60000;
+const HF_SETTLE_MS = 700;
 /** The send phrase, Settings → Voice under Hands-free (voice.send_phrase, config.rs): "send it" until you set one,
  *  and when its field is emptied. */
 const HF_PHRASE = "send it";
@@ -88,39 +88,32 @@ function handsFreeToggle(key, ro = false) {
   if (ro) { handsFree = { sid, key, ro: true, phase: "wait", since: now(), read }; renderMain(); return handsFreeTick(); }
   if (dictating) { invoke("dictate_stop"); dictating = null; }
   // asked: the permission prompts it has read (chat/handsfree_asks.js, #1918); ask: the one it's on.
-  handsFree = { sid, key, phase: "listen", since: now(), read, mic: false, micBusy: false, pauseT: 0, quietT: 0, said: false, before: draft(key).text, asked: new Set(), ask: null, askT: 0 };
+  handsFree = { sid, key, phase: "listen", since: now(), read, mic: false, micBusy: false, pauseT: 0, said: false, before: draft(key).text, asked: new Set(), ask: null, askT: 0 };
   hfListen();
 }
 /** Hands-free `h` ended by a tap: the words it heard since the last send leave the box, which is again as it was
- *  before them (what you had typed there before turning it on; nothing, after a send). Ended any other way (a minute
- *  with nothing said, the mic stopping), they stay in the box, to send, change or clear by hand. */
+ *  before them (what you had typed there before turning it on; nothing, after a send). Ended any other way (the mic
+ *  stopping), they stay in the box, to send, change or clear by hand. */
 function hfForget(h) {
   if (h.ro || !h.said) return;
   if (dictating?.key === h.key) dictating.wrote = h.before;
   setBox(h.key, h.before);
 }
-/** A minute from now with nothing said or typed ends it. */
-function hfQuiet(h) {
-  clearTimeout(h.quietT);
-  h.quietT = setTimeout(() => handsFreeEnd("a minute with nothing said"), HF_QUIET_MS);
-}
 document.addEventListener("input", (e) => { const key = e.target?.dataset?.text; if (key) handsFreeTyped(key); });
-/** You typed in box `key`: while it listens there, that's not a minute of nothing. And once you've
- *  changed what it heard, the box is no longer "what was there before, then what it heard": a tap to end it empties it
+/** You typed in box `key` while it listens there: once you've changed what it heard, the box is no longer "what was there before, then what it heard": a tap to end it empties it
  *  (so a box you cleared never gets older words back). */
 function handsFreeTyped(key) {
   const h = handsFree;
   if (!h || h.ro || h.key !== key) return;
   if (h.said) h.before = "";
   clearTimeout(h.turnT);   // changing it by hand: your turn isn't sent from under you (chat/handsfree_turns.js)
-  if (h.phase === "listen") hfQuiet(h);
 }
 /** Ends it: the mic and the reading stop, and (with a reason) the lead's chat says why. */
 function handsFreeEnd(why, quiet = false) {
   const h = handsFree;
   if (!h) return;
   handsFree = null;
-  clearTimeout(h.pauseT); clearTimeout(h.quietT); clearTimeout(h.askT); clearTimeout(h.turnT); clearTimeout(h.holdT);
+  clearTimeout(h.pauseT); clearTimeout(h.askT); clearTimeout(h.turnT); clearTimeout(h.holdT);
   if (h.mic) endDictation(h.key);
   if (h.phase === "read" && listening) listenStop();
   if (!h.ro) invoke("music_release").catch(() => {});   // read only held nothing: Listen's Stop played it again
@@ -132,7 +125,7 @@ function handsFreeEnd(why, quiet = false) {
 function handsFreeEndRows(sid, K) {
   return (hfEnds.get(sid) || []).map((e) => ({ at: e.at, html: keyed(`<div class="hf-end"><span class="hf-end-w">${e.ro ? `${HF_SPEAKER_ICON}Read only` : `${MIC_ICON}Hands-free`} ended · ${esc(e.why)}</span></div>`, K(`hf:${e.at}`)) }));
 }
-/** Its turn to listen: the mic on into the box (once the last helper has quit), a minute to say something. */
+/** Its turn to listen: the mic on into the box (once the last helper has quit), for as long as it takes. */
 function hfListen() {
   const h = handsFree;
   h.phase = "listen";
@@ -140,7 +133,6 @@ function hfListen() {
   // played meanwhile pauses too (terminal/music.rs asks Now Playing each time) and isn't written down as yours.
   // It plays again only when hands-free ends.
   invoke("music_hold").catch(() => {});
-  hfQuiet(h);
   if (!h.micBusy) hfMicOn();
   renderMain();
 }
@@ -157,12 +149,12 @@ function hfMicOn() {
 }
 function hfMicOff() {
   const h = handsFree;
-  clearTimeout(h.pauseT); clearTimeout(h.quietT); clearTimeout(h.turnT); clearTimeout(h.holdT);
+  clearTimeout(h.pauseT); clearTimeout(h.turnT); clearTimeout(h.holdT);
   if (h.mic) { h.mic = false; endDictation(h.key); }
 }
 /** The mic put new words in the box (chat/compose.js onDictation; the same words again isn't you talking, and doesn't
  *  get here): the box ending in "send it to Cue", it's sent in a moment (unless more comes); any pause otherwise just
- *  waits. New words start the minute again. Nothing of what was heard is kept here (#1914): the box has it, as you
+ *  waits. Nothing of what was heard is kept here (#1914): the box has it, as you
  *  left it. */
 function handsFreeHeard() {
   const h = handsFree;
@@ -171,7 +163,6 @@ function handsFreeHeard() {
   clearTimeout(h.pauseT);
   if (hfSaysSend(draft(h.key).text)) h.pauseT = setTimeout(hfSaidSend, HF_SETTLE_MS);
   hfHoldHeard(h);   // "hold on": nothing sent on the pause after it (chat/handsfree_turns.js)
-  hfQuiet(h);
 }
 /** The mic's helper quit (it was told to, or stopped by itself): listening again if it's still its turn. */
 function handsFreeMicDone(error) {

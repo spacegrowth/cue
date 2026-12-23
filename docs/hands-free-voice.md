@@ -46,7 +46,7 @@ the right end of the "To the Desk lead" line over the lead's box (ui/chat/handsf
 Voice → Hands-free with the Desk lead is on (off by default). On, it reads each reply of the lead aloud, then listens:
 your words come into the box, and it keeps listening through any pauses. Ending what you say with "send it to Cue" sends
 what came before it (without those words); then the reply is read and it listens again. "Send it to Cue" alone sends
-nothing. A tap on the headset or a minute with nothing said ends it, with a "Hands-free ended" line in the chat. It
+nothing. Only a tap on the headset ends it, with a "Hands-free ended" line in the chat; a silence never does (#1935). It
 never listens while it reads. Holding right ⇧ stays as it was.
 
 **Why "send it to Cue" and not a pause.** The first build sent after a 1.5 s pause; words were asked for instead, so
@@ -95,9 +95,10 @@ nowhere. The box's own mic button works the same way.
 
 **Ending it.** A tap on the headset (or the speaker, to go over to read only) clears what it heard and hadn't sent:
 the box is again as it was before those words (what you had typed before turning it on; empty once you changed the
-heard words by hand). Turned on again, it starts with nothing from before. **A long gap:** after a minute with
-nothing said or typed, hands-free ends and what it heard stays in the box, to send, change or clear by hand; typing
-in the box counts as not being quiet.
+heard words by hand). Turned on again, it starts with nothing from before. **A long gap:** hands-free keeps
+listening, however long nothing is said (#1935; until then a minute of quiet ended it). Only my voice keeps a TV or
+other people out meanwhile. Ended any other way (the mic stopping), what it heard stays in the box, to send, change
+or clear by hand.
 
 ## Read only: a speaker beside the headset (#1902, option B of #1901)
 

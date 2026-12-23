@@ -41,7 +41,6 @@ function hfvMicFollows(h) {
   if (!h.mic || h.phase !== "listen" || h.onlyMe === hfOnlyMe()) return;
   h.onlyMe = hfOnlyMe();
   hfMicOff();
-  hfQuiet(h);
 }
 
 /** Learn my voice (or again, or Try again): cue-voice listens for the line; learned, the toggle shows, on. Hands-free
