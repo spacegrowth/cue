@@ -104,8 +104,8 @@ fn from_config(c: &Value) -> Value {
         "agents": { "show_driven": b("/agents/show_driven", false) },
         // Settings → Mini window (mini/mod.rs): "off" or "notch".
         "mini": { "mode": mini_mode_of(c) },
-        // The voice Cue reads out in ("" the Mac's own, else a natural one, "af_heart"); `hands_free` (#1890): the headset on the lead's line, off till turned on; `send_phrase`: the last words that send.
-        "voice": { "pick": c.pointer("/voice/pick").and_then(Value::as_str).unwrap_or(""), "hands_free": b("/voice/hands_free", false), "send_phrase": crate::voice::send_phrase(c.pointer("/voice/send_phrase").and_then(Value::as_str).unwrap_or("")) },
+        // The voice Cue reads out in ("" the Mac's own, else a natural one, "af_heart"); `hands_free` (#1890): the headset on the lead's line, off till turned on; `send_phrase`: the last words that send; `smart_turn` (#1921): it also sends when you've finished talking, on till turned off.
+        "voice": { "pick": c.pointer("/voice/pick").and_then(Value::as_str).unwrap_or(""), "hands_free": b("/voice/hands_free", false), "smart_turn": b("/voice/smart_turn", true), "send_phrase": crate::voice::send_phrase(c.pointer("/voice/send_phrase").and_then(Value::as_str).unwrap_or("")) },
         // Insights (ui/insights.js): one switch for all of them, off until you turn it on. `snooze`: hidden until
         // then (ms), from a note's "Hide for a day / a week", which also holds off the hand-off before the cache
         // runs out. The queue note's "Got it" turns that one off alone.
@@ -357,7 +357,7 @@ pub fn history_keep() -> usize {
 
 /// The settings the window may save. A key it saves that isn't here fails as "unknown setting" (the test
 /// below reads the window's scripts for every key they save).
-pub(crate) const ALLOWED: &[&str] = &["history.keep", "notify.finished", "notify.decisions", "notify.cold", "notify.sound", "pi.gate", "appearance.mode", "appearance.zoom", "context.keep", "turn.mode", "send.busy", "agents.show_driven", "login.open", "quick.phrases", "steps.mode", "steps.bullets", "reply.style", "setup.done", "usage.file", "usage.claude", "usage.codex", "sessions.tmux", "project.all", "project.hue", "project.pins", "project.names", "project.moves", "project.folders", "project.made", "project.oneway", "project.lands", "project.machine", "project.build", "project.model", "project.asked", "project.never", "owner.names", "insights.on", "insights.queue", "insights.snooze", "insights.skills", "tips.on", "updates.beta", "voice.pick", "voice.hands_free", "voice.send_phrase","mini.mode", "hosted.rest_min", "hosted.close_cold"];
+pub(crate) const ALLOWED: &[&str] = &["history.keep", "notify.finished", "notify.decisions", "notify.cold", "notify.sound", "pi.gate", "appearance.mode", "appearance.zoom", "context.keep", "turn.mode", "send.busy", "agents.show_driven", "login.open", "quick.phrases", "steps.mode", "steps.bullets", "reply.style", "setup.done", "usage.file", "usage.claude", "usage.codex", "sessions.tmux", "project.all", "project.hue", "project.pins", "project.names", "project.moves", "project.folders", "project.made", "project.oneway", "project.lands", "project.machine", "project.build", "project.model", "project.asked", "project.never", "owner.names", "insights.on", "insights.queue", "insights.snooze", "insights.skills", "tips.on", "updates.beta", "voice.pick", "voice.hands_free", "voice.smart_turn", "voice.send_phrase","mini.mode", "hosted.rest_min", "hosted.close_cold"];
 
 /// Set one dotted key ("history.keep", "notify.finished", "pi.gate"), keeping everything else.
 pub fn set(key: &str, value: Value) -> Result<(), String> {

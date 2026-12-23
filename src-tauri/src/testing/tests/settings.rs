@@ -59,8 +59,20 @@ fn round_trips() -> Vec<(&'static str, Value, Value)> {
         // Whether Cue closes cold sessions by itself (#1604): unset until the first-run question is answered.
         same("hosted.close_cold", json!(true)),
         same("updates.beta", json!(true)),
+    ]
+    .into_iter()
+    .chain(voice_round_trips())
+    .collect()
+}
+
+/// Settings → Voice's.
+fn voice_round_trips() -> Vec<(&'static str, Value, Value)> {
+    let same = |k: &'static str, v: Value| (k, v.clone(), v);
+    vec![
         same("voice.pick", json!("af_heart")),
         same("voice.hands_free", json!(true)),
+        // Hands-free's end-of-turn model (#1921): on until turned off.
+        same("voice.smart_turn", json!(false)),
         same("voice.send_phrase", json!("over to you")),
         // An empty send phrase is the default again (#1890).
         ("voice.send_phrase", json!("  "), json!("send it")),

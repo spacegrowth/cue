@@ -15,8 +15,9 @@ const handsFreeOn = async (page) => {
   await page.locator('[data-act="set-tab"][data-tab="voice"]').click();
   const sw = page.locator('[data-set="voice.hands_free"]');
   await expect(sw).toHaveAttribute("aria-checked", "false");
-  // Its About says how to send: the send phrase, "send it" until another is set.
-  await expect(page.locator(".set-row", { has: sw })).toContainText("Reads the lead's replies aloud and listens; say “send it” to send.");
+  // Its About says how to send: stopping (the end-of-turn model, on until turned off, #1921) or the send phrase,
+  // "send it" until another is set.
+  await expect(page.locator(".set-row", { has: sw })).toContainText("Reads the lead's replies aloud and listens; stop talking or say “send it” to send.");
   await expect(page.locator("[data-hf-phrase]")).toHaveValue("send it");
   await sw.click();
   await expect(sw).toHaveAttribute("aria-checked", "true");
@@ -40,9 +41,10 @@ test("the headset listens through pauses, “send it to Cue” sends, the reply 
   expect(ends).toBeLessThanOrEqual(1);
   await hf.click();
   // The box's own mic, started as its button starts it: nothing more asked of it (voice processing turned a Mac's mic
-  // into five channels the recognizer heard nothing in, so hands-free never heard you). What's playing paused.
+  // into five channels the recognizer heard nothing in, so hands-free never heard you), only that it says when you've
+  // finished (#1921). What's playing paused.
   await cue.called("dictate_start");
-  expect((await cue.calls("dictate_start")).at(-1).args ?? {}).toEqual({ run: expect.any(Number) });
+  expect((await cue.calls("dictate_start")).at(-1).args ?? {}).toEqual({ run: expect.any(Number), turns: true });
   await cue.called("music_hold");
   await expect(hf).toContainText("Listening");
   await expect(hf.locator(".hf-bars i")).toHaveCount(5);

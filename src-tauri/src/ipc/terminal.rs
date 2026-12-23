@@ -6,10 +6,11 @@ use crate::terminal::term;
 use crate::terminal::dictation;
 use tauri::Manager;
 
-/// The mic button: start or stop dictating (words arrive as "dictation" events). Starting starts a helper.
+/// The mic button: start or stop dictating (words arrive as "dictation" events). Starting starts a helper; `turns`
+/// (hands-free, #1921): one that also says, at each pause, whether you've finished.
 #[tauri::command]
-pub(crate) async fn dictate_start(app: tauri::AppHandle, run: Option<u64>) -> Result<(), String> {
-    blocking(move || dictation::start(app.clone(), &app.state::<dictation::Dictation>(), run.unwrap_or(0))).await?
+pub(crate) async fn dictate_start(app: tauri::AppHandle, run: Option<u64>, turns: Option<bool>) -> Result<(), String> {
+    blocking(move || dictation::start(app.clone(), &app.state::<dictation::Dictation>(), run.unwrap_or(0), turns.unwrap_or(false))).await?
 }
 
 #[tauri::command]

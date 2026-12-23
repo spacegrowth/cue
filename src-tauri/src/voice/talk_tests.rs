@@ -133,9 +133,15 @@ fn voice_picks_are_saved_as_cue_voice_reads_them() {
 fn a_stand_in_cue_voice_is_run_for_dictation_and_its_lines_read() {
     let v = Voice::with(json!({"talk": false}));
     v.helper_printing(&[r#"{"status": {"model": "ready", "pick": "parakeet"}}"#, "not json", r#"{"text": "open a new", "final": false}"#, r#"{"text": "open a new tab", "final": true}"#]);
-    assert!(dictation().is_none(), "talking off: Apple's own dictation instead");
+    assert!(dictation(false).is_none(), "talking off: Apple's own dictation instead");
+    // Hands-free's mic (#1921): cue-voice with the end-of-turn model, talking on or not.
+    if let Some(turns) = dictation(true) {
+        assert_eq!(turns.get_args().collect::<Vec<_>>(), ["listen", "--turns"]);
+    } else {
+        assert!(cfg!(not(target_arch = "aarch64")), "cue-voice is there: hands-free's mic is its, talking off too");
+    }
     std::fs::write(v.home.join("voice.json"), json!({"talk": true}).to_string()).unwrap();
-    let Some(mut cmd) = dictation() else {
+    let Some(mut cmd) = dictation(false) else {
         assert!(cfg!(not(target_arch = "aarch64")), "cue-voice is there and talking on");
         return;
     };
@@ -154,7 +160,8 @@ fn without_cue_voice_there_is_no_dictation_through_it() {
     let v = Voice::with(json!({"talk": true}));
     let script = v.helper_printing(&[]);
     std::fs::remove_file(script).unwrap();
-    assert!(dictation().is_none());
+    assert!(dictation(false).is_none());
+    assert!(dictation(true).is_none());
 }
 
 /// A lead waiting on a background agent it started earlier is asked something by voice and answers: that reply

@@ -104,6 +104,8 @@ src-tauri/src/ipc/mcp_live.rs        rust pi_mcp hosted_agents
 src-tauri/src/ipc/mod.rs             rust pi_mcp hosted_agents
 src-tauri/src/commands.rs            rust pi_commands hosted_agents
 src-tauri/src/server/mod.rs          rust server::
+# cue-voice, the Mac voice helper (Swift): its own tests (VoiceCore, and the end-of-turn model on recorded samples, #1921)
+src-tauri/voice/**                   run swift test --package-path src-tauri/voice
 src-tauri/tests/hook_asks.rs         run cd src-tauri && cargo test -q --test hook_asks
 src-tauri/tests/hook_events.rs       run cd src-tauri && cargo test -q --test hook_events
 src-tauri/src/hook/scratch.rs        run cd src-tauri && cargo test -q --test hook_events

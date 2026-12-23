@@ -159,3 +159,41 @@ Questions (AskUserQuestion, a form) aren't permission prompts and aren't read.
 **Checking it with sound on:** turn on hands-free, tap the headset, and have a session ask to run a command. Expect it
 to be read, the headset to say "Allow?", and "allow" to run it, with "Allowed." said back. Saying anything else
 leaves the card on screen.
+
+## It knows when you've finished talking (#1921)
+
+With hands-free on, you can just stop talking when you're done: what the box says is sent about a second later. A
+pause to think mid-sentence doesn't send, and the send phrase still sends at once. Settings → Voice → Hands-free →
+**Send when I've finished** turns it off (on by default); off, only the send phrase sends, as before.
+
+**The model.** [Smart Turn v3.2](https://github.com/pipecat-ai/smart-turn) by Daily (pipecat-ai), open source under
+BSD-2-Clause: a Whisper Tiny encoder with a small classifier, about 8M parameters (8 MB as int8 ONNX, 32 MB in full).
+It hears the sound of the turn (its tone and rhythm, not the words) and says how sure it is that you've finished.
+Cue runs its CoreML build ([aufklarer/Smart-Turn-v3.2-CoreML](https://huggingface.co/aufklarer/Smart-Turn-v3.2-CoreML),
+the same weights and license, 16.7 MB, the sound features built in), which needs no new library: macOS runs it on the
+Neural Engine in a few milliseconds. It's downloaded the first time hands-free listens, from one fixed revision, each
+file checked against its SHA-256 (voice/Sources/VoiceCore/Turn.swift), into Application Support/dev.spacegrowth.cue/
+models/smart-turn-v3.2, with its license. Nothing you say leaves the Mac.
+
+**How it works.** The headset starts the mic as `cue-voice listen --turns` (Dictate.swift; Apple silicon only, talking
+on or not; on an Intel Mac only the phrase sends). It watches the sound's level against the room's own (the quietest
+of the last 4 s): 0.6 s of quiet after talking is a pause, and the turn's last 8 s go to the model. It tells the window
+`{"turn": {"done": true | false}}` (null while the model isn't downloaded yet), and `{"turn": {"talking": true}}` when
+you go on (chat/handsfree_turns.js):
+
+- **Finished** (above 0.5): sent 0.4 s later, once the recognizer's last words are in, with the send phrase left out
+  if you said it too.
+- **Not finished**, or no model yet: it waits, and sends only after 4 s more of quiet (about 4.6 s in all), so a
+  long think still ends in a send.
+- **Talking again**, or typing in the box, cancels either. A pause before anything was heard sends nothing.
+
+**Tests.** voice/Tests/VoiceCoreTests/TurnTests.swift plays recorded samples (the Mac's voice, 16 kHz, in Samples/)
+through the pause watch and the real model: "What's left on the board for today?" is finished (0.99), "So I was
+thinking we could, um" isn't (0.01), "Run the tests again. Send it." is finished (0.64). It downloads the model into
+the temp folder when Cue hasn't, and is skipped offline. tests/ui/specs/desk-handsfree-turns.spec.mjs plays the
+helper's lines for those to the window: no send mid-sentence, a send at the end, talking again cancelling, the long
+quiet, the phrase at once, and the setting off.
+
+**Checking it with sound on:** tap the headset, say "what's left on the board", and stop. Expect it to be sent about a
+second later. Then say "I was thinking we could" and stop for two seconds: nothing is sent; finish with "ship it
+today" and stop: all of it is sent.

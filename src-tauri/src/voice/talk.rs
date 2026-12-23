@@ -161,14 +161,18 @@ pub fn set(id: &str, value: &str) -> Result<(), String> {
 static RETELL: Mutex<Option<mpsc::UnboundedSender<Value>>> = Mutex::new(None);
 
 /// cue-voice in its dictation mode, for the mic in Cue's text boxes (the same lines as cue-listen's): once talking
-/// is on, so NVIDIA's model is here.
-pub fn dictation() -> Option<Command> {
-    if prefs()["talk"] != true || cfg!(not(target_arch = "aarch64")) {
+/// is on, so NVIDIA's model is here. `turns` (hands-free, #1921): with the end-of-turn model too, talking on or not
+/// (Apple silicon only; elsewhere hands-free keeps to its send phrase).
+pub fn dictation(turns: bool) -> Option<Command> {
+    if !(turns || prefs()["talk"] == true) || cfg!(not(target_arch = "aarch64")) {
         return None;
     }
     let exe = helper()?;
     let mut c = Command::new(exe);
     c.arg("listen");
+    if turns {
+        c.arg("--turns");
+    }
     Some(c)
 }
 

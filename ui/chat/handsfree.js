@@ -38,13 +38,13 @@ const MIC_OFF_ICON = `<svg class="hf-mo" width="13" height="13" viewBox="0 0 24 
  *  window, not the notch panel (body.mini). */
 const handsFreeAllowed = () => state.settings?.voice?.hands_free === true && !document.body?.classList.contains("mini");
 /** Its About, one short line with the send phrase that's set (#1917: how it works is in docs/hands-free-voice.md). */
-const hfAbout = () => `Reads the lead's replies aloud and listens; say “${hfPhrase()}” to send.`;
+const hfAbout = () => `Reads the lead's replies aloud and listens; ${hfTurnsOn() ? "stop talking or " : ""}say “${hfPhrase()}” to send.`;
 function handsFreeSettingsHtml() {
   const rowHtml = setRow("Hands-free with the Desk lead", esc(hfAbout()), toggle("voice.hands_free", handsFreeAllowed()));
   // The send phrase (app/inputs.js saves it as you leave the field; emptied, it's "send it" again).
   const phraseHtml = setRow("Send phrase", `The last words you say that send it. Only counts at the very end. Empty: “${HF_PHRASE}”.`,
     `<input class="path-in hf-phrase" data-hf-phrase value="${esc(hfPhrase())}" maxlength="40" placeholder="${HF_PHRASE}" spellcheck="false" aria-label="Send phrase"/>`);
-  return `<div class="set-group">Hands-free</div>${rowHtml}${phraseHtml}`;
+  return `<div class="set-group">Hands-free</div>${rowHtml}${hfTurnSettingsHtml()}${phraseHtml}`;
 }
 /** The headset on the lead's line, for the box `key`: alone while off; a solid "Listening" pill with level bars, an
  *  outlined "Reading 2/3" one while it reads, "Waiting" while the lead answers. A tap turns it on or ends it. */
@@ -112,6 +112,7 @@ function handsFreeTyped(key) {
   const h = handsFree;
   if (!h || h.ro || h.key !== key) return;
   if (h.said) h.before = "";
+  clearTimeout(h.turnT);   // changing it by hand: your turn isn't sent from under you (chat/handsfree_turns.js)
   if (h.phase === "listen") hfQuiet(h);
 }
 /** Ends it: the mic and the reading stop, and (with a reason) the lead's chat says why. */
@@ -119,7 +120,7 @@ function handsFreeEnd(why, quiet = false) {
   const h = handsFree;
   if (!h) return;
   handsFree = null;
-  clearTimeout(h.pauseT); clearTimeout(h.quietT); clearTimeout(h.askT);
+  clearTimeout(h.pauseT); clearTimeout(h.quietT); clearTimeout(h.askT); clearTimeout(h.turnT);
   if (h.mic) endDictation(h.key);
   if (h.phase === "read" && listening) listenStop();
   if (!h.ro) invoke("music_release").catch(() => {});   // read only held nothing: Listen's Stop played it again
@@ -148,12 +149,13 @@ function hfMicOn() {
   h.mic = h.micBusy = true;
   dictating = dictationFor(h.key, true);
   // The box's own mic, as its button starts it (chat/compose.js): no voice processing, which on a Mac turns the mic
-  // into five channels the recognizer hears nothing in (#1890: on, it never heard you).
-  dictateStart().catch((e) => { dictating = null; h.mic = h.micBusy = false; handsFreeEnd(`the mic couldn't start (${e})`); });
+  // into five channels the recognizer hears nothing in (#1890: on, it never heard you). With the end-of-turn model
+  // unless it's turned off (chat/handsfree_turns.js, #1921).
+  dictateStart(hfTurnsOn()).catch((e) => { dictating = null; h.mic = h.micBusy = false; handsFreeEnd(`the mic couldn't start (${e})`); });
 }
 function hfMicOff() {
   const h = handsFree;
-  clearTimeout(h.pauseT); clearTimeout(h.quietT);
+  clearTimeout(h.pauseT); clearTimeout(h.quietT); clearTimeout(h.turnT);
   if (h.mic) { h.mic = false; endDictation(h.key); }
 }
 /** The mic put new words in the box (chat/compose.js onDictation; the same words again isn't you talking, and doesn't
@@ -186,9 +188,12 @@ function handsFreeMicDone(error) {
 function hfSaidSend() {
   const h = handsFree;
   if (!h || h.phase !== "listen") return;
-  const said = draft(h.key).text.trim();
-  const text = hfBeforeSend(said);
-  if (text == null) return;
+  const text = hfBeforeSend(draft(h.key).text.trim());
+  if (text != null) hfSendText(h, text);
+}
+/** `text` is sent from the box (the phrase said, or your turn ended, chat/handsfree_turns.js): the reply is read,
+ *  then it listens again. Nothing to send: it listens on. */
+function hfSendText(h, text) {
   hfMicOff();
   h.said = false; h.before = "";
   setBox(h.key, text);

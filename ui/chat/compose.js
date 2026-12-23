@@ -20,10 +20,11 @@ function toggleDictation(key) {
  *  (dictationInto), dropped as soon as the box differs. */
 const dictationFor = (key, hf = false) => ({ key, hf, stopping: false, base: draft(key).text.trimEnd(), wrote: draft(key).text, segs: [], raw: [], last: null, cut: 0, edited: false });
 let dictRun = 0;   // the mic's run this window started last: only its words and its end count (onDictation)
-/** The mic's helper started, under a run of its own (terminal/dictation.rs stamps each of its lines with it). */
-function dictateStart() {
+/** The mic's helper started, under a run of its own (terminal/dictation.rs stamps each of its lines with it); `turns`:
+ *  hands-free's, which also says at each pause whether you've finished (chat/handsfree_turns.js, #1921). */
+function dictateStart(turns = false) {
   dictRun = Math.max(dictRun + 1, Date.now() * 1000 + Math.floor(Math.random() * 1000));   // never one this window, or another, used
-  return invoke("dictate_start", { run: dictRun });
+  return invoke("dictate_start", turns ? { run: dictRun, turns: true } : { run: dictRun });
 }
 /** Sending ends dictation: what's in the box is what goes. */
 function endDictation(key) {
@@ -39,6 +40,8 @@ function onDictation(p) {
   if (p.run != null && p.run !== dictRun) return;
   if (p.error) { toast(p.error); dictating = null; renderMain(); if (hf) handsFreeMicDone(p.error); return; }
   if (p.done) { dictating = null; renderMain(); if (hf) handsFreeMicDone(); return; }
+  // A pause judged finished or not, or talking again (hands-free's end of a turn, chat/handsfree_turns.js).
+  if (p.turn) { if (dictating?.hf && !dictating.ask && typeof handsFreeTurn === "function") handsFreeTurn(p.turn); return; }
   if (p.text == null || !dictating) return;
   // Hands-free waiting for "allow" or "deny" (chat/handsfree_asks.js, #1918): the words are its answer, not the box's.
   if (dictating.ask) return handsFreeAskHeard(p.text);

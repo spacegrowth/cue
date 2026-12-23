@@ -10,6 +10,8 @@ final class Listen {
   /// Your words so far (Apple's), and how loud you are (0–1), as they change.
   var onWords: (String) -> Void = { _ in }
   var onLevel: (Float) -> Void = { _ in }
+  /// The sound itself (mono, at its rate), on the audio thread as it comes: hands-free's end of a turn (Turns).
+  var onSound: (@Sendable ([Float], Double) -> Void)?
 
   private var engine: AVAudioEngine?
   private var request: SFSpeechAudioBufferRecognitionRequest?
@@ -67,12 +69,14 @@ final class Listen {
     self.request = request
     let kept = kept
     let level = onLevel
+    let sound = onSound, rate = rate
     input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
       request?.append(buffer)
       guard let ch = buffer.floatChannelData?[0] else { return }
       let n = Int(buffer.frameLength)
       let samples = Array(UnsafeBufferPointer(start: ch, count: n))
       kept.add(samples)
+      sound?(samples, rate)
       let rms = sqrt(samples.reduce(0) { $0 + $1 * $1 } / Float(max(n, 1)))
       let loud = min(1, max(0, (20 * log10(max(rms, 1e-6)) + 50) / 40))   // -50 dB … -10 dB
       DispatchQueue.main.async { level(loud) }

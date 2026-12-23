@@ -30,7 +30,9 @@ fn helper() -> Result<std::path::PathBuf, String> {
     if p.exists() { Ok(p) } else { Err("dictation isn't installed with this build of Cue".into()) }
 }
 
-pub fn start(app: AppHandle, d: &Dictation, run: u64) -> Result<(), String> {
+/// `turns`: hands-free's, which also says at each pause whether you've finished ({"turn": …}, #1921). A helper
+/// already listening goes on as it was started.
+pub fn start(app: AppHandle, d: &Dictation, run: u64, turns: bool) -> Result<(), String> {
     let mut slot = crate::locking::lock(&d.0, "dictation");
     if let Some((_, tag)) = slot.as_ref() {
         tag.store(run, Ordering::Relaxed); // already listening: its words are this run's from here on
@@ -38,9 +40,9 @@ pub fn start(app: AppHandle, d: &Dictation, run: u64) -> Result<(), String> {
     }
     // cue-voice's (NVIDIA's model) once talking is on, else an add-on's own, else cue-listen (all the same lines).
     #[cfg(feature = "ext")]
-    let own = crate::voice::talk::dictation().or_else(crate::ext::dictation);
+    let own = crate::voice::talk::dictation(turns).or_else(crate::ext::dictation);
     #[cfg(not(feature = "ext"))]
-    let own = crate::voice::talk::dictation();
+    let own = crate::voice::talk::dictation(turns);
     let mut cmd = match own { Some(c) => c, None => Command::new(helper()?) };
     let mut child: Child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
     let tag = Arc::new(AtomicU64::new(run));
