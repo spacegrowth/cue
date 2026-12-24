@@ -235,11 +235,9 @@ test.describe("a hosted lead's crew: the Crew switch, /crew, a task dropped on t
     await expect(page.locator(".crew-menu")).toHaveCount(0);
   });
 
-  test("the agents list: a reviewed member's row opens its findings in place, one at a time, its buttons there, under the Reviews chip; › opens its own view", async ({ cue, page }) => {
+  test("the agents list: a reviewed member's row opens its findings in place, one at a time, its buttons there; done ones aren't listed; › opens its own view", async ({ cue, page }) => {
     const list = page.locator(".ag-board");
     const handoff = list.locator(".ag-w", { hasText: "handoff" });
-    // The reviewed ones are under Reviews (#1937: Working is the default).
-    await list.locator(".ag-pick", { hasText: "Reviews" }).click();
     // Handle it (the default): Cue settles a review itself, so its row says what Cue does next, with no button of yours.
     await expect(handoff.locator(".bg-meta")).toHaveText("· crew · reviewed · Cue sends its fixes back");
     await expect(handoff.locator('[data-mt-act="fixes"], [data-mt-act="commit"]')).toHaveCount(0);
@@ -272,7 +270,6 @@ test.describe("a hosted lead's crew: the Crew switch, /crew, a task dropped on t
       return { version: 9, turns: [], helpers: [mate("id-rows", true), mate("id-handoff", false)] };
     }, Date.now());
     await expect(list.locator("[data-mt-more]"), "no menu on a started member's row").toHaveCount(0);
-    await list.locator(".ag-pick", { hasText: "All" }).click();
     const rows = list.locator(".ag-w", { hasText: /^rows/ });
     await rows.locator(".ag-chev").click();
     await expect(page.locator(".ag-view-name")).toHaveText("rows");
@@ -291,16 +288,15 @@ test.describe("a hosted lead's crew: the Crew switch, /crew, a task dropped on t
     expect((await cue.called("team_action", { action: "fixes" })).args).toMatchObject({ sessionId: "lead", agent: "id-handoff" });
   });
 
-  test("the Agents tab: the filter's chips (Working picked), the crew under its own line with its kind word, its done ones under the Done chip", async ({ page }) => {
+  test("the Agents tab: the counts (no done: each group's fold says it), then the crew under its own line, each with its kind word, its done ones folded under one line", async ({ page }) => {
     await page.locator('.stab[data-bg-tab="agents"]').click();
     const tab = page.locator(".bg-slot .ag-list");
-    // The filter's chips over its groups (#1937), Working picked: no done ones until Done or All.
-    await expect(tab.locator('.ag-pick[aria-pressed="true"]')).toHaveText(/^Working \d+$/);
-    await tab.locator(".ag-pick", { hasText: "Reviews" }).click();
+    await expect(tab.locator(".ag-counts")).toContainText("working");
+    await expect(tab.locator(".ag-counts")).not.toContainText("done");
     await expect(tab.locator('.ag-group[data-key="agg:crew"] .ag-gn')).toHaveText("Crew");
     await expect(tab.locator(".ag-row", { hasText: "handoff" }).locator(".bg-meta")).toContainText("· crew ·");
     await expect(tab.locator(".ag-row", { hasText: "skill" }), "done: folded").toHaveCount(0);
-    await tab.locator(".ag-pick", { hasText: "Done" }).click();
+    await tab.locator('[data-ag-done="lead|crew"]').click();
     await expect(tab.locator(".ag-row", { hasText: "skill" }).locator(".bg-meta")).toContainText("· crew ·");
     await expect(tab.locator(".ag-row:not(.ag-two) .bg-tail"), "one line a row: no latest step on it").toHaveCount(0);
   });
@@ -330,7 +326,7 @@ test.describe("a hosted lead's crew: the Crew switch, /crew, a task dropped on t
     // skill is done: not in the list above the box; the Agents tab has it, its Diff on its row.
     await expect(agents.locator('.ag-w[data-key="ag:lead|id-skill"]')).toHaveCount(0);
     await page.locator('.stab[data-bg-tab="agents"]').click();
-    await page.locator('.bg-slot .ag-pick', { hasText: "Done" }).click();
+    await page.locator('[data-ag-done="lead|crew"]').click();
     const tab = await page.locator(".stab.on").textContent();
     await page.locator(".bg-slot .ag-row", { hasText: "skill" }).locator('.ag-acts [data-mt-act="diff"]').click();
     expect((await cue.called("team_action", { action: "diff" })).args.agent).toBe("id-skill");

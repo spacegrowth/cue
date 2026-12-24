@@ -128,146 +128,88 @@ const agentOneLine = (html) => html.replace(/<span class="bg-tail">[^<]*<\/span>
 const agentListRow = (sid, a) => a.kind === "crew" ? crewRow(sid, a)
   : a.state === "needs" ? `<div class="ag-w" data-key="ag:${esc(a.key)}">${agentRow(a).replace('class="stx-line bg-row ag-row', 'class="stx-line bg-row ag-row ag-two')}</div>`
   : `<div class="ag-w" data-key="ag:${esc(a.key)}">${agentOneLine(agentRow(a))}</div>`;
-/** A reviewed one, for the filter's counts: its review back for you, or a crew member Cue settles by itself (its row
- *  says "reviewed · Cue …"). Not "at work", though its state says working. */
-const agentReviewed = (a) => a.state === "ready" || (a.kind === "crew" && agentLive(a) && mateGroup(a.sid, a.t) === "cue");
-const agentAtWork = (a) => agentLive(a) && !agentReviewed(a);
-/** The filter over a list of agents (the box's, the Agents tab's): Working (the default), Reviews, Done, All. */
-const AG_PICKS = [["working", "Working"], ["reviews", "Reviews"], ["done", "Done"], ["all", "All"]];
-const AG_PICK_WORD = Object.fromEntries(AG_PICKS);
-/** Each list's pick, kept per chat in memory: "<sid>|box" (the box's), "<sid>|tab" (the Agents tab's). Nothing that
- *  arrives (a new review, a new agent) changes it. */
-const agentsPick = new Map();
-const agentPickOf = (k) => agentsPick.get(k) || "working";
-/** The chips line: one chip per filter with how many it shows besides the asking ones (a 0 one left out, but Working,
- *  All and the picked one), the picked one pressed. `leadHtml`: before the chips (the tab's red "1 asks you"); `tailHtml`: at
- *  the right end (the box's Hide). */
-function agentPicksHtml(k, c, pick, leadHtml = "", tailHtml = "") {
-  const chipsHtml = AG_PICKS.filter(([v]) => c[v] || v === "working" || v === "all" || v === pick)
-    .map(([v, w]) => `<button class="ag-pick ${v === pick ? "on" : ""}" data-ag-pick="${esc(k)}" data-ag-val="${esc(v)}" aria-pressed="${v === pick ? "true" : "false"}">${esc(w)} <span class="ag-pn">${Number(c[v])}</span></button>`).join("");
-  return `<div class="ag-picks" role="group" aria-label="Show" data-key="ag-picks">${leadHtml}${chipsHtml}<span class="grow"></span>${tailHtml}</div>`;
-}
-// A chip picks its list's filter (a capture listener as background.js's for "N done ›", so a row's own click doesn't
-// take it). An open › menu of a crew member closes here, before the one redraw (a member's menu closes on any click but
-// its name, one open at a time, whichever chat; closed here, team.js's listener after this one has nothing to close and
-// doesn't draw again). The redraw may replace the chip (and the draw then puts focus in the box): when the chip had
-// focus, focus goes back to the picked chip of the same list (the same chat can show in two panes), at once, inside
-// this click, so nothing you do after it is overridden; a chip clicked without focus gives none.
-document.addEventListener("click", (e) => {
-  const b = e.target.closest?.("[data-ag-pick]");
-  if (!b) return;
-  e.stopPropagation();
-  const k = b.dataset.agPick, v = b.dataset.agVal, focused = document.activeElement === b;
-  const sel = `[data-ag-pick="${CSS.escape(k)}"][data-ag-val="${CSS.escape(v)}"]`, at = [...document.querySelectorAll(sel)].indexOf(b);
-  agentsPick.set(k, v);
-  if (typeof mateMenu !== "undefined" && mateMenu) mateMenu = null;
-  renderMain();
-  if (!focused) return;
-  const c = document.querySelectorAll(sel)[at];
-  if (c && document.activeElement !== c) c.focus();
-}, true);
 /** A chat's agents on its box, the Board's and the Desk's session and item chats alike (chat/pane.js paneFoot, desk/c.js
- *  deskCSessChat), every kind in one list (crew members, teammates, background agents, scripts), each row one line,
- *  its live dot showing it works; only what an asking row asks is a grey line under it. Two or more rows (its crew
- *  done in the last hour counted, #1285) get the filter's chips over them (#1937): Working (at work, its running and
- *  failed scripts; the default), Reviews, Done (its crew that finished in the last hour), All; the asking ones under
- *  every chip, first; Hide at the right folds it all to one line. Other finished agents are the Agents tab's. "" when
- *  nothing asks, is to review, works or just finished. */
+ *  deskCSessChat), every kind in one list (crew members, teammates, background agents, scripts): no head line
+ *  (the Agents tab beside Chat has them all), then, with no headings, the asking ones, the reviewed ones, the ones at work
+ *  (its running scripts at the end); finished ones are the Agents tab's. Each row is one line, its live dot showing it
+ *  works; only what an asking row asks is a grey line under it. "" when nothing needs you, is ready or at work. */
 function boardAgents(sid) {
   const g = agentGroups(agentsOf(sid));
   const run = helpersOf(sid).filter((h) => h.script && helperRunning(h)).sort((a, b) => a.started_ms - b.started_ms);
   const scripts = [...run, ...bgFailedScripts(sid)];
-  const reviews = [...g.ready, ...g.working.filter(agentReviewed)], atWork = g.working.filter((a) => !agentReviewed(a));
-  const done = g.done.filter((a) => a.kind === "crew" && now() - (a.ended_ms || 0) < DONE_SHOWN_MS);
-  const install = cueInstallRow(sid), wrap = (html) => `<div class="bg-rows ag-board" data-key="bg-rows">${html}</div>`;
-  const n = g.needs.length + reviews.length + atWork.length + scripts.length + done.length;
-  if (!n) return install ? wrap(install) : "";
-  const rowsOf = (list) => list.map((a) => agentListRow(sid, a)).join("");
-  const scriptRows = scripts.map((h) => agentOneLine(bgRow(sid, h))).join("");
-  // One row: no chips; a lone crew member that just finished under its "1 done ›", so a crew doesn't vanish at once.
-  if (n < 2) return wrap(rowsOf([...g.needs, ...reviews, ...atWork]) + scriptRows + boardCrewDoneHtml(sid, done) + install);
-  const k = `${sid}|box`, pick = agentPickOf(k);
-  const c = { working: atWork.length + scripts.length, reviews: reviews.length, done: done.length };
-  c.all = c.working + c.reviews + c.done;
-  if (agentsDoneOpen.has(`${sid}|box-all`)) return wrap(boardAgentsFold(sid, pick, c, g.needs.length) + install);
-  // A review you opened (its findings under its row, from the chat's See review too) stays listed whatever the chip.
-  const fx = typeof mateFxOpen !== "undefined" && mateFxOpen.get(sid);
-  const opened = pick === "reviews" || pick === "all" ? [] : reviews.filter((a) => a.kind === "crew" && mateKey(sid, a.t) === fx);
-  const body = { working: rowsOf(atWork) + scriptRows, reviews: rowsOf(reviews), done: rowsOf(done),
-    all: rowsOf(reviews) + rowsOf(atWork) + scriptRows + rowsOf(done) }[pick];
-  const empty = { working: "Nobody at work.", reviews: "No reviews waiting.", done: "Nothing done in the last hour.", all: "Nothing here." }[pick];
-  const hide = `<button class="ag-hide" data-ag-done="${esc(sid + "|box-all")}" aria-expanded="true">Hide</button>`;
-  return wrap(agentPicksHtml(k, c, pick, "", hide) + rowsOf([...g.needs, ...opened]) + (body || `<div class="ag-none">${esc(empty)}</div>`) + install);
+  // Its crew that finished in the last hour stays on the box under one quiet "N done ›" line (the old crew tray's,
+  // #1285), so a crew doesn't vanish from the chat the moment its last member ends; the line opens them in place.
+  const crewDoneHtml = boardCrewDoneHtml(sid, g.done);
+  const live = g.needs.length + g.ready.length + g.working.length + scripts.length;
+  if (!live && !crewDoneHtml) return cueInstallRow(sid) ? `<div class="bg-rows ag-board" data-key="bg-rows">${cueInstallRow(sid)}</div>` : "";
+  // No group headings: the order (asking, reviewed, at work) and each row's own words and live dot say which it is.
+  // Other finished agents aren't listed here: the Agents tab has them.
+  const list = [...g.needs, ...g.ready, ...g.working];
+  const rows = list.map((a) => agentListRow(sid, a)).join("");
+  // Two or more rows fold away together under one line (#1497), the Agents tab's "N done ›" control.
+  const fold = boardAgentsFold(sid, list, scripts.length), foldHtml = fold.html, installHtml = cueInstallRow(sid);
+  if (fold.shut) return `<div class="bg-rows ag-board" data-key="bg-rows">${foldHtml}${installHtml}</div>`;
+  return `<div class="bg-rows ag-board" data-key="bg-rows">${foldHtml}${rows}${scripts.map((h) => agentOneLine(bgRow(sid, h))).join("")}${crewDoneHtml}${installHtml}</div>`;
 }
-/** The box's rows folded to one line (Hide; key "<sid>|box-all" in agentsDoneOpen): the red "1 needs you" first when
- *  one asks you, then the picked chip's name and count in ink, then the rest muted: "Working 3 · 7 to review · 4 done ›".
- *  A click opens it again on the same chip. */
-function boardAgentsFold(sid, pick, c, needs) {
+/** The box's fold over all its rows (crew, agents, scripts), only when there are two or more: folded, one line saying
+ *  how many of each ("1 needs you · 4 crew · 1 script ›"); open, "Hide 6" over them. Its key ("<sid>|box-all") is in
+ *  agentsDoneOpen while folded. { html, shut }. */
+function boardAgentsFold(sid, list, scripts) {
+  const n = list.length + scripts;
+  if (n < 2) return { html: "", shut: false };
+  const k = `${sid}|box-all`, shut = agentsDoneOpen.has(k);
+  const crew = list.filter((a) => a.kind === "crew").length, needs = list.filter((a) => a.state === "needs").length;
+  const say = (c, w) => (c ? `${c} ${w}${c === 1 || w === "crew" ? "" : "s"}` : "");
   const needHtml = needs ? `<span class="ag-nu">${esc(needs + (needs === 1 ? " needs you" : " need you"))}</span>` : "";
-  const rest = [["working", `${c.working} working`], ["reviews", `${c.reviews} to review`], ["done", `${c.done} done`]]
-    .filter(([v]) => v !== pick && c[v]).map(([, w]) => esc(w));
-  const whatHtml = [needHtml, `<span class="ag-fold-on">${esc(AG_PICK_WORD[pick] + " " + c[pick])}</span>`, ...rest].filter(Boolean).join(" · ");
-  return `<button class="ag-fold" data-ag-done="${esc(sid + "|box-all")}" aria-expanded="false">${whatHtml} ›</button>`;
+  const whatHtml = [needHtml, esc(say(crew, "crew")), esc(say(list.length - crew, "agent")), esc(say(scripts, "script"))].filter(Boolean).join(" · ");
+  return { shut, html: `<button class="ag-fold" data-ag-done="${esc(k)}" aria-expanded="${shut ? "false" : "true"}">${shut ? `${whatHtml} ›` : esc("Hide " + n)}</button>` };
 }
-/** The box's "1 done ›" for the one crew member of session `sid` that finished in the last hour when it's the box's
- *  only row (`done`: those), folded until clicked (key "<sid>|box"); "" when none did. */
+/** The box's "N done ›" for session `sid`'s crew members that finished in the last hour (`done`: its agents' done
+ *  group), folded until clicked (the Agents tab's fold, key "<sid>|box"); "" when none did. */
 function boardCrewDoneHtml(sid, done) {
-  if (!done.length) return "";
+  const list = done.filter((a) => a.kind === "crew" && now() - (a.ended_ms || 0) < DONE_SHOWN_MS);
+  if (!list.length) return "";
   const k = `${sid}|box`, open = agentsDoneOpen.has(k);
-  const fold = `<button class="ag-fold" data-ag-done="${esc(k)}" aria-expanded="${open ? "true" : "false"}">${open ? `Hide ${done.length} done` : `${done.length} done ›`}</button>`;
-  return fold + (open ? done.map((a) => agentListRow(sid, a)).join("") : "");
+  const fold = `<button class="ag-fold" data-ag-done="${esc(k)}" aria-expanded="${open ? "true" : "false"}">${open ? `Hide ${list.length} done` : `${list.length} done ›`}</button>`;
+  return fold + (open ? list.map((a) => agentListRow(sid, a)).join("") : "");
 }
-/** Which folds are open (data-ag-done, toggled by background.js): "sid|scripts", the Scripts tab's finished scripts
- *  (scriptsPage); "sid|box", the box's "1 done ›" when a crew member that just finished is its only row
- *  (boardCrewDoneHtml); "sid|box-all", the box's rows folded to one line by Hide (boardAgentsFold). The Agents tab's
- *  groups have no folds since #1937: its chips show their done ones. Not the chips' picks: those are agentsPick's. */
+/** Which of the Agents tab's groups show their done ones: "sid|crew" | "sid|own" | "sid|scripts" | "sid|box" (the box's
+ *  crew done); and "sid|box-all": the box's rows folded to one line (boardAgentsFold). */
 const agentsDoneOpen = new Set();
-/** The Agents tab's page: every agent of the session, grouped by who started it: its crew, its own agents (background
- *  agents, teammates); or (`only` "scripts", the Scripts tab) its scripts, with how many run and failed over them and
- *  its finished ones folded under "N done ›". The Agents tab has the filter's chips over its groups (#1937, its own
- *  pick, "<sid>|tab"): Working (the default), Reviews, Done (listed openly), All; the asking ones under every chip.
- *  Each row one line as on the box (agentListRow). `helpers`: the live feed's and the earlier ones read from its history. */
+/** The Agents tab's page: every agent of the session, grouped by who started it: its crew (with the crew's settings on
+ *  its line), its own agents (background agents, teammates), its scripts. Over them, how many ask you, are to review,
+ *  work and failed (none when nothing is: each group's fold says how many are done). In each group, what asks you, what's to review, what works (a script that failed since its
+ *  turn ended too), each one line as on the box (agentListRow); its done ones folded under one quiet line, "N done ›".
+ *  `helpers`: the live feed's and the earlier ones read from its history. */
 function agentsPage(sid, helpers, only = "agents") {
-  if (only === "scripts") return scriptsPage(sid, helpers);
   const ags = agentsOf(sid, helpers, true);
-  if (!ags.length) return "";
-  const split = (list) => {
-    const gr = agentGroups(list);
-    return { ...gr, rev: [...gr.ready, ...gr.working.filter(agentReviewed)], work: gr.working.filter((a) => !agentReviewed(a)) };
-  };
-  const crew = split(ags.filter((a) => a.kind === "crew")), own = split(ags.filter((a) => a.kind !== "crew"));
-  const k = `${sid}|tab`, pick = agentPickOf(k);
-  const c = { working: crew.work.length + own.work.length, reviews: crew.rev.length + own.rev.length, done: crew.done.length + own.done.length };
-  c.all = c.working + c.reviews + c.done;
-  const needs = crew.needs.length + own.needs.length;
-  const lead = needs ? `<span class="ag-nu">${Number(needs)} ${needs === 1 ? "asks" : "ask"} you</span>` : "";
-  const rowsOf = (list) => list.map((a) => agentListRow(sid, a)).join("");
-  // A group: its line (its name, how many are at work), its asking ones, then what the chip shows.
-  const group = (key, label, gr) => {
-    const shown = { working: gr.work, reviews: gr.rev, done: gr.done, all: [...gr.rev, ...gr.work, ...gr.done] }[pick];
-    if (!gr.needs.length && !shown.length) return "";
-    return `<div class="ag-group" data-key="agg:${key}"><span class="ag-gn">${label}</span>${gr.work.length ? `<span class="ag-gw">· ${gr.work.length} at work</span>` : ""}</div>`
-      + rowsOf(gr.needs) + rowsOf(shown);
-  };
-  const empty = { working: "Nobody at work.", reviews: "No reviews waiting.", done: "Nothing done yet.", all: "Nothing here." }[pick];
-  const html = group("crew", "Crew", crew) + group("own", "Its own agents", own);
-  return `<div class="ag-list" data-key="ag-list">${agentPicksHtml(k, c, pick, lead)}${html || `<div class="ag-none">${esc(empty)}</div>`}</div>`;
-}
-/** The Scripts tab's page: its scripts alone, no group line (the tab names them): how many run and failed over them;
- *  Cue updating itself first while it runs (#963), the running and failed ones, the finished ones folded under "N done ›". */
-function scriptsPage(sid, helpers) {
+  const crew = agentGroups(ags.filter((a) => a.kind === "crew")), own = agentGroups(ags.filter((a) => a.kind !== "crew"));
   const failedIds = new Set(bgFailedScripts(sid).map((h) => h.id)), scripts = helpers.filter((h) => h.script);
   const run = scripts.filter(helperRunning).sort((a, b) => a.started_ms - b.started_ms);
   const failed = scripts.filter((h) => !helperRunning(h) && failedIds.has(h.id));
   const over = scripts.filter((h) => !helperRunning(h) && !failedIds.has(h.id)).sort(bgOrder);
-  const counts = [[run.length + (cueInstallFor(sid)?.run ? 1 : 0), (n) => `${n} running`], [failed.length, (n) => `${n} failed`, "bad"]]
+  // The Scripts tab: its scripts alone, no group line (the tab names them); the Agents tab: crew and its own agents.
+  const mine = only === "scripts";
+  const sum = (k) => (mine ? 0 : crew[k].length + own[k].length);
+  const counts = [[sum("needs"), (n) => `${n} ${n === 1 ? "asks" : "ask"} you`, "need"], [sum("ready"), (n) => `${n} to review`],
+    [sum("working") + (mine ? run.length + (cueInstallFor(sid)?.run ? 1 : 0) : 0), (n) => `${n} ${mine ? "running" : "working"}`], [mine ? failed.length : 0, (n) => `${n} failed`, "bad"]]
     .filter(([n]) => n).map(([n, say, cls]) => `<span class="${cls || ""}">${say(n)}</span>`).join(`<span class="ag-sep">·</span>`);
-  const live = [cueInstallRow(sid), ...[...run, ...failed].map((h) => bgRow(sid, h))].filter(Boolean), done = over.map((h) => bgRow(sid, h));
-  if (!live.length && !done.length) return "";
-  const open = agentsDoneOpen.has(`${sid}|scripts`);
-  const liveHtml = live.join(""), doneHtml = open ? done.join("") : "";
-  const foldHtml = done.length ? `<button class="ag-fold" data-ag-done="${esc(sid + "|scripts")}" aria-expanded="${open}">${open ? `Hide ${done.length} done` : `${done.length} done ›`}</button>` : "";
-  return `<div class="ag-list" data-key="ag-list">${counts ? `<div class="ag-counts" data-key="ag-counts">${counts}</div>` : ""}${liveHtml}${foldHtml}${doneHtml}</div>`;
+  // A group: its line (its name, how many are at work, the crew's settings), its rows, its done ones folded.
+  const group = (key, label, extra, live, done, atWork) => {
+    if (!live.length && !done.length) return "";
+    const open = agentsDoneOpen.has(`${sid}|${key}`);
+    const fold = done.length ? `<button class="ag-fold" data-ag-done="${esc(`${sid}|${key}`)}" aria-expanded="${open}">${open ? `Hide ${done.length} done` : `${done.length} done ›`}</button>` : "";
+    if (!label) return live.join("") + fold + (open ? done.join("") : "");
+    return `<div class="ag-group" data-key="agg:${key}"><span class="ag-gn">${label}</span>${atWork ? `<span class="ag-gw">· ${atWork}</span>` : ""}<span class="grow"></span>${extra}</div>`
+      + live.join("") + fold + (open ? done.join("") : "");
+  };
+  const rowsOf = (list) => list.map((a) => agentListRow(sid, a));
+  const crewLive = [...crew.needs, ...crew.ready, ...crew.working], ownLive = [...own.needs, ...own.ready, ...own.working];
+  // Cue updating itself heads the Scripts tab while it runs (#963), in every chat.
+  const html = mine ? group("scripts", "", "", [cueInstallRow(sid), ...[...run, ...failed].map((h) => bgRow(sid, h))].filter(Boolean), over.map((h) => bgRow(sid, h)), "")
+    : group("crew", "Crew", "", rowsOf(crewLive), rowsOf(crew.done), crewLive.length ? `${crewLive.length} at work` : "")
+    + group("own", "Its own agents", "", rowsOf(ownLive), rowsOf(own.done), ownLive.length ? `${ownLive.length} at work` : "");
+  return html ? `<div class="ag-list" data-key="ag-list">${counts ? `<div class="ag-counts" data-key="ag-counts">${counts}</div>` : ""}${html}</div>` : "";
 }
 /** On the title line: a chip for each agent that needs you ("<name> needs you"). No "N agents ›": the Agents tab beside
  *  Chat has them. */

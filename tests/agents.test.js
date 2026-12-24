@@ -98,11 +98,11 @@ world.items = [{ id: "I3", session_id: "L", kind: "permission", cmd: "ls" }];
 assert.ok(ctx.agentsOf("L").every((a) => a.state !== "needs"), "the session's own ask isn't an agent's");
 world.items = [];
 
-// The Agents tab: grouped by who started it (its crew, its own agents), the filter's chips over them (#1937);
+// The Agents tab: grouped by who started it (its crew, its own agents), the counts over them, done ones folded;
 // its scripts are the Scripts tab's (afc989f8e3).
 h = ctx.agentsPage("L", world.helpers.L);
 assert.ok(h.includes("Its own agents") && !h.includes("<script-row s1>"), "its own agents; no scripts");
-assert.ok(h.includes('class="ag-picks"'), "the filter's chips over the groups");
+assert.ok(h.includes('class="ag-counts"'), "the counts over the groups");
 h = ctx.agentsPage("L", world.helpers.L, "scripts");
 assert.ok(h.includes("<script-row s1>") && !h.includes("Inventory agent UIs"), "the Scripts tab: its scripts alone");
 

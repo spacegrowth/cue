@@ -125,7 +125,7 @@ function deskCBgWords(s) {
   const what = [n(c.scripts, "script"), n(c.agents, "agent")].filter(Boolean).join(", ");
   return what ? `${what} running` : "";
 }
-/** A crew member of `sid` as a line under it, while it works or asks you (deskCMateShown). */
+/** A crew member of `sid` as a line under it, while it's in play. */
 function deskCMate(project, sid, t, o) {
   const key = t.agent_id || t.call;
   const ask = mateNeeds(sid, t), busy = deskMateBusy(t);
@@ -173,7 +173,7 @@ function deskCSessions(project) {
     const s = sessionOf(leadSid), [dot, word] = s ? deskSessWithHelpers(s) : ["idle", "ended"], giving = deskGivingOut(d);
     const on = !o && deskPick !== project;
     lead = `<button class="dkn-lead${on ? " on" : ""}" data-desk-c-lead aria-label="${esc(deskLeadName(d))}, the Desk lead"><span class="dkn-n">${deskKindIcon("desk")}<span class="dkn-nm">${esc(deskLeadName(d))}</span><span class="dkn-lp">Lead</span>${on ? '<span class="dkn-lo" aria-hidden="true">›</span>' : ""}</span><span class="dkn-ls">${dot === "" ? '<i class="dkn-d work" aria-hidden="true"></i>' : ""}${dot === "" && giving ? `giving out ${esc(giving)}${DESK_TURN}` : esc(dot === "ask" ? "asks you" : word.split(" · ")[0])}${dot === "idle" && s && deskCBgWords(s) ? ` · ${esc(deskCBgWords(s))}` : ""}</span></button>`;
-    lead += (s?.team || []).filter((t) => deskCMateShown(leadSid, t)).map((t) => deskCMate(project, leadSid, t, o)).join("");
+    lead += (s?.team || []).filter((t) => deskMateLive(leadSid, t)).map((t) => deskCMate(project, leadSid, t, o)).join("");
   }
   // A machine's busy count: its sessions at work (the Working rows from there), of as many as it runs at once (Desk
   // settings, #711). One holding an item that's landing, or waiting on you, sits idle and isn't counted (#1028). 0 is
@@ -184,7 +184,7 @@ function deskCSessions(project) {
   // and cold rows quiet (desk-c.css): idle's name muted, cold's quieter still.
   const row = (s) => {
     const sid = s.session_id, shut = cold.includes(s), [dot, line] = shut ? ["idle", deskCColdWords(sid)] : deskCSessWord(d, s), on = lit(sid);
-    const team = (sessionOf(sid)?.team || []).filter((t) => deskCMateShown(sid, t));
+    const team = (sessionOf(sid)?.team || []).filter((t) => deskMateLive(sid, t));
     const crew = team.map((t) => deskCMate(project, sid, t, o)).join("");
     return `<button class="dkn-ss${on ? " on" : ""}${shut ? " cold" : dot === "idle" ? " idle" : ""}" data-desk-chat-of="${esc(sid)}" aria-label="${esc(deskHolderName(sid))}"><span class="dkn-n"><i class="dkn-d ${dot}" aria-hidden="true"></i><span class="dkn-nm">${esc(deskHolderName(sid))}</span>${deskCPinHtml(s)}${on ? '<span class="dkn-chev" aria-hidden="true">›</span>' : ""}</span><span class="dkn-s">${line}</span></button>${crew}`;
   };

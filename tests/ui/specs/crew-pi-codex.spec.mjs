@@ -49,7 +49,7 @@ for (const harness of ["pi", "codex"]) {
 
     test("a finished member shows its summary", async ({ page }) => {
       const box = page.locator(".active-pane .ag-board");
-      await box.locator(".ag-pick", { hasText: "Done" }).click();
+      await box.locator(".ag-fold", { hasText: "done" }).click();
       const row = box.locator(".ag-w", { hasText: "docs-page" });
       await expect(row.locator(".bg-meta")).toContainText("Wrote the docs page for the new flag.");
     });
@@ -67,7 +67,7 @@ for (const harness of ["pi", "codex"]) {
 
     test("a finished member's › opens its menu: its chat, and Review as for a Claude teammate", async ({ cue, page }) => {
       const box = page.locator(".active-pane .ag-board");
-      await box.locator(".ag-pick", { hasText: "Done" }).click();
+      await box.locator(".ag-fold", { hasText: "done" }).click();
       await box.locator(".ag-w", { hasText: "docs-page" }).locator(".ag-chev").click();
       await box.locator('[data-mt-act="review"]').click();
       expect((await cue.called("team_action", { action: "review" })).args).toMatchObject({ sessionId: "lead", agent: "m-docs", action: "review" });

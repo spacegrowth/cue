@@ -157,20 +157,6 @@ a[data-path]:hover, .msg a[data-path]:hover { text-decoration: underline; text-u
 .ag-group .ag-gn { font-weight: 600; color: var(--ink); }
 .ag-fold { all: unset; cursor: pointer; align-self: flex-start; margin: 2px 6px; font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
 .ag-fold:hover { color: var(--ink); }
-/* The filter over the box's rows and the Agents tab's groups (agents.js agentPicksHtml, #1937): a line of chips, the
-   picked one filled; the box's quiet Hide at its right end; a grey line when the picked chip has nothing. */
-.ag-picks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 6px 6px; font-size: var(--type-small); line-height: var(--type-small-lh); }
-.ag-picks .ag-nu { color: var(--deny); font-weight: 600; }
-.ag-pick { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-pill); font-size: var(--type-label); line-height: var(--type-label-lh); color: var(--ink); }
-.ag-pick .ag-pn { color: var(--muted); }
-.ag-pick:hover { border-color: var(--muted); }
-.ag-pick.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.ag-pick.on .ag-pn { color: inherit; }
-.ag-hide { all: unset; cursor: pointer; padding: 0 2px; font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
-.ag-hide:hover { color: var(--ink); }
-.ag-pick:focus-visible, .ag-hide:focus-visible, .ag-fold:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: var(--radius-pill); }
-.ag-none { padding: 4px 6px; font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
-.ag-fold .ag-fold-on { color: var(--ink); }
 .ag-row { cursor: pointer; }
 .ag-acts { flex: none; display: inline-flex; gap: 6px; margin-left: 6px; }
 .ag-need { color: var(--deny); font-weight: 600; }
