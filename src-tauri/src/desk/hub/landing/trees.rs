@@ -141,7 +141,8 @@ impl Hub {
             .filter_map(|(id, project, folder, to, given)| {
                 let l = crate::desk::hub::answer::desk_lands(&project, &folder);
                 if given {
-                    return Some((id, folder, to, l.at_once.max(1), false));
+                    let n = crate::desk::hub::landing::other_repo::given_at_once(self, &id, &folder);
+                    return Some((id, folder, to, n, false));
                 }
                 match l.at {
                     "copy" => Some((id, folder, to, l.at_once, false)),
@@ -378,11 +379,12 @@ impl Hub {
         self.desk_left_over_copies();
         let now = now_ms();
         // How many copies of it each project waiting for one may have at once, read before the store is taken.
-        let projects: Vec<String> = self.read(|st| st.desk.items.iter().filter(|i| in_line(i) && i.tree_wait_repo == repo).map(|i| crate::desk::hub::landing::other_repo::lands_project(i).to_string()).collect());
+        // How it lands follows its repository's project; how many at once, its own Desk's (#1946, as its row says).
+        let projects: Vec<(String, String)> = self.read(|st| st.desk.items.iter().filter(|i| in_line(i) && i.tree_wait_repo == repo).map(|i| (crate::desk::hub::landing::other_repo::lands_project(i).to_string(), i.project.clone())).collect());
         // A project set to a branch in the folder itself has one at a time, apart from the copies.
         // Nor while the folder is still on an item's branch nobody works on (put back by the tick first).
         let folder_off = crate::desk::hub::landing::in_place::folder_busy(self, repo);
-        let at_once: HashMap<String, (u32, bool)> = projects.into_iter().map(|p| { let l = crate::desk::hub::answer::desk_lands(&p, repo); let n = if l.at == "branch" { (1, true) } else { (l.at_once, false) }; (p, n) }).collect();
+        let at_once: HashMap<(String, String), (u32, bool)> = projects.into_iter().map(|(p, desk)| { let l = crate::desk::hub::answer::desk_lands(&p, repo); let n = if l.at == "branch" { (1, true) } else { (crate::desk::hub::answer::desk_lands(&desk, repo).at_once, false) }; ((p, desk), n) }).collect();
         let fx = self.write(|st| {
             let mut fx = Effects::default();
             // The oldest waiting whose own project's pool (desk/lands.rs) has room among the repository's copies.
@@ -393,7 +395,7 @@ impl Hub {
             let mut waiting: Vec<&DeskItem> = st.desk.items.iter().filter(|i| in_line(i) && i.tree_wait_repo == repo).collect();
             // Your order first (#387), then the one queued longest.
             waiting.sort_by_key(|i| (i.queue_order.unwrap_or(u32::MAX), i.updated));
-            let room = |i: &DeskItem| match at_once.get(crate::desk::hub::landing::other_repo::lands_project(i)).copied() {
+            let room = |i: &DeskItem| match at_once.get(&(crate::desk::hub::landing::other_repo::lands_project(i).to_string(), i.project.clone())).copied() {
                 Some((n, true)) => used_in_place < n && !folder_off,
                 Some((n, false)) => used < n,
                 None => used < crate::desk::hub::answer::desk_lands_known(&i.project, repo).at_once,

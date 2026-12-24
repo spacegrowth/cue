@@ -122,6 +122,14 @@ pub(crate) fn lands_project(it: &DeskItem) -> &str {
     it.in_repo.as_ref().map_or(it.project.as_str(), |r| r.project.as_str())
 }
 
+/// How many copies item `id`, given a copy of `repo` (COPY, or routed to another repository), may have at once: its
+/// own Desk's setting, as its row says (#1946: it read the repository's project's, never set), at least one. Call
+/// with no lock held.
+pub(crate) fn given_at_once(hub: &Hub, id: &str, repo: &str) -> u32 {
+    let desk = hub.read(|st| st.desk.item(id).map(|i| i.project.clone())).unwrap_or_default();
+    crate::desk::hub::answer::desk_lands(&desk, repo).at_once.max(1)
+}
+
 /// The words item `it`'s landing is checked for (desk/hub/landing/push_check.rs): those of the repository it lands in.
 /// Its Desk's project's (`project`), or, routed to another repository, only that repository's project's (#1576): the
 /// Desk's words keep the Desk's own repository clean, and a public Desk's include your private projects' names, so an
