@@ -160,12 +160,58 @@ document.addEventListener("click", (e) => {
   const k = b.dataset.agPick, v = b.dataset.agVal, focused = document.activeElement === b;
   const sel = `[data-ag-pick="${CSS.escape(k)}"][data-ag-val="${CSS.escape(v)}"]`, at = [...document.querySelectorAll(sel)].indexOf(b);
   agentsPick.set(k, v);
+  agentsPageAt.delete(k);
   if (typeof mateMenu !== "undefined" && mateMenu) mateMenu = null;
   renderMain();
   if (!focused) return;
   const c = document.querySelectorAll(sel)[at];
   if (c && document.activeElement !== c) c.focus();
 }, true);
+/** The box shows this many rows at most (#1953): past it, "See all N in Agents ›" opens the Agents tab, which pages
+ *  through them AGENTS_PAGE at a time with ‹ Prev and Next ›. A long crew never fills the chat. */
+const AGENTS_BOX_MAX = 10, AGENTS_PAGE = 20;
+/** The Agents tab's page per list ("<sid>|tab"), from 0; a chip's pick starts it again at its first page. */
+const agentsPageAt = new Map();
+/** The Agents tab of session `sid` opens where its chat is: the Desk lead's tab row, a Desk session's, or the Board's
+ *  (as cueInstallOpen does for Scripts), on the box's pick, at its first page. */
+function agentsTabOpen(sid, pick) {
+  const lead = view === "desk" && !deskOpen && deskLead(deskOf(deskSelection()))?.sid === sid;
+  if (lead) deskTab = "agents";
+  else if (view === "desk") chatTabOf.set(sid, "agents");
+  else chatTabSetBoard(sid, "agents");
+  if (pick) agentsPick.set(`${sid}|tab`, pick);
+  agentsPageAt.delete(`${sid}|tab`);
+  helperView = null;
+  renderMain();
+}
+// "See all N in Agents ›" on the box, and the Agents tab's ‹ Prev / Next ›. The mini window has no Agents tab: there
+// the link's data-cue opens the chat in Cue (mini.js).
+document.addEventListener("click", (e) => {
+  const all = e.target.closest?.("[data-ag-all]"), pg = !all && e.target.closest?.("[data-ag-page]");
+  if (!all && !pg) return;
+  if (all && document.getElementById("mini")) return;
+  e.stopPropagation();
+  if (all) return agentsTabOpen(all.dataset.agAll, all.dataset.agPickNow);
+  agentsPageAt.set(pg.dataset.agPage, Number(pg.dataset.agTo) || 0);
+  renderMain();
+  // The new page from its top, its chips in view, not where the pager left you.
+  const sel = `[data-ag-page="${CSS.escape(pg.dataset.agPage)}"]`;
+  document.querySelector(sel)?.closest(".ag-list")?.scrollIntoView({ block: "start" });
+}, true);
+/** Rows past the box's ten cut off, with the link to the rest in the Agents tab; `rows`: each row's HTML. */
+function agentsBoxCap(sid, rows, pick) {
+  if (rows.length <= AGENTS_BOX_MAX) return rows.join("");
+  return rows.slice(0, AGENTS_BOX_MAX).join("")
+    + `<button class="ag-all" data-ag-all="${esc(sid)}" data-ag-pick-now="${esc(pick)}" data-cue="${esc(sid)}">See all ${Number(rows.length)} in Agents ›</button>`;
+}
+/** The Agents tab's ‹ Prev · 21–40 of 74 · Next › under its rows; "" on one page. */
+function agentsPagerHtml(k, at, total) {
+  const pages = Math.ceil(total / AGENTS_PAGE);
+  if (pages < 2) return "";
+  const btnHtml = (to, word, off) => `<button class="ag-pg" data-ag-page="${esc(k)}" data-ag-to="${Number(to)}"${off ? " disabled" : ""}>${esc(word)}</button>`;
+  const from = at * AGENTS_PAGE + 1, last = Math.min(total, (at + 1) * AGENTS_PAGE);
+  return `<div class="ag-pager" data-key="ag-pager">${btnHtml(at - 1, "‹ Prev", at === 0)}<span class="ag-pgn">${Number(from)}–${Number(last)} of ${Number(total)}</span>${btnHtml(at + 1, "Next ›", at >= pages - 1)}</div>`;
+}
 /** A chat's agents on its box, the Board's and the Desk's session and item chats alike (chat/pane.js paneFoot, desk/c.js
  *  deskCSessChat), every kind in one list (crew members, teammates, background agents, scripts), each row one line,
  *  its live dot showing it works; only what an asking row asks is a grey line under it. Two or more rows (its crew
@@ -182,10 +228,10 @@ function boardAgents(sid) {
   const install = cueInstallRow(sid), wrap = (html) => `<div class="bg-rows ag-board" data-key="bg-rows">${html}</div>`;
   const n = g.needs.length + reviews.length + atWork.length + scripts.length + done.length;
   if (!n) return install ? wrap(install) : "";
-  const rowsOf = (list) => list.map((a) => agentListRow(sid, a)).join("");
-  const scriptRows = scripts.map((h) => agentOneLine(bgRow(sid, h))).join("");
+  const rowsOf = (list) => list.map((a) => agentListRow(sid, a));
+  const scriptRows = scripts.map((h) => agentOneLine(bgRow(sid, h)));
   // One row: no chips; a lone crew member that just finished under its "1 done ›", so a crew doesn't vanish at once.
-  if (n < 2) return wrap(rowsOf([...g.needs, ...reviews, ...atWork]) + scriptRows + boardCrewDoneHtml(sid, done) + install);
+  if (n < 2) return wrap(rowsOf([...g.needs, ...reviews, ...atWork]).join("") + scriptRows.join("") + boardCrewDoneHtml(sid, done) + install);
   const k = `${sid}|box`, pick = agentPickOf(k);
   const c = { working: atWork.length + scripts.length, reviews: reviews.length, done: done.length };
   c.all = c.working + c.reviews + c.done;
@@ -193,11 +239,12 @@ function boardAgents(sid) {
   // A review you opened (its findings under its row, from the chat's See review too) stays listed whatever the chip.
   const fx = typeof mateFxOpen !== "undefined" && mateFxOpen.get(sid);
   const opened = pick === "reviews" || pick === "all" ? [] : reviews.filter((a) => a.kind === "crew" && mateKey(sid, a.t) === fx);
-  const body = { working: rowsOf(atWork) + scriptRows, reviews: rowsOf(reviews), done: rowsOf(done),
-    all: rowsOf(reviews) + rowsOf(atWork) + scriptRows + rowsOf(done) }[pick];
+  const body = { working: [...rowsOf(atWork), ...scriptRows], reviews: rowsOf(reviews), done: rowsOf(done),
+    all: [...rowsOf(reviews), ...rowsOf(atWork), ...scriptRows, ...rowsOf(done)] }[pick];
   const empty = { working: "Nobody at work.", reviews: "No reviews waiting.", done: "Nothing done in the last hour.", all: "Nothing here." }[pick];
   const hide = `<button class="ag-hide" data-ag-done="${esc(sid + "|box-all")}" aria-expanded="true">Hide</button>`;
-  return wrap(agentPicksHtml(k, c, pick, "", hide) + rowsOf([...g.needs, ...opened]) + (body || `<div class="ag-none">${esc(empty)}</div>`) + install);
+  const top = rowsOf([...g.needs, ...opened]);
+  return wrap(agentPicksHtml(k, c, pick, "", hide) + agentsBoxCap(sid, [...top, ...body], pick) + (body.length ? "" : `<div class="ag-none">${esc(empty)}</div>`) + install);
 }
 /** The box's rows folded to one line (Hide; key "<sid>|box-all" in agentsDoneOpen): the red "1 needs you" first when
  *  one asks you, then the picked chip's name and count in ink, then the rest muted: "Working 3 · 7 to review · 4 done ›".
@@ -242,16 +289,20 @@ function agentsPage(sid, helpers, only = "agents") {
   const needs = crew.needs.length + own.needs.length;
   const lead = needs ? `<span class="ag-nu">${Number(needs)} ${needs === 1 ? "asks" : "ask"} you</span>` : "";
   const rowsOf = (list) => list.map((a) => agentListRow(sid, a)).join("");
-  // A group: its line (its name, how many are at work), its asking ones, then what the chip shows.
+  // What the chip shows, both groups in one run, a page of it at a time (the asking ones on every page).
+  const picked = (gr) => ({ working: gr.work, reviews: gr.rev, done: gr.done, all: [...gr.rev, ...gr.work, ...gr.done] }[pick]);
+  const run = [...picked(crew), ...picked(own)], pages = Math.max(1, Math.ceil(run.length / AGENTS_PAGE));
+  const at = Math.min(Math.max(0, agentsPageAt.get(k) || 0), pages - 1), onPage = new Set(run.slice(at * AGENTS_PAGE, (at + 1) * AGENTS_PAGE));
+  // A group: its line (its name, how many are at work), its asking ones, then its part of the page.
   const group = (key, label, gr) => {
-    const shown = { working: gr.work, reviews: gr.rev, done: gr.done, all: [...gr.rev, ...gr.work, ...gr.done] }[pick];
+    const shown = picked(gr).filter((a) => onPage.has(a));
     if (!gr.needs.length && !shown.length) return "";
     return `<div class="ag-group" data-key="agg:${key}"><span class="ag-gn">${label}</span>${gr.work.length ? `<span class="ag-gw">· ${gr.work.length} at work</span>` : ""}</div>`
       + rowsOf(gr.needs) + rowsOf(shown);
   };
   const empty = { working: "Nobody at work.", reviews: "No reviews waiting.", done: "Nothing done yet.", all: "Nothing here." }[pick];
   const html = group("crew", "Crew", crew) + group("own", "Its own agents", own);
-  return `<div class="ag-list" data-key="ag-list">${agentPicksHtml(k, c, pick, lead)}${html || `<div class="ag-none">${esc(empty)}</div>`}</div>`;
+  return `<div class="ag-list" data-key="ag-list">${agentPicksHtml(k, c, pick, lead)}${html || `<div class="ag-none">${esc(empty)}</div>`}${agentsPagerHtml(k, at, run.length)}</div>`;
 }
 /** The Scripts tab's page: its scripts alone, no group line (the tab names them): how many run and failed over them;
  *  Cue updating itself first while it runs (#963), the running and failed ones, the finished ones folded under "N done ›". */

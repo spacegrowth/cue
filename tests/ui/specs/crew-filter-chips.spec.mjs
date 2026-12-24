@@ -42,7 +42,7 @@ test("the box shows who's working by default, and a chip each for the rest", asy
   await chip(box, "Done").click();
   await expect(names(box)).toHaveText(DONE);
   await chip(box, "All").click();
-  await expect(names(box)).toHaveCount(14);
+  await expect(names(box), "ten at most on the box (#1953)").toHaveCount(10);
   await expect(chip(box, "All")).toHaveAttribute("aria-pressed", "true");
   for (const w of ["Working", "Reviews", "Done", "All"]) {
     await chip(box, w).click();
@@ -151,7 +151,8 @@ test("a review whose findings you opened stays listed under Working, not counted
   await chip(box, "Reviews").click();
   await expect(names(box)).toHaveText(REVIEWED);
   await chip(box, "All").click();
-  await expect(names(box)).toHaveCount(14);
+  await expect(names(box), "ten at most on the box (#1953)").toHaveCount(10);
+  await expect(box.locator(".ag-all")).toHaveText("See all 14 in Agents ›");
   await expect(box.locator(".ag-row .bg-name", { hasText: "smtp-client" })).toHaveCount(1);
 });
 
