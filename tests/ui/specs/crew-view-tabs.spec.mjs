@@ -38,7 +38,8 @@ async function openCrew(page) {
   await page.evaluate(() => deskShow({ kind: "chat", sid: "host" }));
   const sp = page.locator('.dk-right .dkn-sp[data-desk-page="session"]');
   await sp.locator('[data-desk-c-stab="agents"]').click();
-  // Its row's › (a finished one's row is folded under its group's line, so opened as the › does).
+  // Its row's › (every row under the All chip, #1937, so opened as the › does).
+  await sp.locator(".bg-page .ag-pick", { hasText: "All" }).click();
   await expect(sp.locator(".bg-page")).toContainText("Crew");
   await page.evaluate(() => { helperView = { sid: "host", id: "a-grid" }; renderMain(); });
   await expect(page.locator(".dk-right .ag-view-head")).toContainText("grid-fix");

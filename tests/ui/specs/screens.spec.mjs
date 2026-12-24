@@ -28,7 +28,7 @@ const answerTeam = async (page) => {
   await expect(page.locator(".ag-board .ag-row.need")).toHaveCount(0);
 };
 /** The Agents tab, the crew's done ones unfolded under its Crew line. */
-const crewDone = async (page) => { await page.locator('.stab[data-bg-tab="agents"]').click(); await page.locator('[data-ag-done="lead|crew"]').click(); };
+const crewDone = async (page) => { await page.locator('.stab[data-bg-tab="agents"]').click(); await page.locator('.bg-slot .ag-pick', { hasText: "All" }).click(); };
 /** Text dropped on `sel`, as a selection dragged there drops it. */
 const dropOn = (page, sel, text) => page.evaluate(([sel, text]) => {
   const dt = new DataTransfer();
@@ -121,6 +121,7 @@ const SCREENS = {
     setup: async (p) => {
       await p.evaluate(() => { CueBridge.world.session("lead").crew_commit = "wait"; CueBridge.world.changed(0); });
       await openTeam(p);
+      await p.locator(".ag-board .ag-pick", { hasText: "Reviews" }).click();
       await p.locator('.ag-board .ag-w[data-key="ag:lead|id-docs"] .bg-name').click();
       await p.locator('.ag-fx-acts [data-mt-act="commit"][data-mt-agent="id-docs"]').click();
     },
