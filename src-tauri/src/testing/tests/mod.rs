@@ -161,6 +161,7 @@ mod desk_stops;
 mod desk_start_after;
 mod desk_working_slots;
 mod desk_crew_waits;
+mod desk_crew_close;
 mod desk_stuck;
 mod desk_asked;
 mod desk_close_on_word;

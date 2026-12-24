@@ -114,6 +114,8 @@ impl Hub {
     pub(crate) fn team_tidy(&self) -> bool {
         let mut changed = self.write(|st| unstick(st, now_ms()));
         changed |= self.write(|st| st.sessions.drop_carried_without_work());
+        // A Desk lead's members that reported (or were stopped) and are still open: closed (#1954).
+        self.close_reported_crew();
         // The "not committed" marks (drawn as they change): not a tidy of the crew, so not in its return.
         self.mark_uncommitted();
         let leads: Vec<(Origin, Vec<Teammate>)> = self.read(|st| {

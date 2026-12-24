@@ -10,6 +10,11 @@ const onDeskCard = (sid) => typeof deskForSession === "function" && !!deskForSes
 const loopsOwn = (sid) => typeof loopRuns !== "undefined" && typeof lpLive === "function" && (loopRuns || []).some((r) => r.session_id === sid && (lpLive(r) || (typeof lpNeeds === "function" && lpNeeds(r))));
 /** Whether session `sid` is left off the Board: a Desk's, or one running a loop. */
 const offBoard = (sid) => onDeskCard(sid) || loopsOwn(sid);
+/** Whether session `sid` is a crew member that's a session of its own (a row in a lead's crew, `session` set): its
+ *  lead's crew list shows it, never a card of its own on the Board (#1954). What it asks you still shows. */
+const crewSession = (sid) => !!sid && (state.sessions || []).some((s) => (s.team || []).some((t) => t.session === sid));
+/** Whether session `sid`'s card is left off the Board's Sessions columns: off the Board, or a crew member's. */
+const offBoardCard = (sid) => offBoard(sid) || crewSession(sid);
 
 /** What Desk `d` has waiting on you, from `needs` (the Board's asks, needsYou order): `asks`, its sessions' asks
  *  (the lead's too), newest first; `items`, its items that ask you something with no ask of theirs among those, then

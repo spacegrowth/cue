@@ -16,9 +16,12 @@ impl Sessions {
         self.0.iter().find_map(|(lead, s)| s.team.iter().find(|t| t.session == sid).map(|t| (lead.clone(), t.clone())))
     }
 
-    /// Member `t` joins lead `sid`'s crew.
+    /// Member `t` joins lead `sid`'s crew, in the place of one by its name whose session Cue closed after it reported
+    /// (hub/team/crew_close.rs, #1954): the crew lists each name once.
     pub fn add_member(&mut self, sid: &str, t: Teammate) {
+        let closed: Vec<String> = self.0.get(sid).map(|s| s.team.iter().filter(|m| !m.session.is_empty() && !m.working() && m.name.eq_ignore_ascii_case(&t.name) && !self.0.contains_key(&m.session)).map(|m| m.call.clone()).collect()).unwrap_or_default();
         if let Some(s) = self.0.get_mut(sid) {
+            s.team.retain(|m| !closed.contains(&m.call));
             s.team.push(t);
             super::team::mark_shared(&mut s.team);
         }

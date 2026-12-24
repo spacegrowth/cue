@@ -58,6 +58,21 @@ test("a session running a loop isn't on the Board; it's back once the run ends",
   await expect.poll(() => card.count(), "back once the run ended").toBeGreaterThan(0);
 });
 
+test("a crew member that's a session of its own is never a card under Sessions: its lead's crew lists it (#1954)", async ({ page, cue }) => {
+  await cue.open("board-waiting");
+  await board(page);
+  // A session with a card of its own under Sessions, and another session to lead it.
+  const sid = await sessions(page).locator("[data-session]").first().getAttribute("data-session");
+  const lead = await page.evaluate((sid) => state.sessions.find((s) => s.session_id !== sid && !onDeskCard(s.session_id)).session_id, sid);
+  await expect(sessions(page).locator(`[data-session="${sid}"]`), "a card of its own to begin with").not.toHaveCount(0);
+  await cue.change((st, [sid, lead]) => {
+    const l = st.sessions.find((s) => s.session_id === lead);
+    l.team = [...(l.team || []), { call: `session:${sid}`, agent_id: sid, session: sid, name: "hi-5", state: "done", files: [], summary: "Checked.", started_ms: 1 }];
+  }, [sid, lead]);
+  await expect(sessions(page).locator(`[data-session="${sid}"]`), "no card of its own while it's in a lead's crew").toHaveCount(0);
+  expect(await page.evaluate(([sid, lead]) => [crewSession(sid), crewSession(lead)], [sid, lead])).toEqual([true, false]);
+});
+
 test("a starred Desk session keeps the Desk's mark before its name, once (#156)", async ({ page, cue }) => {
   await cue.open("desk");
   await cue.change((st, T) => { for (const sid of ["host", "site"]) st.sessions.find((s) => s.session_id === sid).starred_ms = T; }, T);

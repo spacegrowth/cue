@@ -230,7 +230,8 @@ impl Hub {
     /// One crew line of lead `lead`'s carried out: what was done, or why not (said back to it).
     fn crew_line(self: &Arc<Self>, lead: &Origin, line: CrewLine) -> Result<String, String> {
         let sid = lead.session_id.as_str();
-        let named = |name: &str| self.read(|st| st.sessions.team(sid)).into_iter().find(|t| !t.session.is_empty() && t.in_team() && t.name.eq_ignore_ascii_case(name));
+        // One whose session Cue closed after its report (crew_close.rs) isn't named: the lead's next CREW starts a new one.
+        let named = |name: &str| self.read(|st| st.sessions.team(sid).into_iter().find(|t| !t.session.is_empty() && t.in_team() && t.name.eq_ignore_ascii_case(name) && (t.working() || st.sessions.state(&t.session).is_some())));
         match line {
             CrewLine::Start { name, what, model } => match named(&name) {
                 Some(t) if t.working() => Err(format!("Refused: CREW: {name}: it's at work already. Tell it more with CREW TO: {name} | <message>.")),
@@ -407,8 +408,14 @@ impl Hub {
         let lead_name = self.session_name(&lead);
         if was_working {
             let words = format!("(Cue) Your crew member {name} finished. Its reply:\n\n{reply}\n\n(Tell it more with CREW TO: {name} | <message>; stop it with CREW STOP: {name}.)", name = t.name, reply = reply.trim());
-            if let Err(e) = self.tell_lead(&lead, &words) {
-                eprintln!("cue: crew: couldn't send {}'s reply to its lead: {e}", t.name);
+            match self.tell_lead(&lead, &words) {
+                // A Desk lead's member is done with once its report reached its lead: its session closes (#1954).
+                Ok(_) if self.read(|st| st.desk.lead_of(&lead).is_some()) => {
+                    let (sid, name) = (origin.session_id.clone(), t.name.clone());
+                    self.later(super::crew_close::CLOSE_AFTER_MS, move |h| h.close_crew_session(&sid, &name));
+                }
+                Ok(_) => {}
+                Err(e) => eprintln!("cue: crew: couldn't send {}'s reply to its lead: {e}", t.name),
             }
             self.loops_mates_done(&lead);
             if let Some(o) = lead_origin {

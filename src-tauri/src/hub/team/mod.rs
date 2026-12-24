@@ -10,6 +10,7 @@ use crate::sessions::crew_log::Decided;
 use crate::sessions::team::{add_files, Teammate};
 use self::tidy::{settled, Settled};
 
+pub(crate) mod crew_close;
 pub(crate) mod crew_set;
 pub(crate) mod members;
 pub(crate) mod out;

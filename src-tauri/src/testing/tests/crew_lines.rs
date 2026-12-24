@@ -256,12 +256,15 @@ fn a_claude_desk_lead_starts_light_read_only_members_two_at_once_and_one_past_it
     assert!(w.snapshot().cards_of(&m).is_empty(), "no card of yours for it");
     assert!(!w.hub().inbox_list().iter().any(|i| i.session_id == m), "nothing in your Inbox from it");
 
-    // Sent more work later: its ten minutes start again.
+    // Its session closed once it reported (#1954): more work later starts it anew, in its place, with ten minutes of its own.
     let now = crate::clock::now_ms();
     w.advance(5 * 60_000);
-    ends(&w, &lead, "CREW TO: survey | Also list the closed ones.");
+    assert!(w.snapshot().find(&m).is_none(), "closed after its report");
+    ends(&w, &lead, "CREW: survey | Also list the closed ones.");
     w.settle();
+    assert_eq!(crew(&w, &lead).iter().filter(|t| t["name"] == "survey").count(), 1, "one row by its name");
     assert_eq!(row(&w, &lead, "survey")["state"], "working");
+    let m = row(&w, &lead, "survey")["session"].as_str().unwrap().to_string();
     w.turn_starts(&m);
     w.settle();
 

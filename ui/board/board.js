@@ -7,7 +7,7 @@ function projectsKnown() {
   // A Desk's sessions (its lead's too) are the Desk's, never the Board's (board/desk_cards.js): they don't make a
   // project here, or a Desk's own folder would be listed as if it were one.
   const mine = (sid) => !sid || !offBoard(sid);
-  for (const s of state.sessions) if (mine(s.session_id)) add(s.project, asking.has(s.session_id));
+  for (const s of state.sessions) if (mine(s.session_id) && !crewSession(s.session_id)) add(s.project, asking.has(s.session_id));
   for (const q of state.live || []) if (mine(q.session_id)) add(q.project || projOf(q.cwd));
   for (const p of state.parked || []) if (mine(p.session_id) && !state.sessions.some((s) => s.session_id === p.session_id)) add(p.project);
   // Projects with nothing live now, but answers in History: listed too (with no count) in History, so it can be
@@ -533,7 +533,7 @@ function sessionCard(s, open) {
 function workColumn(all, isOpen) {
   const card = (s) => sessionCard(s, isOpen(s.session_id));
   // A Desk's sessions, its lead's too, are never here: they're the Desk's.
-  const shown = all.filter((s) => !offBoard(s.session_id));
+  const shown = all.filter((s) => !offBoardCard(s.session_id));
   const busy = shown.filter((s) => !idleNote(s)), idle = shown.filter((s) => idleNote(s) && s.state !== "limited"), outs = shown.filter((s) => s.state === "limited");
   return (busy.length ? `<div class="col-sub">WORKING · ${busy.length}</div>${busy.map(card).join("")}` : "")
     + (outs.length ? `<div class="col-sub lim">${outs.every((s) => lifted(s.limit)) ? "READY TO RESEND" : "OUT OF USAGE"} · ${outs.length}</div>${outs.map(card).join("")}` : "")
@@ -603,7 +603,7 @@ function boardView() {
   const isOpen = (sid) => !!openSid && sid === openSid;
   const b = { needs, later, working, isOpen };
   const wait = waitingRows(b);
-  const shown = working.filter((s) => !offBoard(s.session_id)), sessCount = shown.length;
+  const shown = working.filter((s) => !offBoardCard(s.session_id)), sessCount = shown.length;
   // Drawn in this order: Waiting's cards, Sessions' cards, Need to decide, then Sessions' drawers.
   const workCol = workColumn(shown, isOpen);
   const waitingCol = waitingColumn(b, wait), sessionsCol = sessionsColumn(b, workCol, sessCount);
