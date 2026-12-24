@@ -328,3 +328,12 @@ fn a_one_way_decision_you_approved_is_kept_as_done_and_its_wait_is_no_message() 
     assert_eq!(got.iter().map(|m| (m.kind.as_str(), m.title.as_str(), m.body.as_str(), m.said.as_str(), m.run_id.as_str())).collect::<Vec<_>>(), [("ask", "push the branch so CI runs", "git push origin feature", "Approved", run.id.as_str())]);
     assert!(got[0].read_ms.is_some() && got[0].done_ms.is_some());
 }
+
+#[test]
+fn a_question_you_dismiss_is_kept_in_the_archive_as_dismissed() {
+    let w = World::new();
+    w.hub().inbox_dismiss("said:12", "s1", "Header: Keep the old flag?", "  Keep the old flag for a week?  ");
+    let got = inbox(&w);
+    assert_eq!(got.iter().map(|m| (m.id.as_str(), m.kind.as_str(), m.body.as_str(), m.said.as_str(), m.session_id.as_str())).collect::<Vec<_>>(), [("ask:pass:said:12", "ask", "Keep the old flag for a week?", "Dismissed", "s1")]);
+    assert!(got[0].read_ms.is_some() && got[0].done_ms.is_some(), "archived at once");
+}

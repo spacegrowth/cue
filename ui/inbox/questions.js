@@ -23,10 +23,50 @@ function inbPickCard(i) {
 /** The item a pick card (its id "pick:<item>") is for. */
 const inbPickItem = (id) => inbDeskItems().find((x) => `pick:${x.i.id}` === id)?.i || null;
 
+/** The questions you dismissed (#1944): row key -> what it asked then. Hidden at once, before Cue has the Archive's
+ *  record of it; the same row asking something new shows again. */
+const inbPassed = new Map();
+/** Item `i`'s pick in words: its line, then each option and what it is. */
+const inbPickText = (i) => { const qs = questions(inbPickCard(i))[0]; return [qs.question, ...qs.options.map((o) => (o.description ? `${o.label}: ${o.description}` : o.label))].join("\n"); };
+/** What question row `row` asks, in words: the Archive keeps them when it's dismissed. */
+const inbQText = (row) => String(row.it ? questions(row.it).map((q) => q.question).join("\n") : row.pick ? inbPickText(row.pick) : row.said ? row.said.asks[0] : row.rec?.body || row.rec?.title || "").trim();
+/** Whether question row `row` was dismissed while it asks what it asks now: here, or (kept by Cue) in the Archive. */
+function inbDismissed(row) {
+  const text = inbQText(row), rec = (inbList || []).find((x) => x.id === `ask:pass:${row.key}`);
+  return inbPassed.get(row.key) === text || (!!rec && rec.body === text);
+}
+/** What the session that asked is told when you dismiss its question: not to wait on you. */
+const INB_PASS_WORDS = "The owner dismissed your question in the Inbox without answering it, so don't wait for an answer: carry on without it, or say what's left.";
+const INB_PASS_PICK = "The owner dismissed your options in the Inbox without picking one, so don't wait for a pick: carry on without it, or say what's left.";
+
+/** Dismiss on question row `key` (#1944): it leaves the Inbox for the Archive, and whoever asked is told you passed: a
+ *  card is declined with those words, an item's holder gets them as a note on it (which settles what it asked), and
+ *  the Desk lead's asking message is archived and the lead told in its Desk chat. The next row opens if it was open. */
+function inbDismiss(key) {
+  const fresh = inbRows().fresh, row = fresh.find((x) => x.key === key && x.kind === "q");
+  if (!row) return;
+  const at = inbOrder.indexOf(key), rest = inbOrder.filter((k) => k !== key);
+  if (row.rec) {
+    inbDone(row.rec.id);
+    const d = deskForSession(row.rec.session_id);
+    if (d) invoke("desk_send", { project: d.project, text: `I'm passing on your question ("${firstLine(row.rec.title || row.rec.body)}"): don't wait for my answer.` }).catch((e) => toast(`Couldn't tell the lead: ${e}`));
+    return;
+  }
+  inbPassed.set(key, inbQText(row));
+  const item = row.pick || row.said;
+  invoke("inbox_dismiss", { key, sid: row.it?.session_id || item?.holder?.sid || "", title: row.title, body: inbQText(row) }).catch((e) => toast(`Couldn't keep it in the Archive: ${e}`));
+  if (row.it) deny(row.it, INB_PASS_WORDS);
+  else invoke("desk_item_act", { id: item.id, act: "note", text: row.pick ? INB_PASS_PICK : INB_PASS_WORDS }).catch((e) => toast(`Couldn't tell its session: ${e}`));
+  inbOrder = rest;
+  if (inbSel === key) inbPick(rest[Math.min(Math.max(at, 0), rest.length - 1)] || null);
+  renderMain();
+}
+
 /** The questions that wait on you now, as rows: every pending question card (a session's, the Desk lead's ASK); then
  *  each Desk item whose holder's card isn't one of those: its IF PICKED options, else what its holder asked you in
- *  its own chat. */
-function inbQRows() {
+ *  its own chat. One you dismissed isn't among them. */
+const inbQRows = () => inbQAll().filter((row) => !inbDismissed(row));
+function inbQAll() {
   const cards = (state.items || []).filter((it) => it.kind === "question" && it.status === "pending" && !answering.has(it.id));
   const shown = new Set(cards.map((it) => it.id));
   const rows = cards.map((it) => {
@@ -64,12 +104,14 @@ function inbSettleLeadAsks() {
   }
 }
 
-/** The reader's head for a question row: who asks, where, when, and the way to its chat. */
+/** Dismiss on question row `row` (#1944), in its reader's head and its ⋯ menu. */
+const inbDismissHtml = (row, cls = "btn") => `<button class="${esc(cls)}" data-inb-dismiss="${esc(row.key)}">Dismiss</button>`;
+/** The reader's head for a question row: who asks, where, when, the way to its chat, and Dismiss. */
 function inbQHead(row, sid, itemId, meta) {
   const d = sid && inbOnDesk(sid) ? deskForSession(sid) : row.d || null;
   const openHtml = itemId && d ? `<button class="btn" data-inb-item="${esc(itemId)}" data-p="${esc(d.project)}">Open on the Desk</button>`
     : sid ? `<button class="btn" data-inb-chat="${esc(sid)}">${d ? "Open on the Desk" : "Open its chat"}</button>` : "";
-  return inbHeadHtml(row, openHtml, meta);
+  return inbHeadHtml(row, `${openHtml}${inbDismissHtml(row)}`, meta);
 }
 /** A box for your own words, as a Desk box sends them (desk/act.js deskSendBox): to `to` (an item's holder, or the lead). */
 function inbQBoxHtml(to, placeholder) {
@@ -107,11 +149,11 @@ function inbQSaidHtml(row, fresh) {
     <div class="inb-rf">${inbFootHtml(row, fresh, "Answering opens the next one")}</div>`;
 }
 /** A message from the Desk lead that asks you something: its words as a card's question, a box that answers the lead
- *  in its Desk chat. Archive puts it away unanswered; it never archives itself while it waits. */
+ *  in its Desk chat. Dismiss puts it away unanswered and tells the lead; it never archives itself while it waits. */
 function inbQLeadHtml(row, fresh) {
   const { rec } = row, d = deskForSession(rec.session_id);
   const openHtml = d ? `<button class="btn" data-inb-chat="${esc(rec.session_id)}">Open Desk chat</button>` : "";
-  const headHtml = inbHeadHtml(row, `${openHtml}${inbDoneHtml(rec)}`, ["Desk lead", inbWhen(rec.at_ms), d ? deskName(d) : ""]);
+  const headHtml = inbHeadHtml(row, `${openHtml}${rec.done_ms ? inbDoneHtml(rec) : inbDismissHtml(row, "btn primary")}`, ["Desk lead", inbWhen(rec.at_ms), d ? deskName(d) : ""]);
   const answerHtml = d ? inbQBoxHtml({ project: d.project }, "Your answer…") : "";
   return `${headHtml}<div class="inb-body"><div class="inb-meta inb-asked">The Desk lead asks you</div>
     <div class="inb-ask inb-qa" data-inb-q="rec:${esc(rec.id)}"><div class="qc"><div class="qc-sec" role="group"><div class="qtext">${inbTextHtml(rec.body || rec.title)}</div></div></div>${answerHtml}</div>${inbFilesHtml(rec)}</div>

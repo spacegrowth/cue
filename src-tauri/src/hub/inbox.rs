@@ -64,6 +64,13 @@ impl Hub {
         self.inbox_changed();
     }
 
+    /// Question `key` (the Inbox row's key: "said:<item>", "pick:<item>", "ask:<card>" or "rec:<message>") dismissed
+    /// without an answer (#1944): kept in the Archive as "Dismissed", from session `sid`, what it asked as its words.
+    /// The window tells whoever asked that you passed.
+    pub(crate) fn inbox_dismiss(&self, key: &str, sid: &str, title: &str, body: &str) {
+        self.inbox_add(answered(format!("ask:pass:{key}"), "", sid, title, body, "Dismissed"));
+    }
+
     /// The window told the Inbox changed: the whole list, as `inbox_list` gives it.
     pub(crate) fn inbox_changed(&self) {
         if let Some(app) = &self.app {

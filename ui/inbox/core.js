@@ -61,6 +61,9 @@ const inbFromLead = (rec) => String(rec?.id || "").startsWith("desk:");
 /** Cue's own message about a machine (#1855): one per machine, archived by Cue once it's fixed; no one to reply to. */
 const inbFromCue = (rec) => String(rec?.id || "").startsWith("cue:");
 
+/** A question you dismissed without an answer, as the Archive keeps it (hub/inbox.rs `inbox_dismiss`, #1944). */
+const inbPassedRec = (rec) => String(rec?.id || "").startsWith("ask:pass:");
+
 /** When, in a few characters: minutes within the hour, the time today, else the day. */
 function inbWhen(ms) {
   const d = now() - ms, t = new Date(ms);

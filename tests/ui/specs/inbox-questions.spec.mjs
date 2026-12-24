@@ -170,6 +170,79 @@ test("a message from the Desk lead that asks something leaves the Inbox once you
   await expect(page.locator(".inb-list > .inb-row [data-inb-row='rec:desk:cue:msg:1']")).toHaveCount(0);
 });
 
+// Dismiss (#1944): every question's ⋯ menu and its reader have it; it moves the question to the Archive and tells
+// whoever asked that you passed, and the question stays out of the Inbox while it asks the same thing.
+const menuOf = (page, key) => page.locator(`.inb-list .inb-row:has([data-inb-row="${key}"])`);
+const archived = async (page, key) => {
+  await page.locator("[data-inb-archive='1']").click();
+  const row = rowOf(page, `rec:ask:pass:${key}`);
+  await row.click();
+  await expect(reader(page).locator(".inb-rm")).toContainText("Question");
+  await expect(reader(page).locator(".inb-rm")).toContainText("Dismissed");
+  return row;
+};
+
+test("Dismiss in a question's ⋯ menu: its holder is told you passed, and it moves to the Archive", async ({ cue, page }) => {
+  await cue.open("desk");
+  await cue.change((st) => {
+    st.items = st.items.filter((i) => i.id !== "n-focus-ask");
+    const it = st.desk.projects.find((d) => d.project === "cue").items.find((i) => i.id === "d1");
+    Object.assign(it, { ask: null, next: [], state: "needs_you", asks: ["Should I keep the old flag for a week?", now() - 120000] });
+  });
+  await tabOf(page).click();
+  const menu = menuOf(page, "said:d1");
+  await menu.locator("[data-inb-more]").click();
+  await expect(menu.locator('[role="menuitem"]')).toHaveText(["Mark as read", "Dismiss"]);
+  await menu.locator("[data-inb-dismiss]").click();
+  const note = await cue.called("desk_item_act", { id: "d1", act: "note" });
+  expect(note.args.text).toContain("dismissed your question");
+  expect(note.args.text).not.toMatch(/\?\s*$/);
+  await expect(rowOf(page, "said:d1")).toHaveCount(0);
+  const row = await archived(page, "said:d1");
+  await expect(reader(page).locator(".inb-msg").last()).toContainText("Should I keep the old flag for a week?");
+  // Nothing to bring back: it was answered, as passed.
+  await expect(reader(page).locator(".inb-rh [data-inb-restore]")).toHaveCount(0);
+  await expect(row.locator("xpath=..").locator("[data-inb-more]")).toHaveCount(0);
+});
+
+test("Dismiss in a session's question card: the card is declined with words that say you passed", async ({ cue, page }) => {
+  await boardQuestion(cue, page);
+  await reader(page).locator(".inb-rh [data-inb-dismiss]").click();
+  const decision = await decisionOf(cue, "n6");
+  expect(decision.behavior).toBe("deny");
+  expect(decision.message).toContain("dismissed your question");
+  await expect(rowOf(page, "ask:n6")).toHaveCount(0);
+  await archived(page, "ask:n6");
+});
+
+test("Dismiss on an item's options: its holder is told, and the same options don't come back", async ({ cue, page }) => {
+  await pickWorld(cue);
+  await tabOf(page).click();
+  await rowOf(page, "pick:d1").click();
+  await reader(page).locator(".inb-rh [data-inb-dismiss]").click();
+  expect((await cue.called("desk_item_act", { id: "d1", act: "note" })).args.text).toContain("without picking one");
+  await expect(rowOf(page, "pick:d1")).toHaveCount(0);
+  // Cue's state comes again with the same options (a restart, any change): still dismissed, as the Archive keeps it.
+  await page.evaluate(() => inbPassed.clear());
+  await cue.change((st) => { st.desk.projects.find((d) => d.project === "cue").items.find((i) => i.id === "d1").updated = Date.now() / 1000; });
+  await expect(rowOf(page, "pick:d1")).toHaveCount(0);
+  // New options are a new question: back in the Inbox.
+  await cue.change((st) => { st.desk.projects.find((d) => d.project === "cue").items.find((i) => i.id === "d1").next = [{ option: "C", title: "Build a bar" }, { option: "D", title: "Build a sheet" }]; });
+  await expect(rowOf(page, "pick:d1")).toHaveCount(1);
+});
+
+test("Dismiss on the Desk lead's asking message: archived, and the lead is told you passed", async ({ cue, page }) => {
+  await cue.open("desk");
+  await leadAsks(cue, page);
+  await tabOf(page).click();
+  await rowOf(page, "rec:desk:cue:msg:1").click();
+  await expect(reader(page).locator(".inb-rh [data-inb-done]")).toHaveCount(0);
+  await reader(page).locator(".inb-rh [data-inb-dismiss]").click();
+  expect((await cue.called("inbox_mark", { id: "desk:cue:msg:1", done: true })).args.read).toBe(true);
+  expect((await cue.called("desk_send", { project: "cue" })).args.text).toContain("passing on your question");
+  await expect(page.locator(".inb-list > .inb-row [data-inb-row='rec:desk:cue:msg:1']")).toHaveCount(0);
+});
+
 // How a question looks in the Inbox: a card of several questions, and the lead's message that asks.
 for (const name of ["inbox-question", "inbox-lead-asks"]) {
   test(`screen: ${name}`, async ({ cue, page }) => {

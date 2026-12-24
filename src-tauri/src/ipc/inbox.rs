@@ -26,6 +26,13 @@ pub(crate) async fn inbox_clear(hub: State<'_, Arc<Hub>>) -> Result<(), String> 
     with_hub(&hub, |h| h.inbox_clear()).await
 }
 
+/// Question `key` dismissed without an answer (#1944): kept in the Archive as "Dismissed". The window hears the new
+/// list.
+#[tauri::command]
+pub(crate) async fn inbox_dismiss(hub: State<'_, Arc<Hub>>, key: String, sid: String, title: String, body: String) -> Result<(), String> {
+    with_hub(&hub, move |h| h.inbox_dismiss(&key, &sid, &title, &body)).await
+}
+
 /// Message `id` brought back from the Archive into the Inbox. The window hears the new list.
 #[tauri::command]
 pub(crate) async fn inbox_restore(hub: State<'_, Arc<Hub>>, id: String) -> Result<(), String> {

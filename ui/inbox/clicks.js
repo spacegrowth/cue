@@ -21,6 +21,9 @@ addOn.clicks.push((t) => {
   const arch = on("[data-inb-archive]");
   if (arch) { inbArchiveOn = arch.dataset.inbArchive === "1"; renderMain(); return true; }
   if (on("[data-inb-clear]")) { inbClearAll(); return true; }
+  // Dismiss on a question (#1944): to the Archive, and whoever asked is told you passed (inbox/questions.js).
+  const dismiss = on("[data-inb-dismiss]");
+  if (dismiss) { inbDismiss(dismiss.dataset.inbDismiss); return true; }
   const done = on("[data-inb-done]");
   if (done) { inbDone(done.dataset.inbDone); return true; }
   const restore = on("[data-inb-restore]");

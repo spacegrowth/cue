@@ -52,6 +52,13 @@ CueBridge.area("inbox", (w) => {
       w.emit("inbox", sorted());
       return null;
     },
+    // A question dismissed (#1944): kept in the Archive as "Dismissed", as hub/inbox.rs inbox_dismiss keeps it.
+    inbox_dismiss: ({ key, sid, title, body }) => {
+      const at = w.now(), id = `ask:pass:${key}`;
+      list.splice(0, list.length, ...list.filter((x) => x.id !== id), { id, kind: "ask", run_id: "", session_id: sid, title, body: String(body).trim(), said: "Dismissed", at_ms: at, read_ms: at, done_ms: at });
+      w.emit("inbox", sorted());
+      return null;
+    },
     inbox_mark: ({ id, read, done }) => {
       // As the real one: each set once (Done reads it too), neither marks it unread again while it isn't Done, one
       // that's gone changes nothing, and the list is sent only when something changed.

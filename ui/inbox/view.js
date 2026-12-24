@@ -8,7 +8,7 @@ const INB_LOOP_IC = `${INB_SVG}<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 
 const INB_ASK_IC = `${INB_SVG}<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`;
 const INB_MSG_IC = `${INB_SVG}<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`;
 /** A row's icon: a lock for anything that asks, in the ask's colour while it still waits. */
-const inbIconHtml = (row) => `<span class="inb-ic${row.kind === "perm" || row.kind === "dec" || row.kind === "q" ? " ask" : ""}">${row.kind === "loop" ? INB_LOOP_IC : row.kind === "msg" ? INB_MSG_IC : row.kind === "q" ? INB_Q_IC : INB_ASK_IC}</span>`;
+const inbIconHtml = (row) => `<span class="inb-ic${row.kind === "perm" || row.kind === "dec" || row.kind === "q" ? " ask" : ""}">${row.kind === "loop" ? INB_LOOP_IC : row.kind === "msg" ? INB_MSG_IC : row.kind === "q" || inbPassedRec(row.rec) ? INB_Q_IC : INB_ASK_IC}</span>`;
 
 /** Whether a row is still in the Inbox (not archived): it can be marked unread or read there. */
 const inbInList = (row) => !row.rec?.done_ms;
@@ -16,9 +16,12 @@ const inbInList = (row) => !row.rec?.done_ms;
 function inbMoreHtml(row) {
   const open = inbMore === row.key;
   const markHtml = row.unread ? `<button role="menuitem" data-inb-read="${esc(row.key)}">Mark as read</button>` : `<button role="menuitem" data-inb-unread="${esc(row.key)}">Mark as unread</button>`;
-  // An archived one: Restore brings it back into the Inbox.
-  const itemsHtml = !inbInList(row) ? `<button role="menuitem" data-inb-restore="${esc(row.rec.id)}">Restore</button>`
-    : `${markHtml}${row.rec ? `<button role="menuitem" data-inb-done="${esc(row.rec.id)}">Archive</button>` : ""}`;
+  // An archived one: Restore brings it back into the Inbox (not a question you dismissed: it was answered as passed).
+  // A question waiting on you: Dismiss (#1944), which tells whoever asked; Archive for any other record.
+  const putAwayHtml = row.kind === "q" ? `<button role="menuitem" data-inb-dismiss="${esc(row.key)}">Dismiss</button>` : row.rec ? `<button role="menuitem" data-inb-done="${esc(row.rec.id)}">Archive</button>` : "";
+  const itemsHtml = !inbInList(row) ? (inbPassedRec(row.rec) ? "" : `<button role="menuitem" data-inb-restore="${esc(row.rec.id)}">Restore</button>`)
+    : `${markHtml}${putAwayHtml}`;
+  if (!itemsHtml) return "";
   return `<span class="more-wrap inb-more"><button class="inb-mb" data-inb-more="${esc(row.key)}" aria-label="More" aria-haspopup="menu" aria-expanded="${open ? "true" : "false"}">⋯</button>${open ? `<div class="more-menu inb-menu" role="menu">${itemsHtml}</div>` : ""}</span>`;
 }
 /** A row of the list: bold with a dot while unread, plain once read. */
@@ -123,7 +126,9 @@ function inbMsgHtml(row, fresh) {
 /** An ask already answered, kept in the Archive: what it was and what you said. */
 function inbPastAskHtml(row) {
   const { rec } = row;
-  return `${inbHeadHtml(row, inbDoneHtml(rec), ["Permission", inbWhen(rec.at_ms), rec.said])}<div class="inb-body">${rec.said ? `<div class="inb-msg"><p class="inb-h">YOU SAID</p><p>${esc(rec.said)}</p></div>` : ""}${rec.body ? `<div class="inb-cmd lp-mono">${esc(rec.body)}</div>` : ""}</div><div class="inb-rf"></div>`;
+  // A question you dismissed (#1944): what it asked, in plain words; it stays in the Archive.
+  const passed = inbPassedRec(rec), askedHtml = passed ? `<div class="inb-msg"><p class="inb-h">IT ASKED</p>${inbTextHtml(rec.body)}</div>` : `<div class="inb-cmd lp-mono">${esc(rec.body)}</div>`;
+  return `${inbHeadHtml(row, passed ? "" : inbDoneHtml(rec), [passed ? "Question" : "Permission", inbWhen(rec.at_ms), rec.said])}<div class="inb-body">${rec.said ? `<div class="inb-msg"><p class="inb-h">YOU SAID</p><p>${esc(rec.said)}</p></div>` : ""}${rec.body ? askedHtml : ""}</div><div class="inb-rf"></div>`;
 }
 /** The ask's card: what it asks, the request itself, the buttons. */
 const inbAskCardHtml = (q, whatHtml, btnsHtml) => `<div class="inb-ask"><div class="inb-q">${esc(q)}</div>${whatHtml}<div class="inb-acts">${btnsHtml}</div></div>`;
