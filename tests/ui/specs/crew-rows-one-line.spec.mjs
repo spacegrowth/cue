@@ -40,16 +40,19 @@ test("one crew row: one line, its findings and round on it, Review at its right,
   await expect(board.locator('[data-ag-done="lead|box-all"]'), "no fold for one row").toHaveCount(0);
 });
 
-test("four crew rows: one line each; the fold hides them all to one line with the count, and brings them back", async ({ cue, page }) => {
+test("four crew rows: one line each; Hide folds them all to one line with the counts, and brings them back", async ({ cue, page }) => {
   await crewOf(cue, page, 4);
   const board = page.locator(".ag-board"), rows = board.locator(".ag-row.ag-crew");
+  // Working is the default (#1937): the two at work; All has the two reviewed too.
+  await expect(rows).toHaveCount(2);
+  await board.locator(".ag-pick", { hasText: "All" }).click();
   await expect(rows).toHaveCount(4);
   for (const b of await lines(rows)) { expect(b.sameLine, `${b.text}: one line`).toBe(true); expect(b.h).toBeLessThan(34); }
   await expect(board.locator(".ag-w", { hasText: "docs" }).locator('[data-mt-act="diff"]')).toHaveCount(1);
   const fold = board.locator('[data-ag-done="lead|box-all"]');
-  await expect(fold).toHaveText("Hide 4");
+  await expect(fold).toHaveText("Hide");
   await fold.click();
-  await expect(board.locator('[data-ag-done="lead|box-all"]')).toHaveText("4 crew ›");
+  await expect(board.locator('[data-ag-done="lead|box-all"]')).toHaveText("All 4 · 2 working · 2 to review ›");
   await expect(board.locator(".ag-row"), "every row folded away").toHaveCount(0);
   await board.locator('[data-ag-done="lead|box-all"]').click();
   await expect(board.locator(".ag-row.ag-crew")).toHaveCount(4);

@@ -19,6 +19,10 @@ const deskMateBusy = (t) => t.state === "working" || t.state === "reviewing";
 /** A crew member that gets its own row on the Desk: at work, asking you, or with uncommitted files (`uncommitted`,
  *  from git: hub/team_tidy.rs). */
 const deskMateLive = (sid, t) => t.state !== "committed" && t.state !== "aside" && (deskMateBusy(t) || mateNeeds(sid, t) || !!t.uncommitted);
+/** Whether crew member `t` of `sid` gets a line under its session in the sessions column: only while it works or asks you
+ *  (#1937). A reviewed, stopped or finished one isn't listed here, even with files still to commit: its lead's chat
+ *  has it under Reviews, Done or All. */
+const deskCMateShown = (sid, t) => deskMateBusy(t) || mateNeeds(sid, t);
 /** The leads whose "N done" fold you opened on the Desk: kept across draws and restarts (this window's storage). */
 const deskFoldOpen = (() => { try { return new Set(JSON.parse(localStorage.getItem("cue.deskFold") || "[]")); } catch { return new Set(); } })();
 /** A crew member of lead `lead` by its holder id or name. */

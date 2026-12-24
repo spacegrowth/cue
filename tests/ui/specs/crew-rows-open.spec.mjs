@@ -29,7 +29,7 @@ test.beforeEach(async ({ cue, page }) => {
       finished_ms: now - 2 * 60000, last_ms: now - 2 * 60000, tokens: 0, running: false, more: 0, items: [{ t: "say", text: "Found it.", at_ms: now - 2 * 60000 }] } : null;
   }, now);
   await page.locator('.stab[data-bg-tab="agents"]').click();
-  await page.locator('.bg-slot .ag-list [data-ag-done="lead|crew"]').click();
+  await page.locator('.bg-slot .ag-list .ag-pick', { hasText: "All" }).click();
 });
 
 test("one that changed nothing is just done: no Commit, nothing about files", async ({ page }) => {
