@@ -535,6 +535,19 @@ pub fn read_committed(text: &str, name: &str, alone: bool) -> Option<Vec<String>
     (nothing || !shas.is_empty()).then_some(shas)
 }
 
+/// Whether a lead's `text` lets its teammate `name` go: a line `Done with <name>` (any case, after list and markdown
+/// marks, anything after the name but more of a name), said once it took the teammate's work into its own copy or
+/// carried it on with another teammate (#1945).
+pub fn read_done_with(text: &str, name: &str) -> bool {
+    let name = name.trim();
+    !name.is_empty() && text.lines().any(|l| {
+        let l = l.trim().trim_start_matches(['-', '*', '`', ' ']);
+        let Some(rest) = l.get(..10).filter(|h| h.eq_ignore_ascii_case("done with ")).map(|_| l[10..].trim_start_matches(['*', '`'])) else { return false };
+        let Some(after) = rest.get(..name.len()).filter(|w| w.eq_ignore_ascii_case(name)).map(|_| &rest[name.len()..]) else { return false };
+        after.trim_start_matches(['*', '`']).chars().next().is_none_or(|c| !(c.is_alphanumeric() || matches!(c, '-' | '_')))
+    })
+}
+
 fn str_of(v: &Value, k: &str) -> String {
     v.get(k).and_then(Value::as_str).unwrap_or("").to_string()
 }

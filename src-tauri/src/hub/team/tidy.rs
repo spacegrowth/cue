@@ -6,7 +6,7 @@ use super::{first, free_branch, repos, worktree_gone};
 use crate::hub::*;
 use super::review::{didnt_come_back, LeadTurn};
 use crate::sessions::crew_log::Decided;
-use crate::sessions::team::{read_committed, Teammate};
+use crate::sessions::team::{read_committed, read_done_with, Teammate};
 
 /// How often finished crew members are looked at for work committed (or thrown away) outside Cue.
 const TIDY_MS: u64 = 60_000;
@@ -350,6 +350,28 @@ pub(in crate::hub) fn commit_reply(st: &mut Store, lead: &str, turn: &LeadTurn, 
         }
     }
     changed
+}
+
+/// Lead `lead`'s `Done with <name>` lines (`read_done_with`), in any turn: each finished member they name leaves the
+/// crew, set aside, as its lead took its work into its own copy or carried it on with another teammate. Without it,
+/// one whose own worktree stays changed (its work copied out, not committed) would wait on you for good (#1945).
+/// Whether any left.
+pub(in crate::hub) fn done_with_reply(st: &mut Store, lead: &str, turn: &LeadTurn) -> bool {
+    let named: Vec<Teammate> = st.sessions.team(lead).into_iter().filter(|t| t.in_team() && !t.working() && read_done_with(&turn.all, &t.name)).collect();
+    let now = now_ms();
+    for t in &named {
+        st.sessions.crew_decided(lead, now, Decided::about(t, "aside", "set aside: its lead took its work on"));
+        st.sessions.with_teammate(lead, &t.call, |m| {
+            m.state = "aside".into();
+            m.step = "Its lead took its work on".into();
+            m.step_ms = now;
+            m.needs.clear();
+            m.commit_asked_ms = 0;
+            m.commit_wait_ms = 0;
+            m.fixes_kept_ms = 0;
+        });
+    }
+    !named.is_empty()
 }
 
 /// Member `m` settled by what its lead `said` (`read_committed`) in reply `text`.

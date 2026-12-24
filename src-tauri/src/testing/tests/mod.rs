@@ -237,6 +237,7 @@ mod crew_log;
 mod team;
 // Loops (hub/loops/): a folder of their own.
 pub(crate) mod loops;
+mod team_done_with;
 mod team_kept;
 mod team_repos;
 mod team_replay;

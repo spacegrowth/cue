@@ -4,7 +4,7 @@
 //! review never comes stops waiting, so none stays "under review" (counted at work) for good.
 
 use super::{changes, first, worktree_gone, KEY};
-use super::tidy::commit_reply;
+use super::tidy::{commit_reply, done_with_reply};
 use crate::hub::*;
 use crate::hub::crew_log::review_decided;
 use crate::sessions::crew_log::Decided;
@@ -220,7 +220,7 @@ impl Hub {
         let answered = !turn.unprompted && !read_review(turn.answer).1.is_empty();
         let filed = self.write(|st| file_turn(st, lead, turn));
         let review = !filed.is_empty() || answered;
-        let settled = self.write(|st| commit_reply(st, lead, turn, review));
+        let settled = self.write(|st| commit_reply(st, lead, turn, review) | done_with_reply(st, lead, turn));
         let stale = !turn.unprompted && self.write(|st| unanswered(st, lead, turn));
         if !filed.is_empty() || settled || stale {
             self.changed();
