@@ -294,6 +294,9 @@ impl Hub {
             let what = what.to_string();
             (i.state, i.done_at, i.finish, i.updated) = (if h.is_some() { "working" } else { "new" }.into(), None, None, crate::desk::hub::core::desk::secs(now));
             i.check = None;
+            if h.is_some() {
+                needs_copy_now(i);
+            }
             if let Some(c) = i.checks.last_mut() {
                 (c.back, c.back_by) = (what.clone(), "Cue".into());
             }
@@ -301,7 +304,11 @@ impl Hub {
             let whom = match &h {
                 Some(h) => {
                     let crew = if h.kind == "crew" { format!("For your teammate {}: ", h.name) } else { String::new() };
-                    fx.sends.push(crate::desk::hub::core::desk::kinded((h.to().to_string(), format!("{crew}Desk item #{id} ({title}) is open again: {what}. {then}, then say DONE: #{id}.\nIts fixes stay in #{id}; don't add new items for them.{more}")), crate::sessions::Kind::Route));
+                    let message = format!("{crew}Desk item #{id} ({title}) is open again: {what}. {then}, then say DONE: #{id}.\nIts fixes stay in #{id}; don't add new items for them.{more}");
+                    // Kept on it should it still wait for a copy (a branch in the project's own folder that's busy),
+                    // as a Send back's is: it goes with the copy, never dropped.
+                    fx.backs.push((id.to_string(), message.clone()));
+                    fx.sends.push(crate::desk::hub::core::desk::kinded((h.to().to_string(), message), crate::sessions::Kind::Route));
                     format!("sent back to {}", h.name)
                 }
                 None => "open again".to_string(),
@@ -315,6 +322,19 @@ impl Hub {
         });
         self.desk_done(fx);
     }
+}
+
+/// Landed item `i`, at work again with its holder (a failed full run, its work taken back out): its copy went as it
+/// landed, the slot most likely to the next item in line (#1957: #1953's desk-3 went to #1945, and with every copy in
+/// use the reopen put #1953 back in the queue, its message dropped, behind an old `after` nothing would clear). It gets
+/// a fresh copy now, past its Desk's count when every copy is in use, as Start now does (#653): main is broken till it's
+/// fixed. A kept copy of its (one it went on in past what landed) moves in as that copy. One that still has its copy keeps it.
+fn needs_copy_now(i: &mut crate::desk::DeskItem) {
+    if i.tree.is_some() {
+        return;
+    }
+    (i.after, i.tree_wait, i.no_copy_wait, i.copy_failed) = (None, false, true, false);
+    i.tree_wait_repo.clear();
 }
 
 /// Whether an item's work is on the main line, as it finishes (split from finish.rs).

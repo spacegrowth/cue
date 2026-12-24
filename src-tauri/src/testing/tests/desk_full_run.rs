@@ -323,6 +323,31 @@ fn a_failure_traced_to_an_items_commit_opens_that_item_again_and_leaves_the_othe
     assert_eq!(runner.asks().len(), 2, "not run again on the same commit");
 }
 
+#[test]
+fn an_item_reopened_by_a_failed_run_gets_a_copy_even_when_its_own_went_to_another_item() {
+    // #1957: #1953 landed, its copy went at once to the next item in line, and the failed run sent #1953 back with
+    // every copy in use: it was put back in the queue, its message dropped, and waited for good.
+    let w = World::new();
+    let (runner, dir, project, id, h, _) = in_cue_passed(&w);
+    let old = copy_of(&w, &project, "Header jumps");
+    let repo = item(&w, &project, "Header jumps")["tree"]["repo"].as_str().unwrap().to_string();
+    let at = lands(&w, &dir, &project, "Header jumps", &id, &h, "a.txt");
+    // Every copy taken since, its own among them (other items at work, as #1945 took desk-3).
+    let at_once = crate::desk::hub::answer::desk_lands(&project, &repo).at_once;
+    w.hub().desk_hold_copies(&repo, &(1..=at_once).collect::<Vec<_>>());
+    let n = sent_to(&w, &h).len();
+    runner.ends_with(failed(Some(Culprit { commit: at, subject: format!("Header jumps (#{id})") }), None));
+    looks(&w);
+    let it = item(&w, &project, "Header jumps");
+    assert_eq!(it["state"], "working", "at work again, not queued: {it}");
+    let copy = copy_of(&w, &project, "Header jumps");
+    assert!(copy.is_dir() && copy != old, "a fresh copy of its own, not the one another item holds now: {}", copy.display());
+    let held: Vec<String> = w.hub().read(|st| st.desk.items.iter().filter(|i| i.id != id).filter_map(|i| i.tree.as_ref().map(|t| t.path.clone())).collect());
+    assert!(!held.contains(&copy.to_string_lossy().to_string()), "no copy held twice: {held:?}");
+    let heard = sent_to(&w, &h)[n..].join("\n");
+    assert!(heard.contains(&format!("Desk item #{id} (Header jumps) is open again")) && heard.contains(&copy.to_string_lossy().to_string()), "told it's open again and where its copy is: {heard}");
+}
+
 /// A failed run whose tests were each traced to their own commit (#1381): `traced` is (commit, subject, what it broke).
 fn failed_each(traced: &[(&str, &str, &[&str])]) -> FullRunEnd {
     let culprits: Vec<Traced> = traced.iter().map(|(c, s, f)| Traced { commit: c.to_string(), subject: s.to_string(), failed: f.iter().map(|n| n.to_string()).collect() }).collect();
