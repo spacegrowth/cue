@@ -113,7 +113,9 @@ const LISTEN_CLICKS = [
   rule("[data-hfv-learn]", () => hfvLearnStart()),
   rule("[data-hfv-cancel]", () => hfvLearnCancel()),
   rule("[data-hfv-forget]", () => hfvForget()),
-  rule("[data-listen-open]", (lo) => setActive(null, lo.dataset.listenOpen)),
+  // The Reading bar's session name: that session in the view you're in (#1938): on the Desk, its chat in the Desk's
+  // middle; elsewhere, the Board's chat.
+  rule("[data-listen-open]", (lo) => (view === "desk" ? deskOpenChat(lo.dataset.listenOpen) : setActive(null, lo.dataset.listenOpen))),
   // A click in a reply being read out: it reads on from there.
   (t, e) => !t.closest("button, a, input") && !!listenFrom(e),
 ];
