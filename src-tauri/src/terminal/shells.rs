@@ -116,6 +116,11 @@ fn session_of(id: &str) -> String {
     format!("{SESSION}{}", id.strip_prefix(PREFIX).unwrap_or(id))
 }
 
+/// The shell whose tmux session is `session`, if it's one of Cue's shells.
+pub(crate) fn id_of(session: &str) -> Option<String> {
+    session.strip_prefix(SESSION).map(|n| format!("{PREFIX}{n}")).filter(|id| id_ok(id))
+}
+
 /// The shells in tmux this launch of Cue knows of (opened, or found by `list`): Cue's quitting doesn't end them.
 static KEPT: std::sync::Mutex<BTreeSet<String>> = std::sync::Mutex::new(BTreeSet::new());
 
@@ -249,8 +254,7 @@ fn listed(out: &str) -> Vec<(u64, String, String, String)> {
         .filter_map(|l| {
             let mut p = l.splitn(4, '|');
             let (created, name, tab, cwd) = (p.next()?.parse().ok()?, p.next()?, p.next().unwrap_or(""), p.next().unwrap_or(""));
-            let id = format!("{PREFIX}{}", name.strip_prefix(SESSION)?);
-            id_ok(&id).then(|| (created, id, name_read(tab), cwd.to_string()))
+            Some((created, id_of(name)?, name_read(tab), cwd.to_string()))
         })
         .collect()
 }

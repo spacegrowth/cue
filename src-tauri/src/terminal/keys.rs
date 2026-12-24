@@ -14,6 +14,8 @@ pub trait Keys: Send + Sync {
     fn press_enter(&self, o: &Origin) -> Result<(), String>;
     /// Esc, the key that stops a turn; where it was pressed.
     fn press_escape(&self, o: &Origin) -> Result<String, String>;
+    /// Number `n` (1 to 9) alone, no Enter: a dialog's choice.
+    fn press_number(&self, o: &Origin, n: usize) -> Result<(), String>;
     /// Is `text` still in its input box? None when its screen can't be read.
     fn text_in_box(&self, o: &Origin, text: &str) -> Option<bool>;
     /// Is its input box empty? None when its screen can't be read or shows no box.
@@ -36,6 +38,9 @@ impl Keys for Terminals {
     }
     fn press_escape(&self, o: &Origin) -> Result<String, String> {
         focus::press_escape(o)
+    }
+    fn press_number(&self, o: &Origin, n: usize) -> Result<(), String> {
+        focus::press_number(o, n)
     }
     fn text_in_box(&self, o: &Origin, text: &str) -> Option<bool> {
         focus::text_in_box(o, text)

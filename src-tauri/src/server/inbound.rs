@@ -8,7 +8,6 @@
 use crate::hub::{Hub, NewAsk, Reply};
 use crate::logs::transcript::{self, Sender};
 use crate::model::{AgentCmd, ClientMsg, Origin, TurnPart};
-use crate::terminal::focus;
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, oneshot};
 
@@ -97,7 +96,7 @@ pub fn told(r: std::io::Result<Result<String, String>>) -> Value {
 }
 
 fn go_to(hub: &Hub, id: &str) -> Result<String, String> {
-    focus::focus(&hub.get(id).ok_or("no such item")?.origin)
+    crate::terminal::go_to::go_to(hub, &hub.get(id).ok_or("no such item")?.origin)
 }
 
 /// The status line's report: the session's context window, the plan's limits, the session's cost.

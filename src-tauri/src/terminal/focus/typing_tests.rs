@@ -212,3 +212,22 @@ fn a_real_pane_back_at_a_shell_is_read_from_its_foreground_and_gets_nothing_type
     assert!(err.contains("not the agent: nothing typed"), "{err}");  // /bin/sh is bash on a Mac
     assert_eq!(gone, Some(true));
 }
+
+/// A dialog's choice (#1952): its number alone reaches the pane, with no Enter after it.
+#[test]
+fn a_number_pressed_in_a_real_pane_arrives_alone() {
+    if !tmux_installed() {
+        return;
+    }
+    let name = format!("cue-number-{}", std::process::id());
+    let pane = tmux_out(&["new-session", "-d", "-s", &name, "-x", "80", "-y", "10", "-P", "-F", "#{pane_id}", "/bin/sh -c 'stty raw -echo; echo ready; head -c 1 | od -An -tx1; sleep 30'"]).unwrap();
+    let o = Origin { tmux_pane: pane, ..Default::default() };
+    let shows = |what: &str| crate::clock::within(10_000, 25, || session_screen(&o).is_ok_and(|s| s.contains(what)));
+    let ready = shows("ready");
+    let pressed = super::press_number(&o, 2);
+    let came = shows("32");
+    run("tmux", &["kill-session", "-t", &format!("={name}")]);
+    assert!(ready && came, "\"2\" is what it read");
+    pressed.unwrap();
+    assert!(super::press_number(&o, 2).is_err(), "a pane that's gone says so");
+}

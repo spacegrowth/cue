@@ -34,6 +34,7 @@ pub enum Key {
     Typed(String),
     Enter,
     Escape,
+    Number(usize),
 }
 
 /// How a session's pane behaves, and what its screen shows.
@@ -43,6 +44,10 @@ pub struct Pane {
     /// Whether a typed message is seen still in its box (None: its screen can't be read).
     pub in_box: Option<bool>,
     pub dialog: Option<Dialog>,
+    /// A number pressed only moves the dialog's cursor to it; Enter picks it.
+    pub picks_at_enter: bool,
+    /// What a pick leaves on its screen: the next dialog, if any.
+    pub then: Option<Dialog>,
     pub gone: Option<bool>,
     /// Esc refused with this (the pane went between two keys).
     pub no_escape: Option<String>,
@@ -152,6 +157,9 @@ impl Keys for FakeTerminal {
     fn press_enter(&self, o: &Origin) -> Result<(), String> {
         self.lag();
         self.note(o, Key::Enter);
+        if self.of(o).picks_at_enter {
+            self.pane(&o.session_id, |p| p.dialog = p.then.take());
+        }
         if let Takes::AtEnter(n) = self.of(o).takes {
             if self.enters(&o.session_id) == n as usize {
                 self.pane(&o.session_id, |p| p.in_box = Some(false));
@@ -169,6 +177,16 @@ impl Keys for FakeTerminal {
         }
         self.note(o, Key::Escape);
         Ok(format!("fake pane {}", o.session_id))
+    }
+
+    fn press_number(&self, o: &Origin, n: usize) -> Result<(), String> {
+        self.lag();
+        self.note(o, Key::Number(n));
+        self.pane(&o.session_id, |p| match &mut p.dialog {
+            Some(d) if p.picks_at_enter => d.selected = n - 1,
+            _ => p.dialog = p.then.take(),
+        });
+        Ok(())
     }
 
     fn text_in_box(&self, o: &Origin, _text: &str) -> Option<bool> {

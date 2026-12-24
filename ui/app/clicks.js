@@ -71,6 +71,7 @@ const ITEM_ACTS = {
   commit: (it) => invoke("reply", { id: it.id, text: "Commit", images: [] }).then((r) => toast(`“Commit” ${r}`)).catch((e) => toast(`Couldn't send: ${e}`)),
   continue: (it) => invoke("reply", { id: it.id, text: "continue", images: [] }).then((r) => toast(`“continue” ${r}`)).catch((e) => toast(`Couldn't send: ${e}`)),
   go: (it) => goTo(it),
+  "choose-option": (it, el) => invoke("choose_option", { id: it.id, n: +el.dataset.n }).catch((e) => toast(`Couldn't answer it: ${e}`)),
   dismiss: (it) => { cleared.add(it.id); return invoke("dismiss", { id: it.id }); },
   menu: (it) => { menuFor = menuFor === it.id ? null : it.id; renderMain(); },
   redirect: (it) => { redirectFor = it.id; renderMain(); document.querySelector(`[data-text="${CSS.escape(it.id)}"]`)?.focus(); },
@@ -85,7 +86,7 @@ function clickAct(t) {
   const it = el?.dataset.id ? findItem(el.dataset.id) : null;
   if (!act || !it) return false;
   if (it.status === "pending" && act !== "dismiss" && act !== "back") active = { id: it.id, sid: it.session_id };
-  if (Object.hasOwn(ITEM_ACTS, act)) ITEM_ACTS[act](it);
+  if (Object.hasOwn(ITEM_ACTS, act)) ITEM_ACTS[act](it, el);
   return true;
 }
 

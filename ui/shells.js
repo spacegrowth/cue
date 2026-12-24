@@ -219,6 +219,7 @@ function onShellOutput(p) {
  *  SHORTCUT: ✓ only, never ✗: Cue sees the foreground process come and go, not its exit code. A ✗ needs
  *  the shell to say it (an OSC 133 mark from your prompt, as some terminals' shell integration has). */
 function onShellEvent(p) {
+  if (p.show) return showShellTab(p.id);
   const sh = shellOf(p.id);
   if (!sh) return;
   if (sh.busy && !p.busy && !pipSeen()) pipDone = true;
@@ -227,6 +228,16 @@ function onShellEvent(p) {
   drawShellTabs();
   peekHint();
   markShells();
+}
+
+/** "Open in its terminal" for a session running in shell `id` (terminal/go_to.rs): the Terminal view, on its tab, and
+ *  Cue's window in front when another was (the notch). A tab not here yet is one still running in tmux. */
+function showShellTab(id) {
+  ensurePip();
+  if (!shellOf(id)) addShell({ id, kept: true });
+  if (view !== "terminal") toggleShellView();
+  showShell(id);
+  if (!document.hasFocus()) invoke("mini_open_in_cue", {}).catch(() => {});
 }
 
 /** Tab `id` on show (`focus`: the keyboard into it, when the terminal is out). */

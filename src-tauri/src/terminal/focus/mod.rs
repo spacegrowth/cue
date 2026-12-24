@@ -25,7 +25,7 @@ pub use tmux::{tmux_bin, tmux_installed, TMUX_SESSION};
 #[cfg(test)]
 pub(crate) use tmux::tmux_screen;
 pub(crate) use tmux::pane_is_cues;
-pub use typing::{press_enter, press_escape, type_into};
+pub use typing::{press_enter, press_escape, press_number, type_into};
 
 use crate::model::Origin;
 
@@ -68,20 +68,36 @@ pub fn focus(o: &Origin) -> Result<String, String> {
     apps::by_tty(&o.tty).or_else(|_| apps::activate_app(&o.term_program))
 }
 
-/// A tmux pane, selected, in the terminal tab whose client shows it.
-fn focus_tmux(pane: &str) -> Result<String, String> {
+/// `pane` made the one its tmux session shows.
+pub(crate) fn select_pane(pane: &str) {
     exec::run("tmux", &["select-window", "-t", pane]);
     exec::run("tmux", &["select-pane", "-t", pane]);
-    let ask = |fmt: &str| tmux::tmux_out(&["display-message", "-p", "-t", pane, fmt]).unwrap_or_default();
-    let client = ask("#{client_tty}");
-    if !client.is_empty() {
-        return apps::by_tty(&client).map(|d| format!("tmux pane {pane} via {d}"));
+}
+
+/// The tmux session `pane` is in; None when it's gone.
+pub(crate) fn session_of_pane(pane: &str) -> Option<String> {
+    tmux::tmux_out(&["display-message", "-p", "-t", pane, "#{session_name}"]).filter(|s| !s.is_empty())
+}
+
+/// A tmux pane, selected, in the terminal tab whose client shows it.
+fn focus_tmux(pane: &str) -> Result<String, String> {
+    let name = session_of_pane(pane).ok_or(format!("tmux pane {pane} is gone"))?;
+    select_pane(pane);
+    // Every terminal showing this tmux session, the one used last first: the first Cue can bring forward.
+    let clients = tmux::tmux_out(&["list-clients", "-t", &format!("={name}"), "-F", "#{client_activity}|#{client_tty}"]).unwrap_or_default();
+    let mut clients: Vec<(u64, &str)> = clients.lines().filter_map(|l| l.split_once('|')).map(|(at, tty)| (at.parse().unwrap_or(0), tty)).collect();
+    clients.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+    let mut why = None;
+    for (_, tty) in clients {
+        match apps::by_tty(tty) {
+            Ok(d) => return Ok(format!("tmux pane {pane} via {d}")),
+            Err(e) => why = why.or(Some(e)),
+        }
+    }
+    if let Some(e) = why {
+        return Err(format!("tmux pane {pane} (session \"{name}\") is open in a window Cue can't bring forward: {e}"));
     }
     // No window shows this tmux session (it's detached): open one attached to it.
-    let name = ask("#{session_name}");
-    if name.is_empty() {
-        return Err(format!("tmux pane {pane} is gone"));
-    }
     apps::attach_in_new_window(&name).map(|app| format!("tmux session \"{name}\" (wasn't open in any window; opened it in {app})"))
 }
 

@@ -106,24 +106,37 @@ fn enter_after(o: &Origin, text: &str, typed: bool, gone: String, where_: String
 
 /// Esc, the key that interrupts Claude Code and Codex mid-turn.
 pub fn press_escape(o: &Origin) -> Result<String, String> {
+    // Terminal.app only takes whole lines from scripts, never a bare key.
+    press_key(o, "Escape", "(ASCII character 27)", "\x1b").unwrap_or_else(|| Err("Cue can't press Esc in Terminal.app: use Go to tab and press Esc there".into()))
+}
+
+/// Number `n` alone, the key that picks a dialog's choice.
+pub fn press_number(o: &Origin, n: usize) -> Result<(), String> {
+    let key = n.to_string();
+    press_key(o, &key, &format!("\"{key}\""), &key).unwrap_or_else(|| Err("Cue can't press a key in this terminal: answer it there".into())).map(|_| ())
+}
+
+/// One key, with no Enter: as tmux names it, as AppleScript says it, and as the characters it sends. Where it was
+/// pressed; None for a terminal that takes no bare key.
+fn press_key(o: &Origin, tmux: &str, script: &str, sends: &str) -> Option<Result<String, String>> {
+    let pressed = |ok: bool, place: String, gone: &str| Some(if ok { Ok(place) } else { Err(gone.to_string()) });
     if !o.tmux_pane.is_empty() {
-        return if tmux_for(o, &["send-keys", "-t", &o.tmux_pane, "Escape"]) { Ok(format!("tmux pane {}", o.tmux_pane)) } else { Err("tmux pane is gone".into()) };
+        return pressed(tmux_for(o, &["send-keys", "-t", &o.tmux_pane, tmux]), format!("tmux pane {}", o.tmux_pane), "tmux pane is gone");
     }
     if let Some(pred) = iterm_predicate(o) {
-        return match iterm_session_do(o, &pred, "tell s to write text (ASCII character 27) newline NO")? {
-            true => Ok("iTerm session".into()),
-            false => Err("that iTerm session is gone (its tab was closed?)".into()),
-        };
+        return Some(match iterm_session_do(o, &pred, &format!("tell s to write text {script} newline NO")) {
+            Ok(true) => Ok("iTerm session".into()),
+            Ok(false) => Err("that iTerm session is gone (its tab was closed?)".into()),
+            Err(e) => Err(e),
+        });
     }
     if !o.wezterm_pane.is_empty() {
-        return if run("wezterm", &["cli", "send-text", "--no-paste", "--pane-id", &o.wezterm_pane, "\x1b"]) { Ok(format!("WezTerm pane {}", o.wezterm_pane)) } else { Err("WezTerm pane is gone".into()) };
+        return pressed(run("wezterm", &["cli", "send-text", "--no-paste", "--pane-id", &o.wezterm_pane, sends]), format!("WezTerm pane {}", o.wezterm_pane), "WezTerm pane is gone");
     }
     if !o.kitty_window_id.is_empty() {
-        let m = format!("id:{}", o.kitty_window_id);
-        return if kitty(o, &["send-text", "--match", &m, "\x1b"]) { Ok(format!("kitty window {}", o.kitty_window_id)) } else { Err("kitty refused".into()) };
+        return pressed(kitty(o, &["send-text", "--match", &format!("id:{}", o.kitty_window_id), sends]), format!("kitty window {}", o.kitty_window_id), "kitty refused");
     }
-    // Terminal.app only takes whole lines from scripts, never a bare key.
-    Err("Cue can't press Esc in Terminal.app: use Go to tab and press Esc there".into())
+    None
 }
 
 /// One bare Enter: submits a typed reply, and is the retry when one didn't submit.

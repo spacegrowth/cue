@@ -15,7 +15,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 
 | What | Count |
 |---|---|
-| `#[tauri::command]` | 232 (3 sync) |
+| `#[tauri::command]` | 233 (3 sync) |
 | Lock declarations (static or field) | 166 |
 | Lock acquisitions | 408 |
 | Lock-graph edges | 81 |
@@ -44,6 +44,7 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `session_commands` | async | `ipc/chat.rs::session_commands` | ipc::with_hub |
 | `models_list` | async | `ipc/chat.rs::models_list` | ipc::blocking |
 | `focus_session` | async | `ipc/chat.rs::focus_session` | ipc::with_hub |
+| `choose_option` | async | `ipc/chat.rs::choose_option` | ipc::with_hub |
 | `cancel_send` | async | `ipc/chat.rs::cancel_send` | ipc::with_hub |
 | `send_to_session` | async | `ipc/chat.rs::send_to_session` | ipc::with_hub |
 | `send_queued_now` | async | `ipc/chat.rs::send_queued_now` | ipc::with_hub |
@@ -1913,9 +1914,9 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `terminal/dictation.rs::start` | (program computed) | 1 |
 | `terminal/focus/agents.rs::agents_installed` | (program computed) | 1 |
 | `terminal/focus/apps.rs::activate_app` | open | 1 |
-| `terminal/focus/exec.rs::app_running` | pgrep | 1 |
+| `terminal/focus/exec.rs::app_running` | (program computed) | 1 |
 | `terminal/focus/exec.rs::run` | (program computed) | 1 |
-| `terminal/focus/exec.rs::run_osascript` | osascript | 1 |
+| `terminal/focus/exec.rs::run_osascript` | (program computed) | 1 |
 | `terminal/focus/tmux.rs::foreground` | (program computed) | 1 |
 | `terminal/focus/tmux.rs::tmux_out` | (program computed) | 1 |
 | `terminal/focus/tmux.rs::tmux_screen` | (program computed) | 1 |

@@ -273,11 +273,12 @@ function whyLine(it) {
   const why = askWhy(it);
   return why ? `<div class="why"${why.includes("\n") ? "" : " data-cut"}>Why: ${esc(firstLine(why))}</div>` : "";
 }
-/** A dialog Cue read off the session's screen (a terminal card): what it says, and its choices (answered in its terminal). */
+/** A dialog Cue read off the session's screen (a terminal card): what it says, and its choices,
+ *  each a button that presses its number there (terminal/choose.rs, #1952). One picked: none takes a click till it's in. */
 function dialogHtml(it) {
-  const d = it.tool_input?.dialog;
+  const d = it.tool_input?.dialog, on = it.tool_input?.choosing || 0;
   if (!d?.options?.length) return "";
-  return `${d.detail ? `<div class="qtext">${linkify(esc(d.detail), sessBase(it.session_id))}</div>` : ""}<div class="qtext">${d.options.map((o, n) => `${n + 1} · ${esc(o)}`).join("<br>")}</div>`;
+  return `${d.detail ? `<div class="qtext">${linkify(esc(d.detail), sessBase(it.session_id))}</div>` : ""}<div class="opts">${d.options.map((o, n) => `<button class="opt ${on === n + 1 ? "on" : ""}" data-act="choose-option" data-id="${esc(it.id)}" data-n="${n + 1}"${on ? " disabled" : ""}>${n + 1} · ${esc(o)}</button>`).join("")}</div>`;
 }
 function decisionButtons(it, denyLabel = "Deny") {
   if (inTerminal(it) && it.tool_input?.dialog?.options?.length) return `${dialogHtml(it)}<div class="row-btns"><span class="dim">Or answer it in its terminal.</span><span class="grow"></span><button class="btn" data-act="go" data-id="${esc(it.id)}">${openInLabel(sessionOf(it.session_id))}</button></div>`;

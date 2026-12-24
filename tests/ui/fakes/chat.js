@@ -100,6 +100,8 @@ CueBridge.area("chat", (w) => {
     session_command: ({ action }) => `Sent /${action}`,
     session_commands: () => ({ list: menu(), reading: false }),
     models_list: () => ({ models: ["default", "opus", "sonnet", "haiku"].map((value) => ({ value, label: value })), reading: false }),
+    // A terminal dialog's choice, picked on its card (terminal/choose.rs).
+    choose_option: ({ id, n }) => { const d = w.state.items.find((x) => x.id === id)?.tool_input?.dialog; const chose = `chose “${d?.options[n - 1]}”`; w.answer(id, chose, { idle: true }); return chose; },
     focus_session: () => "iTerm session",
     focus_session_id: () => "iTerm session",
     focus_live: () => "iTerm session",

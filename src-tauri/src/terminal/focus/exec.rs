@@ -112,7 +112,7 @@ pub(super) fn osa(s: &str) -> String {
 }
 
 pub(super) fn run_osascript(script: &str) -> Result<String, String> {
-    let out = capped(Command::new("osascript").arg("-e").arg(script), 2 * CAP).map_err(|e| e.to_string())?;
+    let out = capped(Command::new(bin("osascript")).arg("-e").arg(script), 2 * CAP).map_err(|e| e.to_string())?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
     } else {
@@ -121,7 +121,7 @@ pub(super) fn run_osascript(script: &str) -> Result<String, String> {
 }
 
 pub(super) fn app_running(name: &str) -> bool {
-    Command::new("pgrep").arg("-xq").arg(name).status().map(|s| s.success()).unwrap_or(false)
+    Command::new(bin("pgrep")).arg("-xq").arg(name).status().map(|s| s.success()).unwrap_or(false)
 }
 
 #[cfg(test)]

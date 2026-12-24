@@ -8,7 +8,7 @@ use crate::logs::transcript;
 use crate::logs::steps;
 use crate::logs::live;
 use crate::logs::archive;
-use crate::terminal::focus;
+use crate::terminal::go_to::go_to;
 use crate::hub::Hub;
 pub(crate) use crate::hub::{codex_sessions_dir, pi_sessions_dir, steps_path};
 use std::sync::Arc;
@@ -192,7 +192,13 @@ pub(crate) async fn models_list(fresh: bool, machine: Option<String>, agent: Opt
 /// macOS's Automation consent dialog the first time.
 #[tauri::command]
 pub(crate) async fn focus_session(hub: State<'_, Arc<Hub>>, id: String) -> Result<String, String> {
-    with_hub(&hub, move |h| focus::focus(&h.get(&id).ok_or("no such item")?.origin)).await?
+    with_hub(&hub, move |h| go_to(h, &h.get(&id).ok_or("no such item")?.origin)).await?
+}
+
+/// A choice of the dialog in a session's terminal, picked on its card `id` (`n` from 1): its number pressed there.
+#[tauri::command]
+pub(crate) async fn choose_option(hub: State<'_, Arc<Hub>>, id: String, n: usize) -> Result<String, String> {
+    with_hub(&hub, move |h| crate::terminal::choose::choose(h, &id, n)).await?
 }
 
 /// Cancel on your message still on its way to session `session_id` (#1790): Cue stops trying and it leaves the chat;
@@ -595,7 +601,7 @@ pub(crate) async fn session_log_page(session_id: String, before_ms: u64, limit: 
 /// "Go to tab" in the Sessions view: also for a session Cue hasn't heard from (quiet, or Pi that only connected).
 #[tauri::command]
 pub(crate) async fn focus_live(hub: State<'_, Arc<Hub>>, session_id: String) -> Result<String, String> {
-    with_hub(&hub, move |h| focus::focus(&h.live_origin(&session_id).ok_or("that session is gone")?)).await?
+    with_hub(&hub, move |h| go_to(h, &h.live_origin(&session_id).ok_or("that session is gone")?)).await?
 }
 
 /// "By the way": a side question about a Claude Code, Pi or Codex session, answered in a panel in Cue. The session
@@ -608,7 +614,7 @@ pub(crate) async fn btw(hub: State<'_, Arc<Hub>>, session_id: String, question: 
 /// "Go to tab" for a session that has no card (a working one).
 #[tauri::command]
 pub(crate) async fn focus_session_id(hub: State<'_, Arc<Hub>>, session_id: String) -> Result<String, String> {
-    with_hub(&hub, move |h| focus::focus(&h.session_origin(&session_id).ok_or("that session is gone")?)).await?
+    with_hub(&hub, move |h| go_to(h, &h.session_origin(&session_id).ok_or("that session is gone")?)).await?
 }
 
 #[cfg(test)]

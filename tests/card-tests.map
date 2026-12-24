@@ -162,6 +162,8 @@ ui/read.js                           window reader read-edit file-view handoff-b
 ui/read_edit.js                      window reader read-edit screens
 ui/page_look.js                      window page-look text-size screens
 ui/diff.js                           window diff-colours screens
+# Cue's own terminal: its tabs, the button and ⌘J, and Open in its terminal (#1952)
+ui/shells.js                         window open-in-terminal shells-size nav-order typing mini screens
 ui/diff_overlay.js                   window diff-colours screens
 ui/styles/diff.css                   window diff-colours screens
 ui/inbox/**                          window inbox inbox-desk header-by-view go-back
@@ -313,6 +315,9 @@ src-tauri/src/sessions/cue_said.rs             rust sessions desk_checking_reply
 src-tauri/src/terminal/**                    rust typing typing_edges typing_failures redraw
 # the window's calls for the terminal, the mic and reading aloud: thin, each into terminal/ (its own tests run)
 src-tauri/src/ipc/terminal.rs                rust terminal::dictation:: typing
+# the chat's window calls and the socket's messages: thin, each into the hub (sending, stopping, answering, going to a tab)
+src-tauri/src/ipc/chat.rs                    rust terminal::go_to:: typing typing_edges typing_failures sessions send_rules send_cancel parity_chat
+src-tauri/src/server/inbound.rs              rust server:: terminal::go_to:: typing typing_edges typing_failures sessions hosted parity_chat parity_asks
 src-tauri/src/machines/**                      rust machines machine_stream
 src-tauri/src/notify/**                        rust notifications
 src-tauri/src/uploads.rs                       rust uploads
