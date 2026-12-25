@@ -3,8 +3,7 @@
 //! remote-tracking refs, so every commit when it has none) is read whole, its message, who made it and every line it
 //! adds, for the project's words never committed (config `project.never`) and your own names (config `owner.names`).
 //! Anything found refuses the push, naming each find: its commit, and the file and line, or its message or author.
-
-use crate::desk::hub::landing::git::git_said;
+//! The log is read as git writes it, however big (push_scan.rs), for as long as one step of the Desk's checks may run.
 
 /// One find: the commit (short), where in it ("commit message", "commit author", "path line 12", "the name path"),
 /// and the word.
@@ -64,59 +63,77 @@ pub(crate) fn hits(machine: &str, dir: &str, remote: &str, src: &str, words: &[S
     hits_past(machine, dir, remote, &[], src, words)
 }
 
-/// `hits`, leaving out the commits `past` (refs or commits) holds too.
+/// `hits`, leaving out the commits `past` (refs or commits) holds too. Read as git writes it, commit by commit
+/// (push_scan.rs, #1976): every line of every commit, however big, within one step's time of the Desk's checks.
 fn hits_past(machine: &str, dir: &str, remote: &str, past: &[&str], src: &str, words: &[String]) -> Result<Vec<Hit>, String> {
     let not = format!("--remotes={remote}");
     // One record per commit: NUL, the commit, who wrote and committed it, its message, then its diff (merges: only
     // the lines that differ from every parent, what the merge itself wrote).
-    let log = git_said(
-        machine,
-        dir,
-        &[],
-        &["log", "-p", "--cc", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--format=%x00%H%x01%an <%ae>%n%cn <%ce>%x01%B%x01", src, "--not", not.as_str()]
-            .into_iter()
-            .chain(past.iter().copied())
-            .chain(["--"])
-            .collect::<Vec<&str>>(),
-    )?;
-    Ok(hits_in(&log, words))
+    let args: Vec<&str> = ["log", "-p", "--cc", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--format=%x00%H%x01%an <%ae>%n%cn <%ce>%x01%B%x01", src, "--not", not.as_str()]
+        .into_iter()
+        .chain(past.iter().copied())
+        .chain(["--"])
+        .collect();
+    let low = lowered(words);
+    let mut out = vec![];
+    crate::desk::hub::landing::push_scan::each_record(machine, dir, &args, crate::desk::lands::step_cap(), &mut |rec| record_hits(rec, &low, &mut out))?;
+    Ok(out)
+}
+
+/// Each of `words` kept with its lower case, blank ones left out.
+fn lowered(words: &[String]) -> Vec<(String, String)> {
+    words.iter().filter(|w| !w.trim().is_empty()).map(|w| (w.clone(), w.to_lowercase())).collect()
 }
 
 /// Each of `words` in `text`, any case, as the word is kept.
 pub(crate) fn found_in(text: &str, words: &[String]) -> Vec<String> {
+    found_low(text, &lowered(words))
+}
+
+/// `found_in` for words already lowered (`lowered`).
+fn found_low(text: &str, words: &[(String, String)]) -> Vec<String> {
     let low = text.to_lowercase();
-    words.iter().filter(|w| !w.trim().is_empty() && low.contains(&w.to_lowercase())).cloned().collect()
+    words.iter().filter(|(_, l)| low.contains(l.as_str())).map(|(w, _)| w.clone()).collect()
 }
 
 /// The finds in `log` (as `hits` asks git for it), commit by commit, in the order git gave them.
+#[cfg(test)]
 pub(crate) fn hits_in(log: &str, words: &[String]) -> Vec<Hit> {
-    let find = |text: &str| found_in(text, words);
+    let low = lowered(words);
     let mut out = vec![];
-    for rec in log.split('\0').filter(|r| !r.trim().is_empty()) {
-        let mut parts = rec.splitn(4, '\u{1}');
-        let (Some(sha), Some(who), Some(message)) = (parts.next(), parts.next(), parts.next()) else { continue };
-        let diff = parts.next().unwrap_or("");
-        let commit: String = sha.trim().chars().take(7).collect();
-        let mut add = |place: String, word: String| out.push(Hit { commit: commit.clone(), place, word });
-        for w in find(message) {
-            add("commit message".into(), w);
-        }
-        for w in find(who) {
-            add("commit author".into(), w);
-        }
-        for (place, text) in added_lines(diff) {
-            for w in find(&text) {
-                add(place.clone(), w);
-            }
-        }
+    for rec in log.split('\0') {
+        record_hits(rec, &low, &mut out);
     }
     out
 }
 
-/// Each added line in `diff` (plain or combined, -U0) with where it is ("path line N"), and each new file's name
-/// ("the name path").
-fn added_lines(diff: &str) -> Vec<(String, String)> {
-    let mut out = vec![];
+/// The finds in one commit's record (its sha, who, message and diff, split by \x01), added to `out`.
+fn record_hits(rec: &str, words: &[(String, String)], out: &mut Vec<Hit>) {
+    if rec.trim().is_empty() {
+        return;
+    }
+    let find = |text: &str| found_low(text, words);
+    let mut parts = rec.splitn(4, '\u{1}');
+    let (Some(sha), Some(who), Some(message)) = (parts.next(), parts.next(), parts.next()) else { return };
+    let diff = parts.next().unwrap_or("");
+    let commit: String = sha.trim().chars().take(7).collect();
+    let mut add = |place: String, word: String| out.push(Hit { commit: commit.clone(), place, word });
+    for w in find(message) {
+        add("commit message".into(), w);
+    }
+    for w in find(who) {
+        add("commit author".into(), w);
+    }
+    added_lines(diff, &mut |place, text| {
+        for w in find(text) {
+            add(place(), w);
+        }
+    });
+}
+
+/// Each added line in `diff` (plain or combined, -U0) given to `each` with where it is ("path line N", made only
+/// when asked for), and each new file's name ("the name path").
+fn added_lines(diff: &str, each: &mut dyn FnMut(&dyn Fn() -> String, &str)) {
     let (mut file, mut fresh, mut in_hunk) = (String::new(), false, false);
     // Parents of a combined diff's hunk (one for a plain diff), and the next line's number in the new file.
     let (mut cols, mut line) = (1usize, 0u64);
@@ -131,7 +148,7 @@ fn added_lines(diff: &str) -> Vec<(String, String)> {
             } else if let Some(path) = l.strip_prefix("+++ ") {
                 file = path.strip_prefix("b/").unwrap_or(path).to_string();
                 if fresh && path != "/dev/null" {
-                    out.push((format!("the name {file}"), file.clone()));
+                    each(&|| format!("the name {file}"), &file);
                 }
             } else if l.starts_with("@@") {
                 (in_hunk, cols, line) = hunk(l);
@@ -150,11 +167,10 @@ fn added_lines(diff: &str) -> Vec<(String, String)> {
             continue;
         }
         if mark.contains('+') {
-            out.push((format!("{file} line {line}"), text.to_string()));
+            each(&|| format!("{file} line {line}"), text);
         }
         line += 1;
     }
-    out
 }
 
 /// A hunk header ("@@ -1,2 +3,4 @@", "@@@ -1 -2 +3,4 @@@"): in a hunk, its parents, and its first line in the new

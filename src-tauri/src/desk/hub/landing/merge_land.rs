@@ -22,9 +22,13 @@ impl Hub {
         }
         let ml = item_tip(&t.repo, &t.path, base, work, &it.title, id);
         let Some(tip) = ml else { return Err(self.land_wait(id, "git couldn't make its commit")) };
-        if let Some((w, at)) = word_in_history(&t.repo, base, &tip, words) {
-            self.finish_ask(id, "word", &format!("Not landed: \"{w}\" is in {at}"), "");
-            return Err(Landed::Done);
+        match word_in_history(&t.repo, base, &tip, words) {
+            Ok(None) => {}
+            Ok(Some((w, at))) => {
+                self.finish_ask(id, "word", &format!("Not landed: \"{w}\" is in {at}"), "");
+                return Err(Landed::Done);
+            }
+            Err(e) => return Err(self.land_wait(id, &format!("git couldn't read its commits to check them: {e}"))),
         }
         Ok(Some(tip))
     }
@@ -54,15 +58,17 @@ pub(crate) fn land_commit(repo: &str, merged: &str, main: &str, tip: Option<&str
 
 /// The first of `words` in the item's own commits from `base` to `tip` that a merge would put on the main line: in
 /// a message or a name on them, or in a line one of them adds (a word added then taken out again still lands, in
-/// its history). The word, and where.
-pub(crate) fn word_in_history(repo: &str, base: &str, tip: &str, words: &[String]) -> Option<(String, String)> {
+/// its history). The word, and where; or why its commits couldn't be read whole (push_scan.rs: never cut short, #1976).
+pub(crate) fn word_in_history(repo: &str, base: &str, tip: &str, words: &[String]) -> Result<Option<(String, String)>, String> {
     let range = format!("{base}..{tip}");
-    let said = git("", repo, &[], &["log", "--format=%an%n%ae%n%cn%n%ce%n%B", &range]).unwrap_or_default().to_lowercase();
+    let limit = crate::desk::lands::step_cap();
+    let read = |args: &[&str]| crate::desk::hub::landing::push_scan::read_whole(repo, args, limit);
+    let said = read(&["log", "--format=%an%n%ae%n%cn%n%ce%n%B", &range])?.to_lowercase();
     if let Some(w) = words.iter().filter(|w| !w.trim().is_empty()).find(|w| said.contains(&w.to_lowercase())) {
-        return Some((w.clone(), "one of its commits' messages or names".into()));
+        return Ok(Some((w.clone(), "one of its commits' messages or names".into())));
     }
-    let diffs = git("", repo, &[], &["log", "-p", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--format=", &range]).unwrap_or_default();
-    word_in(&diffs, words)
+    let diffs = read(&["log", "-p", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--format=", &range])?;
+    Ok(word_in(&diffs, words))
 }
 
 fn commit(repo: &str, tree: &str, parent: &str, message: &str) -> Option<String> {

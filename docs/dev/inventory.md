@@ -19,8 +19,8 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock declarations (static or field) | 166 |
 | Lock acquisitions | 408 |
 | Lock-graph edges | 81 |
-| Spawn sites | 111 |
-| External calls: fs / db / process / notify / login / socket | 784 / 568 / 90 / 4 / 1 / 5 |
+| Spawn sites | 114 |
+| External calls: fs / db / process / notify / login / socket | 784 / 568 / 91 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -551,6 +551,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/core/time_left.rs::refresh` | thread::spawn | 1 |
 | `desk/hub/landing/full_run_script.rs::ScriptRunner::start` | thread::spawn | 1 |
 | `desk/hub/landing/lands_on.rs::run_at` | thread::spawn | 1 |
+| `desk/hub/landing/push_scan.rs::run` | thread::spawn | 3 |
 | `desk/hub/landing/remote_setup.rs::ensure` | thread::spawn | 1 |
 | `desk/look.rs::github` | thread::spawn | 2 |
 | `extensions.rs::run_program` | thread::spawn | 1 |
@@ -1845,7 +1846,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `uploads.rs::save` | db::private_dir | 1 |
 | `uploads.rs::save_kept` | db::private_dir | 1 |
 
-### process (90)
+### process (91)
 
 | In | Call | Times |
 |---|---|---|
@@ -1865,6 +1866,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/lands_on.rs::run_at` | /bin/sh | 1 |
 | `desk/hub/landing/pr.rs::Hub::gh` | (program computed) | 1 |
 | `desk/hub/landing/pr.rs::Hub::net_git` | (program computed) | 1 |
+| `desk/hub/landing/push_scan.rs::each_record` | (program computed) | 1 |
 | `desk/hub/landing/remote_item.rs::Hub::fetch_from_machine` | (program computed) | 1 |
 | `desk/lands.rs::onto_ok` | git | 1 |
 | `desk/lands.rs::run_steps_env` | (program computed) | 1 |

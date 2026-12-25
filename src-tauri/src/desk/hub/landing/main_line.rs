@@ -92,7 +92,7 @@ fn merge_into(project: &str, main: &str, onto: &str, sha: &str, branch: &str, wh
         return Err(("clash", format!("Its work clashes with {onto} in {}: {where_}, merge {onto} into {branch}, settle the clash there, and say DONE again", files.join(", "))));
     }
     let tree = out.lines().next().unwrap_or("").trim().to_string();
-    let diff = git("", &main, &[], &["diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", &onto, &tree]).ok_or(("conflict", format!("Not merged: git couldn't read the merge of {branch}")))?;
+    let diff = crate::desk::hub::landing::push_scan::diff_whole(&main, &onto, &tree).map_err(|e| ("conflict", format!("Not merged: git couldn't read the merge of {branch}: {e}")))?;
     let words = crate::desk::hub::landing::push_check::words_for(project);
     if let Some((w, at)) = word_in(&diff, &words) {
         return Err(("word", format!("Not merged: \"{w}\" is in {at}")));

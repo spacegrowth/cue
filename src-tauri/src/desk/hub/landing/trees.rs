@@ -621,7 +621,7 @@ impl Hub {
                 self.finish_landed(id, &ItemTree { landed_work: work.to_string(), ..t.clone() }, &short);
                 return Landed::Done;
             }
-            let diff =git("", &t.repo, &[], &["diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", &main, &merged]).unwrap_or_default();
+            let diff = match crate::desk::hub::landing::push_scan::diff_whole(&t.repo, &main, &merged) { Ok(d) => d, Err(e) => return self.land_wait(id, &format!("git couldn't read its work to check it: {e}")) };
             if let Some((w, at)) = word_in(&diff, words) {
                 self.finish_ask(id, "word", &format!("Not landed: \"{w}\" is in {at}"), "");
                 return Landed::Done;

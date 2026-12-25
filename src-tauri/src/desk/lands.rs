@@ -351,7 +351,7 @@ impl Drop for CapsFor {
     }
 }
 
-fn step_cap() -> std::time::Duration {
+pub(crate) fn step_cap() -> std::time::Duration {
     #[cfg(test)]
     if let Some(cap) = TEST_STEP_CAP.with(|c| c.get()) {
         return cap;
@@ -368,7 +368,7 @@ fn total_cap() -> std::time::Duration {
 }
 
 /// "15 minutes", "2s": how long a cap is, in words.
-fn cap_words(cap: std::time::Duration) -> String {
+pub(crate) fn cap_words(cap: std::time::Duration) -> String {
     match cap.as_secs() {
         s if s >= 60 && s % 60 == 0 => format!("{} minute{}", s / 60, if s == 60 { "" } else { "s" }),
         s if s > 0 && cap.subsec_millis() == 0 => format!("{s}s"),

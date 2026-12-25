@@ -48,6 +48,7 @@ pub(crate) mod disk;
 pub(crate) mod disk_landed;
 pub(crate) mod disk_own;
 pub(crate) mod push_check;
+pub(crate) mod push_scan;
 pub(crate) mod push_main;
 pub(crate) mod in_place;
 pub(crate) mod line_folder;

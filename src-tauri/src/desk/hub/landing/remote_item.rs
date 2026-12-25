@@ -485,7 +485,11 @@ impl Hub {
         let project = self.read(|st| st.desk.project_of(&it.project).to_string());
         // Routed to another repository (#1182): its words too, as its landing here checks them.
         let words = crate::desk::hub::landing::other_repo::never_words(&project, it);
-        if let Err(e) = crate::desk::hub::landing::push_check::own_allowed_words(m, dir, &words, there, &base_there(r, there), &format!("refs/heads/{branch}")) {
+        // As long as one step of its Desk's checks may run (Limits, #1976).
+        let caps = crate::desk::lands::caps_for(&it.project);
+        let checked = crate::desk::hub::landing::push_check::own_allowed_words(m, dir, &words, there, &base_there(r, there), &format!("refs/heads/{branch}"));
+        drop(caps);
+        if let Err(e) = checked {
             self.remote_back(it, &format!("{e}. Every commit of its own on {branch} there lands, so take each out of the branch's history (amend or rebase it, not a new commit on top; set user.name and user.email there for an author) and say DONE again"));
             return false;
         }
@@ -734,6 +738,7 @@ impl Hub {
             return;
         }
         let project = self.read(|st| st.desk.project_of(&it.project).to_string());
+        let _caps = crate::desk::lands::caps_for(&it.project);
         if let Err(e) = crate::desk::hub::landing::push_check::own_allowed(m, dir, &project, &there, &base_there(&r, &there), &format!("refs/heads/{branch}")) {
             eprintln!("cue: desk: #{id} not fetched at a stop: {e}");
             return;
