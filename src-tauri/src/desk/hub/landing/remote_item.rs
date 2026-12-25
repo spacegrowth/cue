@@ -601,6 +601,8 @@ impl Hub {
         if std::path::Path::new(&path).exists() {
             take_away(repo, &path);
         }
+        // A kept copy of it set aside here still holding its branch lets go first (#1989): its work stays in it.
+        crate::desk::hub::landing::went_on::free_from_kept(repo, &branch);
         git_said("", repo, &[], &["worktree", "add", "-q", "-B", &branch, &path, sha])?;
         // In Cue's own source, its work is checked here before the landing line, as an item worked here is (#1434).
         let card_tests = crate::desk::hub::lead::checks::builds_this_cue(repo);

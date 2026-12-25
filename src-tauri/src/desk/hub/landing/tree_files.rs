@@ -102,7 +102,8 @@ pub(crate) fn prepare(t: &mut ItemTree, id: &str) -> Result<(String, String), St
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     // Its branch still has work main doesn't (a round that never landed, #448): the copy starts from it, not over it,
-    // so that work lands with this round's.
+    // so that work lands with this round's. A kept copy still holding it lets go first (#1989).
+    crate::desk::hub::landing::went_on::free_from_kept(&t.repo, &t.branch);
     let base = if crate::desk::hub::landing::unlanded::left_on(&t.repo, &t.branch, &crate::desk::hub::landing::unlanded::lines_of([t.onto.as_str()])) > 0 {
         git_said("", &t.repo, &[], &["worktree", "add", "-q", &path, &t.branch]).map_err(|e| crate::desk::hub::landing::git::because("git worktree add failed".into(), &e))?;
         git("", &t.repo, &[], &["merge-base", &t.branch, &base]).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).unwrap_or(base)
@@ -126,6 +127,8 @@ pub(crate) fn from_kept(t: &ItemTree, k: &KeptTree) -> Result<(String, String), 
     // Whatever is at its slot already stays as it is; it goes in the first free folder beside it (#1134).
     let path = free_path(&t.repo, &t.path, &k.id);
     git_said("", &t.repo, &[], &["worktree", "move", &k.path, &path]).map_err(|e| crate::desk::hub::landing::git::because("git worktree move failed".into(), &e))?;
+    // Set aside on a detached HEAD (#1989): on its branch again.
+    crate::desk::hub::landing::went_on::reattach_kept(&t.repo, &path, &k.branch)?;
     if crate::desk::hub::lead::checks::builds_this_cue(&t.repo) {
         link_shared(&t.repo, &path);
     }

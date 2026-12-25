@@ -19,6 +19,10 @@ impl Hub {
         if let Err(e) = moved {
             eprintln!("cue: desk: #{}'s copy stays at {}: {e}", it.id, t.path);
         }
+        // Its branch let go of (#1989), so the item can have it again: its next copy, or its landing.
+        if let Err(e) = detach_kept(&path) {
+            eprintln!("cue: desk: #{}'s kept copy at {path} still has {}: {e}", it.id, t.branch);
+        }
         // Fetched from another machine: its work is in the kept copy now.
         let _ = git("", &t.repo, &[], &["update-ref", "-d", &format!("refs/cue/remote/{}", it.id)]);
         let k = KeptTree { id: it.id.clone(), title: it.title.clone(), project: it.project.clone(), repo: t.repo.clone(), path, branch: t.branch.clone(), at: now_ms(), base: t.base.clone(), item: Some(Box::new(DeskItem { state: state.into(), tree: None, kept_copy: None, ..it.clone() })) };
@@ -105,4 +109,53 @@ impl Hub {
         self.changed();
         Ok(())
     }
+}
+
+/// Kept copy `path` let go of its branch (#1989): its HEAD detached where it is, nothing in its files changed, so the
+/// item's branch can be checked out again (a new copy, or the copy its fetched work lands from). Its commits stay in
+/// it, and on the branch, which the kept copy names.
+pub(crate) fn detach_kept(path: &str) -> Result<(), String> {
+    git_said("", path, &[], &["checkout", "-q", "--detach"]).map(|_| ())
+}
+
+/// `branch` let go of by any kept copy (`…/kept-<id>`) that still has it checked out (#1989: one set aside before
+/// kept copies were detached held `desk/1947`, and its landing couldn't make its copy). Run before Cue checks the
+/// branch out. Another item's copy, or any other folder, keeps it: git's refusal then says where.
+pub(crate) fn free_from_kept(repo: &str, branch: &str) {
+    let list = git("", repo, &[], &["worktree", "list", "--porcelain"]).unwrap_or_default();
+    let want = format!("branch refs/heads/{branch}");
+    for entry in list.split("\n\n") {
+        let path = entry.lines().find_map(|l| l.strip_prefix("worktree ")).unwrap_or_default();
+        let kept = std::path::Path::new(path).file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("kept-"));
+        if kept && entry.lines().any(|l| l == want) {
+            match detach_kept(path) {
+                Ok(()) => eprintln!("cue: desk: the kept copy at {path} let go of {branch}: its work stays in it"),
+                Err(e) => eprintln!("cue: desk: the kept copy at {path} still has {branch}: {e}"),
+            }
+        }
+    }
+}
+
+/// Kept copy `path`, moved back in as its item's copy, on `branch` again: its branch made or moved to its HEAD when
+/// the branch holds nothing the copy doesn't, or the copy moved up to the branch when the copy is clean and behind it.
+/// Neither (both went on, or it has uncommitted work behind the branch): Err, nothing changed.
+pub(crate) fn reattach_kept(repo: &str, path: &str, branch: &str) -> Result<(), String> {
+    if git("", path, &[], &["branch", "--show-current"]).is_some_and(|b| b.trim() == branch) {
+        return Ok(());
+    }
+    free_from_kept(repo, branch);
+    let head = git("", path, &[], &["rev-parse", "HEAD"]).map(|s| s.trim().to_string()).ok_or("its kept copy has no commit")?;
+    let tip = git("", repo, &[], &["rev-parse", "-q", "--verify", &format!("refs/heads/{branch}^{{commit}}")]).map(|s| s.trim().to_string());
+    let ancestor = |a: &str, b: &str| git("", repo, &[], &["merge-base", "--is-ancestor", a, b]).is_some();
+    let r = match tip.as_deref() {
+        Some(t) if !ancestor(t, &head) => {
+            let clean = git("", path, &[], &["status", "--porcelain"]).is_some_and(|s| s.trim().is_empty());
+            if !(clean && ancestor(&head, t)) {
+                return Err(format!("{branch} went on past its kept copy, and the kept copy has work of its own: both left as they are"));
+            }
+            git_said("", path, &[], &["checkout", "-q", branch])
+        }
+        _ => git_said("", path, &[], &["branch", "-f", branch, &head]).and_then(|_| git_said("", path, &[], &["symbolic-ref", "HEAD", &format!("refs/heads/{branch}")])),
+    };
+    r.map(|_| ())
 }

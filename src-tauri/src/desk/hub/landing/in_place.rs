@@ -176,6 +176,7 @@ pub(crate) fn prepare_in_place(t: &ItemTree) -> Result<(String, String), String>
     }
     // Its branch still has work main doesn't (a round that never landed, or kept when it was dropped): it starts from
     // it, not over it, so that work lands with this round's.
+    crate::desk::hub::landing::went_on::free_from_kept(repo, &t.branch);
     let switched = if crate::desk::hub::landing::unlanded::left_on(repo, &t.branch, &crate::desk::hub::landing::unlanded::lines_of([t.onto.as_str()])) > 0 {
         git_said("", repo, &[], &["switch", "-q", &t.branch])
             .map(|_| git("", repo, &[], &["merge-base", &t.branch, &base]).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).unwrap_or(base.clone()))
