@@ -127,6 +127,18 @@ CueBridge.area("desk", (w) => {
     desk_rename: ({ id, name }) => {
       const d = deskOf(id); d.name = name.trim(); w.changed(); return null;
     },
+    // The project folder in a Desk's settings (desk/hub/core/project_folder.rs): "~/" is /Users/me here. A folder in
+    // `w.goneFolders` isn't there. A Desk's `build_by_folder` in the world is what each folder suggests.
+    desk_set_folder: ({ id, folder }) => {
+      const d = deskOf(id), before = d.folder, now = String(folder).trim().replace(/^~(?=\/)/, "/Users/me").replace(/(.)\/+$/, "$1");
+      if ((w.goneFolders || []).includes(now)) throw `no such folder: ${folder}`;
+      d.folder = now; d.workspace_project = now.split("/").pop();
+      if (d.folder_seems === now) d.folder_seems = "";
+      const s = d.build_by_folder?.[now];
+      if (s) d.build_files = { ...s, set: false, suggested: s };
+      w.changed();
+      return { before, folder: now };
+    },
     desk_start: ({ folder, name, model, agent }) => {
       const cwd = String(folder || "").replace(/\/+$/, "");
       if (!cwd) throw "no such folder";

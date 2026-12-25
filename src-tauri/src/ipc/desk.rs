@@ -247,6 +247,12 @@ pub(crate) async fn desk_rename(hub: State<'_, Arc<Hub>>, id: String, name: Stri
     with_hub(&hub, move |h| h.desk_rename(&id, &name)).await?
 }
 
+/// The Desk's project folder on this Mac put right in its settings (#1987): { before, folder }. Its items stay.
+#[tauri::command]
+pub(crate) async fn desk_set_folder(hub: State<'_, Arc<Hub>>, id: String, folder: String) -> Result<serde_json::Value, String> {
+    with_hub(&hub, move |h| h.desk_set_folder(&id, &folder)).await?
+}
+
 /// The "New item" button, or "Add to Desk" on a session (`holder`: that session, which holds it). Returns the item.
 #[tauri::command]
 pub(crate) async fn desk_add(hub: State<'_, Arc<Hub>>, project: String, kind: String, title: String, see: Option<String>, done_when: Option<String>, holder: Option<String>, images: Option<Vec<crate::model::Upload>>) -> Result<crate::desk::DeskItem, String> {

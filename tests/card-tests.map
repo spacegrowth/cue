@@ -150,6 +150,8 @@ ui/lands.js                          window @desk-window
 ui/lands_machines.js                 window @desk-window machine-pick
 ui/lands_steps.js                    window @desk-window
 ui/lands_limits.js                   window @desk-window
+ui/lands_disk.js                     window @desk-window
+ui/lands_folder.js                   window @desk-window
 ui/styles/desk-*.css                 window @desk-window
 tests/ui/specs/desk.mjs              window desk-*
 ui/mini.js                           window mini screens

@@ -38,7 +38,9 @@ function landsBuildHtml() {
       <textarea class="ld-cmd ld-build" rows="3" spellcheck="false" data-ld-build="${esc(k)}" aria-label="${esc(label)}" placeholder="One folder a line">${esc(text)}</textarea></div>`;
   };
   const how = "A folder in it, or a full path; {repo} is the project's folder, {copy} the finished copy's folder name, and a last /* takes each folder in it on its own.";
-  const said = b.v.set ? "Set by you." : b.v.clear.length || b.v.trim.length ? "Suggested from the project's files: only folders git ignores." : "Cue found nothing to suggest from the project's files.";
+  // Named, so a Desk on the wrong project's folder shows (#1987).
+  const d = deskOf(a.desk), at = d?.independent && d.folder && !d.machine ? ` in ${homeless(d.folder)}` : "";
+  const said = b.v.set ? "Set by you." : b.v.clear.length || b.v.trim.length ? `Suggested from the project's files${at}: only folders git ignores.` : `Cue found nothing to suggest from the project's files${at}.`;
   const resetHtml = b.v.set ? `<button class="btn" data-ld="build-reset">Use the suggested ones</button>` : "";
   return `<div class="ld-build-lists" data-ld-sec="build">
     ${boxHtml("clear", "Cleared in a finished item's copy", "As it lands. " + how)}

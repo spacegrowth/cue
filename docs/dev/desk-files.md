@@ -21,7 +21,7 @@ in `ui/`.
 - ROUTE, give, note, reopen, start fresh: `turn/route.rs`.
 - Lines read at a turn's end: the lead's in `turn/said.rs`, everyone else's in `turn/heard.rs`.
 - Who is on a Desk, and asking before routing outside it: `core/members.rs`.
-- A Desk's identity and workspace: `core/spaces.rs`.
+- A Desk's identity and workspace: `core/spaces.rs`; its project folder changed in its settings: `core/project_folder.rs`.
 
 ### The lead
 
@@ -94,6 +94,7 @@ in `ui/`.
 | `away/away_holds.rs` | Ask me before steps held while you're away: noted, the session carries on, sent once you Allow or say No |
 | `core/members.rs` | A Desk's own list of sessions, and asking you before routing outside it |
 | `core/spaces.rs` | A Desk's identity and workspace |
+| `core/project_folder.rs` | The project folder a Desk is saved with, put right in its settings, and the one most of its items were routed to |
 | `stall/stall.rs` | A turn that ended on an item with no DONE: it waits on you, and the holder is asked once |
 | `stall/stuck.rs` | A holder stuck mid-turn (silent, or on an unanswered prompt): its lead is told once per spell |
 | `stall/unstick.rs` | The lead unsticking its Desk: CLOSE, TAKE COPY, LAND FIRST, START; its PAUSE / RESUME / PARK lines call `stall/park.rs` |
@@ -166,6 +167,7 @@ key time (`desk/view.js`), then the Desk's clicks and keys (`desk/act.js`).
 | `desk/delivery.js` | Where a sent-back message stands (held, queued, pending), as its session has it. |
 | `desk/approvals.js` | Pending decisions of a session (and its crew), with or without an item. |
 | `desk/home.js` | Desk home (All projects): every Desk as a row of one table, + New Desk. |
+| `desk/new_desk_folder.js` | New Desk's Folder following the Name typed, until you choose a folder. |
 | `desk/commit.js` | Looks right's commit, the commit line and its Undo, a DONE's check line in the lead's chat. |
 
 ## Tests (src-tauri/src/testing/tests)

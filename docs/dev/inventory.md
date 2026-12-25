@@ -15,12 +15,12 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 
 | What | Count |
 |---|---|
-| `#[tauri::command]` | 233 (3 sync) |
+| `#[tauri::command]` | 234 (3 sync) |
 | Lock declarations (static or field) | 168 |
 | Lock acquisitions | 411 |
 | Lock-graph edges | 84 |
 | Spawn sites | 115 |
-| External calls: fs / db / process / notify / login / socket | 787 / 569 / 91 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 787 / 570 / 91 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -97,6 +97,7 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `desk_delete` | async | `ipc/desk.rs::desk_delete` | ipc::with_hub |
 | `desk_close` | async | `ipc/desk.rs::desk_close` | ipc::with_hub |
 | `desk_rename` | async | `ipc/desk.rs::desk_rename` | ipc::with_hub |
+| `desk_set_folder` | async | `ipc/desk.rs::desk_set_folder` | ipc::with_hub |
 | `desk_add` | async | `ipc/desk.rs::desk_add` | ipc::with_hub |
 | `desk_give` | async | `ipc/desk.rs::desk_give` | ipc::with_hub |
 | `desk_member` | async | `ipc/desk.rs::desk_member` | ipc::with_hub |
@@ -463,7 +464,7 @@ An edge A → B: B is taken (here or in something called) while A is held. Also 
 | "db writer's marks" | "DB" |  | `hub/live_writes.rs::LiveWrites::write` → `hub/live_writes.rs::save_live` → `db/live.rs::save_live` → `db/mod.rs::with` → `db/mod.rs::attempt`, takes it |
 | "db writer's marks" | "folder facts" |  | `hub/live_writes.rs::LiveWrites::write` → `hub/live_writes.rs::save_live` → `db/live.rs::save_live` → `db/mod.rs::with` → `db/mod.rs::attempt` → `db/schema.rs::open` → `db/schema.rs::set_up` → `db/schema.rs::migrate` → `db/schema.rs::regroup_projects` → `logs/repos.rs::first_look` → `logs/repos.rs::Folders::first_look`, takes it |
 | "desk saves" | "DB" |  | `desk/hub/core/desk.rs::Hub::desk_lead_to` → `db/desk.rs::desk_put_lead` → `db/mod.rs::with` → `db/mod.rs::attempt`, takes it |
-| "desk saves" | "config in memory" |  | `desk/hub/landing/lands_on.rs::Hub::desk_land_there` in a closure desk::hub::landing::finish::Hub::finish_set runs holding the lock → `desk/hub/answer.rs::desk_onto` → `desk/lands.rs::onto_of` → `config.rs::load` → `config/cache.rs::current`, takes it |
+| "desk saves" | "config in memory" |  | `desk/hub/core/project_folder.rs::Hub::desk_set_folder` in a closure desk::hub::core::desk::Hub::desk_saving runs holding the lock → `machines/mod.rs::display_name` → `machines/mod.rs::get` → `machines/mod.rs::list` → `config.rs::load` → `config/cache.rs::current`, takes it |
 | "desk saves" | "folder facts" |  | `desk/hub/core/desk.rs::Hub::desk_lead_to` → `db/desk.rs::desk_put_lead` → `db/mod.rs::with` → `db/mod.rs::attempt` → `db/schema.rs::open` → `db/schema.rs::set_up` → `db/schema.rs::migrate` → `db/schema.rs::regroup_projects` → `logs/repos.rs::first_look` → `logs/repos.rs::Folders::first_look`, takes it |
 | "desk saves" | "the hub's store" |  | `desk/hub/core/desk.rs::Hub::desk_lead_to` → `hub/store_access.rs::Hub::write`, takes it |
 | "hosts: a session's outbox" | "cue-host link: end" |  | `hosted/remote.rs::Remote::put` → `hosted/remote.rs::Remote::flush_locked` → `hosted/host_link.rs::HostLink::try_request` → `hosted/host_link.rs::HostLink::unanswered` → `hosted/host_link.rs::HostLink::end_connection`, takes it |
@@ -866,8 +867,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/lead/checks.rs::builds_this_cue` | read_to_string | 1 |
 | `desk/hub/lead/checks.rs::note_installed` | metadata | 1 |
 | `desk/hub/lead/lead_guard.rs::in_work_tree` | Path::exists | 1 |
-| `desk/hub/lead/mod.rs::desk_start_here` | Path::is_dir | 1 |
-| `desk/hub/lead/mod.rs::desk_start_here` | canonicalize | 1 |
+| `desk/hub/lead/mod.rs::folder_here` | Path::is_dir | 1 |
+| `desk/hub/lead/mod.rs::folder_here` | canonicalize | 1 |
 | `desk/hub/lead/run.rs::Hub::loop_folder` | Path::is_dir | 1 |
 | `desk/hub/lead/stop_lead.rs::Hub::spellings_of` | canonicalize | 2 |
 | `desk/hub/theirs/by_hunk.rs::own_by_hunk` | read_to_string | 1 |
@@ -1338,7 +1339,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::save` | write | 1 |
 | `voice/talk.rs::set` | write | 1 |
 
-### db (569)
+### db (570)
 
 | In | Call | Times |
 |---|---|---|
@@ -1592,6 +1593,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/core/members.rs::Hub::desk_set_member` | db::desk_drop_member | 1 |
 | `desk/hub/core/members.rs::Hub::desk_set_member` | db::desk_put_member | 1 |
 | `desk/hub/core/members.rs::Hub::desk_undo_member` | db::desk_drop_member | 1 |
+| `desk/hub/core/project_folder.rs::Hub::desk_set_folder` | db::desk_put_space | 1 |
 | `desk/hub/core/spaces.rs::Hub::desk_delete_selected` | db::desk_delete | 1 |
 | `desk/hub/core/spaces.rs::Hub::desk_put_space` | db::desk_put_space | 1 |
 | `desk/hub/core/spaces.rs::Hub::desk_rename` | db::desk_put_space | 1 |

@@ -170,6 +170,7 @@ function deskNewOpen() {
   newMenuOpen = false;
   const cs = ndCs = ndChoices();
   ndSel = -1; ndDrop = false; ndQ = ""; ndDisk = { q: null, list: [] };
+  ndFolderReset();
   ndAgent = newAgent;
   ndModel = "default";
   ndMachine = "";
@@ -355,11 +356,14 @@ function ndFolderChanged() {
   if (name) name.placeholder = ndNameHint(ndFolder());
   ndReopenDraw();
 }
+/** Folder holds the one you chose now (typed or picked): Name no longer moves it. */
+function ndFolderYours() { ndFollow.yours = true; }
 /** Folder holds `f` now: Name's hint and Reopen follow it; the look starts again. */
 function ndFolderSet(f, look = true) {
   const box = ndEl?.querySelector("#nd-folder");
   if (!box) return;
   const was = ndFolder();
+  ndFolderYours();
   box.value = f;
   ndFolderChanged();
   ndRefocus = true; box.focus(); ndRefocus = false;
@@ -430,6 +434,8 @@ function ndMachPicked(name) {
  *  goes to GitHub; checked with the steps the look found, when it has finished, and its after-landing steps kept
  *  (a deploy found is set by the lead, on your yes). Then what it stops and asks you before, the usual ticks. */
 async function deskNewStart() {
+  await ndFollow.looking;   // Folder may still be moving to the project just named (new_desk_folder.js)
+  if (!ndEl?.isConnected) return;
   const name = ndEl?.querySelector("#nd-name")?.value.trim().replace(/\s+/g, " ").slice(0, 80) || "";
   const folder = ndFolder();
   if (!folder || !name || ndBusy) return;
@@ -600,12 +606,14 @@ if (typeof window !== "undefined") {
   document.addEventListener("input", (e) => {
     if (!ndEl?.isConnected || !ndEl.contains(e.target)) return;
     if (e.target.id === "nd-folder") {
+      ndFolderYours();
       ndSugOpen(e.target.value);
       ndFolderChanged();
       if (!ndMachine) ndLookSoon();
     } else if (e.target.id === "nd-model-typed") {
       ndModel = e.target.value.trim() || "default";
     } else if (e.target.id === "nd-name") {
+      ndFolderFollow();
       ndLookFoot();
     }
   });

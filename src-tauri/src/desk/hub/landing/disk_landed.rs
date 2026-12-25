@@ -25,7 +25,7 @@ pub(crate) struct LandedCopy {
     /// The copy's folder there, and the item's branch in it.
     pub folder: String,
     pub branch: String,
-    /// Its Desk's folder on this Mac ("" none), to suggest its lists from.
+    /// Its project's folder on this Mac ("" none), to suggest its lists from.
     pub here: String,
 }
 
@@ -36,6 +36,12 @@ pub(crate) struct CopyLists {
     pub branch: String,
     pub clear: Vec<String>,
     pub agents: Vec<String>,
+}
+
+/// The folder on this Mac of the project item `it`'s copy is of: the repository it was routed to (#1987), else its
+/// Desk's. "" for none here.
+pub(crate) fn here_of(st: &Store, it: &DeskItem) -> String {
+    it.in_repo.as_ref().map(|r| r.repo.clone()).filter(|r| !r.is_empty()).unwrap_or_else(|| crate::desk::hub::core::view::desk_folder(st, &it.project))
 }
 
 /// Whether item `it`'s work is on its main line (its landing's commit step passed).
@@ -58,7 +64,7 @@ pub(crate) fn landed_copies(st: &Store, machine: &str) -> Vec<LandedCopy> {
         if r.branch.is_empty() || busy.contains(&r.folder) || out.iter().any(|c| c.folder == r.folder) {
             continue;
         }
-        let here = crate::desk::hub::core::view::desk_folder(st, &it.project);
+        let here = here_of(st, it);
         out.push(LandedCopy { id: it.id.clone(), desk: it.project.clone(), folder: r.folder, branch: r.branch, here });
         if out.len() == MOST {
             break;
@@ -67,17 +73,18 @@ pub(crate) fn landed_copies(st: &Store, machine: &str) -> Vec<LandedCopy> {
     out
 }
 
-/// `copies` with each one's lists (`lists_for`, asked once a Desk). Asks git and reads settings: never with the store
+/// `copies` with each one's lists (`lists_for`, asked once a Desk and project). Asks git and reads settings: never with the store
 /// held.
 pub(crate) fn resolved(copies: Vec<LandedCopy>) -> Vec<CopyLists> {
-    let mut lists: Vec<(String, (Vec<String>, Vec<String>))> = Vec::new();
+    let mut lists: Vec<((String, String), (Vec<String>, Vec<String>))> = Vec::new();
     let mut out = Vec::new();
     for c in copies {
-        if !lists.iter().any(|(d, _)| *d == c.desk) {
-            let (b, agents) = crate::desk::hub::landing::disk::lists_for(&c.desk, &c.here);
-            lists.push((c.desk.clone(), (b.clear, agents)));
+        let of = (c.desk, c.here);
+        if !lists.iter().any(|(d, _)| *d == of) {
+            let (b, agents) = crate::desk::hub::landing::disk::lists_for(&of.0, &of.1);
+            lists.push((of.clone(), (b.clear, agents)));
         }
-        let (clear, agents) = lists.iter().find(|(d, _)| *d == c.desk).map(|(_, l)| l.clone()).unwrap_or_default();
+        let (clear, agents) = lists.iter().find(|(d, _)| *d == of).map(|(_, l)| l.clone()).unwrap_or_default();
         if !clear.is_empty() || !agents.is_empty() {
             out.push(CopyLists { folder: c.folder, branch: c.branch, clear, agents });
         }

@@ -261,11 +261,7 @@ pub(crate) fn desk_start_with_lead(h: &Arc<Hub>, folder: &str, trust: bool, name
 /// folder of the Desk's clone there: #1719) when given, else here.
 #[allow(clippy::too_many_arguments)]
 fn desk_start_here(h: &Arc<Hub>, folder: &str, trust: bool, name: Option<&str>, agent: crate::hosted::Agent, model: Option<&str>, lands: Option<&serde_json::Value>, lead: Option<(&str, &str)>) -> Result<serde_json::Value, String> {
-    let dir = expand_home(folder);
-    if dir.is_empty() || !std::path::Path::new(&dir).is_dir() {
-        return Err(format!("no such folder: {}", folder.trim()));
-    }
-    let dir = std::fs::canonicalize(&dir).map_err(|e| e.to_string())?.to_string_lossy().into_owned();
+    let dir = folder_here(folder)?;
     // Always a new Desk (#1183), even with a closed one on this folder: that one opens again only by its Reopen.
     // Its repository looked up first (#1869): read before that, a folder put in a project above it reached into it.
     let workspace = crate::model::project_at_known(&dir).ok_or_else(|| format!("Cue couldn't read {dir}'s repository in time: try again"))?;
@@ -319,6 +315,15 @@ fn reopen(h: &Arc<Hub>, id: &str, trust: bool, dir: Option<String>, agent: crate
         None => set_lead(h, id, None, trust, dir, agent, false),
     }?;
     Ok(serde_json::json!({ "id": id, "project": id, "sid": r["sid"] }))
+}
+
+/// The folder on this Mac that `folder` names, as a Desk keeps it: its real path; an error when it isn't there.
+pub(crate) fn folder_here(folder: &str) -> Result<String, String> {
+    let dir = expand_home(folder);
+    if dir.is_empty() || !std::path::Path::new(&dir).is_dir() {
+        return Err(format!("no such folder: {}", folder.trim()));
+    }
+    Ok(std::fs::canonicalize(&dir).map_err(|e| e.to_string())?.to_string_lossy().into_owned())
 }
 
 fn expand_home(p: &str) -> String {

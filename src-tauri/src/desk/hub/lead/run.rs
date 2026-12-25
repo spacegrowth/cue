@@ -135,7 +135,9 @@ impl Hub {
         };
         // The lead a stand-in runs the Desk for (#1719) is its own, whatever its clone there is called.
         let away = self.read(|st| super::lead_place::stand_in(st, project).is_some_and(|s| s.away == sid));
-        if !away && of != self.read(|st| st.desk.project_of(project).to_string()) {
+        // So is the lead it has, still in the folder it started in once the Desk's folder was put right (#1987).
+        let its_lead = self.read(|st| st.desk.lead_sid(project) == Some(sid));
+        if !away && !its_lead && of != self.read(|st| st.desk.project_of(project).to_string()) {
             return Err(format!("{name} isn't a session of {}", self.desk_name(project)));
         }
         if let Some(other) = self.read(|st| st.desk.lead_of(sid)).filter(|p| p != project) {

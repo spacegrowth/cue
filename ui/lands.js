@@ -648,7 +648,7 @@ function landsHtml() {
 function landsPaneHtml(a, l) {
   const why = l.why ? `<div class="ld-why">${esc(l.why)}</div>` : "";
   const part = (k) => { const p = l.parts.find((x) => x.key === k); return p ? landsPart(p) : ""; };
-  if (a.q === "run") return `${why}${landsMach()}<div data-ld-sec="lands">${part("where")}</div>${landsOnRow()}${leadOnRowHtml()}${landsAtOnce(l)}${landsModelRow()}<div data-ld-sec="lands">${part("waits")}</div>`;
+  if (a.q === "run") return `${why}${landsFolderHtml()}${landsMach()}<div data-ld-sec="lands">${part("where")}</div>${landsOnRow()}${leadOnRowHtml()}${landsAtOnce(l)}${landsModelRow()}<div data-ld-sec="lands">${part("waits")}</div>`;
   if (a.q === "check") return `${why}<div data-ld-sec="lands">${ldfTests(a)}</div>`;
   if (a.q === "land") return `<div data-ld-sec="lands">${ldfQ(a, "how")}${ldfOnto(a)}</div><h5 class="ld-sub">Ways to land</h5><div data-ld-sec="ways"${landsLitHtml("ways")}>${ldwPane(a)}</div><h5 class="ld-sub">What runs</h5><div data-ld-sec="runs">${landsPlanPane()}</div>`;
   if (a.q === "after") return `<div data-ld-sec="lands">${ldfAfterPush(a)}</div>`;
@@ -743,6 +743,7 @@ function landsUndo() {
   if (!u || a.busy) return;
   a.undo = null;
   a.lit = null;
+  if (u.folder) return landsFolderSave(u.folder, true);
   if (u.id && typeof deskLandsUndo === "function") {
     // Put back quietly: its change coming in isn't another change to show.
     a.quiet = Date.now() + 8000;
@@ -970,6 +971,7 @@ document.addEventListener("click", (e) => {
   else if (act === "pi-reload") readPiModels(true, landsPiOn());
   else if (act === "codex-reload") landsCodexRead(true, landsPiOn());
   else if (act.startsWith("build-")) return landsBuildAct(act);
+  else if (act === "folder-seems") return landsFolderSave(deskOf(lands.desk)?.folder_seems);
   else if (act === "close" || act === "scrim") return landsLeave();
   else if (act === "tell") return landsTell();
   else if (act === "undo") return landsUndo();

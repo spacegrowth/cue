@@ -496,7 +496,7 @@ impl Hub {
     /// Item `id` landed, its work done in a folder of its own on another machine (or one here Cue didn't make): that
     /// folder's `clear` folders cleared there too, as a copy here is (#1487). Never the project's folder itself.
     pub(crate) fn desk_disk_landed_there(&self, id: &str) {
-        let Some((desk, r, here)) = self.read(|st| st.desk.item(id).and_then(|i| Some((i.project.clone(), i.remote.clone()?, crate::desk::hub::core::view::desk_folder(st, &i.project))))) else { return };
+        let Some((desk, r, here)) = self.read(|st| st.desk.item(id).and_then(|i| Some((i.project.clone(), i.remote.clone()?, crate::desk::hub::landing::disk_landed::here_of(st, i))))) else { return };
         if r.folder.is_empty() {
             return;
         }

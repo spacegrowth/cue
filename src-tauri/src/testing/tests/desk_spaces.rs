@@ -337,3 +337,81 @@ fn a_new_desk_starts_its_lead_on_the_model_picked_and_keeps_it_as_its_default() 
     crate::desk::hub::lead::desk_reopen_closed_model(w.hub(), &id, true, crate::hosted::Agent::Claude, Some("haiku")).unwrap();
     assert_eq!(desk(&w, &id)["model"], "haiku");
 }
+
+/// A repository at `home/name` building into `out`, by its `kind` file, git ignoring `out`.
+fn repo(w: &World, name: &str, kind: &str, out: &str) -> String {
+    let d = w.home().join(name);
+    std::fs::create_dir_all(&d).unwrap();
+    super::team::git(&d, &["init", "-q", "-b", "main"]);
+    std::fs::write(d.join(kind), "x\n").unwrap();
+    std::fs::write(d.join(".gitignore"), format!("{out}\n")).unwrap();
+    d.canonicalize().unwrap().to_string_lossy().into_owned()
+}
+
+/// #1987: a Desk started on another project's folder is put right in its settings: its items, lead and name stay, what
+/// is read from the folder is the new one's, and Undo is the same change back.
+#[test]
+fn a_desk_started_on_another_projects_folder_is_put_right_and_keeps_its_items() {
+    let mut w = World::new();
+    let (wrong, right) = (repo(&w, "web-app", "Cargo.toml", "target"), repo(&w, "mail-app", "Package.swift", ".build"));
+    crate::desk::one_way::answer("web-app", &["main".into(), "data".into()]).unwrap();
+    let r = crate::ipc::desk_start_named(w.hub(), &wrong, true, Some("mail-app")).unwrap();
+    let (id, lead) = (r["id"].as_str().unwrap().to_string(), r["sid"].as_str().unwrap().to_string());
+    // A new Desk saves the folder its lead works in.
+    assert_eq!(desk(&w, &id)["folder"], wrong);
+    assert_eq!(w.hub().read(|st| st.sessions.get(&lead).unwrap().origin.cwd.clone()), wrong);
+    for t in ["One", "Two", "Three"] {
+        let it = w.hub().desk_add(&id, "task", t, "", None).unwrap();
+        if t != "Three" {
+            w.hub().write(|st| st.desk.item_mut(&it.id).unwrap().in_repo = Some(crate::desk::InRepo { repo: right.clone(), project: "mail-app".into() }));
+        }
+    }
+    assert_eq!(desk(&w, &id)["folder_seems"], right, "most of its items were routed there");
+    assert_eq!(w.hub().desk_build_files(&id)["clear"], serde_json::json!(["target"]));
+
+    let said = w.hub().desk_set_folder(&id, &format!("{right}/")).unwrap();
+    assert_eq!((said["before"].as_str(), said["folder"].as_str()), (Some(wrong.as_str()), Some(right.as_str())));
+    w.relaunch();
+    let d = desk(&w, &id);
+    assert_eq!((&d["folder"], &d["workspace_project"], &d["name"]), (&right.clone().into(), &"mail-app".into(), &"mail-app".into()));
+    assert_eq!(d["items"].as_array().unwrap().len(), 3);
+    assert_eq!(d["lead"]["sid"], lead);
+    assert_eq!(d["folder_seems"], "");
+    assert_eq!(w.hub().desk_build_files(&id)["clear"], serde_json::json!([".build"]), "its own project's build folders");
+    assert_eq!(crate::desk::one_way::kinds("mail-app"), ["main", "data"], "what it asked before is still asked");
+    assert!(w.hub().desk_lead_candidate(&id, &lead).is_ok(), "its lead, started in the old folder, still resumes");
+
+    w.hub().desk_set_folder(&id, &wrong).unwrap();
+    let d = desk(&w, &id);
+    assert_eq!((&d["folder"], &d["workspace_project"]), (&wrong.into(), &"web-app".into()));
+}
+
+#[test]
+fn a_desk_folder_that_cant_be_changed_is_left_as_it_is() {
+    let w = World::new();
+    let (id, _) = start(&w, "Feature A");
+    let before = desk(&w, &id)["folder"].clone();
+    assert!(w.hub().desk_set_folder(&id, "/no/such/folder").unwrap_err().contains("no such folder"));
+    assert!(w.hub().desk_set_folder("cue", &w.home().to_string_lossy()).is_err(), "a Desk by its project's name has none");
+    w.hub().write(|st| st.desk.spaces.get_mut(&id).unwrap().machine = "box".into());
+    assert!(w.hub().desk_set_folder(&id, &w.home().to_string_lossy()).unwrap_err().contains("box"));
+    assert_eq!(desk(&w, &id)["folder"], before);
+}
+
+/// #1987: an item routed to another repository, worked on another machine: its copy there, and its teammates' in it,
+/// are cleared by that repository's build folders, not the Desk's own project's.
+#[test]
+fn a_copy_on_another_machine_goes_by_its_own_repositorys_build_folders() {
+    let w = World::new();
+    let (wrong, right) = (repo(&w, "web-app", "Cargo.toml", "target"), repo(&w, "mail-app", "Package.swift", ".build"));
+    let id = crate::ipc::desk_start_named(w.hub(), &wrong, true, Some("Mail")).unwrap()["id"].as_str().unwrap().to_string();
+    let mut it = w.hub().desk_add(&id, "task", "One", "", None).unwrap();
+    let here = |it: &crate::desk::DeskItem| w.hub().read(|st| crate::desk::hub::landing::disk_landed::here_of(st, it));
+    assert_eq!(here(&it), wrong, "no repository of its own: its Desk's");
+    it.in_repo = Some(crate::desk::InRepo { repo: right.clone(), project: "mail-app".into() });
+    assert_eq!(here(&it), right);
+    let copy = |n: &str, here: &str| crate::desk::hub::landing::disk_landed::LandedCopy { id: n.into(), desk: id.clone(), folder: format!("/there/{n}"), branch: format!("desk/{n}"), here: here.into() };
+    let lists = crate::desk::hub::landing::disk_landed::resolved(vec![copy("1", &wrong), copy("2", &right)]);
+    let got: Vec<_> = lists.iter().map(|c| (c.clear.join(","), c.agents.join(","))).collect();
+    assert_eq!(got, [("target".to_string(), "target".to_string()), (".build".to_string(), ".build".to_string())]);
+}
