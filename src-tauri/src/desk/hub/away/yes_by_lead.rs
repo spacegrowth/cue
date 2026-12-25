@@ -2,7 +2,8 @@
 //! delete) waits on a card, or under Waiting on you while you're away (away_holds.rs). When you tell the lead "ok,
 //! release it" and the lead passes it on to that item (an ANSWER or NOTE naming it), the step goes ahead: you aren't
 //! asked a second time. Only on your own words: the lead's turn must answer a message of yours that says yes to that
-//! kind of step. The lead's own judgment, or a session asking for it, never lets one through.
+//! kind of step. The lead's own judgment, or a session asking for it, never lets one through, and a line whose own
+//! words refuse or put the step off ("it waits for you", #1982) lets nothing through whatever your message said.
 //! A yes to a release stands for that release's push and publish still to come, while its session holds the release
 //! item (#1296, #1297, hub/said_yes.rs).
 //! Any other permission prompt its holder waits on (#1582) is answered Allow only by an ANSWER quoting your yes from
@@ -56,6 +57,17 @@ fn quotes_your_yes(said: &str, passed: &str) -> bool {
     real_quotes(passed, said).is_ok_and(|qs| !qs.is_empty() && qs.iter().all(|q| unnegated(q, said, NO) && allows(q).is_some()))
 }
 
+/// Words of the lead's own that refuse a step or put it off: NO, and the ways it says a step waits for you.
+const LEAD_NO: &[&str] = &["waits", "waiting", "held", "holds", "holding", "deny", "denied", "refuse", "refused", "can't", "cannot", "shouldn't", "won't"];
+
+/// Whether the lead's own words in `passed`, outside the quotes of yours, refuse the step or put it off (#1982): "That's
+/// a delete, so it waits for the owner", "don't delete yet". Then nothing goes on that line, whatever your message said.
+fn lead_refuses(passed: &str) -> bool {
+    let t = passed.to_lowercase().replace(['“', '”'], "\"").replace('’', "'");
+    let own: Vec<&str> = t.split('"').step_by(2).collect();
+    own.iter().flat_map(|s| s.split(|c: char| !(c.is_alphanumeric() || c == '\''))).any(|w| NO.contains(&w) || LEAD_NO.contains(&w))
+}
+
 /// What your yes lets through on item `id`: (your words, its holder's open cards, its holder's steps held while away).
 pub(crate) struct Allowed {
     pub(crate) said: String,
@@ -76,6 +88,9 @@ pub(crate) struct Allowed {
 /// when the ANSWER quotes your yes from the message it answers: never on the lead's own words.
 pub(crate) fn allowed_by_you(st: &Store, lsid: &str, id: &str, passed: &str, answer: bool) -> Option<Allowed> {
     use crate::hub::said_yes::names_release;
+    if lead_refuses(passed) {
+        return None;
+    }
     let said = crate::desk::hub::stall::unstick::yours_answered(st, lsid)?;
     let item = st.desk.item(id)?;
     // Nobody holds it yet (#1305): nothing waits, but a yes to its release is kept on it for whoever takes it.
@@ -151,6 +166,15 @@ mod tests {
         assert_eq!(allows("don't release yet"), None);
         assert_eq!(allows("not now, wait for the tests"), None);
         assert_eq!(allows("what's left on #12?"), None, "no yes in it");
+    }
+
+    #[test]
+    fn the_leads_own_no_lets_nothing_go() {
+        use super::lead_refuses;
+        assert!(lead_refuses("Answer to your question: That's a delete, so it waits for the owner. Wait at your prompt for my note."));
+        assert!(lead_refuses("don't delete yet"));
+        assert!(!lead_refuses("the user says go ahead and release"));
+        assert!(!lead_refuses("they said “yes, delete it, don't wait”"), "your own words in quotes are yours, read as before");
     }
 
     #[test]

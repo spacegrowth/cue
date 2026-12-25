@@ -273,3 +273,31 @@ fn while_away_your_yes_to_the_lead_allows_the_held_release() {
     assert_eq!(desk(&w, &project)["held"].as_array().map_or(0, Vec::len), 0, "gone from Waiting on you at once");
     assert_eq!(s.guard_bash(RELEASE, "main").unwrap().told().unwrap()["behavior"], "allow", "its run goes through");
 }
+
+/// #1982: the lead's ANSWER that puts a held delete off ("it waits for the user") lets nothing through, even in a turn
+/// answering a yes of yours; your own Allow on it is what lets it run, and it's noted on the item for the lead to see.
+#[test]
+fn a_leads_answer_that_says_wait_leaves_the_held_delete_held() {
+    let w = World::new();
+    let (h, project, l, id) = at_work(&w);
+    w.hub().desk_away_set(&project, &json!({ "on": true, "until": null, "budget": null, "rules": {} })).unwrap();
+    w.settle();
+    let s = w.session(&h).in_folder(w.home());
+    let rm = "rm -rf Packages/App/.build";
+    assert_eq!(s.guard_bash(rm, "main").unwrap().told().unwrap()["behavior"], "deny", "held");
+
+    you_write(&w, &project, &l, "ok, carry on");
+    ends(&w, &l, &format!("ANSWER: #{id} | That's a delete, so it waits for the user with the disk question. Don't ask again. Wait at your prompt for my note."));
+    w.advance(1000);
+    w.settle();
+    let held = desk(&w, &project)["held"].as_array().cloned().unwrap_or_default();
+    assert_eq!(held.len(), 1, "still under Waiting on you");
+    assert_eq!(s.guard_bash(rm, "main").unwrap().told().unwrap()["behavior"], "deny", "its run is still held");
+    let steps = |w: &World| -> Vec<String> { desk(w, &project)["decisions"].as_array().unwrap().iter().filter(|d| d["item_id"] == id.as_str()).map(|d| d["text"].as_str().unwrap_or("").to_string()).collect() };
+    assert!(!steps(&w).iter().any(|t| t.contains("on your word")), "{:?}", steps(&w));
+
+    w.hub().desk_held_answer(held[0]["id"].as_str().unwrap(), true).unwrap();
+    w.settle();
+    assert!(steps(&w).iter().any(|t| t.starts_with(&format!("You allowed #{id}'s held step to delete files"))), "{:?}", steps(&w));
+    assert_eq!(s.guard_bash(rm, "main").unwrap().told().unwrap()["behavior"], "allow", "your Allow lets it run");
+}

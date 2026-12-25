@@ -177,6 +177,7 @@ impl Hub {
         })?;
         let h = found.ok_or("that step was already answered or isn't held any more")?;
         crate::desk::hub::away::away_log::note_held(&h, "");
+        self.desk_held_note(&h, allow);
         let sid = str_of(&h, "sid").to_string();
         // A yes to a release's step stands for the rest of that release (#1296).
         let kinds: Vec<String> = h.get("kinds").and_then(Value::as_array).map(|a| a.iter().filter_map(|k| k.as_str().map(str::to_string)).collect()).unwrap_or_default();
@@ -190,6 +191,30 @@ impl Hub {
         self.held_release(&sid);
         self.changed();
         Ok(())
+    }
+
+    /// Your answer to held step `h` noted on its Desk, on the item its session holds (#1982): the lead sees a step went
+    /// ahead on your Allow. Unseen, a delete you allowed just after the lead told the session to wait read as Cue
+    /// letting it through on the lead's answer.
+    fn desk_held_note(&self, h: &Value, allow: bool) {
+        let (desk, sid) = (str_of(h, "desk").to_string(), str_of(h, "sid").to_string());
+        let kinds: Vec<String> = h.get("kinds").and_then(Value::as_array).map(|a| a.iter().filter_map(|k| k.as_str().map(str::to_string)).collect()).unwrap_or_default();
+        let (verb, step) = (if allow { "allowed" } else { "said no to" }, plain(&kinds));
+        let command = crate::desk::hub::stall::unstick::quoted(str_of(h, "command"));
+        let mut fx = crate::desk::hub::core::desk::Effects::default();
+        self.write(|st| {
+            let item = st.desk.items.iter().find(|i| i.project == desk && i.state != "done" && i.holder.as_ref().is_some_and(|o| o.sid == sid || o.lead_sid == sid)).map(|i| i.id.clone());
+            let words = match &item {
+                Some(id) => format!("You {verb} #{id}'s held step to {step}: {command}"),
+                None => format!("You {verb} a held step to {step}: {command}"),
+            };
+            crate::desk::hub::turn::route::decide(st, &desk, item, "You", "", &words, "held while away", now_ms(), &mut fx);
+            if let Some(d) = st.desk.decisions.last_mut() {
+                d.undo = "none".into();
+                d.act = if allow { "allow".into() } else { String::new() };
+            }
+        });
+        self.desk_done(fx);
     }
 
     /// Session `sid`'s oldest held steps, as long as each is answered: sent to it in one message, in order. What you
