@@ -111,3 +111,35 @@ function hfvCountdown() {
   if (!l || l.phase !== "listening") return clearInterval(hfvTick);
   if (left) left.textContent = `${hfvLeft(l)} s`;
 }
+
+// ---- The words you're saying now (#1986). With Only my voice on, words go in the box only once the stretch of talking
+// they're from is judged yours, at the pause after it. Till then cue-voice sends them as {"live": words} and they show
+// lighter after the box's own. They're kept only on the mic (dictating.live), never in the box's draft, so nothing that
+// sends, reads or saves the box ever has them. Judged yours, the checked words go in the box in their place; someone
+// else's just go.
+
+/** Words heard and not yet judged ("" once they are). Not while a permission prompt waits for its answer (#1918). */
+function hfvLive(words) {
+  if (!dictating?.hf || dictating.ask) return;
+  dictating.live = String(words).trim();
+  hfvLiveDraw(dictating.key, true);
+}
+/** Box `key`'s live words, laid over it: the box's own words, then the live ones lighter; "" with none. */
+function hfvLiveHtml(key) {
+  const live = dictating?.key === key && dictating.live;
+  if (!live) return "";
+  const own = draft(key).text;
+  return `<div class="live-words" aria-hidden="true">${esc(own)}${own && !/\s$/.test(own) ? " " : ""}<span>${esc(live)}</span></div>`;
+}
+/** They changed, or the box did: drawn again in place. `size`: the box's height too. */
+function hfvLiveDraw(key, size = false) {
+  const el = document.querySelector(`textarea[data-text="${CSS.escape(key)}"]`), wrap = el?.closest(".ta-wrap");
+  if (!wrap) return;
+  const was = wrap.querySelector(":scope > .live-words"), liveHtml = hfvLiveHtml(key);
+  if (!was && !liveHtml) return;
+  was?.remove();
+  if (liveHtml) wrap.insertAdjacentHTML("beforeend", liveHtml);
+  if (size || !liveHtml) grow(el);
+  const now = wrap.querySelector(":scope > .live-words");
+  if (now) now.scrollTop = now.scrollHeight;   // taller than the box gets: its end, where the new words are
+}

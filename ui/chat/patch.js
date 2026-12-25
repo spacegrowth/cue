@@ -228,7 +228,9 @@ function grow(el) {
   const pinned = boxAtEnd(chat);
   const top = el.scrollTop, atEnd = el.selectionEnd >= el.value.length;
   el.style.height = "auto";
-  el.style.height = `${Math.min(el.scrollHeight, BOX_MAX)}px`;
+  // Words heard and not yet judged yours are laid over the box, after its own (chat/handsfree_voice.js): room for them.
+  const live = el.parentElement?.querySelector(":scope > .live-words");
+  el.style.height = `${Math.min(Math.max(el.scrollHeight, live?.offsetHeight || 0), BOX_MAX)}px`;
   // The moment collapsed resets where it was scrolled (WebKit doesn't always put it back): with the cursor
   // at the end, the end stays in view; else where you were.
   el.scrollTop = atEnd ? el.scrollHeight : top;

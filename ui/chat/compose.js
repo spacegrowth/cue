@@ -33,6 +33,7 @@ function endDictation(key) {
   if (dictating?.key !== key) return;
   invoke("dictate_stop");
   dictating = null;
+  if (typeof hfvLiveDraw === "function") hfvLiveDraw(key);   // words not judged yet go with it
 }
 function onDictation(p) {
   // Hands-free (chat/handsfree.js) is told too: its mic quit, or words came.
@@ -43,6 +44,8 @@ function onDictation(p) {
   if (p.error) { toast(p.error); dictating = null; renderMain(); if (hf) handsFreeMicDone(p.error); return; }
   if (p.done) { dictating = null; renderMain(); if (hf) handsFreeMicDone(); return; }
   // A pause judged finished or not, or talking again (hands-free's end of a turn, chat/handsfree_turns.js).
+  // Only my voice: words heard and not yet judged yours (chat/handsfree_voice.js, #1986): shown, never the box's.
+  if (p.live != null && typeof hfvLive === "function") hfvLive(p.live);
   if (p.turn) { if (dictating?.hf && !dictating.ask && typeof handsFreeTurn === "function") handsFreeTurn(p.turn); return; }
   if (p.text == null || !dictating) return;
   // Hands-free waiting for "allow" or "deny" (chat/handsfree_asks.js, #1918): the words are its answer, not the box's.
@@ -92,6 +95,7 @@ function setBox(key, text) {
   if (el) {
     el.value = text;
     el.selectionStart = el.selectionEnd = text.length;
+    if (typeof hfvLiveDraw === "function") hfvLiveDraw(key);
     grow(el);
     const b = el.closest(".composer")?.querySelector(".btn.send");
     if (b) b.disabled = !text.trim();

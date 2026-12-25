@@ -247,6 +247,49 @@ final class SpeakerTests: XCTestCase {
     XCTAssertNil(Voiceprint.load(from: url.deletingLastPathComponent().appendingPathComponent("none.json")))
   }
 
+  /// What's being said shows while it goes on (#1986), is never among the words kept, and gives way to the checked
+  /// words when it's yours, or to nothing when it's someone else's.
+  func testLiveWordsShowTillTheStretchIsJudged() {
+    let you = Voiceprint(print: [1] + [Float](repeating: 0, count: 191))
+    var next = you.print
+    let heard = YourWords(OnlyYou(you, print: { _, _ in next }), writeDown: { _, _ in "Open the board." })
+    heard.words("a TV too quiet to be a stretch")
+    XCTAssertEqual(heard.live, "", "nobody near is talking")
+    heard.talkingStarted()
+    XCTAssertEqual(heard.live, "")
+    heard.words("a TV too quiet to be a stretch open")
+    XCTAssertEqual(heard.live, "open")
+    heard.words("a TV too quiet to be a stretch open the bored")
+    XCTAssertEqual(heard.live, "open the bored")
+    XCTAssertEqual(heard.text, "", "not kept till it's judged")
+    // Going on before the stretch before it is judged: both show, then only the one still open.
+    heard.talkingStarted()
+    heard.words("and run")
+    XCTAssertEqual(heard.live, "open the bored and run")
+    heard.judge([0.1], rate: 16000)
+    XCTAssertEqual(heard.text, "Open the board.")
+    XCTAssertEqual(heard.live, "and run")
+    // Someone else's: gone, and nothing kept.
+    next = [0, 1] + [Float](repeating: 0, count: 190)
+    heard.judge([0.1], rate: 16000)
+    XCTAssertEqual(heard.live, "")
+    XCTAssertEqual(heard.text, "Open the board.")
+    heard.words("and run the late words of it")
+    XCTAssertEqual(heard.live, "")
+  }
+
+  /// A stretch is going on from its first sound to the pause that ends it: what the live words go by.
+  func testAStretchIsGoingTillItsPause() throws {
+    let w = TurnWatch(rate: 16000)
+    let s = hush(0.5) + (try sound("you-short")) + hush(1.0)
+    var going: [Bool] = []
+    for at in stride(from: 0, to: s.count, by: 1024) {
+      _ = w.add(Array(s[at..<min(at + 1024, s.count)]))
+      if going.last != w.going { going.append(w.going) }
+    }
+    XCTAssertEqual(going, [false, true, false])
+  }
+
   func testWordsAreTakenByStretch() {
     let s = SaidSoFar()
     s.update("Open the")

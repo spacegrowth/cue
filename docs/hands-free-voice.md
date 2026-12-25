@@ -295,3 +295,30 @@ from the Rust source and fails when the window sends one spelled snake_case, the
 **Similar voices.** Nothing here was ever judged, so how another nearby voice scores against yours isn't known yet. Now
 that the check runs, each stretch's score is in voice.log; a similar voice that passes the bar would show there
 as a kept line with a score near it, and the bar can be set from those numbers.
+
+### Words show as you speak (#1986)
+
+**Why they didn't.** With Only my voice on, cue-voice kept the recognizer's words to itself and sent them only once
+the stretch of talking they came from had ended (0.6 s of quiet), been judged yours, and been written down again from
+its own sound (#1925). So the box stayed empty the whole time you talked. It was so since #1923, and seen once the
+check began to run (#1925's third fix).
+
+**How it works now.** While a stretch goes on, cue-voice also sends what the recognizer hears in it as `{"live": "…"}`,
+word by word (YourWords.live, Dictate.swift). The window shows those words in the box, lighter, after its own
+(chat/handsfree_voice.js). At the pause the stretch is judged as before:
+
+- **Yours:** the words written from its own sound go in the box, in place of the lighter ones (`{"text": "…", "live":
+  ""}`, one line). They may differ a little, as they're written again.
+- **Someone else's:** the lighter words go (`{"live": ""}`), and nothing goes in the box.
+
+The lighter words are only shown. They're kept on the mic's own state, never in the box's draft, so nothing sends,
+reads or saves them; what's sent is always the checked words. A TV close enough to count as talking does show for a
+moment, then goes. A TV too quiet for that shows only if it talks while you do. While hands-free waits for "allow" or
+"deny", nothing is shown.
+
+**If your own words show, then go,** your voice isn't being recognized as yours: Settings → Voice → Hands-free → Learn
+again, at the Mac and the mic you talk to, with nothing else playing. voice.log has each stretch's score.
+
+**Tests.** SpeakerTests.testLiveWordsShowTillTheStretchIsJudged (shown, replaced, gone for another voice, never
+kept) and testAStretchIsGoingTillItsPause; desk-handsfree-voice.spec.mjs for the window (lighter, never in the draft
+or sent, replaced, gone, the box's height).

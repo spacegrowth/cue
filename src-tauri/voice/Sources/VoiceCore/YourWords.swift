@@ -12,6 +12,8 @@ public final class YourWords: @unchecked Sendable {
   private var own: [Float] = []
   private var rate = 0.0
   private var dropped = false
+  /// Each stretch not judged yet, oldest first: how many words the recognizer had when it started (`live`, #1986).
+  private var open: [Int] = []
   /// Its model loading (`waiting`): each stretch waits for it, not kept unjudged (#1925: the mic starts afresh each
   /// time hands-free listens, and a TV's first stretch got in while the model loaded).
   private let loading = DispatchGroup()
@@ -42,7 +44,20 @@ public final class YourWords: @unchecked Sendable {
   }
 
   /// The recognizer's text so far.
-  public func words(_ t: String) { lock.withLock { said.update(t) } }
+  public func words(_ t: String) {
+    lock.withLock {
+      said.update(t)
+      // Fewer words than a stretch started at (the recognizer took some back, or started over): from here on.
+      open = open.map { min($0, said.count) }
+    }
+  }
+
+  /// A stretch of talking started: the recognizer's words from here on are `live` till it's judged.
+  public func talkingStarted() { lock.withLock { open.append(said.count) } }
+
+  /// The words of the talking going on now, or waiting to be judged (#1986): only to show, never kept. "" when there's
+  /// none. The recognizer's own, so a TV under them may be in there; `text` never takes them.
+  public var live: String { lock.withLock { open.first.map(said.words(from:)) ?? "" } }
 
   /// Talking started again after a pause: words still coming for a stretch that was dropped (the recognizer is a
   /// moment behind the sound) are dropped with it, not kept with what's said next (#1925).
@@ -65,6 +80,7 @@ public final class YourWords: @unchecked Sendable {
     if case .kept = v { mine = writeDown?(stretch, rate) } else { mine = nil }
     lock.withLock {
       let heard = said.take()
+      if !open.isEmpty { open.removeFirst() }
       dropped = { if case .dropped = v { return true } else { return false } }()
       guard case .kept = v else { return }
       let words = mine.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) } ?? heard
@@ -93,10 +109,16 @@ public final class SaidSoFar {
     if Self.goesOn(last, t) { last = t } else { done.append(last); last = t }
   }
 
+  private var all: [Substring] { (done + [last]).flatMap { $0.split(whereSeparator: \.isWhitespace) } }
+
+  /// How many words so far, and those after the first `n`.
+  public var count: Int { all.count }
+  public func words(from n: Int) -> String { all.dropFirst(n).joined(separator: " ") }
+
   public func take() -> String {
-    let words = (done + [last]).flatMap { $0.split(whereSeparator: \.isWhitespace) }
-    defer { taken = words.count }
-    return words.count > taken ? words[taken...].joined(separator: " ") : ""
+    let words = words(from: taken)
+    taken = count
+    return words
   }
 
   /// Whether update `b` goes on from `a`: the same first word, and not much shorter.

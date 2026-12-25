@@ -99,7 +99,7 @@ function hfForget(h) {
   if (dictating?.key === h.key) dictating.wrote = h.before;
   setBox(h.key, h.before);
 }
-document.addEventListener("input", (e) => { const key = e.target?.dataset?.text; if (key) handsFreeTyped(key); });
+document.addEventListener("input", (e) => { const key = e.target?.dataset?.text; if (key) { handsFreeTyped(key); hfvLiveDraw(key); } });
 /** You typed in box `key` while it listens there: once you've changed what it heard, the box is no longer "what was there before, then what it heard": a tap to end it empties it
  *  (so a box you cleared never gets older words back). */
 function handsFreeTyped(key) {

@@ -43,6 +43,13 @@
 .field-lead { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 24px; padding: 6px 8px 6px 12px; border-radius: var(--radius-btn) var(--radius-btn) 0 0; background: var(--accent); color: var(--on-accent); font: 700 var(--type-label)/var(--type-label-lh) var(--sans); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; user-select: none; -webkit-user-select: none; }
 .field-lead .dk-kic { width: 15px; height: 15px; flex: none; margin: 0; color: inherit; }
 .field-lead span { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--on-accent); opacity: .85; font-weight: 500; font-size: var(--type-small); letter-spacing: 0; text-transform: none; }
+/* Words heard and not yet judged yours (#1986, chat/handsfree_voice.js): laid over the box exactly where its own text
+   is, own words in ink and the live ones lighter; the box's own text and placeholder step aside meanwhile. */
+.live-words { position: absolute; left: 0; right: 0; top: 0; max-height: 180px; overflow: hidden; padding: 5px 0; pointer-events: none; color: var(--ink); font-size: var(--type-body); line-height: 1.45; white-space: pre-wrap; overflow-wrap: break-word; }
+.live-words span { color: var(--muted); }
+.ta-wrap:has(> .live-words) textarea { color: transparent; caret-color: var(--ink); }
+.ta-wrap:has(> .live-words) textarea::placeholder { color: transparent; }
+.ta-wrap:has(> .live-words) > .sug-line { display: none; }
 /* Hands-free (#1890): the headset at the band's right end. Off: the icon alone, in the band's ink. Listening: a pill in
    the band's ink with the accent's bars. Reading (and waiting on the lead): an outlined pill. */
 .field-lead .hf-btn { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; min-width: 24px; padding: 0 4px; border: 1.5px solid transparent; border-radius: 999px; background: none; color: var(--on-accent); font: 600 var(--type-small)/1 var(--sans); letter-spacing: 0; text-transform: none; cursor: pointer; }

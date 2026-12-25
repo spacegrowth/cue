@@ -131,3 +131,66 @@ test("a TV talking while it listens for your voice alone: nothing typed, nothing
   await hear(page, { turn: { done: true, p: 0.99 } });
   await cue.called("desk_send", { text: `What's left on the board for today?\n\n${NOTE}` });
 });
+
+const box = (page) => page.locator(".composer.to-lead textarea");
+const live = (page) => page.locator(".composer.to-lead .live-words");
+const savedDrafts = (page) => page.evaluate(() => JSON.stringify(drafts) + JSON.stringify({ ...localStorage }));
+
+test("words show lighter as you speak, and the checked ones take their place (#1986)", async ({ page, cue }) => {
+  await micStart(page, cue, { enrolled: true });
+  await hear(page, { listening: true });
+  await hear(page, { live: "what's left" });
+  await expect(live(page).locator("span")).toHaveText("what's left");
+  const { own, lighter } = await live(page).evaluate((el) => ({ own: getComputedStyle(el).color, lighter: getComputedStyle(el.querySelector("span")).color }));
+  expect(lighter).not.toBe(own);
+  // Only shown: not in the box, not in its draft, and the phrase that sends doesn't send them.
+  await hear(page, { live: "what's left on the bored send it" });
+  await page.waitForTimeout(1200);
+  await expect(box(page)).toHaveValue("");
+  expect(await savedDrafts(page)).not.toContain("on the bored");
+  expect(await cue.calls("desk_send")).toHaveLength(0);
+  // A redraw keeps them.
+  await page.evaluate(() => renderMain());
+  await expect(live(page).locator("span")).toHaveText("what's left on the bored send it");
+  // Judged yours: the checked words, in the box.
+  await hear(page, { text: "What's left on the board?", live: "" });
+  await expect(live(page)).toHaveCount(0);
+  await expect(box(page)).toHaveValue("What's left on the board?");
+  // Going on: after what the box has. The pause before is still what's sent, without the words not judged yet.
+  await hear(page, { live: "and" });
+  await expect(live(page)).toHaveText("What's left on the board? and");
+  await hear(page, { turn: { done: true, p: 0.99 } });
+  await cue.called("desk_send", { text: `What's left on the board?\n\n${NOTE}` });
+  await expect(live(page)).toHaveCount(0);
+});
+
+test("another voice's words show lighter, then go: never in the box, never sent (#1986)", async ({ page, cue }) => {
+  await micStart(page, cue, { enrolled: true });
+  await hear(page, { listening: true });
+  await hear(page, { text: "Run the tests", live: "" });
+  await hear(page, { turn: { talking: true } });
+  await hear(page, { live: "the markets today" });
+  await expect(live(page)).toHaveText("Run the tests the markets today");
+  await hear(page, { live: "" });
+  await expect(live(page)).toHaveCount(0);
+  await expect(box(page)).toHaveValue("Run the tests");
+  expect(await savedDrafts(page)).not.toContain("the markets");
+  await hear(page, { turn: { done: true, other: true } });
+  await cue.called("desk_send", { text: `Run the tests\n\n${NOTE}` });
+});
+
+test("the box grows for words as you say them, and shrinks when they go; ending hands-free takes them away (#1986)", async ({ page, cue }) => {
+  await micStart(page, cue, { enrolled: true });
+  await hear(page, { listening: true });
+  const tall = () => box(page).evaluate((el) => el.offsetHeight);
+  const was = await tall();
+  await hear(page, { live: "one two three four five six seven eight nine ten ".repeat(8) });
+  expect(await tall()).toBeGreaterThan(was);
+  expect(await tall()).toBeGreaterThanOrEqual(await live(page).evaluate((el) => el.offsetHeight));
+  await hear(page, { live: "" });
+  expect(await tall()).toBe(was);
+  await hear(page, { live: "one more" });
+  await page.locator(".field-lead [data-hf][aria-pressed=true]").click();
+  await expect(live(page)).toHaveCount(0);
+  await expect(box(page)).toHaveValue("");
+});

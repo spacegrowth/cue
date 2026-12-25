@@ -59,6 +59,12 @@ public final class TurnWatch: @unchecked Sendable {
   /// The longest stretch of talking kept (its end).
   public static let stretchSeconds = 60.0
 
+  /// Whether a stretch of talking is going on: from its first sound till the pause that ends it.
+  public var going: Bool {
+    lock.lock(); defer { lock.unlock() }
+    return !stretch.isEmpty
+  }
+
   /// The talking that the last pause ended (once: then empty).
   public func takeStretch() -> [Float] {
     lock.lock(); defer { lock.unlock() }

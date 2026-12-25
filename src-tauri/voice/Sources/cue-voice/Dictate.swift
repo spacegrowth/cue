@@ -3,8 +3,9 @@
 // {"listening": true}, {"text", "final"} as you talk, then the final text once Cue closes its stdin (or sends
 // "stop"), and it exits. Problems come out as {"error"} and exit 1.
 // `cue-voice listen --turns` (hands-free, #1921) also says when you pause whether you've finished (Turns).
-// `--only-me` (hands-free, #1923): with a voice print saved, only what you say is sent (OnlyMe): your words come at
-// each pause rather than as you go, and what someone else says never comes.
+// `--only-me` (hands-free, #1923): with a voice print saved, only what you say is sent (OnlyMe): your words come as
+// {"text"} at each pause, once it's judged yours. What's heard meanwhile comes as {"live": words} (#1986), only to show:
+// "" once it's judged, and someone else's never comes as {"text"}.
 import Foundation
 import VoiceCore
 
@@ -15,7 +16,7 @@ enum Dictate {
       let args = CommandLine.arguments
       let only = args.contains("--only-me") ? OnlyMe.make() : nil
       let turns = args.contains("--turns") || only != nil ? Turns(judge: args.contains("--turns"), only: only) : nil
-      listen.onWords = { t in if let only { only.heard.words(t) } else { emit(["text": t, "final": false]) } }
+      listen.onWords = { t in if only != nil, let turns { turns.words(t) } else { emit(["text": t, "final": false]) } }
       if let turns { listen.onSound = turns.heard }
       // Loaded now, while you talk, so the final text doesn't wait for it.
       if Prefs.load().model != "apple", Parakeet.downloaded { Task { try? await Parakeet.shared.prepare { _ in } } }
@@ -59,6 +60,12 @@ final class Turns: @unchecked Sendable {
   /// Your last turn's verdict (`only`): what a pause after someone else's talking says.
   private var mine: Any = NSNull()
   private let queue = DispatchQueue(label: "cue-voice.turns")
+  /// A stretch is going on (`only`; the audio thread's own).
+  private var going = false
+  /// The live words Cue was told last, and the order they're told in: the recognizer's and a judged stretch's lines
+  /// come from two threads, and an old one last would leave words standing.
+  private var live = ""
+  private let telling = NSLock()
 
   init(judge: Bool, only: OnlyMe?) {
     self.judge = judge
@@ -73,6 +80,24 @@ final class Turns: @unchecked Sendable {
     }
   }
 
+  /// The recognizer's text so far (`only`): the words of the talking going on shown as they come (#1986).
+  func words(_ t: String) {
+    guard let only else { return }
+    only.heard.words(t)
+    tellLive()
+  }
+
+  /// Tells Cue the live words, when they changed, on the same line as `text` (the words kept so far) if there is one:
+  /// checked words take the live ones' place at once.
+  private func tellLive(with text: String = "") {
+    guard let only else { return }
+    telling.withLock {
+      let now = only.heard.live
+      if !text.isEmpty { emit(["text": text, "final": false, "live": now]) } else if now != live { emit(["live": now]) }
+      live = now
+    }
+  }
+
   /// The mic's sound, on the audio thread.
   func heard(_ s: [Float], rate: Double) {
     let w = lock.withLock { () -> TurnWatch in
@@ -81,7 +106,12 @@ final class Turns: @unchecked Sendable {
       watch = made
       return made
     }
-    switch w.add(s) {
+    let event = w.add(s)
+    if let only, w.going != going {
+      going.toggle()
+      if going { only.heard.talkingStarted() }
+    }
+    switch event {
     case .none: break
     // Through the same queue as a pause's answer, so Cue never hears "talking" before the pause it follows.
     // A dropped stretch's late words go with it (`only`, #1925).
@@ -93,11 +123,11 @@ final class Turns: @unchecked Sendable {
           // The recognizer's last words of it in first (it's a moment behind the sound).
           Thread.sleep(forTimeInterval: 0.25)
           guard only.judge(stretch, rate: rate) else {
+            tellLive()
             if judge { emit(["turn": ["done": mine, "other": true]]) }
             return
           }
-          let t = only.heard.text
-          if !t.isEmpty { emit(["text": t, "final": false]) }
+          tellLive(with: only.heard.text)
         }
         guard judge else { return }
         let m = lock.withLock { model }
