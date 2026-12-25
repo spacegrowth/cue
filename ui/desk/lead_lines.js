@@ -62,8 +62,9 @@ function deskLineLoop(k) {
 const DESK_REF = /(^|[^\w&/#-])(?:((?:bug|feature|task)\s+)?#([a-z0-9]+)\b|([a-z0-9][\w.]*-[\w.-]*\w))/gi;
 /** The lead chat's words (md's `refs`, html with its links made): each item number a link that opens that item, each
  *  session's name a link that opens its chat. Only what exists: a number no item has, a word no session is named, stays
- *  as it is. Never inside a link, a button or inline code already there. */
-function deskRefs(h) {
+ *  as it is. Never inside a link, a button or inline code already there. `names` false: item numbers only (the Needs
+ *  you strip, desk/needs_you.js). */
+function deskRefs(h, { names: withNames = true } = {}) {
   if (!/#|-/.test(h)) return h;
   const p = typeof deskSelection === "function" ? deskSelection() : "";
   let names = null;
@@ -78,7 +79,7 @@ function deskRefs(h) {
       const of = (state.desk?.projects || []).find((d) => (d.items || []).includes(it))?.project || p;
       return it ? `${pre}<a href="#" class="dk-ref" data-desk-chk-item="${esc(it.id)}" data-desk-project="${esc(of)}">${kind || ""}#${id}</a>` : m;
     }
-    const sid = sessBy(name);
+    const sid = withNames && sessBy(name);
     return sid ? `${pre}<a href="#" class="dk-ref" data-desk-session="${esc(sid)}">${name}</a>` : m;
   });
   // Tags as they are; text between them changed only outside <a>, <button> and <code>.
