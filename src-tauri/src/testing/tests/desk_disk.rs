@@ -181,3 +181,53 @@ fn before_your_yes_nothing_is_cleared_and_the_lead_asks_you_once() {
     assert_eq!(mac["ok"], true, "{mac}");
     assert!(mac["free_kb"].as_u64().is_some_and(|k| k > 0), "seen as it landed: {mac}");
 }
+
+/// A machine that runs what Cue sends it, its disk all but full: 1000 KB free, whatever `df` is asked (its `df` first
+/// on the PATH its login sets up, as Cue's scripts there run through your login shell).
+const LOW_DISK: &str = r#"mkdir -p "$FAKE_HOME/bin"
+printf '#!/bin/sh\necho "Filesystem 1024-blocks Used Available Capacity Mounted"\necho "/dev/disk1 1000000 999000 1000 99%% /"\n' >"$FAKE_HOME/bin/df"
+chmod +x "$FAKE_HOME/bin/df"
+printf 'PATH="$HOME/bin:$PATH"; export PATH\n' >"$FAKE_HOME/.profile"
+cp "$FAKE_HOME/.profile" "$FAKE_HOME/.env.sh"
+PATH="$FAKE_HOME/bin:$PATH" HOME="$FAKE_HOME" ENV="$FAKE_HOME/.env.sh" SHELL=/bin/sh exec /bin/sh -c "$1""#;
+
+/// #1979: another Mac under its free mark had its disk filled by item copies whose build output was never cleared
+/// (only this Mac's caches were). Its look clears the build folders in copies of items that landed, never in one
+/// whose item hasn't, and none of the copy's own files.
+#[test]
+fn a_machine_under_its_free_mark_has_landed_items_copies_build_output_cleared_and_never_an_unlanded_ones() {
+    let w = World::new();
+    let ssh = crate::testing::FakeSsh::new();
+    ssh.host("box", LOW_DISK);
+    crate::machines::add("box", "").unwrap();
+    let (dir, project, id, _) = routed_with(&w, |_, _, _| {}, |_, _, _| {});
+    let common = PathBuf::from(git(&dir, &["rev-parse", "--path-format=absolute", "--git-common-dir"]).trim());
+    std::fs::create_dir_all(common.join("info")).unwrap();
+    std::fs::write(common.join("info/exclude"), ".build\n").unwrap();
+    let b = crate::desk::build_files::BuildFiles { clear: vec![".build".into()], trim: vec![] };
+    crate::desk::build_files::set(&project, Some(&b)).unwrap();
+    crate::desk::hub::landing::disk::allow("box");
+    // Its copy on box (played here), on its own branch, a build folder in it.
+    let there = dir.join(format!("box-{id}"));
+    git(&dir, &["worktree", "add", "-q", "-b", &format!("box/desk-{id}"), &there.to_string_lossy()]);
+    build_folder(&there.join(".build"));
+    let folder = there.to_string_lossy().to_string();
+    w.hub().write(|st| st.desk.item_mut(&id).unwrap().remote = Some(crate::desk::RemoteWork { machine: "box".into(), folder, branch: format!("box/desk-{id}"), ..Default::default() }));
+    let look = |w: &World| {
+        let p = w.hub().read(|st| crate::desk::hub::landing::disk::places(st).into_iter().find(|p| p.machine == "box")).expect("box is looked at: an item was worked there");
+        w.hub().desk_disk_place(&crate::desk::hub::landing::disk::resolved(p));
+    };
+    // Not landed yet: left as it is.
+    look(&w);
+    assert!(there.join(".build/debug/deps/cue_lib-1.rlib").exists(), "an item not landed keeps its build output");
+    let seen = w.hub().read(|st| st.desk.run.disk.get("box").cloned()).unwrap();
+    assert_eq!(seen.free_kb, Some(1000), "box's free space as it said: {seen:?}");
+    // Landed: its build output goes, cargo's lock and the copy's own files stay.
+    w.hub().write(|st| st.desk.item_mut(&id).unwrap().finish = Some(crate::desk::Finish { step: "checked".into(), ran: vec![crate::desk::Ran { step: "commit".into(), ok: true, ..Default::default() }], ..Default::default() }));
+    look(&w);
+    assert!(!there.join(".build/debug/deps").exists(), "the landed copy's build output is cleared");
+    assert!(there.join(".build/debug/.cargo-lock").exists(), "cargo's lock stays");
+    assert!(there.join(".git").exists(), "the copy itself stays");
+    let seen = w.hub().read(|st| st.desk.run.disk.get("box").cloned()).unwrap();
+    assert!(seen.cleared_kb > 0, "what was cleared there is shown: {seen:?}");
+}

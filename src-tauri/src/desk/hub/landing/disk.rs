@@ -9,6 +9,8 @@
 //!   a disk with under `LOW_KB` free, is cleared; under it, only what cargo builds leave that none reads again.
 //! - Cue's own build folders (its copies', its checks', the full run's) are counted together against the same limit
 //!   and cleared oldest first, busy or not, each one in use left (disk_own.rs, #1861).
+//! - On another machine, landed items' copies whose build folders weren't cleared as they landed are cleared then too,
+//!   over the same limit or under the same free mark (disk_landed.rs, #1979).
 //!
 //! Whatever the list says, a folder is never cleared when it's a link (what it points at isn't the copy's), a checkout,
 //! git keeps or sees files in it, a build holds it (cargo's lock), or, with no lock to tell, anything in it changed
@@ -177,7 +179,7 @@ pub(crate) fn word(e: &str, base: &str) -> (String, bool) {
 }
 
 /// The lines doing `f` to each entry (`cue_clear <word> <mode>`, or `cue_one <word>`).
-fn each_line(entries: &[String], base: &str, call: &str) -> String {
+pub(crate) fn each_line(entries: &[String], base: &str, call: &str) -> String {
     let mut s = String::new();
     for e in entries {
         match word(e, base) {
@@ -211,7 +213,7 @@ pub(crate) fn teammate_entries(b: &BuildFiles, top: &str) -> Vec<String> {
 
 /// The lines doing `call` to `entries` in each teammate's copy under the folder in `$base`; `idle`: only in one where
 /// nothing changed for a day (one of a session still at work keeps its build folders).
-fn teammates_lines(base: &str, entries: &[String], call: &str, idle: bool) -> String {
+pub(crate) fn teammates_lines(base: &str, entries: &[String], call: &str, idle: bool) -> String {
     if entries.is_empty() {
         return String::new();
     }
@@ -341,6 +343,9 @@ pub(crate) struct Place {
     /// this Mac: "" none).
     pub here: Vec<(String, String)>,
     pub there: Vec<(String, String, String)>,
+    /// Landed items' copies there (another machine only), and once `resolved`, the folders cleared in each (#1979).
+    pub landed: Vec<crate::desk::hub::landing::disk_landed::LandedCopy>,
+    pub copies: Vec<crate::desk::hub::landing::disk_landed::CopyLists>,
 }
 
 /// The places, as the store has them: read with it held, then `resolved` with it let go.
@@ -370,6 +375,15 @@ pub(crate) fn places(st: &Store) -> Vec<Place> {
             at(&mut out, x, d);
         }
     }
+    // A machine items were worked on, though no Desk uses it now: its landed copies are there all the same (#1979).
+    for it in &st.desk.items {
+        if let Some(r) = it.remote.as_ref().filter(|r| !r.machine.is_empty() && st.desk.lead.contains_key(&it.project)) {
+            at(&mut out, r.machine.clone(), &it.project);
+        }
+    }
+    for p in &mut out {
+        p.landed = crate::desk::hub::landing::disk_landed::landed_copies(st, &p.machine);
+    }
     out
 }
 
@@ -396,6 +410,7 @@ pub(crate) fn resolved(mut p: Place) -> Place {
         let (b, agents) = lists_for(&desk, &here);
         add_main(&mut p, w, b, agents);
     }
+    p.copies = crate::desk::hub::landing::disk_landed::resolved(std::mem::take(&mut p.landed));
     p
 }
 
@@ -568,7 +583,8 @@ impl Hub {
         // Cue's own build folders (#1861): cleared with your yes even while the Desk is busy, as each one in use is
         // left (a build's lock, the full run's, or a change in the last ten minutes); a busy Desk never got trimmed.
         let checks = if p.machine.is_empty() { crate::server::cue_dir().join("checks").to_string_lossy().to_string() } else { String::new() };
-        let script = format!("{}{}", trim_script(&p.mains, &p.agents, trim, cap, low), crate::desk::hub::landing::disk_own::pool_script(&p.own, &checks, ok, cap, low));
+        let landed = crate::desk::hub::landing::disk_landed::landed_script(&p.copies, ok, cap, low);
+        let script = format!("{}{}{landed}", trim_script(&p.mains, &p.agents, trim, cap, low), crate::desk::hub::landing::disk_own::pool_script(&p.own, &checks, ok, cap, low));
         let out = match run_at(&p.machine, &script, LIMIT) {
             Ok(o) => o,
             Err(e) => return self.desk_disk_cant(&p.machine, &p.desk, &format!("Cue couldn't reach it ({})", e.trim())),
