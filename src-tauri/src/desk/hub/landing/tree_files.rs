@@ -127,8 +127,14 @@ pub(crate) fn from_kept(t: &ItemTree, k: &KeptTree) -> Result<(String, String), 
     // Whatever is at its slot already stays as it is; it goes in the first free folder beside it (#1134).
     let path = free_path(&t.repo, &t.path, &k.id);
     git_said("", &t.repo, &[], &["worktree", "move", &k.path, &path]).map_err(|e| crate::desk::hub::landing::git::because("git worktree move failed".into(), &e))?;
-    // Set aside on a detached HEAD (#1989): on its branch again.
-    crate::desk::hub::landing::went_on::reattach_kept(&t.repo, &path, &k.branch)?;
+    // Set aside on a detached HEAD (#1989): on its branch again. When it can't be, it goes back to where the item's
+    // kept copy is recorded (#1990), so its work is still found there.
+    if let Err(e) = crate::desk::hub::landing::went_on::reattach_kept(&t.repo, &path, &k.branch) {
+        return Err(match git_said("", &t.repo, &[], &["worktree", "move", &path, &k.path]) {
+            Ok(_) => e,
+            Err(back) => format!("{e}; its kept copy is at {path} now ({back})"),
+        });
+    }
     if crate::desk::hub::lead::checks::builds_this_cue(&t.repo) {
         link_shared(&t.repo, &path);
     }

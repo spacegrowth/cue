@@ -56,8 +56,8 @@ impl Hub {
     /// Items waiting to start (queued: after another item, or for a session or room) that still have a copy (#1414:
     /// #763, queued after #760 by a ROUTE with `after:`, kept its copy, one of the Mac's three, while it waited, and
     /// an item at work on another Desk waited for one). Putting an item back in the queue left its copy on it; nothing
-    /// let it go until it started and landed. Its copy is set aside now, moved to `kept-<item>` with its branch and
-    /// everything in it as it is, and moves back in when the item starts (`desk_tree_made`, from its kept copy). Not
+    /// let it go until it started and landed. Its copy is set aside now, moved to `kept-<item>` with
+    /// everything in it as it is, its branch let go of (#1989), and moves back in, on its branch, when the item starts (`desk_tree_made`, from its kept copy). Not
     /// one a session is at work in: that one waits for the session to stop.
     pub(crate) fn desk_waiting_copies(&self) {
         let waiting: Vec<(DeskItem, crate::desk::ItemTree)> = self.read(|st| {
@@ -77,8 +77,11 @@ impl Hub {
                 crate::db::desk_drop_kept(&it.id);
             }
             // Couldn't be moved (git said no): it stays where it is, its record with it, rather than a slot's folder
-            // taken by nothing the Desk knows of.
+            // taken by nothing the Desk knows of. On its branch again (#1990): it's still the item's working copy.
             if kept.as_ref().is_some_and(|k| k.path == t.path) {
+                if let Err(e) = crate::desk::hub::landing::went_on::reattach_kept(&t.repo, &t.path, &t.branch) {
+                    eprintln!("cue: desk: #{}'s copy at {} isn't on {}: {e}", it.id, t.path, t.branch);
+                }
                 self.write(|st| st.desk.kept.retain(|x| x.id != it.id));
                 continue;
             }

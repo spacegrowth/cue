@@ -178,7 +178,7 @@ tests/ui/baseline/**                 window screens
 # desk_combos: one item's story across the supported setting combinations (docs/dev/desk-settings.md); with every landing change
 set land    = desk_land desk_land_moved desk_lands desk_finish desk_commit desk_spec_landing desk_clear_land desk_on_main desk_main_left desk_full_run desk_combos desk_push_passed desk_check_first desk_try_matrix desk_try_preview
 set install = desk_install desk_install_passed desk_served desk_combos desk_take_back desk_install_line
-set copies  = desk_copies desk_copy_guard desk_copy_wait desk_spec_copies desk_branch desk_main_left desk_cleanup
+set copies  = desk_copies desk_copy_guard desk_copy_wait desk_spec_copies desk_branch desk_main_left desk_cleanup desk_left_over_copy desk_take_copy_land
 set routing = desk_routing desk_routes desk_spec_routing desk_pick desk_session_names
 set queue   = desk_queue desk_spec_queue desk_start_after desk_wait_list desk_waits
 set asks    = desk_asked desk_spec_asks desk_approvals
@@ -269,6 +269,7 @@ src-tauri/src/desk/hub/landing/trees_testing.rs rust @copies
 src-tauri/src/desk/hub/landing/try_first.rs    rust desk_check_first desk_combos desk_try_matrix desk_try_preview
 src-tauri/src/desk/hub/landing/remote_item.rs  rust desk_remote desk_remote_pr
 # a copy gone on while it lands (#1369), and work on another machine moved since it was fetched (#1877)
+src-tauri/src/desk/hub/landing/left_over.rs    rust @copies
 src-tauri/src/desk/hub/landing/went_on.rs      rust @copies desk_remote
 src-tauri/src/testing/tests/desk_remote_moved.rs rust desk_remote_moved
 src-tauri/src/desk/hub/landing/remote_pr.rs    rust desk_remote_pr desk_remote desk_landed_before_pr desk_remote_pr_line desk_pr_auto

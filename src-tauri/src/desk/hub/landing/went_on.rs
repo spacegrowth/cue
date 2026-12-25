@@ -153,7 +153,8 @@ pub(crate) fn reattach_kept(repo: &str, path: &str, branch: &str) -> Result<(), 
             if !(clean && ancestor(&head, t)) {
                 return Err(format!("{branch} went on past its kept copy, and the kept copy has work of its own: both left as they are"));
             }
-            git_said("", path, &[], &["checkout", "-q", branch])
+            // Clean doesn't count ignored files, and git would write over one the branch has now (#1990): it refuses.
+            git_said("", path, &[], &["checkout", "-q", "--no-overwrite-ignore", branch])
         }
         _ => git_said("", path, &[], &["branch", "-f", branch, &head]).and_then(|_| git_said("", path, &[], &["symbolic-ref", "HEAD", &format!("refs/heads/{branch}")])),
     };

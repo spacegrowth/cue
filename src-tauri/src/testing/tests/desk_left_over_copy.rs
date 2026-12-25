@@ -61,14 +61,12 @@ fn git(dir: &str, args: &[&str]) -> String {
     String::from_utf8_lossy(&o.stdout).trim().to_string()
 }
 
-#[test]
-fn an_item_queued_after_another_sets_its_copy_aside_and_its_slot_goes_to_an_item_at_work() {
-    // #1414, as the Mac had it: #1398 at work in copy 1; on another Desk #760 at work in copy 3 (a branch the lead
-    // named), and #763 queued after #760 still in copy 2 (its own named branch, work in it). An item routed now
-    // waited "3 of 3 held, by #1398, #760, #763" though #763 wasn't working in its copy.
-    let w = World::new();
+/// As the Mac had it (#1414): copy 1 held; on another Desk #760 at work in copy 3 (a branch the lead named), and #763
+/// queued after #760 still in copy 2 (its own named branch, work in it, not committed), `also` done to that copy; then
+/// Header jumps routed: (its project, the repository).
+fn queued_in_its_copy(w: &World, also: impl Fn(&str, &str)) -> (String, String) {
     let (_, project, _, _) = routed_with(
-        &w,
+        w,
         |w, _, _| {
             let repo = top(w);
             w.hub().desk_hold_copies(&repo, &[1]);
@@ -76,26 +74,102 @@ fn an_item_queued_after_another_sets_its_copy_aside_and_its_slot_goes_to_an_item
             let two = format!("{repo}/.claude/worktrees/desk-2");
             git(&repo, &["worktree", "add", "-q", "-b", "named-second", &two]);
             std::fs::write(format!("{two}/shot.txt"), "work in progress").unwrap();
+            std::fs::write(format!("{two}/README"), "half edited\n").unwrap();
             w.hub().desk_hold_item_copy(&repo, "another-desk", "763", "queued", Some("760"), 2, "named-second", true);
+            also(&repo, &two);
         },
         |_, _, _| {},
     );
+    (project, top(w))
+}
+
+/// #760 dropped, so #763, for a session of its own, starts.
+fn second_starts(w: &World) {
+    let two = super::desk::second(w, "cue-two");
+    w.hub().write(|st| st.desk.item_mut("763").unwrap().holder = Some(crate::desk::Holder { sid: two, name: "cue-two".into(), ..Default::default() }));
+    w.hub().desk_item_act("760", "drop", "").unwrap();
+    w.settle();
+    assert_eq!(w.hub().read(|st| st.desk.item("763").map(|i| i.state.clone())).as_deref(), Some("working"), "#763 started");
+}
+
+#[test]
+fn an_item_queued_after_another_sets_its_copy_aside_and_its_slot_goes_to_an_item_at_work() {
+    // An item routed now waited "3 of 3 held, by #1398, #760, #763" though #763 wasn't working in its copy.
+    let w = World::new();
+    let (project, repo) = queued_in_its_copy(&w, |_, _| {});
     let it = item(&w, &project, "Header jumps");
     assert_eq!((it["state"].as_str(), it["tree"]["slot"].as_u64()), (Some("working"), Some(2)), "#763's slot, as it waits: {it}");
 
-    // #763's copy is set aside, nothing of it lost: its folder moved with its work, its branch there.
+    // #763's copy is set aside, nothing of it lost: its folder moved with its work, its branch let go of (#1989)
+    // but still there, at the copy's commit.
     let waits = w.hub().read(|st| st.desk.item("763").cloned()).unwrap();
     assert!(waits.tree.is_none(), "it holds no copy while it waits: {waits:?}");
     assert_eq!(waits.state, "queued");
     let k = waits.kept_copy.clone().expect("its copy kept for it");
     assert!(k.path.ends_with("kept-763"), "{k:?}");
     assert_eq!(std::fs::read_to_string(format!("{}/shot.txt", k.path)).unwrap(), "work in progress");
-    assert_eq!(git(&k.path, &["branch", "--show-current"]), "named-second");
+    assert_eq!(k.branch, "named-second");
+    assert_eq!(git(&k.path, &["branch", "--show-current"]), "", "its branch let go of");
+    assert_eq!(git(&k.path, &["rev-parse", "HEAD"]), git(&repo, &["rev-parse", "refs/heads/named-second"]), "at its branch's tip");
     assert!(w.hub().read(|st| st.desk.kept.iter().all(|x| x.id != "763")), "not listed among Kept copies: it's still its own");
     // #760, at work, keeps its own.
     assert!(w.hub().read(|st| st.desk.item("760").is_some_and(|i| i.tree.as_ref().is_some_and(|t| t.slot == 3))));
     let summary = w.hub().desk_summary(&project, "", false).0;
     assert!(!summary.contains("#763"), "{summary}");
+
+    // #763 starts: its copy is back on its branch, with its work still not committed.
+    second_starts(&w);
+    let t = w.hub().read(|st| st.desk.item("763").and_then(|i| i.tree.clone())).expect("a copy again");
+    assert_eq!(git(&t.path, &["branch", "--show-current"]), "named-second");
+    assert_eq!(std::fs::read_to_string(format!("{}/shot.txt", t.path)).unwrap(), "work in progress");
+    assert_eq!(std::fs::read_to_string(format!("{}/README", t.path)).unwrap(), "half edited\n");
+    assert_eq!(git(&t.path, &["status", "--porcelain"]), "M README", "still not committed");
+    assert!(!std::path::Path::new(&k.path).exists(), "moved, not copied");
+    assert!(w.hub().read(|st| st.desk.item("763").is_some_and(|i| i.kept_copy.is_none())));
+}
+
+#[test]
+fn a_waiting_items_copy_git_wont_move_stays_its_copy_on_its_branch() {
+    // #1990: its branch was let go of though the copy stayed in its slot, so the item would start in a new copy
+    // without its work.
+    let w = World::new();
+    let (_, repo) = queued_in_its_copy(&w, |repo, two| { git(repo, &["worktree", "lock", two]); });
+    let t = w.hub().read(|st| st.desk.item("763").and_then(|i| i.tree.clone())).expect("still its copy");
+    assert_eq!(t.path, format!("{repo}/.claude/worktrees/desk-2"));
+    assert_eq!(git(&t.path, &["branch", "--show-current"]), "named-second");
+    assert_eq!(std::fs::read_to_string(format!("{}/shot.txt", t.path)).unwrap(), "work in progress");
+}
+
+#[test]
+fn a_set_aside_copy_that_cant_go_back_on_its_branch_stays_where_the_item_says_it_is() {
+    // #1990: its branch went on elsewhere while it waited, and it has work not committed: both are left as they are,
+    // and the copy isn't left in a slot nothing names.
+    let w = World::new();
+    let (_, repo) = queued_in_its_copy(&w, |_, _| {});
+    let tree = git(&repo, &["rev-parse", "named-second^{tree}"]);
+    let on = git(&repo, &["commit-tree", &tree, "-p", "named-second", "-m", "went on"]);
+    git(&repo, &["update-ref", "refs/heads/named-second", &on]);
+    second_starts(&w);
+    let i = w.hub().read(|st| st.desk.item("763").cloned()).unwrap();
+    assert!(i.tree.is_none() && i.copy_failed, "{i:?}");
+    let k = i.kept_copy.expect("its kept copy still named");
+    assert_eq!(std::fs::read_to_string(format!("{}/shot.txt", k.path)).unwrap(), "work in progress");
+    assert_eq!(std::fs::read_to_string(format!("{}/README", k.path)).unwrap(), "half edited\n");
+    assert_eq!(git(&repo, &["rev-parse", "refs/heads/named-second"]), on, "its branch as it went on");
+}
+
+#[test]
+fn a_set_aside_copy_moving_up_to_its_branch_never_writes_over_an_ignored_file() {
+    // #1990: with only an ignored file of its own, a copy counts as clean; its branch has that file now.
+    let w = World::new();
+    let (_, repo) = queued_in_its_copy(&w, |_, two| { git(two, &["checkout", "-q", "README"]); });
+    std::fs::write(format!("{repo}/shot.txt"), "another's").unwrap();
+    git(&repo, &["add", "-f", "shot.txt"]);
+    git(&repo, &["commit", "-q", "-m", "shot"]);
+    git(&repo, &["update-ref", "refs/heads/named-second", "HEAD"]);
+    second_starts(&w);
+    let k = w.hub().read(|st| st.desk.item("763").and_then(|i| i.kept_copy.clone())).expect("its kept copy still named");
+    assert_eq!(std::fs::read_to_string(format!("{}/shot.txt", k.path)).unwrap(), "work in progress");
 }
 
 #[test]
