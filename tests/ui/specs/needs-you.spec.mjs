@@ -70,8 +70,68 @@ test("an item asking you has a row with its question, and Open takes you to it",
   const row = page.locator('.dk-right [data-needs-you] .ny-r[data-ny="d1"]');
   await expect(row).toContainText("#d1");
   await expect(row).toContainText("Keep the old group name, or use the new one?");
-  await row.locator('[data-desk-chk-item="d1"]').click();
+  await row.locator('button[data-desk-chk-item="d1"]').click();
   await expect.poll(() => page.evaluate(() => deskOpen?.kind === "item" && deskOpen.id)).toBe("d1");
+});
+
+const itemOpen = (page) => page.evaluate(() => (view === "desk" && deskOpen?.kind === "item" ? deskOpen.id : ""));
+const itemPage = (page) => page.locator(".dk-board .dk-right.dk2b-open");
+
+test("an item's number in the strip opens its page beside the chat, by click or from the keyboard, and Open does the same", async ({ page, cue }) => {
+  await cue.open("needs-you");
+  await openDesk(page);
+  const row = page.locator('.dk-right [data-needs-you] .ny-r[data-ny="d1"]');
+  const num = row.getByRole("link", { name: "#d1", exact: true });
+  for (const go of [() => num.click(), async () => { await num.focus(); await page.keyboard.press("Enter"); }, () => row.getByRole("button", { name: "Open" }).click()]) {
+    await go();
+    await expect.poll(() => itemOpen(page)).toBe("d1");
+    await expect(itemPage(page)).toContainText("Reply box loses focus after Send");
+    await page.evaluate(() => deskShow(null));
+    await expect(num).toBeVisible();
+  }
+  expect(await num.getAttribute("title")).toBe(null);
+});
+
+test("item numbers inside a question's words open those items: an item's question and the lead's own; its choices stay choices", async ({ page, cue }) => {
+  await cue.open("needs-you");
+  await cue.change((st) => {
+    st.desk.projects.find((p) => p.project === "cue").items.find((i) => i.id === "d1").latest = "Do this before #d3, or after #zz9?";
+    const q = st.items.find((i) => i.id === "n-focus-ask").tool_input.questions[0];
+    q.question = "Start #d4 now?";
+    q.options[0].label = "Yes, before #d2";
+  });
+  await openDesk(page);
+  const strip = page.locator(".dk-right [data-needs-you]");
+  const row = strip.locator('.ny-r[data-ny="d1"]'), ask = strip.locator('.ny-r[data-ny="n-focus-ask"]');
+  // A number no item has stays plain words.
+  await expect(row.getByRole("link")).toHaveText(["#d1", "#d3"]);
+  await row.getByRole("link", { name: "#d3" }).click();
+  await expect.poll(() => itemOpen(page)).toBe("d3");
+  await page.evaluate(() => deskShow(null));
+  await expect(ask.getByRole("link")).toHaveText(["#d4"]);
+  // The choice picked stays picked while the item's page is opened and shut.
+  await ask.locator(".qc-opt", { hasText: "before #d2" }).click();
+  await ask.getByRole("link", { name: "#d4" }).click();
+  await expect.poll(() => itemOpen(page)).toBe("d4");
+  await page.evaluate(() => deskShow(null));
+  await expect(ask.locator(".qc-opt.on")).toContainText("before #d2");
+  expect(await cue.calls("respond")).toHaveLength(0);
+});
+
+test("a row with permission buttons has no Open, and its number opens the item without answering", async ({ page, cue }) => {
+  await cue.open("needs-you");
+  await cue.change((st) => {
+    st.items.push({ id: "ny-perm", session_id: "host", harness: "codex", hosted: true, project: "cue", kind: "permission", status: "pending", tool_name: "Bash", tool_input: { command: "printf check" }, suggestions: [], created_ms: Date.now() });
+    const d3 = st.desk.projects.find((p) => p.project === "cue").items.find((i) => i.id === "d3");
+    Object.assign(d3, { state: "needs_you", ask: { item_id: "ny-perm", sid: "host", kind: "permission", text: "printf check" } });
+  });
+  await openDesk(page);
+  const row = page.locator('.dk-right [data-needs-you] .ny-r[data-ny="d3"]');
+  await expect(row.locator('[data-act="allow"]')).toBeVisible();
+  await expect(row.getByRole("button", { name: "Open", exact: true })).toHaveCount(0);
+  await row.getByRole("link", { name: "#d3" }).click();
+  await expect.poll(() => itemOpen(page)).toBe("d3");
+  expect(await cue.calls("respond")).toHaveLength(0);
 });
 
 test("with nothing waiting on you the strip isn't there and takes no space", async ({ page, cue }) => {

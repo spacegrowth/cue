@@ -25,15 +25,19 @@ function deskNeedsYou(d, groups, asks) {
  *  while the question waits (desk/view.js deskRightChat), so the two never share a draft. */
 function nyAskRow(it, sid) {
   const cardHtml = askFoot(it, sid, it.harness || "claude", "ny:" + it.id);
-  return `<div class="ny-r ny-ask dk-ask" data-ny="${esc(it.id)}">${cardHtml}</div>`;
+  // An item number in the question's own words opens that item; the choices and the box are as the card draws them.
+  const linkedHtml = cardHtml.replace(/(<div class="qtext">)([\s\S]*?)(<\/div>)/g, (_, a, words, z) => a + deskRefs(words) + z);
+  return `<div class="ny-r ny-ask dk-ask" data-ny="${esc(it.id)}">${linkedHtml}</div>`;
 }
 /** A row for item `i` that waits on you: its number and what it asks, then its buttons. A permission its session waits
- *  on: that permission's own buttons (No, Always…, ↪, Allow). Anything else is answered on its page: Open. */
+ *  on: that permission's own buttons (No, Always…, ↪, Allow). Anything else is answered on its page: Open. Its number,
+ *  and any item's in its words, is a link to that item's page, as in the lead's chat (lead_lines.js deskRefs, #1991). */
 function nyItemRow(i) {
   const req = deskItemRequest(i);
   const now = typeof deskItemNow === "function" ? deskItemNow(i) : null;
-  const saidHtml = deskVerbHtml(i) || (now?.you ? esc(now.line) : "") || esc(i.title || "");
+  const saidHtml = deskRefs(deskVerbHtml(i) || (now?.you ? esc(now.line) : "") || esc(i.title || ""));
   const btnsHtml = req?.kind === "permission" && !inTerminal(req) ? permBtns(req, "No", "small")
     : `<button class="btn small primary" data-desk-chk-item="${esc(i.id)}">Open</button>`;
-  return `<div class="ny-r ny-item" data-ny="${esc(i.id)}"><p class="ny-t"><b class="dk-inum">#${esc(i.id)}</b> ${saidHtml}</p><span class="row-btns ny-b">${btnsHtml}</span></div>`;
+  const numHtml = `<a href="#" class="dk-ref dk-inum" data-desk-chk-item="${esc(i.id)}" data-desk-project="${esc(i.project || "")}">#${esc(i.id)}</a>`;
+  return `<div class="ny-r ny-item" data-ny="${esc(i.id)}"><p class="ny-t">${numHtml} ${saidHtml}</p><span class="row-btns ny-b">${btnsHtml}</span></div>`;
 }
