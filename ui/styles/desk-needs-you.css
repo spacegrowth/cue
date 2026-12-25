@@ -13,7 +13,7 @@
 .ny-r { border-top: 1px solid var(--line); padding: 7px 0; }
 .ny-item { display: flex; align-items: center; gap: 8px; }
 .ny-t { flex: 1; min-width: 0; margin: 0; font-size: var(--type-body); color: var(--ink); overflow-wrap: anywhere; }
-.ny-t a.dk-inum { margin-right: 2px; color: var(--ink); }
+.ny-t .dk-inum { margin-right: 2px; }
 .ny-b { flex: none; display: flex; gap: 6px; }
 /* A short window: the box under the strip gives it room, as the held box under an ask did (desk-lead.css): no quick
    phrases, two lines at most. */

@@ -68,11 +68,9 @@ function deskMd(text) {
     return link ? `${link.replace(/^<a /, '<a class="dk-fchip" ')}${chip}</a>` : `<span class="dk-fchip">${chip}</span>`;
   });
 }
-/** A question, an ask or a "done when" in one plain line: its line that asks (ends on "?"), else its first.
- *  An item's number keeps its "#", which plain() takes off with a heading's (#1991). */
+/** A question, an ask or a "done when" in one plain line: its line that asks (ends on "?"), else its first. */
 function deskOneLine(t) {
-  const line = (l) => plain(l.replace(/#(?=[a-z]*\d)/gi, "\uE000")).replace(/\uE000/g, "#");
-  const lines = String(t || "").split(/\n+/).map(line).filter(Boolean);
+  const lines = String(t || "").split(/\n+/).map((l) => plain(l)).filter(Boolean);
   return lines.findLast((l) => /\?$/.test(l)) || lines[0] || "";
 }
 /** What a tool it waits to run wants to do, in plain words (#298): the line Claude wrote for it ("Find where approvals
