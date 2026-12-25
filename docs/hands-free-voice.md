@@ -322,3 +322,34 @@ again, at the Mac and the mic you talk to, with nothing else playing. voice.log 
 **Tests.** SpeakerTests.testLiveWordsShowTillTheStretchIsJudged (shown, replaced, gone for another voice, never
 kept) and testAStretchIsGoingTillItsPause; desk-handsfree-voice.spec.mjs for the window (lighter, never in the draft
 or sent, replaced, gone, the box's height).
+
+### Your own words dropped: learning takes only one clear voice (#1988)
+
+**What was seen.** On one Mac the check refused every stretch it scored, -0.05 to 0.33 against a bar of 0.5, the
+person whose voice was learned included: their words showed, then went, and nothing was sent.
+
+**What it isn't.** The scoring. On the recorded samples the same voice still scores 0.85 when 40 dB quieter, 0.58 under
+noise as loud as it, 0.79 or more at every length from 1.5 s, and 0.89 or more through the live path whatever size the
+mic's buffers are.
+
+**What gives scores like that.** A voice learned with something else talking. Learn my voice took any 8 s with 3 s of
+talking in it. With a TV 10 dB louder than the reader, the print was the TV's: the reader then scored 0.30 and the TV
+0.89, and Cue still said "Learned your voice".
+
+**Fix.** Learn my voice now makes two checks (VoiceCore/Learning.swift), and saves nothing when either fails:
+
+- **Before you read,** it listens to the room for a moment ("Checking that nothing else is talking…"). Talking in it
+  stops the learning: a TV louder than you is one clear voice itself, so only this finds it.
+- **After you read,** pieces of the reading 2 s long must all sound like the same person (0.45). One voice alone gave
+  0.48 or more; two people in turn 0.1 to 0.2.
+
+A voice learned before this isn't checked again: use Learn again, with nothing else playing. The bar for a stretch is
+unchanged. voice.log now names the microphone when a voice is learned and each time Only my voice starts listening.
+
+**"0.0s kept(nil)" in voice.log** was the mic stopping with nobody talking: an empty stretch, which keeps no words and
+no sound. It isn't logged any more, so a kept line with no score now means only that the speaker model couldn't be had
+or failed, and hands-free then keeps everyone's words, as with no voice learned.
+
+**Tests.** LearningTests: the cause (learned under a louder TV, your own voice is dropped), one clear voice learned, a
+mixed one refused, talking before you read noticed, a quiet room, a fan and a knock let through,
+and an empty stretch keeping nothing.

@@ -23,6 +23,7 @@ enum Dictate {
       Task {
         if let why = await listen.allowed() { emit(["error": why]); exit(1) }
         do { try listen.start() } catch { emit(["error": "Couldn't start the microphone: \(error.localizedDescription)"]); exit(1) }
+        if only != nil { note("only me: listening on \(listen.mic)") }
         emit(["listening": true])
         Thread.detachNewThread {
           while let line = readLine(), line.trimmingCharacters(in: .whitespaces) != "stop" {}

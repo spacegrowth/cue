@@ -30,6 +30,8 @@ final class OnlyMe: @unchecked Sendable {
   /// A stretch of talking ended (`stretch`, mono at `rate`): true when it was yours, and its words kept.
   func judge(_ stretch: [Float], rate: Double) -> Bool {
     let v = heard.judge(stretch, rate: rate)
+    // The mic stopped with nobody talking: no stretch, so no words kept, and no line that reads as one let in (#1988).
+    if stretch.isEmpty { return true }
     // Each one in the voice log, kept or dropped, with its length and score (never its words): what to look at when
     // something got through.
     note("only me: \((Double(stretch.count) / rate * 10).rounded() / 10)s \(v)")

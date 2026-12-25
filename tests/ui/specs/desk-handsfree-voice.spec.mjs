@@ -29,6 +29,9 @@ test("not learned yet: Learn my voice, then getting ready, the line to read with
   await expect(row(page).locator("[data-hfv-cancel]")).toBeVisible();
   await cue.emit("voice-enroll", { status: "loading" });
   await expect(row(page)).toContainText("Getting ready…");
+  // The room listened to before you read (#1988).
+  await cue.emit("voice-enroll", { status: "room" });
+  await expect(row(page)).toContainText("Checking that nothing else is talking…");
   await cue.emit("voice-enroll", { listening: true, seconds: 8 });
   await expect(row(page)).toContainText("Read the line aloud now");
   await expect(row(page)).toContainText(LINE);

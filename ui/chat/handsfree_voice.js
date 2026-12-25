@@ -6,7 +6,7 @@
 
 /** The line you read aloud to Learn my voice: long enough for the 8 s cue-voice records, words you'd say to Cue. */
 const HFV_LINE = "Cue, read me what's left on the board today, then run the tests again and tell me when they pass.";
-let hfvLearn = null;   // learning under way: { phase: "loading" | "listening" | "error", level (0-1), until (ms), error }
+let hfvLearn = null;   // learning under way: { phase: "loading" | "room" | "listening" | "error", level (0-1), until (ms), error }
 let hfvTick = 0;       // its countdown, while it listens
 const hfvEnrolled = () => state.settings?.voice?.enrolled === true;
 /** Hands-free's mic for your voice alone: learned, and Only my voice not turned off. */
@@ -25,6 +25,7 @@ function hfVoiceSettingsHtml() {
 function hfvLearnHtml(l) {
   const sayHtml = `<div class="hfv-say">“${esc(HFV_LINE)}”</div>`;
   if (l.phase === "error") return `<span class="hfv-err">${esc(l.error)}</span>${sayHtml}`;
+  if (l.phase === "room") return `<span data-hfv-state>Checking that nothing else is talking…</span>${sayHtml}`;
   if (l.phase !== "listening") return `<span data-hfv-state>Getting ready…</span>${sayHtml}`;
   return `<span data-hfv-state>Read the line aloud now</span> <span class="kk-bar hfv-meter"><span class="kk-fill" data-hfv-level style="width:${Math.round(hfvPct(l.level))}%"></span></span> <span class="hfv-left" data-hfv-left>${Math.round(hfvLeft(l))} s</span>${sayHtml}`;
 }
@@ -85,7 +86,7 @@ function hfvForget() {
   }, (e) => toast(`Couldn't forget your voice: ${e}`));
 }
 
-/** A line from cue-voice enroll (the "voice-enroll" event): {"status": "loading"}, {"listening": true, "seconds"},
+/** A line from cue-voice enroll (the "voice-enroll" event): {"status": "loading"}, {"status": "room"}, {"listening": true, "seconds"},
  *  {"level"}, {"enrolled": true}, {"error"}. Its level moves the meter in place (many a second: no redraw). */
 function onVoiceEnroll(p) {
   const l = hfvLearn;
@@ -104,7 +105,7 @@ function onVoiceEnroll(p) {
     hfvTick = setInterval(hfvCountdown, 250);
     return renderMain();
   }
-  if (p.status === "loading" && l.phase !== "listening") { l.phase = "loading"; renderMain(); }
+  if ((p.status === "loading" || p.status === "room") && l.phase !== "listening") { l.phase = p.status; renderMain(); }
 }
 function hfvCountdown() {
   const l = hfvLearn, left = document.querySelector("[data-hfv-left]");

@@ -2,6 +2,7 @@
 // for the pill; the sound is kept too, and what's sent is Parakeet's text of it once Parakeet is ready (Apple's
 // final words until then). The mic is on only while you hold.
 import AVFoundation
+import CoreAudio
 import Foundation
 import Speech
 
@@ -21,6 +22,8 @@ final class Listen {
   /// The sound heard (mono, at `rate`), filled on the audio thread.
   private let kept = Kept()
   private(set) var rate = 0.0
+  /// The microphone it listens on, by its name (for the voice log: a voice learned on another one can score lower).
+  private(set) var mic = "no microphone"
   private var gen = 0
 
   var on: Bool { engine != nil }
@@ -40,6 +43,7 @@ final class Listen {
     let format = input.outputFormat(forBus: 0)
     guard format.sampleRate > 0, format.channelCount > 0 else { throw NSError(domain: "Listen", code: 1, userInfo: [NSLocalizedDescriptionKey: "No microphone found."]) }
     rate = format.sampleRate
+    mic = Self.name(of: input.auAudioUnit.deviceID)
     kept.reset()
     words = ""
     // This start's: a cancelled one's last words, arriving late, mustn't count as this one's.
@@ -84,6 +88,14 @@ final class Listen {
     engine.prepare()
     try engine.start()
     self.engine = engine
+  }
+
+  private static func name(of device: AudioObjectID) -> String {
+    var at = AudioObjectPropertyAddress(mSelector: kAudioObjectPropertyName, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    var name: Unmanaged<CFString>?
+    var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+    guard AudioObjectGetPropertyData(device, &at, 0, nil, &size, &name) == noErr, let name else { return "an unnamed microphone" }
+    return name.takeRetainedValue() as String
   }
 
   /// Stop listening; what you said. Parakeet's text when it's picked and ready (`wait`: load it first if it

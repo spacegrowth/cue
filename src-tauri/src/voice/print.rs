@@ -43,7 +43,7 @@ fn command() -> Option<Command> {
 }
 
 /// Learns your voice: runs `cue-voice enroll`, each JSON line of it handed to `line` ({"status": "loading"},
-/// {"listening": true, "seconds": 8}, {"level"}, then {"enrolled": true} or {"error"}), until it exits. True once
+/// {"status": "room"} while it checks nobody's talking already, {"listening": true, "seconds": 8}, {"level"}, then {"enrolled": true} or {"error"}), until it exits. True once
 /// it learned it, false when it was cancelled (`cancel`); its error when it couldn't. One started while another
 /// runs cancels that one.
 pub fn enroll(mut line: impl FnMut(Value)) -> Result<bool, String> {
