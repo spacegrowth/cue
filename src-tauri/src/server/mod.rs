@@ -544,6 +544,10 @@ pub async fn watch(hub: Arc<Hub>) {
 /// One of the watcher's ticks: what each working session is doing, the gone and the answered cleared,
 /// and (`usage`, every tenth) the usage and the turns that ended without a word.
 pub(crate) fn tick(h: &Hub, usage: bool) {
+    // A machine that slept (slept.rs): found first, so nothing below takes its sleep for silence.
+    if crate::slept::note() {
+        h.changed();
+    }
     h.refresh_activity();
     settle_the_gone(h);
     // Teammates gone quiet (hub/team.rs): seen to once a quiet stretch.

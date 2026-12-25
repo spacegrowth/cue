@@ -160,13 +160,14 @@ impl Teammate {
     /// At work and quiet as of `now`: by its last line (quiet.rs). Active when not at work. One Cue put back at work
     /// with fixes that hasn't said a thing since (any line of its own replaces that step) is judged by its answer
     /// before them, not by the stale line under it: quiet past the threshold, it's done, not stuck (#1478).
-    pub fn quiet_now(&self, now: u64) -> super::quiet::Quiet {
+    /// `machine`: where its lead runs, and it with it.
+    pub fn quiet_now(&self, machine: &str, now: u64) -> super::quiet::Quiet {
         // A member that's its own session is watched as a session (its own stuck checks), never through its lead.
         if !self.working() || !self.session.is_empty() {
             return super::quiet::Quiet::Active;
         }
         let last = if self.awaits_fixes() { super::quiet::Last::Said } else { super::quiet::Last::from_word(&self.last) };
-        super::quiet::judge(last, self.step_ms, now)
+        super::quiet::judge(last, crate::slept::awake_ms(machine, self.step_ms, now))
     }
 
     /// Put back at work by Cue's Send fixes, and nothing heard from it since.

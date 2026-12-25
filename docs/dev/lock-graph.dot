@@ -10,6 +10,7 @@ digraph locks {
   "a session's feed" -> "copies";
   "a session's feed" -> "machine tails";
   "a session's feed" -> "machine tails: links";
+  "a session's feed" -> "slept";
   "config file" -> "config in memory";
   "copies" -> "machine tails";
   "copies" -> "machine tails: links";
@@ -41,6 +42,7 @@ digraph locks {
   "the hub's store" -> "landing full run";
   "the hub's store" -> "landing now";
   "the hub's store" -> "leads sweeping for Away";
+  "the hub's store" -> "slept";
   "the hub's store" -> "time_left";
   "typing gate" -> "CLAUDE";
   "typing gate" -> "DB";
@@ -76,6 +78,7 @@ digraph locks {
   "typing gate" -> "send timing";
   "typing gate" -> "sends under way";
   "typing gate" -> "shown snapshot";
+  "typing gate" -> "slept";
   "typing gate" -> "state drawn";
   "typing gate" -> "state sent";
   "typing gate" -> "the hub's store";

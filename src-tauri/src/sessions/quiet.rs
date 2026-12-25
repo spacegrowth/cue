@@ -64,9 +64,9 @@ impl Quiet {
     }
 }
 
-/// One at work whose last line was `last`, at `last_ms`, as of `now`.
-pub fn judge(last: Last, last_ms: u64, now: u64) -> Quiet {
-    if now.saturating_sub(last_ms) < quiet_ms() {
+/// One at work whose last line was `last`, `silent` ms ago (only time its machine was awake, slept.rs).
+pub fn judge(last: Last, silent: u64) -> Quiet {
+    if silent < quiet_ms() {
         return Quiet::Active;
     }
     match last {
@@ -82,13 +82,12 @@ mod tests {
 
     #[test]
     fn quiet_is_judged_by_its_last_line_once_the_threshold_is_past() {
-        let t0 = 1_000_000;
         for last in [Last::Said, Last::Call, Last::Result] {
-            assert_eq!(judge(last, t0, t0 + QUIET_MS - 1), Quiet::Active, "{last:?}: not quiet yet");
+            assert_eq!(judge(last, QUIET_MS - 1), Quiet::Active, "{last:?}: not quiet yet");
         }
-        assert_eq!(judge(Last::Said, t0, t0 + QUIET_MS), Quiet::Finished);
-        assert_eq!(judge(Last::Call, t0, t0 + QUIET_MS), Quiet::Tool);
-        assert_eq!(judge(Last::Result, t0, t0 + QUIET_MS), Quiet::Stuck);
+        assert_eq!(judge(Last::Said, QUIET_MS), Quiet::Finished);
+        assert_eq!(judge(Last::Call, QUIET_MS), Quiet::Tool);
+        assert_eq!(judge(Last::Result, QUIET_MS), Quiet::Stuck);
         assert_eq!((Last::from_word("said"), Last::from_word("call"), Last::from_word("")), (Last::Said, Last::Call, Last::Result));
     }
 }

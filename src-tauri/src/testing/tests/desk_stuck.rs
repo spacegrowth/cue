@@ -140,3 +140,63 @@ fn a_desks_own_stuck_time_tells_the_lead_sooner() {
     let t = told(&w, &l, &id);
     assert!(t.len() == 1 && t[0].contains("no new output for 6 minutes"), "{t:?}");
 }
+
+/// #1984: this Mac asleep overnight. Its sessions wrote nothing meanwhile, as nothing on it ran: not silence.
+#[test]
+fn a_holder_this_mac_slept_through_isnt_stuck_and_one_silent_while_awake_still_is() {
+    let w = World::new();
+    let (h, l, id, _log) = at_work(&w);
+    let project = w.snapshot().session(&h)["project"].as_str().unwrap().to_string();
+    pass(&w, 3 * MIN);
+    w.sleep_mac(514 * MIN);
+    w.tick(false);
+    assert!(told(&w, &l, &id).is_empty(), "just woken: {:?}", told(&w, &l, &id));
+    assert_eq!(w.hub().session_record(&h).unwrap().stuck_ms, 0, "nor does its card say so");
+    let stalls = item(&desk(&w, &project), "Header")["act"]["stalls_at"].as_u64().unwrap();
+    assert!(stalls > crate::clock::now_ms(), "nor does its item read as stalled");
+    pass(&w, 16 * MIN);
+    assert!(told(&w, &l, &id).is_empty(), "19 minutes awake: {:?}", told(&w, &l, &id));
+    // It writes nothing though the Mac is awake: stuck, by the minutes it was.
+    pass(&w, 2 * MIN);
+    let t = told(&w, &l, &id);
+    assert!(t.len() == 1 && t[0].contains("no new output for 21 minutes"), "{t:?}");
+    assert!(w.hub().session_record(&h).unwrap().stuck_ms > 0);
+    // Asleep again: the same spell, not told twice.
+    w.sleep_mac(60 * MIN);
+    pass(&w, MIN);
+    assert_eq!(told(&w, &l, &id).len(), 1);
+}
+
+/// Machine "box" beats for `mins` minutes, the watcher ticking on.
+fn beats(w: &World, mins: u64) {
+    for _ in 0..mins * 2 {
+        w.advance(MIN / 2);
+        crate::slept::heard("box");
+    }
+    w.tick(false);
+}
+
+#[test]
+fn a_holder_on_another_machine_goes_by_that_machines_sleep_not_this_macs() {
+    for box_slept in [false, true] {
+        let w = World::new();
+        let (h, l, id, _log) = at_work(&w);
+        w.hub().write(|st| st.sessions.get_mut(&h).unwrap().origin.machine = "box".into());
+        crate::slept::told("box", "0");
+        beats(&w, 5);
+        w.sleep_mac(60 * MIN);
+        w.tick(false);
+        assert!(told(&w, &l, &id).is_empty(), "box not heard from yet: {:?}", told(&w, &l, &id));
+        assert!(crate::slept::heard("box"), "heard from again: it's asked how long it slept");
+        crate::slept::told("box", if box_slept { "Welcome to box\n3600000\n" } else { "0" });
+        beats(&w, 3);
+        let t = told(&w, &l, &id);
+        if box_slept {
+            assert!(t.is_empty(), "it slept too: {t:?}");
+            beats(&w, 13);
+        }
+        let t = told(&w, &l, &id);
+        let want = if box_slept { "no new output for 21 minutes" } else { "no new output for 68 minutes" };
+        assert!(t.len() == 1 && t[0].contains(want), "{t:?}");
+    }
+}

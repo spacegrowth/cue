@@ -323,6 +323,8 @@ src-tauri/src/ipc/terminal.rs                rust terminal::dictation:: typing
 src-tauri/src/ipc/chat.rs                    rust terminal::go_to:: typing typing_edges typing_failures sessions send_rules send_cancel parity_chat
 src-tauri/src/server/inbound.rs              rust server:: terminal::go_to:: typing typing_edges typing_failures sessions hosted parity_chat parity_asks
 src-tauri/src/machines/**                      rust machines machine_stream
+# How long a machine was awake (#1984): every stuck timer reads it
+src-tauri/src/slept.rs                         rust @stall desk_feed team transcripts crew_lines machine_stream logs::steps:: sessions::quiet::
 src-tauri/src/notify/**                        rust notifications
 src-tauri/src/uploads.rs                       rust uploads
 src-tauri/src/send_timing.rs                   rust hub::send:: locking::lint::

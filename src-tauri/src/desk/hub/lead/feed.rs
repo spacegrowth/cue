@@ -109,7 +109,7 @@ pub(crate) fn watch(st: &mut Store, now: u64) -> Vec<String> {
 }
 
 /// Item `it`'s finishing stuck on one step for `stuck` ms (its Desk's Finishing stuck after, #1580) with nothing asked
-/// and no step of it running: (its key "step:since", the row's words). Its clock is when it last moved (`moved`: its
+/// and no step of it running: (its key "step:since", the row's words). Its clock, only time this Mac was awake (slept.rs), is from when it last moved (`moved`: its
 /// check began, it landed, a step began) or changed step, the later. Waiting its turn in the landing line (step "line"
 /// with no wait), queued for an install, or in review is not stuck; nor is a step of its check or after landing
 /// running (a long deploy), which its step caps stop.
@@ -117,11 +117,12 @@ fn landing_stuck(it: &DeskItem, now: u64, stuck: u64) -> Option<(String, String)
     let f = it.finish.as_ref().filter(|_| it.state == "finishing")?;
     let moving = matches!(f.step.as_str(), "commit" | "checking" | "landing" | "building" | "installing" | "starting") || (f.step == "line" && !f.wait.is_empty());
     let since = f.at.max(f.moved);
-    if !moving || !f.question.is_empty() || now.saturating_sub(since) < stuck || crate::desk::hub::landing::now_line::live(&it.project, &it.id) {
+    let still = crate::slept::awake_ms("", since, now);
+    if !moving || !f.question.is_empty() || still < stuck || crate::desk::hub::landing::now_line::live(&it.project, &it.id) {
         return None;
     }
     let wait = if f.wait.is_empty() { String::new() } else { format!(" ({})", f.wait) };
-    let mins = now.saturating_sub(since) / 60_000;
+    let mins = still / 60_000;
     // Its own steps after landing with no run going (Cue restarted): the line that runs them again.
     let fix = if f.steps_wait { format!("RUN AGAIN: #{} runs its steps after landing again, CLOSE: #{} clears it", it.id, it.id) } else { "Find what holds it and clear it".to_string() };
     let words = format!("#{} ({}) is stuck finishing: its {} step hasn't moved for {mins} minutes{wait}. {fix}, or ask the owner (ASK: #{} | …).", it.id, it.title, f.step, it.id);

@@ -445,7 +445,9 @@ impl Hub {
     /// says so, and its lead is told. Run with the team's quiet check.
     pub(crate) fn crew_overtime_check(&self, now: u64) {
         let over: Vec<(String, Teammate)> = self.read(|st| {
-            st.desk.lead.values().flat_map(|l| st.sessions.team(&l.sid).into_iter().filter(|t| !t.session.is_empty() && t.working() && over_time(now, t.started_ms)).map(|t| (l.sid.clone(), t)).collect::<Vec<_>>()).collect()
+            // Its machine's sleep isn't time it ran (slept.rs).
+            let ran_till = |t: &Teammate| t.started_ms + crate::slept::awake_ms(st.sessions.get(&t.session).map_or("", |s| s.origin.machine.as_str()), t.started_ms, now);
+            st.desk.lead.values().flat_map(|l| st.sessions.team(&l.sid).into_iter().filter(|t| !t.session.is_empty() && t.working() && over_time(ran_till(t), t.started_ms)).map(|t| (l.sid.clone(), t)).collect::<Vec<_>>()).collect()
         });
         for (lead, t) in over {
             // Its row first: a turn that ends while it's being stopped then sends no "finished" as well.

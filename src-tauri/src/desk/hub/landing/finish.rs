@@ -795,7 +795,7 @@ impl Hub {
         let now = now_ms();
         let Some(fin) = self.read(|st| st.desk.item(id).and_then(|i| i.finish.clone())) else { return };
         let from = if fin.step == "landing" && fin.wait_from > 0 { fin.wait_from } else { now };
-        let ask = now.saturating_sub(from) >= WAIT_ASK_MS;
+        let ask = crate::slept::awake_ms("", from, now) >= WAIT_ASK_MS;
         let question = if ask { format!("Its work isn't on main after 15 minutes: it's {at}") } else { String::new() };
         if fin.step == "landing" && fin.wait == at && fin.question == question && fin.commit == head {
             return;

@@ -230,7 +230,7 @@ impl Hub {
         let now = now_ms();
         if from == 0 {
             self.finish_fin(id, |f| f.wait_from = now);
-        } else if now.saturating_sub(from) >= UNSEEN_ASK_MS {
+        } else if crate::slept::awake_ms("", from, now) >= UNSEEN_ASK_MS {
             self.write(|st| st.desk.run.pr_looked.remove(id));
             return self.finish_ask(id, "pr_failed", PR_UNSEEN, "");
         }

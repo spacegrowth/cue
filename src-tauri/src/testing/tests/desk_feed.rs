@@ -268,6 +268,27 @@ fn a_finishing_stuck_on_one_step_wakes_the_lead_once_even_after_it_heard_it() {
 }
 
 #[test]
+fn a_finishing_this_mac_slept_through_isnt_stuck_till_it_was_awake_that_long() {
+    let w = World::new();
+    let (h, project) = holder(&w);
+    let l = new_lead(&w, &project);
+    let id = at_work(&w, &h, &l, &project);
+    let at = crate::clock::now_ms();
+    w.hub().write(|st| {
+        let it = st.desk.item_mut(&id).unwrap();
+        (it.state, it.finish) = ("finishing".into(), Some(Finish { step: "checking".into(), at, ..Default::default() }));
+    });
+    let stuck = format!("#{id} (Header) is stuck finishing: its checking step hasn't moved for ");
+    pass(&w, 5 * MIN);
+    w.sleep_mac(500 * MIN);
+    pass(&w, 9 * MIN);
+    assert!(told(&w, &l, &stuck).is_empty(), "14 minutes awake: {:?}", sent_to(&w, &l));
+    pass(&w, 2 * MIN);
+    let t = told(&w, &l, &stuck);
+    assert!(t.len() == 1 && t[0].contains("hasn't moved for 15 minutes"), "{t:?}");
+}
+
+#[test]
 fn a_step_still_running_is_never_called_stuck_and_each_step_starts_the_clock_again() {
     // #1580: a healthy 10-minute deploy raised "stuck finishing". A step running (its check, or what runs after
     // landing) isn't stuck, however long; its step caps stop it. Once nothing runs, the clock is from the last step.

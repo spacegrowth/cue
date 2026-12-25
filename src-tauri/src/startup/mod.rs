@@ -112,6 +112,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     talk::start(app, hub.clone());
     #[cfg(feature = "ext")]
     crate::ext::start(app, hub.clone());
+    crate::slept::load();
     tauri::async_runtime::spawn(server::watch(hub.clone()));
     if std::env::var_os("CUE_QUIET").is_none() {
         start_background_work(app.handle());

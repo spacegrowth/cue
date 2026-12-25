@@ -63,7 +63,7 @@ pub fn sleep_ms(ms: u64) {
 pub mod fake {
     use std::cell::RefCell;
     use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
-    use std::sync::Arc;
+    use std::sync::{Arc, Mutex};
 
     /// How much faster than the wall a wait on the fake clock goes.
     const LAPSE: u64 = 20;
@@ -79,12 +79,16 @@ pub mod fake {
         start: Option<u64>,
         /// How far the Mac's clock was set, back or forward (`set_wall`): it moves `now_ms` only.
         set_by: Arc<AtomicI64>,
+        /// How long the Mac has slept (`sleep_mac`): the time of day goes on, the forward-only clock doesn't.
+        slept: Arc<AtomicU64>,
+        /// The sleep found by this clock (slept.rs).
+        seen: Arc<Mutex<crate::slept::Seen>>,
     }
 
     impl Fake {
         /// A clock at `start_ms` that moves only when moved.
         pub fn frozen(start_ms: u64) -> Self {
-            Self { ahead: Arc::default(), start: Some(start_ms), set_by: Arc::default() }
+            Self { start: Some(start_ms), ..Self::default() }
         }
 
         /// This thread reads the time from this clock from now on (until `uninstall`).
@@ -107,8 +111,13 @@ pub mod fake {
             self.set_by.fetch_add(by_ms, Ordering::SeqCst);
         }
 
+        /// The Mac asleep for `ms`: the time of day goes on and nothing on it does.
+        pub fn sleep_mac(&self, ms: u64) {
+            self.slept.fetch_add(ms, Ordering::SeqCst);
+        }
+
         fn wall_ms(&self, wall: u64) -> u64 {
-            (self.start.unwrap_or(wall) + self.ahead.load(Ordering::SeqCst)).saturating_add_signed(self.set_by.load(Ordering::SeqCst))
+            (self.start.unwrap_or(wall) + self.ahead.load(Ordering::SeqCst) + self.slept.load(Ordering::SeqCst)).saturating_add_signed(self.set_by.load(Ordering::SeqCst))
         }
 
         /// A frozen clock's forward-only time starts at 0; a running one's at the process's.
@@ -119,6 +128,16 @@ pub mod fake {
 
     fn installed() -> Option<Fake> {
         INSTALLED.with(|c| c.borrow().clone())
+    }
+
+    /// How long the Mac has slept by this thread's fake clock, if it has one.
+    pub(crate) fn slept_ms() -> Option<u64> {
+        installed().map(|f| f.slept.load(Ordering::SeqCst))
+    }
+
+    /// The sleep found by this thread's fake clock, if it has one.
+    pub(crate) fn seen() -> Option<Arc<Mutex<crate::slept::Seen>>> {
+        installed().map(|f| f.seen)
     }
 
     /// The time on this thread's fake clock, or the wall's (`wall`) with none installed.

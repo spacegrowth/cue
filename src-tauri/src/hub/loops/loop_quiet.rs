@@ -12,7 +12,8 @@ impl Hub {
     /// Teammate `t` of lead `sid` is quiet and stuck: whether a loop took it (its lead leads a running one).
     pub(super) fn loop_mate_quiet(&self, sid: &str, t: &Teammate) -> bool {
         let Some(run) = db::runs().into_iter().find(|r| r.session_id == sid && r.status == "working") else { return false };
-        let mins = now_ms().saturating_sub(t.step_ms) / 60_000;
+        let machine = self.read(|st| st.sessions.get(sid).map(|s| s.origin.machine.clone())).unwrap_or_default();
+        let mins = crate::slept::awake_ms(&machine, t.step_ms, now_ms()) / 60_000;
         if run.quiet_mates.iter().any(|n| *n == t.name) {
             let why = format!("{} in the crew went quiet again with nothing running ({mins} min), after its lead was asked once to wake it.", t.name);
             self.loop_stop_as(run, "mate", &why);

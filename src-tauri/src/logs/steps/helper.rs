@@ -118,12 +118,18 @@ impl Helper {
     /// Finished and lingering as of `now`: an agent (not a script) waiting on none of its own, quiet, its last line
     /// its own words.
     fn lingering(&self, now: u64) -> bool {
-        !self.script && !self.feed.as_ref().is_some_and(|f| f.helpers.iter().any(Helper::running)) && judge(self.last_kind(), self.heard_ms(), now) == Quiet::Finished
+        !self.script && !self.feed.as_ref().is_some_and(|f| f.helpers.iter().any(Helper::running)) && judge(self.last_kind(), self.silent_ms(now)) == Quiet::Finished
     }
 
     /// When it was last heard of: its newest line, or a message its session sent it since (that restarts the quiet).
     pub(super) fn heard_ms(&self) -> u64 {
         self.last_ms.max(self.resumed_ms).max(self.feed.as_ref().map_or(0, |f| f.last_line.0))
+    }
+
+    /// How long it has been silent as of `now`: only time its machine was awake (slept.rs), as its log's place says.
+    fn silent_ms(&self, now: u64) -> u64 {
+        let log = self.feed.as_ref().map(|f| f.path.clone()).or_else(|| self.out_path.as_ref().map(|p| p.to_string_lossy().into_owned())).unwrap_or_default();
+        crate::slept::awake_ms_of(&log, self.heard_ms(), now)
     }
 
     /// Its log's last line: its own words, a step still open, or a step done (or nothing yet).
@@ -142,9 +148,9 @@ impl Helper {
             return "";
         }
         if self.script {
-            return if now.saturating_sub(self.heard_ms()) >= quiet_ms() { "stuck" } else { "" };
+            return if self.silent_ms(now) >= quiet_ms() { "stuck" } else { "" };
         }
-        match judge(self.last_kind(), self.heard_ms(), now) {
+        match judge(self.last_kind(), self.silent_ms(now)) {
             Quiet::Tool => "tool",
             Quiet::Stuck => "stuck",
             _ => "",

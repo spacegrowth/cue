@@ -307,7 +307,7 @@ impl Hub {
         for (origin, team) in leads {
             let sid = origin.session_id.clone();
             for t in team.iter().filter(|t| t.working()) {
-                match t.quiet_now(now) {
+                match t.quiet_now(&origin.machine, now) {
                     Quiet::Active => {}
                     Quiet::Finished => {
                         self.write(|st| st.sessions.with_teammate(&sid, &t.call, |m| {
@@ -353,7 +353,7 @@ impl Hub {
         if !origin.hosted || origin.harness != "claude" || !t.from.is_empty() {
             return;
         }
-        let mins = now.saturating_sub(t.step_ms) / 60_000;
+        let mins = crate::slept::awake_ms(&origin.machine, t.step_ms, now) / 60_000;
         let text = format!("(Cue) Your teammate {name} has been quiet for {mins} min with nothing running. Ask it where it is with SendMessage (to: \"{name}\"); if it doesn't answer, stop it.", name = t.name);
         // At once: its lead's turn waits on this teammate, so a message kept for that turn's end would never go.
         if let Err(e) = self.tell_now(&origin.session_id, &text, true, crate::sessions::Kind::Nudge) {

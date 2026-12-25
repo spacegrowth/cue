@@ -612,6 +612,18 @@ fn waits_to_lead(st: &mut Store, sid: &str, id: &str, now: u64, fx: &mut Effects
 /// crew member, its own latest step. None for a holder that asks you something (waiting on you, never stalled), or a
 /// crew member not at work.
 pub(crate) fn act_of(st: &Store, h: &Holder) -> Option<crate::desk::Act> {
+    let mut act = last_act(st, h)?;
+    // Its machine's sleep since isn't time it did nothing (slept.rs, #1984): it reads as stalled that much later.
+    if act.stalls_at > 0 {
+        let sid = crew_parts(h).map_or(h.sid.as_str(), |(lead, _)| lead);
+        let (machine, now) = (st.sessions.get(sid).map_or("", |s| s.origin.machine.as_str()), now_ms());
+        act.stalls_at += now.saturating_sub(act.at_ms).saturating_sub(crate::slept::awake_ms(machine, act.at_ms, now));
+    }
+    Some(act)
+}
+
+/// `act_of`, its sleep not looked at.
+fn last_act(st: &Store, h: &Holder) -> Option<crate::desk::Act> {
     if let Some((lead, agent)) = crew_parts(h) {
         let t = st.sessions.get(lead)?.team.iter().find(|t| (t.agent_id == agent || t.call == agent) && t.working())?;
         return Some(act_words(&t.step, t.step_ms.max(t.started_ms), false));

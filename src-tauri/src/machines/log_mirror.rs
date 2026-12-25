@@ -53,7 +53,7 @@ fn copies() -> &'static Mutex<HashMap<String, Copier>> {
 /// Codex log is known by it.
 fn local_path(m: &Machine, remote: &str) -> Option<PathBuf> {
     let name = remote.rsplit('/').next().filter(|n| !n.is_empty() && *n != "." && *n != "..")?;
-    Some(crate::server::cue_dir().join("machines").join(dir_name(m)).join(name))
+    Some(crate::server::cue_dir().join("machines").join(dir_name(&m.name)).join(name))
 }
 
 /// The copy of `remote` on this Mac, when there is one ("" when not): what Cue reads for a session there, never the
@@ -63,8 +63,8 @@ pub fn copy_of(m: &Machine, remote: &str) -> String {
 }
 
 /// The folder a machine's copies go in: its name, with anything odd in it as `_`.
-fn dir_name(m: &Machine) -> String {
-    m.name.chars().map(|c| if c.is_ascii_alphanumeric() || "._-".contains(c) { c } else { '_' }).collect()
+pub(crate) fn dir_name(name: &str) -> String {
+    name.chars().map(|c| if c.is_ascii_alphanumeric() || "._-".contains(c) { c } else { '_' }).collect()
 }
 
 /// The copy of `remote` on this Mac, started if it isn't running (or stopped since). Empty if there's
@@ -149,7 +149,7 @@ fn task_paths(copy: &str, task_id: &str) -> Option<(Machine, PathBuf)> {
     let copy = Path::new(copy);
     std::fs::metadata(from_file(copy)).ok()?;
     let dir = copy.parent()?.file_name()?.to_str()?;
-    let m = machines::list().into_iter().find(|m| dir_name(m) == dir)?;
+    let m = machines::list().into_iter().find(|m| dir_name(&m.name) == dir)?;
     let local = PathBuf::from(copy.to_str()?.strip_suffix(".jsonl")?).join("tasks").join(format!("{task_id}.output"));
     Some((m, local))
 }
@@ -162,7 +162,7 @@ fn valid_id(id: &str) -> bool {
 /// Every copy of a machine's session log on this Mac, with the machine it's from (by name). Only the
 /// copies: nothing on the machine is looked at.
 pub fn copied_logs() -> Vec<(String, PathBuf)> {
-    let names: HashMap<String, String> = machines::list().into_iter().map(|m| (dir_name(&m), m.name)).collect();
+    let names: HashMap<String, String> = machines::list().into_iter().map(|m| (dir_name(&m.name), m.name)).collect();
     let mut out = Vec::new();
     let Ok(dirs) = std::fs::read_dir(crate::server::cue_dir().join("machines")) else { return out };
     for d in dirs.flatten() {
@@ -189,7 +189,7 @@ fn helper_paths(copy: &str, agent_id: &str) -> Option<(Machine, String, PathBuf)
     let copy = Path::new(copy);
     let remote = std::fs::read_to_string(from_file(copy)).ok()?;
     let dir = copy.parent()?.file_name()?.to_str()?;
-    let m = machines::list().into_iter().find(|m| dir_name(m) == dir)?;
+    let m = machines::list().into_iter().find(|m| dir_name(&m.name) == dir)?;
     let (remote, local) = helper_of(remote.trim(), copy, agent_id)?;
     Some((m, remote, local))
 }
@@ -276,7 +276,7 @@ fn start_after(m: &Machine, remote: &str, path: &PathBuf) -> Result<Copier, Stri
 /// Machine `m`'s host can be reached now (Cue connected to it): its copies running over SSH sessions of their own
 /// move onto that connection, each going on from where its file ends.
 pub fn onto_host(m: &Machine) {
-    let dir = crate::server::cue_dir().join("machines").join(dir_name(m));
+    let dir = crate::server::cue_dir().join("machines").join(dir_name(&m.name));
     let mine: Vec<String> = crate::locking::lock(copies(), "copies").iter().filter(|(k, c)| matches!(c, Copier::Ssh(_)) && Path::new(k).starts_with(&dir)).map(|(k, _)| k.clone()).collect();
     for key in mine {
         let local = PathBuf::from(&key);

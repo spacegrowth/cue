@@ -180,7 +180,7 @@ const BY_HAND_QUIET_MS: u64 = 30 * 60_000;
 /// (`log_ms`: when its log was last written), failed: it was stopped (a closed terminal, a kill) before it could say
 /// so, and must not hold the Desk's installs back for good.
 pub fn over_if_stale(mut s: Status, log_ms: u64, now: u64) -> Status {
-    if s.tag == BY_HAND && matches!(s.step.as_str(), "building" | "installing" | "starting") && now.saturating_sub(s.at.max(log_ms)) > BY_HAND_QUIET_MS {
+    if s.tag == BY_HAND && matches!(s.step.as_str(), "building" | "installing" | "starting") && crate::slept::awake_ms("", s.at.max(log_ms), now) > BY_HAND_QUIET_MS {
         s.step = "failed".into();
         if s.log.is_empty() {
             s.log = "install.sh stopped without saying how it ended".into();

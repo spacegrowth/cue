@@ -41,6 +41,7 @@ struct Reads {
 /// last said to be stuck (0: it isn't), and its name for the notification.
 struct Quiet {
     sid: String,
+    machine: String,
     path: String,
     since: u64,
     doing: String,
@@ -177,7 +178,7 @@ impl Hub {
     pub(crate) fn catch_stuck(&self, now: u64) {
         let working: Vec<Quiet> = self.read(|st| {
             st.sessions.all().into_iter().filter(|s| s.state == "working" && !s.origin.transcript_path.is_empty())
-                .map(|s| Quiet { sid: s.origin.session_id, path: s.origin.transcript_path, since: s.since_ms, doing: s.doing, was: s.stuck_ms, name: if s.name.is_empty() { crate::model::folder_of(&s.origin.cwd) } else { s.name } })
+                .map(|s| Quiet { sid: s.origin.session_id, machine: s.origin.machine, path: s.origin.transcript_path, since: s.since_ms, doing: s.doing, was: s.stuck_ms, name: if s.name.is_empty() { crate::model::folder_of(&s.origin.cwd) } else { s.name } })
                 .collect()
         });
         // When each log was last written: looked at with the store let go (a stat can be slow).
@@ -191,17 +192,19 @@ impl Hub {
     /// quiet spell), and no longer once it writes again.
     fn quiet_since(&self, q: &Quiet, at: u64, now: u64) {
         let limit = if q.doing.starts_with("Delegating") { u64::MAX } else if q.doing.starts_with("Running") || q.doing.starts_with("Using") { STUCK_RUNNING_MS } else { STUCK_THINKING_MS };
-        let stuck = now.saturating_sub(at) >= limit;
+        // Only time its machine was awake is silence (slept.rs, #1984): what's shown as when it went quiet leaves out its sleep.
+        let quiet = crate::slept::awake_ms(&q.machine, at, now);
+        let stuck = quiet >= limit;
         let sid = &q.sid;
-        if stuck && q.was != at {
-            self.write(|st| st.sessions.set_stuck(sid, at));
+        if stuck && (q.was == 0 || at > q.was) {
+            self.write(|st| st.sessions.set_stuck(sid, now.saturating_sub(quiet)));
             self.changed();
             // A Pi or Codex loop's teammate, stuck: the loop's to see to (hub/loops/loop_crew.rs).
             self.loops_member_stuck(sid);
             if crate::config::flag("/notify/cold") {   // a heads-up, not a decision
 
                 let what = if q.doing.is_empty() { "Thinking".to_string() } else { q.doing.trim_end_matches('…').to_string() };
-                self.notify_about_session(&format!("stuck-{sid}"), sid, &format!("{} · no new output for {}m", q.name, now.saturating_sub(at) / 60_000), &format!("{what}. If it's waiting for input, it's in its terminal."));
+                self.notify_about_session(&format!("stuck-{sid}"), sid, &format!("{} · no new output for {}m", q.name, quiet / 60_000), &format!("{what}. If it's waiting for input, it's in its terminal."));
             }
         } else if !stuck && q.was != 0 {
             self.write(|st| st.sessions.set_stuck(sid, 0));

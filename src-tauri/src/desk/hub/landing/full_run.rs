@@ -369,7 +369,7 @@ impl Hub {
                 None if !runner.going(repo) && moved_past(repo, &crate::desk::hub::answer::desk_onto(desk), &r.at) => (s.running, s.started) = (None, String::new()),
                 // Cue quit under it: asked for again, the same commits.
                 None if !runner.going(repo) => self.full_run_same(desk, repo, &mut s, runner, &r, now),
-                None if !r.on.is_empty() && now.saturating_sub(r.began) > crate::desk::lands::limits::FULL_LIMIT.ms(desk) => {
+                None if !r.on.is_empty() && crate::slept::awake_ms("", r.began, now) > crate::desk::lands::limits::FULL_LIMIT.ms(desk) => {
                     runner.stop(repo);
                     (s.running, s.started) = (None, String::new());
                     s.instead = format!("{} gave no answer", crate::machines::display_name(&r.on));

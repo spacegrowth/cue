@@ -26,6 +26,8 @@ pub(super) fn bring_back(hub: &Arc<Hub>) {
 pub(super) fn machines(hub: &Arc<Hub>) {
     let h = hub.clone();
     machines::hooks::on_reached(move |m| move_machine_sessions(&h, m));
+    // How long it slept meanwhile: its sessions weren't silent then (slept.rs).
+    machines::hooks::on_heard(crate::slept::ask);
     // A machine's disk full, or with space again: its state in the window says so (#1716).
     let h = hub.clone();
     machines::hooks::on_disk(move || h.redraw());

@@ -68,7 +68,7 @@ pub(crate) fn pick(state: Option<&FullRunState>, going: bool, tip: &str, on_main
         return Pick::Unrun("none has finished in the 2 hours since main moved".into());
     }
     // A run stuck on a test that never ends held every install for two hours (#1215): past RUN_LATE_MS it isn't waited for.
-    if s.running.as_ref().is_some_and(|r| r.began > 0 && now.saturating_sub(r.began) >= RUN_LATE_MS) {
+    if s.running.as_ref().is_some_and(|r| r.began > 0 && crate::slept::awake_ms(&r.on, r.began, now) >= RUN_LATE_MS) {
         return Pick::Unrun(format!("the one under way has gone on for over {} minutes", RUN_LATE_MS / 60_000));
     }
     // A commit that passed and is no longer in the main line (its history was rewritten) is no commit to build:

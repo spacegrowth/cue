@@ -2,7 +2,7 @@
 //! permission prompt nobody answered for `PROMPT_MS`. Its project's lead is told in its chat, with the item and what
 //! it's stuck on, once per stuck spell; the spell is over (and a later one told again) once the session moves.
 //! Output is anything it writes: its conversation, its steps, and its background commands and agents (a long
-//! build that still prints isn't stuck). A turn that ended is desk/hub/stall/stall.rs's; a crew member's quiet is team.rs's.
+//! build that still prints isn't stuck). Only time its machine was awake counts (slept.rs, #1984). A turn that ended is desk/hub/stall/stall.rs's; a crew member's quiet is team.rs's.
 
 use crate::hub::activity::written_ms;
 use crate::desk::hub::core::desk::{ask_of, crew_parts, Effects};
@@ -22,6 +22,8 @@ struct Held {
     id: String,
     title: String,
     sid: String,
+    /// Where it runs ("": this Mac).
+    machine: String,
     name: String,
     /// "working" or "deciding".
     state: String,
@@ -113,6 +115,7 @@ fn holders(st: &Store) -> Vec<Held> {
                 id: i.id.clone(),
                 title: i.title.clone(),
                 sid: h.sid.clone(),
+                machine: s.origin.machine.clone(),
                 name: crate::desk::hub::core::desk::shown_name(s),
                 state: s.state.clone(),
                 path: s.origin.transcript_path.clone(),
@@ -139,7 +142,7 @@ fn prompt_of(st: &Store, h: &Holder) -> Option<(String, u64, String)> {
 fn stuck_on(h: &Held, now: u64) -> Option<Stuck> {
     if h.state == "deciding" {
         let (ask, since, what) = h.prompt.as_ref()?;
-        let waited = now.saturating_sub(*since);
+        let waited = crate::slept::awake_ms(&h.machine, *since, now);
         if waited < PROMPT_MS {
             return None;
         }
@@ -153,11 +156,11 @@ fn stuck_on(h: &Held, now: u64) -> Option<Stuck> {
     let mut last = h.seen;
     if !h.path.is_empty() {
         last = last.max(written_ms(&h.path).unwrap_or(0));
-        if now.saturating_sub(last) >= h.silent {
+        if crate::slept::awake_ms(&h.machine, last, now) >= h.silent {
             last = last.max(crate::steps::background_heard_ms(&h.path));
         }
     }
-    let quiet = now.saturating_sub(last);
+    let quiet = crate::slept::awake_ms(&h.machine, last, now);
     if quiet < h.silent || last == 0 {
         return None;
     }

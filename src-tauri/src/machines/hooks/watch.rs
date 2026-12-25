@@ -93,6 +93,14 @@ pub fn on_reached(f: impl Fn(&str) + Send + Sync + 'static) {
     let _ = ON_REACHED.set(Box::new(f));
 }
 
+/// What runs each time a machine is heard from after a while without: Cue started, this Mac or the machine slept, a
+/// dropped line. Given the machine, on a thread of its own.
+static ON_HEARD: OnceLock<Box<dyn Fn(&Machine) + Send + Sync>> = OnceLock::new();
+
+pub fn on_heard(f: impl Fn(&Machine) + Send + Sync + 'static) {
+    let _ = ON_HEARD.set(Box::new(f));
+}
+
 /// Machines whose watcher said their disk is full (#1716), by name: kept through a dropped stream, until a beat
 /// writes its stamp again.
 fn full_disks() -> &'static Mutex<std::collections::BTreeSet<String>> {
@@ -157,6 +165,12 @@ pub(crate) fn stream(m: &Machine, stop: &std::sync::atomic::AtomicBool) -> Resul
         }
         if line == "@@hb" {
             set_disk_full(&m.name, std::mem::take(&mut full));
+            if crate::slept::heard(&m.name) {
+                if let Some(f) = ON_HEARD.get() {
+                    let m = m.clone();
+                    std::thread::spawn(move || f(&m));
+                }
+            }
             // It's alive. The first beat of a stream: the machine is reached (again), and the events
             // queued there while Cue wasn't watching (an agent that ended meanwhile) are handled already:
             // what's rebuilt on reaching it goes by what they left.

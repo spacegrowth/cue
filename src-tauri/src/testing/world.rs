@@ -316,6 +316,11 @@ impl World {
         self.settle();
     }
 
+    /// The Mac asleep for `ms`, and awake again: the time of day went on, and nothing here did.
+    pub fn sleep_mac(&self, ms: u64) {
+        self.client.clock.sleep_mac(ms);
+    }
+
     /// One tick of the watcher (server::tick), as it runs every second; `usage` as on every tenth.
     pub fn tick(&self, usage: bool) {
         crate::server::tick(&self.client.hub, usage);

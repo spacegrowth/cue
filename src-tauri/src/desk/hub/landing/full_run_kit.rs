@@ -164,10 +164,10 @@ pub(crate) trait FullRunner: Send + Sync {
     fn step(&self, _repo: &str) -> String {
         String::new()
     }
-    /// How long this machine has slept since it started (ms; full_run_sleep.rs), None when unknown: a run here that
+    /// How long this machine has slept since it started (ms; slept.rs), None when unknown: a run here that
     /// it slept through and failed doesn't count (#1652). A test's runner says its own.
     fn slept_ms(&self) -> Option<u64> {
-        crate::desk::hub::landing::full_run_sleep::slept_ms()
+        crate::slept::slept_ms()
     }
     /// The disk space free where a run on this machine keeps its files (Cue's own folder), in bytes; None when it
     /// can't be told. A run that couldn't be made for want of space is made again once there's `ROOM_TO_RUN` (#1858).
