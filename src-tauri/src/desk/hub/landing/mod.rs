@@ -46,6 +46,7 @@ pub(crate) mod machine_inbox;
 pub(crate) mod no_pi;
 pub(crate) mod disk;
 pub(crate) mod disk_landed;
+pub(crate) mod copies_there;
 pub(crate) mod disk_own;
 pub(crate) mod push_check;
 pub(crate) mod push_scan;

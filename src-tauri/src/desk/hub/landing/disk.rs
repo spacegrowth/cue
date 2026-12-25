@@ -10,7 +10,8 @@
 //! - Cue's own build folders (its copies', its checks', the full run's) are counted together against the same limit
 //!   and cleared oldest first, busy or not, each one in use left (disk_own.rs, #1861).
 //! - On another machine, landed items' copies whose build folders weren't cleared as they landed are cleared then too,
-//!   over the same limit or under the same free mark (disk_landed.rs, #1979).
+//!   over the same limit or under the same free mark (disk_landed.rs, #1979), and the copies themselves go once done with
+//!   (copies_there.rs, #1983).
 //!
 //! Whatever the list says, a folder is never cleared when it's a link (what it points at isn't the copy's), a checkout,
 //! git keeps or sees files in it, a build holds it (cargo's lock), or, with no lock to tell, anything in it changed
@@ -51,6 +52,9 @@ pub struct Seen {
     pub cleared_kb: u64,
     /// You were asked about it this launch.
     pub asked: bool,
+    /// The Desks' finished copies there you were asked about this launch (copies_there.rs, #1983).
+    #[serde(skip)]
+    pub asked_copies: Vec<String>,
     /// You said yes to clearing build files there (`allowed`, as last read: the file isn't read with the store held).
     pub ok: bool,
     /// Landed copies' clears left for later (something there changed just now): tried again on the next tick.
@@ -146,7 +150,7 @@ cue_clear() {
 }
 "#;
 
-fn common() -> String {
+pub(crate) fn common() -> String {
     COMMON.replace("RECENT", RECENT)
 }
 
@@ -562,6 +566,8 @@ impl Hub {
                     h.desk_disk_saw("", &read_said(&out), now_ms());
                 }
             }
+            // Finished items' copies on other machines first (#1983): one that goes needs no clearing.
+            h.desk_copies_there_look();
             for p in ps {
                 h.desk_disk_place(&resolved(p));
             }
@@ -663,6 +669,10 @@ impl Hub {
     pub(crate) fn desk_disk_answered(&self, machine: String, yes: bool) {
         if !yes {
             return;
+        }
+        // The other question on such a card: finished items' copies there (copies_there.rs, #1983).
+        if let Some((desk, m)) = crate::desk::hub::landing::copies_there::key_of(&machine) {
+            return self.desk_copies_there_yes(desk, m);
         }
         allow(&machine);
         let p = self.read(|st| places(st).into_iter().find(|p| p.machine == machine)).unwrap_or(Place { machine, ..Default::default() });

@@ -225,6 +225,8 @@ src-tauri/src/desk/hub/landing/health.rs       rust desk_health desk_machine_slo
 src-tauri/src/desk/hub/landing/disk.rs         rust desk_disk landing::disk
 src-tauri/src/desk/hub/landing/disk_own.rs     rust desk_disk landing::disk
 src-tauri/src/desk/hub/landing/disk_own_tests.rs rust landing::disk_own
+src-tauri/src/desk/hub/landing/copies_there.rs rust desk_disk landing::copies_there
+src-tauri/src/desk/hub/landing/copies_there_tests.rs rust landing::copies_there
 src-tauri/src/desk/hub/landing/disk_landed.rs  rust desk_disk landing::disk
 src-tauri/src/desk/hub/landing/disk_landed_tests.rs rust landing::disk_landed
 src-tauri/src/desk/plain.rs                    rust desk_lands desk_lands_on

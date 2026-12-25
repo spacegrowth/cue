@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 408 |
 | Lock-graph edges | 81 |
 | Spawn sites | 114 |
-| External calls: fs / db / process / notify / login / socket | 784 / 568 / 91 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 784 / 569 / 91 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -1330,7 +1330,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::save` | write | 1 |
 | `voice/talk.rs::set` | write | 1 |
 
-### db (568)
+### db (569)
 
 | In | Call | Times |
 |---|---|---|
@@ -1594,6 +1594,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/core/view.rs::Hub::desk_moves_clear` | db::desk_moves_clear | 1 |
 | `desk/hub/core/view.rs::Hub::desk_moves_page` | db::desk_moves_page | 1 |
 | `desk/hub/landing/commit.rs::Hub::desk_change_sources` | db::ended_session | 1 |
+| `desk/hub/landing/copies_there.rs::Hub::desk_clones_there` | db::desk_all_items | 1 |
 | `desk/hub/landing/left_over.rs::Hub::desk_waiting_copies` | db::desk_drop_kept | 1 |
 | `desk/hub/landing/machine_inbox.rs::Hub::desk_machine_inbox` | db::inbox_mark | 1 |
 | `desk/hub/landing/machine_inbox.rs::put` | db::inbox_change | 1 |

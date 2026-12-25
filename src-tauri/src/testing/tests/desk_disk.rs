@@ -231,3 +231,53 @@ fn a_machine_under_its_free_mark_has_landed_items_copies_build_output_cleared_an
     let seen = w.hub().read(|st| st.desk.run.disk.get("box").cloned()).unwrap();
     assert!(seen.cleared_kb > 0, "what was cleared there is shown: {seen:?}");
 }
+
+/// #1983: finished items' copies on another machine stayed for good (their build folders kept them) and filled its
+/// disk. Its look finds them, the lead asks you once, and with your yes a landed one goes, though its item's record
+/// has lost it; one with work not committed, and an open item's, stay.
+#[test]
+fn finished_items_copies_on_another_machine_go_once_you_say_yes_and_ones_with_work_stay() {
+    let w = World::new();
+    let ssh = crate::testing::FakeSsh::new();
+    ssh.host("box", r#"HOME="$FAKE_HOME" SHELL=/bin/sh exec /bin/sh -c "$1""#);
+    crate::machines::add("box", "").unwrap();
+    let (dir, project, id, _) = routed_with(&w, |_, _, _| {}, |_, _, _| {});
+    let common = PathBuf::from(git(&dir, &["rev-parse", "--path-format=absolute", "--git-common-dir"]).trim());
+    std::fs::create_dir_all(common.join("info")).unwrap();
+    std::fs::write(common.join("info/exclude"), ".build\n/.claude/\n").unwrap();
+    git(&dir, &["update-ref", "refs/cue/landed/main", "HEAD"]);
+    // The clone on box (played here): two closed items' copies, both built in, one with an edit never committed; and
+    // the open item's.
+    let copy = |n: &str| {
+        let at = dir.join(format!(".claude/worktrees/desk-{n}"));
+        git(&dir, &["worktree", "add", "-q", "-b", &format!("desk/{n}"), &at.to_string_lossy()]);
+        build_folder(&at.join(".build"));
+        at
+    };
+    let (landed, half) = (copy("9001"), copy("9002"));
+    std::fs::write(half.join("README"), "half done\n").unwrap();
+    let open = dir.join(format!("box-{id}"));
+    git(&dir, &["worktree", "add", "-q", "-b", &format!("desk/{id}-box"), &open.to_string_lossy()]);
+    w.hub().write(|st| {
+        let it = st.desk.item(&id).unwrap().clone();
+        // Done long ago: only in Cue's database, not in its store (which holds two days' done items).
+        for n in ["9001", "9002"] {
+            crate::db::desk_put_item(&crate::desk::DeskItem { id: n.into(), state: "done".into(), updated: 1, holder: None, tree: None, remote: None, ..it.clone() });
+        }
+        st.desk.item_mut(&id).unwrap().remote = Some(crate::desk::RemoteWork { machine: "box".into(), folder: dir.to_string_lossy().to_string(), branch: format!("desk/{id}"), ..Default::default() });
+    });
+    let lead = desk(&w, &project)["lead"]["sid"].as_str().unwrap().to_string();
+    w.hub().desk_copies_there_look();
+    settle(&w);
+    assert!(landed.exists(), "nothing goes before you say so");
+    let card = disk_card(&w, &lead).expect("the lead asks");
+    let q = card["tool_input"]["questions"][0]["question"].as_str().unwrap().to_string();
+    assert!(q.starts_with("Remove 1 finished item's working copy on box ("), "{q}");
+    assert!(w.hub().respond(card["id"].as_str().unwrap(), crate::model::Decision { behavior: "allow".into(), answers: Some(json!({ q: "Yes" })), ..Default::default() }));
+    settle(&w);
+    assert!(!landed.exists(), "the landed one is gone");
+    assert_eq!(std::fs::read_to_string(half.join("README")).unwrap(), "half done\n", "one with work not committed stays");
+    assert!(open.exists(), "an open item's stays");
+    assert!(!crate::desk::hub::landing::disk::allowed("box"), "a yes to copies isn't one to clearing build files");
+    assert!(disk_card(&w, &lead).is_none(), "asked once");
+}
