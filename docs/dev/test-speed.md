@@ -39,6 +39,11 @@ What that asks of a test: anything it puts outside its World's CUE_HOME (a temp 
 for its own program (`std::process::id()`) or made fresh (`mktemp`, port 0), never a fixed name another program may
 be using at the same moment. A test that trips over another is fixed there, never retried.
 
+Each program's temporary folder is its own too (#1997): `scripts/test-runner.sh` gives it one in `$TMPDIR/cue-t`, as its
+`$TMPDIR`, and removes it when the program ends, passed or failed. One a killed run left is cleared by a later run once
+nothing started in that run is still going (a lock those programs hold). To look at what a failing test left, have the
+test print or keep it: the folder is gone after the run.
+
 Measured on 6 December 2026, the main Mac busy with other runs: all 2,818 tests as one program took 1,026 s; as six,
 the slowest program took 375 s, and 244 s on a quieter pass (the review's 626 s for one program was on a quiet Mac).
 Two things the first runs showed, fixed at their cause: the programs started outside cargo lacked the settings cargo

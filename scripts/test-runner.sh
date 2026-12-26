@@ -19,15 +19,45 @@ case "$bin" in
   */deps/*) ;;
   *) exec "$bin" "$@" ;;
 esac
-dir="${TMPDIR:-/tmp}/cue-test-programs"
-mkdir -p "$dir"
+# The run's own folder, gone with the run, passed or failed (#1997): the private copy, and the temporary folder the tests
+# get as theirs ($TMPDIR). What they left used to stay in yours for good, some 88,000 folders. Its name is short: a
+# socket's whole path has to fit in 103 characters on macOS, and yours takes 48 of them.
+#
+# In use is a lock on its .in-use, taken through a file the test program, and everything it starts, keeps open: the
+# system lets go of it when the last of them ends, however it ends. So a later run clears a killed run's folder exactly
+# when nothing uses it, whatever its age, and never one of a run still going.
+runs="${TMPDIR:-/tmp}"
+runs="${runs%/}/cue-t"
+mkdir -p "$runs"
+# Take the lock on open file number $1, if it's free. Where there's no way to lock, never: nothing is cleared.
+hold() {
+  if command -v lockf >/dev/null 2>&1; then lockf -s -t 0 "$1"
+  elif command -v flock >/dev/null 2>&1; then flock -n "$1"
+  else return 1; fi
+}
+# Everything in folder $1, then the folder: .in-use last, so one that couldn't be cleared whole is still a later run's to
+# clear. A folder a test closed to writing is opened first.
+clear_run() {
+  local rest=(find "$1" -mindepth 1 -maxdepth 1 ! -name .in-use)
+  "${rest[@]}" -exec rm -rf {} + 2>/dev/null || { chmod -R u+rwX "$1"; "${rest[@]}" -exec rm -rf {} +; } 2>/dev/null || return 0
+  rm -rf "$1" 2>/dev/null || true
+}
+# "on" is written in .in-use once its lock is held: without it, a run is just starting there.
+for old in "$runs"/??????; do
+  [ -s "$old/.in-use" ] || continue
+  ( if hold 7; then clear_run "$old"; fi ) 7<"$old/.in-use" 2>/dev/null || true
+done
+tmp="$(mktemp -d "$runs/XXXXXX")"
+trap 'clear_run "$tmp"' EXIT
+# Stopped by a signal: bash gets to these once the program has ended, so its folder isn't taken from under it.
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+exec 8>"$tmp/.in-use"
+if hold 8; then echo on >&8; fi
 # Its real path ($TMPDIR is under /var, a link to /private/var): Tauri refuses to start an updater from a program
 # whose path goes through a link, so every updater test would fail from the copy.
-dir="$(cd "$dir" && pwd -P)"
-# Copies a killed run left behind, a day on.
-find "$dir" -type f -mmin +1440 -delete 2>/dev/null || true
-copy="$dir/$(basename "$bin")-$$"
-trap 'rm -f "$copy"' EXIT
+copy="$(cd "$tmp" && pwd -P)/$(basename "$bin")-$$"
 # A clone (instant, no extra space on APFS), keeping the program's times: a test reads them.
 cp -cp "$bin" "$copy" 2>/dev/null || cp -p "$bin" "$copy"
 
@@ -61,7 +91,7 @@ fi
 # Naming the tests (--list) takes no turn either: it runs nothing.
 if [ "$full" = 1 ] && [ "$listing" = 0 ]; then
   shared="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || shared=""
-  [ -d "$shared" ] || shared="$dir"
+  [ -d "$shared" ] || shared="$runs"
   lock="$shared/cue-full-test-run.lock"
   exec 9>>"$lock"
   # Asked again every few seconds, sleeping in between: lockf waiting on a descriptor (`lockf -s 9`) spins a whole
@@ -75,5 +105,7 @@ fi
 
 set +e
 # Without the turn's file open: a program a test leaves running mustn't hold the turn after the run.
-"$copy" "$@" 9>&-
+# CUE_TEST_KEPT_TMP: your temporary folder, for the one small program every run shares (fake_claude::runner): macOS checks
+# a program it hasn't run before, one at a time, and with a new one in each run the tests waited seconds for it.
+CUE_TEST_KEPT_TMP="${runs%/cue-t}" TMPDIR="$tmp" "$copy" "$@" 9>&-
 exit $?

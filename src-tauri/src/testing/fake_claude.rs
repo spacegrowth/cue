@@ -193,15 +193,17 @@ impl Drop for FakeClaude {
     }
 }
 
-/// The one program every stand-in links to: it runs the steps beside the link it was started by (`$0`). Kept in the
-/// temp folder under a fixed name (a new one if its text changes), so every run, and every copy of the tests at once, starts the same
+/// The one program every stand-in links to: it runs the steps beside the link it was started by (`$0`). Kept in your
+/// temp folder, not the run's own, which goes with the run (scripts/test-runner.sh says yours in CUE_TEST_KEPT_TMP,
+/// #1997), under a fixed name (a new one if its text changes), so every run, and every copy of the tests at once, starts the same
 /// program macOS has already checked. Written whole, then renamed into place, so it's never seen half written.
 pub(crate) fn runner() -> PathBuf {
     static RUNNER: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     RUNNER
         .get_or_init(|| {
             let text = "#!/bin/sh\nexec /bin/sh \"${0%/*}/steps\" \"$@\"\n";
-            let path = std::env::temp_dir().join("cue-fake-claude-run").join("claude-1");
+            let kept = std::env::var_os("CUE_TEST_KEPT_TMP").map_or_else(std::env::temp_dir, PathBuf::from);
+            let path = kept.join("cue-fake-claude-run").join("claude-1");
             if !path.exists() {
                 std::fs::create_dir_all(path.parent().unwrap()).unwrap();
                 let part = path.with_extension(format!("part-{}", std::process::id()));

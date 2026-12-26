@@ -14,8 +14,10 @@ const TAIL_BYTES: usize = 6000;
 const CHECK_LIMIT_MS: u64 = 20 * 60_000;
 /// The most of a check's output kept (its end): a check can print for minutes.
 const KEEP_BYTES: usize = 64 * 1024;
-/// Once the check has ended, how long what it wrote last may take to arrive.
+/// Once the check has ended, how long its output may be quiet, not yet closed, before it's taken as all there.
 const AFTER_EXIT_MS: u64 = 500;
+/// And how long it's read in all, when something that left the check's process group goes on writing to it.
+const AFTER_EXIT_MOST_MS: u64 = 10_000;
 
 /// What one check said.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -216,17 +218,14 @@ fn run_for(cwd: &str, cmd: &str, limit_ms: u64, seen: &dyn Fn(&[u8])) -> Checked
     Checked { exit, tail, ms: start.elapsed().as_millis() as u64, passed, failed, failing: if exit == Some(0) { vec![] } else { failing(&text) }, ended_at_limit_ms }
 }
 
-/// What the ended check wrote last, taken for up to AFTER_EXIT_MS as it arrives.
+/// What the ended check wrote last, taken until its output closes, or is quiet for AFTER_EXIT_MS. Not AFTER_EXIT_MS in
+/// all: on a busy Mac what had already arrived took longer than that to read, and its last lines were dropped (#1997).
 fn take_last(rx: &std::sync::mpsc::Receiver<Vec<u8>>, kept: &mut Output, seen: &dyn Fn(&[u8])) {
-    let until = std::time::Instant::now() + std::time::Duration::from_millis(AFTER_EXIT_MS);
-    while let Some(left) = until.checked_duration_since(std::time::Instant::now()) {
-        match rx.recv_timeout(left) {
-            Ok(bytes) => {
-                seen(&bytes);
-                kept.push(&bytes);
-            }
-            Err(_) => break,
-        }
+    let start = std::time::Instant::now();
+    while start.elapsed().as_millis() < u128::from(AFTER_EXIT_MOST_MS) {
+        let Ok(bytes) = rx.recv_timeout(std::time::Duration::from_millis(AFTER_EXIT_MS)) else { break };
+        seen(&bytes);
+        kept.push(&bytes);
     }
 }
 
@@ -452,6 +451,16 @@ mod tests {
         assert_eq!(counts("ℹ tests 2\nℹ pass 2\nℹ fail 0"), (Some(2), Some(0)));
         // A test's own name with "passed" in it is no summary.
         assert_eq!(counts("test parser::it_passed_before ... FAILED\nsomething else"), (None, None));
+    }
+
+    /// Read slower than it's written, as on a busy Mac (#1997): its last lines were dropped, half a second after its end.
+    #[test]
+    fn a_check_whose_output_is_read_slowly_keeps_its_last_lines_and_counts() {
+        let dir = std::env::temp_dir().to_string_lossy().into_owned();
+        let cmd = "yes padding-line | head -c 300000; echo; echo 'test result: FAILED. 1 passed; 2 failed'; echo last";
+        let slow = run_for(&dir, cmd, 60_000, &|_| std::thread::sleep(std::time::Duration::from_millis(40)));
+        assert_eq!((slow.passed, slow.failed), (Some(1), Some(2)));
+        assert!(slow.tail.ends_with("last"), "{:?}", &slow.tail[slow.tail.len().saturating_sub(80)..]);
     }
 
     #[test]
