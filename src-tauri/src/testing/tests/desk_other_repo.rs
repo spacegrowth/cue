@@ -150,7 +150,7 @@ fn a_repo_named_by_a_project_cue_doesnt_know_is_refused() {
 /// The Desk's repository made this Cue's source with a fake installer, its add-on link (`src-tauri/ext`) pointing at
 /// the second repository's `app` folder, and "Login screen" routed there and done with `file` written in its copy:
 /// (fake, the Desk's repository, the second, project, id).
-fn done_in_add_on(w: &World, file: &str) -> (Arc<Fake>, PathBuf, PathBuf, String, String) {
+pub(super) fn done_in_add_on(w: &World, file: &str) -> (Arc<Fake>, PathBuf, PathBuf, String, String) {
     let fake = Arc::new(Fake::default());
     w.hub().desk_set_installer(fake.clone());
     let (dir, second, project, _, _) = desk_routing(w, "ROUTE: #new -> new | repo: {repo} | why: its code is there");

@@ -132,6 +132,7 @@ mod desk_keep_awake;
 mod desk_install;
 mod desk_install_back;
 mod desk_install_line;
+mod desk_addon_install;
 mod desk_install_nothing_new;
 mod desk_install_passed;
 mod desk_take_back;

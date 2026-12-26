@@ -239,7 +239,9 @@ impl Hub {
     }
 
     /// `desk_lead_install` with no items waiting: main's tip in Desk `desk`'s folder installed through `inst` as the
-    /// lead's, when it's Cue's repository and the running Cue doesn't have it yet.
+    /// lead's, when it's Cue's repository and the running Cue doesn't have it yet, or was built with older code of its
+    /// add-on (#2008: only Cue's own commit was compared, so an add-on change alone was refused). What the lead is told
+    /// names which is newer. A running Cue built without the add-on goes by its own commit alone.
     fn lead_install_main(&self, inst: &std::sync::Arc<dyn crate::desk::Installer>, desk: &str, now: u64) -> Result<String, String> {
         let folder = self.read(|st| crate::desk::hub::core::view::desk_folder(st, desk));
         if !crate::desk::hub::lead::checks::builds_this_cue(&folder) {
@@ -255,15 +257,25 @@ impl Hub {
         let Some(tip) = crate::desk::hub::landing::in_place::line_head(&repo, &line) else {
             return Err(format!("Cue couldn't read {shown}'s latest commit in {repo}: nothing started."));
         };
-        if inst.has(&repo, &tip) {
-            return Err(format!("The running Cue already has {shown} ({}): nothing to install.", &tip[..tip.len().min(7)]));
-        }
+        let short = |c: &str| c.chars().take(7).collect::<String>();
+        let running_addon = inst.addon_commit();
+        let addon = running_addon.as_deref().and_then(|running| crate::desk::hub::landing::named_copy::addon_moved(&repo, running));
+        let has_tip = inst.has(&repo, &tip);
+        let newer = match (has_tip, &addon) {
+            (true, None) => {
+                let with = if running_addon.is_some() { ", and its add-on's code" } else { "" };
+                return Err(format!("The running Cue already has {shown} ({}){with}: nothing to install.", short(&tip)));
+            }
+            (false, None) => "Cue's own code is newer".to_string(),
+            (true, Some(a)) => format!("only the add-on is newer, at {}", short(a)),
+            (false, Some(a)) => format!("Cue's own code and the add-on, at {}, are newer", short(a)),
+        };
         let tag = format!("{LEAD_TAG}{now}");
         inst.start(&repo, &tip, &tag).map_err(|e| format!("The install didn't start: {e}"))?;
         let desk = desk.to_string();
         self.write(|st| st.desk.run.install_lead_desk = Some((tag, desk)));
         self.desk_install_watch();
-        Ok(format!("Installing {shown} ({}) through Cue now: the Desk shows it.", &tip[..tip.len().min(7)]))
+        Ok(format!("Installing {shown} ({}) through Cue now ({newer}): the Desk shows it.", short(&tip)))
     }
 }
 

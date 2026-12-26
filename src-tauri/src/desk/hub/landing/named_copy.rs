@@ -168,6 +168,15 @@ fn in_app(cue: &str, main: &str, before: &str, head: &str) -> bool {
     git("", main, &[], &["diff", "--name-only", before, head, "--", &sub]).is_none_or(|out| !out.trim().is_empty())
 }
 
+/// The add-on commit an install of Cue `cue` would build now, when the running Cue was built with the add-on at
+/// `running` and what it builds from the add-on differs since (#2008). None: no different, or no add-on there.
+pub(crate) fn addon_moved(cue: &str, running: &str) -> Option<String> {
+    let (addon, _) = repo_named("add-on", cue).ok()?;
+    let (main, _) = main_checkout(&addon)?;
+    let head = rev(&main, "HEAD")?;
+    (head != running && in_app(cue, &main, running, &head)).then_some(head)
+}
+
 /// The Cue (its main checkout) among `folders` whose add-on link (`src-tauri/ext`) points into repository `repo`; ""
 /// when none does.
 pub(crate) fn cue_of_addon(repo: &str, folders: &[String]) -> String {

@@ -27,6 +27,8 @@ pub(super) struct Fake {
     pub(super) built: Mutex<Vec<String>>,
     /// The quick checks every landing runs after its project's own (#1380; none unless a test sets them).
     pub(super) quick: Mutex<Vec<String>>,
+    /// The add-on commit the running Cue was built with (#2008; None: built without one).
+    pub(super) addon: Mutex<Option<String>>,
 }
 
 impl Installer for Fake {
@@ -60,6 +62,10 @@ impl Installer for Fake {
 
     fn quick(&self, _repo: &str) -> Vec<String> {
         crate::locking::lock(&self.quick, "fake installer quick").clone()
+    }
+
+    fn addon_commit(&self) -> Option<String> {
+        crate::locking::lock(&self.addon, "fake installer addon").clone()
     }
 }
 

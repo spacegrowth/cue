@@ -49,6 +49,10 @@ impl Installer for AppInstaller {
         crate::install::self_install::has_addon(repo, commit)
     }
 
+    fn addon_commit(&self) -> Option<String> {
+        crate::install::self_install::running_addon_commit()
+    }
+
     /// Cue's own source: its Rust compiled (`cargo check`, tests too) in a clean copy of the commit, the build folder
     /// shared with the other copies. Others: None (their build steps, if any, run from partial_build.rs).
     fn builds(&self, repo: &str, commit: &str) -> Option<Result<(), String>> {

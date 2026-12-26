@@ -46,6 +46,10 @@ pub trait Installer: Send + Sync {
     fn has_addon(&self, repo: &str, commit: &str) -> bool {
         self.has(repo, commit)
     }
+    /// The commit of the add-on the running Cue was built with; None for one built without it.
+    fn addon_commit(&self) -> Option<String> {
+        None
+    }
 }
 
 /// The installer a Desk uses: None for the app's own.

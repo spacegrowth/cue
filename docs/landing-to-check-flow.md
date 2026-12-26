@@ -138,7 +138,8 @@ flowchart TD
     LEAD["Lead's INSTALL: main line,<br/>or the group's Install now bar<br/>(ipc desk_install_now(project))"] --> DLI["desk_lead_install"]
     DLI -- "install already running" --> REFUSE["Lead told: already under way"]
     DLI -- "Cue items queued" --> NOWF
-    DLI -- "nothing queued" --> LTIP["installer.start(tip, lead-ms)<br/>no item tracked"]
+    DLI -- "nothing queued, Cue's own code<br/>or its add-on's is newer (#2008)" --> LTIP["installer.start(tip, lead-ms)<br/>no item tracked"]
+    DLI -- "nothing queued, neither is newer" --> NONE["Lead told: nothing to install"]
     LTIP --> NEW
 ```
 
