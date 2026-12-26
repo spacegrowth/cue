@@ -75,6 +75,10 @@ pub const QUIET: &str = "asks-nothing:";
 /// What the key of a full run failure traced to an item starts with: it always wakes the lead, never a repeat.
 pub const TRACED: &str = "traced:";
 
+/// What the key of a row saying a machine is still low on disk starts with (landing/disk_low.rs, #1996), then the machine
+/// and when. Said once a day: never a repeat of the day before's, nor folded into another machine's row.
+pub const LOW_DISK: &str = "disk-low:";
+
 /// How long a grouped row waits for a wake before it goes on its own.
 pub const GROUPED_ALONE_MS: u64 = 5 * 60_000;
 
@@ -177,6 +181,11 @@ pub struct Change {
 }
 
 impl Change {
+    /// What a row is about besides its item: a low disk's machine, "" for any other. Only rows about the same fold.
+    fn about(&self) -> &str {
+        if self.key.starts_with(LOW_DISK) { self.key.rsplit_once(':').map_or("", |(m, _)| m) } else { "" }
+    }
+
     /// Whether it's a notice of Cue's (#1866): finished, installed, a full run that passed or slept, one keyed `QUIET`.
     /// Not what you did, a clash or Away turning off: silent too, they still go with the lead's next message.
     pub fn notice(&self) -> bool {
@@ -268,8 +277,9 @@ impl Feed {
         self.sorted = self.sorted.max(last);
         let mut quiet = Vec::new();
         for r in live {
-            // Never Away (its rules change with each) nor a full run failure traced to an item: those ask the lead.
-            let repeat = r.item.is_empty() && r.kind != ChangeKind::Away && !r.key.starts_with(TRACED) && {
+            // Never Away (its rules change with each), a full run failure traced to an item, nor a low disk: those ask
+            // the lead.
+            let repeat = r.item.is_empty() && r.kind != ChangeKind::Away && !r.key.starts_with(TRACED) && !r.key.starts_with(LOW_DISK) && {
                 let line = (r.kind, shape(&r.words));
                 let same = self.last_line.as_ref() == Some(&line);
                 self.last_line = Some(line);
@@ -339,10 +349,11 @@ pub fn add(feeds: &mut Feeds, desk: &str, item: &str, kind: ChangeKind, words: S
     Some(n)
 }
 
-/// Of `rows` (in order), those that still apply (`applies`), two of the same item and kind folded into the latest.
+/// Of `rows` (in order), those that still apply (`applies`), two of the same item and kind (`Change::about` too)
+/// folded into the latest.
 pub fn still_apply<'a>(rows: &'a [Change], applies: impl Fn(&Change) -> bool) -> Vec<&'a Change> {
     let live: Vec<&Change> = rows.iter().filter(|r| applies(r)).collect();
-    live.iter().enumerate().filter(|(i, r)| !live[i + 1..].iter().any(|l| l.item == r.item && l.kind == r.kind)).map(|(_, r)| *r).collect()
+    live.iter().enumerate().filter(|(i, r)| !live[i + 1..].iter().any(|l| l.item == r.item && l.kind == r.kind && l.about() == r.about())).map(|(_, r)| *r).collect()
 }
 
 /// Whether `rows` (those that still apply) should go now: one wakes at once, or a grouped one has waited long enough.
@@ -482,5 +493,21 @@ mod tests {
         (f.heard.n, f.rows) = (4, rows.to_vec());
         f.drop_heard();
         assert_eq!((f.rows.len(), f.quiet.clone()), (3, vec![5, 7]));
+    }
+
+    /// #1996: two machines low at once are two rows, a machine's own day after day fold, and neither is a repeat to keep quiet.
+    #[test]
+    fn a_low_disk_is_never_folded_into_another_machines_nor_kept_quiet_as_a_repeat() {
+        let line = |n: u64, key: &str, words: &str| Change { desk: "d".into(), n, item: String::new(), kind: ChangeKind::Machine, words: words.into(), key: key.into(), created_ms: 0 };
+        let rows = [
+            line(1, "disk-low:box:1", "box is still low on disk: 5 GB free."),
+            line(2, "disk-low:box:2", "box is still low on disk: 4 GB free."),
+            line(3, "disk-low::2", "this Mac is still low on disk: 9 GB free."),
+            line(4, "health:lap:back:2", "lap is taking work again."),
+        ];
+        assert_eq!(still_apply(&rows, |_| true).iter().map(|r| r.n).collect::<Vec<_>>(), vec![2, 3, 4]);
+        let mut f = Feed::default();
+        assert!(f.sort(&[&rows[0], &rows[1]], 2, false).is_empty());
+        assert!(wakes(&[&rows[1]], 0, false));
     }
 }

@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 411 |
 | Lock-graph edges | 84 |
 | Spawn sites | 115 |
-| External calls: fs / db / process / notify / login / socket | 787 / 570 / 91 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 789 / 570 / 91 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -651,7 +651,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (787)
+### fs (789)
 
 | In | Call | Times |
 |---|---|---|
@@ -744,6 +744,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/disk.rs::Hub::desk_disk_landed` | Path::exists | 1 |
 | `desk/hub/landing/disk.rs::allow` | write | 1 |
 | `desk/hub/landing/disk.rs::with_ok` | read_to_string | 1 |
+| `desk/hub/landing/disk_low.rs::keep` | write | 1 |
+| `desk/hub/landing/disk_low.rs::kept` | read_to_string | 1 |
 | `desk/hub/landing/full_run.rs::Hub::full_run_step` | Path::exists | 1 |
 | `desk/hub/landing/full_run_kit.rs::checkout_of` | Path::is_dir | 1 |
 | `desk/hub/landing/full_run_kit.rs::checkout_of` | read_to_string | 1 |

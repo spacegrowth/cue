@@ -19,7 +19,8 @@
 //!
 //! Nothing is cleared on a machine until you say yes there, once (`allowed`): till then Cue only looks (free space,
 //! what it would clear and its size) and a Desk's lead asks you in its chat, in one line, once a launch per machine.
-//! Each machine's free space is on the Desk's settings, Disk space (`view`).
+//! Each machine's free space is on the Desk's settings, Disk space (`view`). One still low after its look is said to its
+//! Desk's lead once a day (disk_low.rs, #1996).
 
 use crate::desk::build_files::BuildFiles;
 use crate::desk::hub::landing::lands_on::{folder_on, lands_on, run_at};
@@ -60,6 +61,11 @@ pub struct Seen {
     /// Landed copies' clears left for later (something there changed just now): tried again on the next tick.
     #[serde(skip)]
     pub later: Vec<String>,
+    /// When its looks first found it low (0: it has room), and when a lead was last told (ms; disk_low.rs, #1996).
+    #[serde(skip)]
+    pub low_since: u64,
+    #[serde(skip)]
+    pub low_said: u64,
 }
 
 /// What one run of the script said.
@@ -590,7 +596,8 @@ impl Hub {
         // left (a build's lock, the full run's, or a change in the last ten minutes); a busy Desk never got trimmed.
         let checks = if p.machine.is_empty() { crate::server::cue_dir().join("checks").to_string_lossy().to_string() } else { String::new() };
         let landed = crate::desk::hub::landing::disk_landed::landed_script(&p.copies, ok, cap, low);
-        let script = format!("{}{}{landed}", trim_script(&p.mains, &p.agents, trim, cap, low), crate::desk::hub::landing::disk_own::pool_script(&p.own, &checks, ok, cap, low));
+        // Free space again at the end: what was cleared can count for less than its size there (files shared by copies).
+        let script = format!("{}{}{landed}echo \"CUEDISK:free:$(cue_free)\"\n", trim_script(&p.mains, &p.agents, trim, cap, low), crate::desk::hub::landing::disk_own::pool_script(&p.own, &checks, ok, cap, low));
         let out = match run_at(&p.machine, &script, LIMIT) {
             Ok(o) => o,
             Err(e) => return self.desk_disk_cant(&p.machine, &p.desk, &format!("Cue couldn't reach it ({})", e.trim())),
@@ -600,6 +607,9 @@ impl Hub {
             eprintln!("cue: desk: build files at {path} left as they are: {why}");
         }
         self.desk_disk_saw(&p.machine, &s, now_ms());
+        if ok {
+            self.desk_disk_still_low(p, &s, low, trim);
+        }
         if !ok && s.size() > 0 {
             let mut names: Vec<String> = p.mains.iter().flat_map(|(_, es)| es.iter().cloned()).collect();
             names.push("Cue's own build folders down to its limit".into());

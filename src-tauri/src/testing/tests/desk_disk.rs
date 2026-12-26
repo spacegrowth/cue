@@ -147,7 +147,12 @@ fn a_machine_cue_cant_clear_is_said_on_the_desk() {
 
 /// Each "can't clear" line Desk `project` was told: in its lead's (`lead`) messages, or in its feed not sent yet.
 fn cant_said(w: &World, project: &str, lead: &str) -> Vec<String> {
-    let says = |t: &str| t.contains("Cue can't clear build files on");
+    said(w, project, lead, "Cue can't clear build files on")
+}
+
+/// Each line with `words` in it Desk `project` was told, in the same two places.
+fn said(w: &World, project: &str, lead: &str, words: &str) -> Vec<String> {
+    let says = |t: &str| t.contains(words);
     let sent: Vec<String> = w.hosted.sent().into_iter().filter(|(s, t)| s == lead && says(t)).flat_map(|(_, t)| t.lines().filter(|l| says(l)).map(str::to_string).collect::<Vec<_>>()).collect();
     let rows: Vec<String> = w.hub().read(|st| st.desk.feed.get(project).map(|f| f.rows.iter().filter(|r| says(&r.words)).map(|r| r.words.clone()).collect()).unwrap_or_default());
     let mut out = sent.clone();
@@ -280,4 +285,123 @@ fn finished_items_copies_on_another_machine_go_once_you_say_yes_and_ones_with_wo
     assert!(open.exists(), "an open item's stays");
     assert!(!crate::desk::hub::landing::disk::allowed("box"), "a yes to copies isn't one to clearing build files");
     assert!(disk_card(&w, &lead).is_none(), "asked once");
+}
+
+/// Box, its free space (KB) `low` while the build folder at `build` holds anything, `after` once it's cleared.
+fn box_disk(ssh: &crate::testing::FakeSsh, build: &Path, low: u64, after: u64) {
+    let df = format!("if [ -e {}/debug/deps ]; then k={low}; else k={after}; fi", build.display());
+    ssh.host("box", &LOW_DISK.replace("#!/bin/sh\\n", &format!("#!/bin/sh\\n{df}\\n")).replace("999000 1000 99", "999000 $k 99"));
+}
+
+/// A landed item's copy on box with a build folder in it, your yes given there: the Desk, its lead, that folder.
+fn landed_on_box(w: &World) -> (String, String, PathBuf) {
+    crate::machines::add("box", "").unwrap();
+    let (dir, project, id, _) = routed_with(w, |_, _, _| {}, |_, _, _| {});
+    let common = PathBuf::from(git(&dir, &["rev-parse", "--path-format=absolute", "--git-common-dir"]).trim());
+    std::fs::create_dir_all(common.join("info")).unwrap();
+    std::fs::write(common.join("info/exclude"), ".build\n").unwrap();
+    crate::desk::build_files::set(&project, Some(&crate::desk::build_files::BuildFiles { clear: vec![".build".into()], trim: vec![] })).unwrap();
+    crate::desk::hub::landing::disk::allow("box");
+    let there = dir.join(format!("box-{id}"));
+    git(&dir, &["worktree", "add", "-q", "-b", &format!("box/desk-{id}"), &there.to_string_lossy()]);
+    build_folder(&there.join(".build"));
+    w.hub().write(|st| {
+        let it = st.desk.item_mut(&id).unwrap();
+        it.remote = Some(crate::desk::RemoteWork { machine: "box".into(), folder: there.to_string_lossy().to_string(), branch: format!("box/desk-{id}"), ..Default::default() });
+        it.finish = Some(crate::desk::Finish { step: "checked".into(), ran: vec![crate::desk::Ran { step: "commit".into(), ok: true, ..Default::default() }], ..Default::default() });
+    });
+    let lead = desk(w, &project)["lead"]["sid"].as_str().unwrap().to_string();
+    (project, lead, there.join(".build"))
+}
+
+fn look_at_box(w: &World) {
+    let p = w.hub().read(|st| crate::desk::hub::landing::disk::places(st).into_iter().find(|p| p.machine == "box")).expect("box is looked at");
+    w.hub().desk_disk_place(&crate::desk::hub::landing::disk::resolved(p));
+    settle(w);
+}
+
+const HOUR: u64 = 60 * 60 * 1000;
+
+/// #1996: still low after Cue cleared what it may: the lead is told what's free and what was cleared, once a day,
+/// though it has heard it and Cue has restarted since; and no message goes to your Inbox.
+#[test]
+fn a_machine_still_low_after_clearing_is_said_to_its_lead_once_a_day() {
+    let w = World::new();
+    let ssh = crate::testing::FakeSsh::new();
+    let (project, lead, build) = landed_on_box(&w);
+    box_disk(&ssh, &build, 1000, 2048);
+    let low = |w: &World| said(w, &project, &lead, "box is still low on disk: ");
+    let inbox = w.hub().inbox_list().len();
+    look_at_box(&w);
+    assert!(!build.join("debug/deps").exists(), "cleared first");
+    let one = low(&w);
+    assert_eq!(one.len(), 1, "{one:?}");
+    assert!(one[0].contains("2 MB free, under this Desk's 20.0 GB. Cue cleared ") && one[0].contains(" of build files there just now;"), "free as it is after clearing: {one:?}");
+    // The lead heard it, and Cue forgot what it held in memory, as a restart does.
+    w.hub().write(|st| {
+        st.desk.run.disk.clear();
+        let f = st.desk.feed.get_mut(&project).unwrap();
+        f.heard = crate::desk::feed::Mark { n: f.next, lead: lead.clone() };
+        f.drop_heard();
+    });
+    let before = low(&w).len();
+    w.advance(HOUR);
+    look_at_box(&w);
+    assert_eq!(low(&w).len(), before, "not again the same day: {:?}", low(&w));
+    // A day on, still low: said again, to be acted on, not filed with the notices that ask nothing.
+    w.advance(24 * HOUR);
+    look_at_box(&w);
+    let (rows, quiet) = w.hub().read(|st| st.desk.feed.get(&project).map(|f| (f.rows.iter().any(|r| r.key.starts_with(crate::desk::feed::LOW_DISK)), f.notices.join("\n"))).unwrap());
+    assert!(rows || low(&w).len() > before, "said again a day on: {:?}", low(&w));
+    assert!(!quiet.contains("low on disk"), "{quiet}");
+    assert_eq!(w.hub().inbox_list().len(), inbox, "nothing more in your Inbox");
+}
+
+#[test]
+fn a_machine_with_room_again_after_clearing_is_not_said_to_be_low() {
+    let w = World::new();
+    let ssh = crate::testing::FakeSsh::new();
+    let (project, lead, build) = landed_on_box(&w);
+    box_disk(&ssh, &build, 1000, 50 * 1024 * 1024);
+    look_at_box(&w);
+    assert!(!build.join("debug/deps").exists(), "it was low, so it was cleared");
+    assert_eq!(said(&w, &project, &lead, "low on disk"), Vec::<String>::new());
+    let seen = w.hub().read(|st| st.desk.run.disk.get("box").cloned()).unwrap();
+    assert_eq!(seen.free_kb, Some(50 * 1024 * 1024), "its settings show the space after clearing");
+}
+
+/// #1996: a machine just said to take no work for its disk isn't said to be low too; a day on, still off, it is.
+#[test]
+fn a_machine_just_said_to_take_no_work_for_its_disk_is_not_said_again() {
+    use crate::desk::hub::landing::health;
+    let w = World::new();
+    let ssh = crate::testing::FakeSsh::new();
+    let (project, lead, build) = landed_on_box(&w);
+    box_disk(&ssh, &build, 1000, 1000);
+    w.hub().write(|st| health::set(st, "box", Some((health::DISK, "only 0.1 GB free".into())), crate::clock::now_ms()));
+    look_at_box(&w);
+    assert_eq!(said(&w, &project, &lead, "still low on disk"), Vec::<String>::new());
+    // As if off since the day before.
+    w.hub().write(|st| st.desk.run.machine_off.get_mut("box").map(|o| o.since -= 25 * HOUR));
+    look_at_box(&w);
+    assert_eq!(said(&w, &project, &lead, "still low on disk").len(), 1);
+}
+
+/// While something lands, the shared caches aren't cleared yet: a low disk is said once they were, or hours on.
+#[test]
+fn a_low_disk_waits_for_a_busy_desks_caches_to_be_cleared_but_not_for_good() {
+    let w = World::new();
+    let ssh = crate::testing::FakeSsh::new();
+    let (project, lead, build) = landed_on_box(&w);
+    box_disk(&ssh, &build, 1000, 1000);
+    let p = w.hub().read(|st| crate::desk::hub::landing::disk::places(st).into_iter().find(|p| p.machine == "box")).unwrap();
+    let s = crate::desk::hub::landing::disk::Said { free_kb: Some(1000), ..Default::default() };
+    let look = || w.hub().desk_disk_still_low(&p, &s, 2000, false);
+    look();
+    w.advance(HOUR);
+    look();
+    assert_eq!(said(&w, &project, &lead, "still low on disk"), Vec::<String>::new());
+    w.advance(3 * HOUR);
+    look();
+    assert_eq!(said(&w, &project, &lead, "still low on disk").len(), 1);
 }

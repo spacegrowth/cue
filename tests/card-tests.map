@@ -229,6 +229,7 @@ src-tauri/src/desk/hub/landing/disk_own.rs     rust desk_disk landing::disk
 src-tauri/src/desk/hub/landing/disk_own_tests.rs rust landing::disk_own
 src-tauri/src/desk/hub/landing/copies_there.rs rust desk_disk landing::copies_there
 src-tauri/src/desk/hub/landing/copies_there_tests.rs rust landing::copies_there
+src-tauri/src/desk/hub/landing/disk_low.rs     rust desk_disk desk_feed
 src-tauri/src/desk/hub/landing/disk_landed.rs  rust desk_disk landing::disk
 src-tauri/src/desk/hub/landing/disk_landed_tests.rs rust landing::disk_landed
 src-tauri/src/desk/plain.rs                    rust desk_lands desk_lands_on
@@ -299,7 +300,7 @@ src-tauri/src/desk/hub/lead/notify.rs          rust desk_notify inbox_desk
 src-tauri/src/desk/notify_ask.rs               rust desk_notify
 src-tauri/src/desk/model/inbox_when.rs         rust desk_notify inbox_desk
 src-tauri/src/testing/tests/desk_notify.rs     rust desk_notify
-src-tauri/src/desk/feed.rs                     rust desk_feed desk_full_run
+src-tauri/src/desk/feed.rs                     rust desk::feed desk_feed desk_full_run
 src-tauri/src/desk/across.rs                   rust desk_across
 src-tauri/src/desk/holds.rs                    rust @holds
 src-tauri/src/desk/hold_check.rs               rust @holds
