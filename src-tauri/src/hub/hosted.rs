@@ -486,6 +486,7 @@ impl Hub {
                 self.cue_restart_gone(&sid);
                 self.hosted_exited(origin, code, during_turn, &last_words);
                 if during_turn {
+                    self.asked_session_gone(&sid, true);
                     self.loops_turn_ended(&sid, super::loops::TurnEnd::Exited(last_words));
                 }
             }

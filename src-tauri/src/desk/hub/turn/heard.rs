@@ -230,7 +230,7 @@ pub(crate) fn to_lead_said(st: &mut Store, sid: &str, text: &str, now: u64, fx: 
         let band = crate::desk::tell::lead_band(st, &from, &name, sid, &message.0, id.as_deref(), &words, now, fx);
         // An answer to what the lead asked it while answering you (#1624): it carries your question back.
         if let Some(i) = id.as_deref() {
-            crate::desk::hub::turn::for_you::answer_back(st, i, &message.1, now);
+            crate::desk::hub::turn::for_you::answer_back(st, i, &message.1);
         }
         fx.to_lead.push((message.0, sid.to_string(), message.1, words, band));
     }
@@ -239,8 +239,18 @@ pub(crate) fn to_lead_said(st: &mut Store, sid: &str, text: &str, now: u64, fx: 
     }
 }
 
+/// The lines any session's turn may say, lead or not: DESIGNS:, PREVIEW: (#1484, its holder's), IF PICKED: (#543), PICKED: (#864) and TO LEAD:.
+pub(crate) fn any_session_said(st: &mut Store, sid: &str, text: &str, now: u64, fx: &mut Effects) {
+    designs_said(st, sid, text, fx);
+    preview_said(st, sid, text, fx);
+    next_said(st, sid, text, fx);
+    picked_said(st, sid, text, now, fx);
+    to_lead_said(st, sid, text, now, fx);
+    crate::desk::hub::turn::peer::peer_said(st, sid, text, now, fx);
+}
+
 /// A turn's words as a reply keeps them: the Desk's own lines left out, cut to `SAID_CHARS`.
-fn said_words(text: &str) -> String {
+pub(crate) fn said_words(text: &str) -> String {
     let words: Vec<&str> = text.lines().filter(|l| !desk_line_start(l)).collect();
     let words = words.join("\n").trim().to_string();
     match words.char_indices().nth(crate::desk::model::SAID_CHARS) {

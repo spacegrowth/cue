@@ -114,6 +114,16 @@ impl Sessions {
         self.0.get(session_id).and_then(|s| s.thread.iter().rev().find(|e| e.role == "agent")).map(|e| e.reqs.clone()).unwrap_or_default()
     }
 
+    /// The requests of yours the turn of session `session_id` that's ending serves (#2027): its reply's once that's
+    /// stamped (the last thing in its thread), else as it will be stamped from what it took in.
+    pub fn turn_reqs(&self, session_id: &str) -> Vec<u64> {
+        let Some(s) = self.0.get(session_id) else { return Vec::new() };
+        match s.thread.last() {
+            Some(e) if e.role == "agent" && !e.answers.is_empty() => e.reqs.clone(),
+            _ => answer_at(&s.thread, s.thread.len()).map(|(_, _, r)| r).unwrap_or_default(),
+        }
+    }
+
     /// Session `session_id`'s turn ended with nothing written: see `drop_tags`.
     pub fn wordless_turn(&mut self, session_id: &str) {
         if let Some(s) = self.0.get_mut(session_id) {

@@ -294,6 +294,13 @@ CREATE TABLE IF NOT EXISTS desk_bands (
   data        TEXT NOT NULL
 );
 
+-- What a Desk's lead asked a holder, its crew or another Desk while answering you, still waiting for the answer
+-- (#2027, desk/hub/turn/for_you.rs): `key` who was asked; one row each, as JSON.
+CREATE TABLE IF NOT EXISTS desk_asked (
+  key         TEXT PRIMARY KEY,
+  data        TEXT NOT NULL
+);
+
 -- Each project's sessions on its Desk: the ones its lead may route to.
 CREATE TABLE IF NOT EXISTS desk_members (
   project     TEXT NOT NULL,

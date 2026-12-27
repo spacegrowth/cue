@@ -191,6 +191,8 @@ impl Hub {
             return;
         }
         let lead = origin.clone();
+        // Asked while answering you (#2027): each member's report, or its stop, comes back to your chat.
+        let reqs = self.read(|st| st.sessions.turn_reqs(&origin.session_id));
         for l in &lines {
             if let CrewLine::Start { name, .. } | CrewLine::To { name, .. } = l {
                 set_pending(&lead.session_id, name, true);
@@ -204,25 +206,40 @@ impl Hub {
                         CrewLine::Start { name, .. } | CrewLine::To { name, .. } => Some(name.clone()),
                         CrewLine::Stop { .. } => None,
                     };
+                    // At work already: its next report is of what it was doing (#2027), not what this asks.
+                    let busy = name.as_deref().is_some_and(|n| h.read(|st| st.sessions.team(&lead.session_id).iter().any(|t| t.name.eq_ignore_ascii_case(n) && t.working())));
+                    let stop = if let CrewLine::Stop { name } = &l { Some(name.clone()) } else { None };
                     let r = h.crew_line(&lead, l).err();
-                    if let Some(n) = name {
-                        set_pending(&lead.session_id, &n, false);
+                    if let Some(n) = &name {
+                        set_pending(&lead.session_id, n, false);
+                    }
+                    if r.is_none() {
+                        h.crew_asked(&lead.session_id, name.as_deref(), stop.as_deref(), &reqs, busy);
                     }
                     r
                 })
                 .collect();
+            h.asked_save();
             if refused.is_empty() {
                 return;
             }
-            if let Err(e) = h.tell_lead(&lead.session_id, &format!("(Cue) {}", refused.join("\n"))) {
+            let words = format!("(Cue) {}", refused.join("\n"));
+            h.tag_words(&words, &reqs);
+            if let Err(e) = h.tell_lead(&lead.session_id, &words, None) {
                 eprintln!("cue: crew: couldn't tell {} what was refused: {e}", lead.session_id);
             }
         });
     }
 
     /// Cue's crew news `text` to lead `lead`: when it leads a loop, the loop takes it as Cue's (its turn stays the
-    /// round's, as a Claude lead's teammate's news is), never as you writing to it.
-    fn tell_lead(&self, lead: &str, text: &str) -> Result<String, String> {
+    /// round's, as a Claude lead's teammate's news is), never as you writing to it. News of member `about` (its report,
+    /// its stop) carries what the lead asked it for you (#2027), so the lead's answer to it is your chat's.
+    fn tell_lead(&self, lead: &str, text: &str, about: Option<(&str, bool)>) -> Result<String, String> {
+        if let Some((name, report)) = about {
+            if self.write(|st| crate::desk::hub::turn::for_you::crew_answered(st, &crate::desk::hub::turn::for_you::crew_key(lead, name), text, report)) {
+                self.asked_save();
+            }
+        }
         self.loops_cue_tells(lead, text);
         self.tell(lead, text, Kind::Crew)
     }
@@ -354,7 +371,7 @@ impl Hub {
             m.summary = format!("Stopped {by}");
         });
         if yours {
-            let _ = self.tell_lead(lead, &format!("(Cue) Your crew member {} was stopped by the user. Start it again with CREW TO: {} | <message> if its part is still needed.", t.name, t.name));
+            let _ = self.tell_lead(lead, &format!("(Cue) Your crew member {} was stopped by the user. Start it again with CREW TO: {} | <message> if its part is still needed.", t.name, t.name), Some((&t.name, false)));
         }
         Ok(format!("Stopped {}", t.name))
     }
@@ -389,7 +406,8 @@ impl Hub {
         let lead_origin = self.session_origin(&lead);
         let folder = lead_origin.as_ref().map(|o| o.cwd.clone()).unwrap_or_else(|| origin.cwd.clone());
         let files: Vec<String> = if origin.transcript_path.is_empty() { vec![] } else { crate::steps::edited_files_by(&origin.transcript_path).into_iter().map(|(f, _)| relative(&f, &folder)).collect() };
-        let was_working = t.working();
+        // Or told more while at work, for a question of yours (#2027): the turn the kept message started is its answer.
+        let was_working = t.working() || self.read(|st| st.desk.asked_for.open.get(&crate::desk::hub::turn::for_you::crew_key(&lead, &t.name)).is_some_and(|a| !a.skip));
         let now = now_ms();
         self.write(|st| st.sessions.with_teammate(&lead, &t.call, |m| {
             if m.working() {
@@ -408,7 +426,7 @@ impl Hub {
         let lead_name = self.session_name(&lead);
         if was_working {
             let words = format!("(Cue) Your crew member {name} finished. Its reply:\n\n{reply}\n\n(Tell it more with CREW TO: {name} | <message>; stop it with CREW STOP: {name}.)", name = t.name, reply = reply.trim());
-            match self.tell_lead(&lead, &words) {
+            match self.tell_lead(&lead, &words, Some((&t.name, true))) {
                 // A Desk lead's member is done with once its report reached its lead: its session closes (#1954).
                 Ok(_) if self.read(|st| st.desk.lead_of(&lead).is_some()) => {
                     let (sid, name) = (origin.session_id.clone(), t.name.clone());
@@ -427,7 +445,8 @@ impl Hub {
         Some(format!("its lead ({})", if lead_name.trim().is_empty() { "a session" } else { lead_name.trim() }))
     }
 
-    /// Session `sid` ended: a member of it at work stopped, as it won't report.
+    /// Session `sid` ended: a member of it at work stopped, as it won't report, and its lead told so (#2027: it may
+    /// have been asked something for you).
     pub(in crate::hub) fn crew_member_gone(&self, sid: &str) {
         let Some((lead, t)) = self.read(|st| st.sessions.crew_lead_of(sid)) else { return };
         if !t.working() {
@@ -439,6 +458,10 @@ impl Hub {
             m.ended_ms = now_ms();
             m.summary = "Stopped: its session ended".into();
         });
+        let words = format!("(Cue) Your crew member {} stopped: its session ended before it reported. Start it again with CREW: {} | <what to do> if its part is still needed.", t.name, t.name);
+        if let Err(e) = self.tell_lead(&lead, &words, Some((&t.name, false))) {
+            eprintln!("cue: crew: couldn't tell {lead} that {} ended: {e}", t.name);
+        }
     }
 
     /// Each member of a Desk lead's still at work past its time as of `now` (`over_time`): its turn stopped, its row
@@ -463,7 +486,7 @@ impl Hub {
                 }
             }
             let words = format!("(Cue) Your crew member {} ran past its {} minutes, so Cue stopped it. File an item if the job needs longer.", t.name, DESK_CREW_MS / 60_000);
-            if let Err(e) = self.tell_lead(&lead, &words) {
+            if let Err(e) = self.tell_lead(&lead, &words, Some((&t.name, false))) {
                 eprintln!("cue: crew: couldn't tell {lead} that {} was stopped: {e}", t.name);
             }
         }

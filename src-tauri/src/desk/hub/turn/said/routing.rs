@@ -8,7 +8,19 @@ use crate::desk::hub::landing::other_repo::OldCopy;
 /// The lead's ROUTE line (`#new`: the reply's last ITEM). On another machine (#500) only a new session starts there,
 /// and only a route made (not refused, so not answered) says on its item where it starts.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn route_line(st: &mut Store, project: &str, by: &By, line: Line, (last_new, model_names, routed): (Option<&str>, &ModelNames, &crate::desk::hub::landing::other_repo::Found), now: u64, fx: &mut Effects, answers: &mut Vec<String>) {
+pub(super) fn route_line(st: &mut Store, project: &str, by: &By, line: Line, read: (Option<&str>, &ModelNames, &crate::desk::hub::landing::other_repo::Found), now: u64, fx: &mut Effects, answers: &mut Vec<String>) {
+    let id = if let Line::Route { id, .. } = &line { read.0.filter(|_| id == "new").map_or_else(|| st.desk.canon(id), str::to_string) } else { String::new() };
+    let before = answers.len();
+    route_made(st, project, by, line, read, now, fx, answers);
+    // Routed while answering you: its holder's answer comes back to your chat (#2027), as a NOTE's does.
+    if answers[before..].iter().all(|a| crate::desk::hub::turn::for_you::only_went_ahead(a)) && st.desk.item(&id).is_some() {
+        crate::desk::hub::turn::for_you::route_asked(st, by.sid, &id, now);
+    }
+}
+
+/// `route_line`'s route, made or refused.
+#[allow(clippy::too_many_arguments)]
+fn route_made(st: &mut Store, project: &str, by: &By, line: Line, (last_new, model_names, routed): (Option<&str>, &ModelNames, &crate::desk::hub::landing::other_repo::Found), now: u64, fx: &mut Effects, answers: &mut Vec<String>) {
     let Line::Route { id, to, after, why, kind, on, in_dir, model, repo, agent, .. } = line else { return };
     // As the line names it: what was looked up before the store was taken goes by it.
     let said_id = id.clone();

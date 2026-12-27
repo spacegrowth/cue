@@ -17,6 +17,8 @@ pub(crate) struct SaveLocks {
     review_queue: Mutex<()>,
     parked: Mutex<()>,
     pub(crate) desk: Mutex<()>,
+    /// What the Desk leads asked for you (#2027, desk/hub/turn/for_you.rs).
+    pub(crate) asked: Mutex<()>,
     pub(super) live: Arc<super::live_writes::LiveWrites>,
 }
 

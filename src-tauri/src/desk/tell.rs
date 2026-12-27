@@ -231,6 +231,12 @@ pub(crate) fn tell_said(st: &mut Store, desk: &str, by: &str, sid: &str, to: Opt
     };
     let item = item.map(|i| st.desk.canon(&i));
     let told = send(st, desk, by, sid, &to, item, text, true, now, fx);
+    // Asked while answering you: each lead's answer back comes to your chat (#2027).
+    let reqs = st.sessions.reply_reqs(sid);
+    for d in &to {
+        let who = format!("{}'s lead", st.desk.name_of(d));
+        crate::desk::hub::turn::for_you::ask(st, crate::desk::hub::turn::for_you::desk_key(desk, d), sid, &who, reqs.clone(), now);
+    }
     format!("Told: {}.", told.join(", "))
 }
 
@@ -259,6 +265,10 @@ pub(crate) fn send(st: &mut Store, from: &str, by: &str, sid: &str, to: &[String
         let b = Band { from: from.into(), to: d.clone(), item: item.clone(), text: words.into(), by: by.into(), sid: sid.into(), at, ask, answered: 0, asked: 0, reply: replied.contains(d), from_desk: from_name.clone(), from_project, ..Band::default() };
         st.desk.bands.push(b.clone());
         fx.bands.push(b);
+        // An answer to what Desk `d`'s lead asked this one for you (#2027): it carries your question back.
+        if ask {
+            crate::desk::hub::turn::for_you::answered(st, &crate::desk::hub::turn::for_you::desk_key(d, from), &text);
+        }
         fx.tells.push((d.clone(), text.clone(), sid.to_string(), crate::sessions::Kind::Peer));
         let to_name = st.desk.name_of(d).to_string();
         decide_call(st, from, own_item.clone(), by, sid, (&format!("Told {to_name}'s lead: {words}"), "", true), true, now, fx);

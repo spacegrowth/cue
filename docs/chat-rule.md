@@ -63,7 +63,12 @@ The lead's chat holds only your messages and the lead's replies to them. When a 
 notice, a question passed on, another Desk's band) and none of your words, the whole turn goes to Activity: the
 notice with the lead's reply under it, none of it in the chat (#1624: the lead's `TO YOU:` line is gone). A
 question the lead asks a session while answering you comes back with that session's answer: the reply under it is
-yours, marked "About your question", and the reply that asked shows "Checking with <session>…" under it.
+yours, marked "About your question", and the reply that asked shows "Checking with <session>…" under it. So does
+every answer to what the lead asked while answering you (#2027): a holder's after a NOTE or ROUTE (TO LEAD, DONE,
+words in its own chat, its session ending), a crew member's report or stop, another Desk's lead's answer to TELL
+DESK, however late and across a restart; one that never comes is said once, after a day. One answer per question:
+once the lead answers it in words, asking nothing more, it's closed, and later news on it is Activity's; work routed
+while answering keeps its finishing, landing and stopping in Activity (only its holder's TO LEAD comes back).
 Which turn is whose is stamped on each reply by the hub as it is noted (#1439), never guessed from the thread's
 order or the words. A reply with nothing left once its Desk lines are taken out shows nothing.
 

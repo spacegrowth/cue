@@ -204,13 +204,17 @@ function dkGoesOn(ex, n) {
   }
   return false;
 }
-/** The words of your question the lead's reply `n` of `ex` answers, when a session's answer brought it back (#1624:
- *  the lead asked that session while answering you, and its answer carried your question): "" for any other reply. */
+/** Cue's kinds that bring back what the lead asked someone while answering you (#1624, #2027): a session's answer or
+ *  word that it stopped (question), its crew member's report or stop (crew), another Desk's lead's answer (peer). */
+const DK_ANSWER_BACK = new Set(["question", "crew", "peer"]);
+/** The words of your question the lead's reply `n` of `ex` answers, when a session's, a crew member's or another
+ *  Desk's answer brought it back (#1624, #2027: the lead asked it while answering you, and its answer carried your
+ *  question): "" for any other reply. */
 function dkAboutYours(ex, n) {
   const e = ex[n];
   if (e?.answers !== "you" || !e.reqs?.length) return "";
   const took = chatTook(ex, n) || [];
-  if (!took.some((i) => ex[i].kind === "question") || took.some((i) => chatFrom(ex[i]) === "you")) return "";
+  if (!took.some((i) => DK_ANSWER_BACK.has(ex[i].kind)) || took.some((i) => chatFrom(ex[i]) === "you")) return "";
   const q = ex.find((x) => x.role === "you" && !x.cue && e.reqs.includes(x.at_ms));
   const w = q ? deskSaid(q.text).replace(/\s+/g, " ").trim() : "";
   return w.length > 80 ? `${w.slice(0, 79)}…` : w;
