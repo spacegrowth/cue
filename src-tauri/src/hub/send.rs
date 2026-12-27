@@ -675,7 +675,7 @@ impl Hub {
         let _typing = wait_turn(&gate, true)?;
         *failed = self.desk_fresh_held(session_id);
         let h = self.write(|st| crate::desk::hub::lead::held_yours_first(st, session_id)).ok_or("nothing kept for it")?;
-        let saved = h.images.iter().map(|p| crate::uploads::Saved { path: p.clone(), mime: crate::uploads::mime_of(p).into() }).collect();
+        let saved = h.images.iter().map(|p| crate::uploads::Saved { path: p.clone(), mime: crate::uploads::upload_mime(p).into() }).collect();
         // Timed from here, with how long it was kept (#1643: a kept message's way in was never in the send log).
         // Cue's own kept words are known by what they say, not a mark on the kept copy (#1643: they were logged as yours).
         let cues = h.cue || self.read(|st| st.sessions.cue_kind(&h.text).is_some());

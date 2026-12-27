@@ -610,7 +610,7 @@ const deskQaFocusEl = (which) => deskQaEl(which)?.focus();
 function deskQuickAdd() {
   const k = deskQaKeys();
   const magHtml = `<svg class="dk-qa-mg" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3.3 3.3"/></svg>`;
-  return `<div class="dk-qa" data-drop="${esc(k.line)}"><div class="dk-qa-row">${magHtml}<input class="dk-qa-in" data-qa="line" data-text="${esc(k.line)}" placeholder="Search or add an item…" aria-label="Search or add an item" spellcheck="false" value="${esc(draft(k.line).text)}"/><button class="icon-btn" data-attach="${esc(k.line)}" aria-label="Add an image">${IMAGE_ICON}</button></div>${draftChips(k.line)}</div>`;
+  return `<div class="dk-qa" data-drop="${esc(k.line)}"><div class="dk-qa-row">${magHtml}<input class="dk-qa-in" data-qa="line" data-text="${esc(k.line)}" placeholder="Search or add an item…" aria-label="Search or add an item" spellcheck="false" value="${esc(draft(k.line).text)}"/><button class="icon-btn" data-attach="${esc(k.line)}" aria-label="${ATTACH_LABEL}">${ATTACH_ICON}</button></div>${draftChips(k.line)}</div>`;
 }
 /** What you added that isn't on the Desk yet (#940): a row each at the foot of Up next, where a new item lands,
  *  "Adding…" till the item it made is in the list (then that row takes its place); one that failed says why for a

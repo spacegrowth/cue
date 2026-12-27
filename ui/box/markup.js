@@ -1,4 +1,4 @@
-// Cue UI box — the message box's markup: the words, the mic, a picture, Send. One builder for every box that sends
+// Cue UI box — the message box's markup: the words, the mic, the paperclip (a picture or a file), Send. One builder for every box that sends
 // (a session's chat box, the Desk's boxes, the mini panel's, btw's, a forward's note); each says how it
 // looks through its options (docs/refactor-plan.md, Phase 3).
 
@@ -36,7 +36,7 @@ function boxHtml(o) {
   if (o.look === "composer") {
     const ta = `<textarea rows="${o.rows || 2}" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" data-text="${k}"${sug ? ` class="sug"${o.sugSid ? ` data-sug-sid="${esc(o.sugSid)}"` : ""} aria-label="${esc(`Suggested: ${sug}. Tab types it in.`)}"` : ""} placeholder="${esc(sug ? " " : o.placeholder || "")}">${esc(text)}</textarea>`;
     const mic = o.mic === false ? "" : `<button class="icon-btn mic ${on ? "on" : ""}" data-mic="${k}" aria-label="Dictate">${MIC_ICON}</button>`;
-    const attach = o.drop && o.attach !== false ? `<button class="icon-btn" data-attach="${k}" aria-label="Add image">${IMAGE_ICON}</button>` : "";
+    const attach = o.drop && o.attach !== false ? `<button class="icon-btn" data-attach="${k}" aria-label="${ATTACH_LABEL}">${ATTACH_ICON}</button>` : "";
     const leadHtml = o.lead == null ? "" : leadLineHtml(o.lead, undefined, key);
     return `<div class="composer${o.held ? " held" : ""}${leadHtml ? " to-lead" : ""}"${o.held ? " inert" : ""}>${leadHtml}<div class="field ${o.drop ? "drop" : ""} ${o.bang ? "bang" : ""}${leadHtml ? " to-lead" : ""}" data-drop="${o.drop ? k : ""}"${leadHtml ? ' role="group" aria-label="Message the Desk lead"' : ""}>${o.cmd || ""}${o.top || ""}${o.drop ? chips : ""}<div class="field-row">
     ${o.pre ? `<span class="field-to" data-desk-pre="">${Array.isArray(o.pre) ? `<span class="field-to1">${esc(o.pre[0])}</span><span class="field-to2">${esc(o.pre[1])}</span>` : esc(o.pre)}</span>` : ""}<div class="ta-wrap">${ta}${sugLineHtml(sug)}${typeof hfvLiveHtml === "function" ? hfvLiveHtml(key) : ""}</div>
@@ -51,7 +51,7 @@ function boxHtml(o) {
   const label = sug ? ` aria-label="${esc(`Suggested: ${sug}. Tab types it in.`)}"` : o.label ? ` aria-label="${esc(o.label)}"` : "";
   const fixed = 'spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off"';
   const mic = o.mic === false ? "" : `<button class="icon-btn mic ${on ? "on" : ""}" data-mic="${k}" aria-label="${on ? "Stop dictating" : "Dictate"}">${MIC_ICON}</button>`;
-  const attach = o.attach === false ? "" : `<button class="icon-btn" data-attach="${k}" aria-label="Add an image">${IMAGE_ICON}</button>`;
+  const attach = o.attach === false ? "" : `<button class="icon-btn" data-attach="${k}" aria-label="${ATTACH_LABEL}">${ATTACH_ICON}</button>`;
   const go = `<button class="btn primary small" ${send.attrs || ""}${send.disabled ? " disabled" : ""}>${send.label ?? "Send"}</button>`;
    const ta = `<textarea rows="${o.rows || 1}" data-text="${k}"${sug ? ` class="sug"${o.sugSid != null ? ` data-sug-sid="${esc(o.sugSid)}"` : ""}` : ""}${label} placeholder="${placeholder}" ${fixed}>${esc(text)}</textarea>`;
   const field = o.wrap ? `<div class="ta-wrap">${ta}${sugLineHtml(sug)}</div>` : ta;

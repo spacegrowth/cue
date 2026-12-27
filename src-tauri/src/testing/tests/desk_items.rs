@@ -92,10 +92,14 @@ fn pictures_you_attach_are_kept_and_named_to_the_lead_and_to_whoever_takes_it() 
     // Sent as a picture (#1634): its line taken off, its path after the words, as a terminal is sent one.
     let brief = sent_to(&w, &h).last().unwrap().clone();
     assert!(!brief.contains("Pictures you attached:") && brief.contains(path.as_str()), "{brief}");
-    // Not an image: nothing is added.
-    let txt = crate::model::Upload { name: "notes.txt".into(), mime: "text/plain".into(), data: "aGk=".into() };
-    assert!(w.hub().desk_add_with(&project, "", "Notes", "", "", None, &[txt]).is_err());
-    assert!(!desk(&w, &project)["items"].as_array().unwrap().iter().any(|i| i["title"] == "Notes"));
+    // A text file (#2014): kept with the item as a picture is, under its own name and extension.
+    let txt = crate::model::Upload { name: "my notes.txt".into(), mime: "text/plain".into(), data: "aGk=".into() };
+    let notes = w.hub().desk_add_with(&project, "", "Notes", "", "", None, &[txt]).unwrap();
+    assert!(notes.images[0].contains("/uploads/kept/") && notes.images[0].ends_with("-my-notes.txt") && std::fs::read(&notes.images[0]).unwrap() == b"hi", "{:?}", notes.images);
+    // A kind Cue doesn't take: nothing is added.
+    let zip = crate::model::Upload { name: "tools.zip".into(), mime: "application/zip".into(), data: "aGk=".into() };
+    assert!(w.hub().desk_add_with(&project, "", "Tools", "", "", None, &[zip]).is_err());
+    assert!(!desk(&w, &project)["items"].as_array().unwrap().iter().any(|i| i["title"] == "Tools"));
 }
 
 #[test]
