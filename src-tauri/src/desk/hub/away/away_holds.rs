@@ -106,15 +106,24 @@ pub(crate) fn unanswered_of(sids: &[&str]) -> Vec<(String, Vec<String>)> {
 }
 
 impl Hub {
+    /// Session `sid`'s step, let through on a yes you already gave: its id, or None.
+    fn yes_given(&self, sid: &str, tool_name: &str, tool_input: &Value, kinds: &[String]) -> Option<String> {
+        // You said yes to this session's release: its push and publish (and a run again) go ahead (#1296).
+        if self.write(|st| crate::hub::said_yes::stands(st, sid, kinds)) {
+            self.write(|st| crate::hub::said_yes::note(st, sid, tool_name, tool_input));
+            return Some(format!("release-yes-{}", now_ms()));
+        }
+        // You said yes to this step in the lead's chat before it was tried, and the lead passed it on (#2009).
+        self.desk_yes_ahead(sid, tool_name, tool_input, kinds).then(|| format!("yes-ahead-{}", now_ms()))
+    }
+
     /// Ask me before's step from `origin`, held instead of asked: let through when you allowed this very command
     /// (once), held when its Desk is away. None: asked as usual on a card.
     pub(crate) fn held_guard(&self, origin: &Origin, tool_name: &str, tool_input: &Value, kinds: &[String]) -> Option<(String, oneshot::Receiver<Reply>)> {
         let sid = origin.session_id.clone();
         let command = command_of(tool_input);
-        // You said yes to this session's release: its push and publish (and a run again) go ahead (#1296).
-        if self.write(|st| crate::hub::said_yes::stands(st, &sid, kinds)) {
-            self.write(|st| crate::hub::said_yes::note(st, &sid, tool_name, tool_input));
-            return Some((format!("release-yes-{}", now_ms()), given("allow", None)));
+        if let Some(id) = self.yes_given(&sid, tool_name, tool_input, kinds) {
+            return Some((id, given("allow", None)));
         }
         // You allowed it and the session was told to run it: this run is it.
         let allowed = update(|list| {

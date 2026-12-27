@@ -512,14 +512,14 @@ fn release_yes_on_item(st: &mut Store, project: &str, name: &str, lsid: &str, id
 }
 
 /// The lead passed your message on to item `id` (ANSWER or NOTE): its holder's steps your words say yes to go ahead, quoted
-/// on the item: Ask me before (#1293), release (#1296), a test run (#1568), any prompt on an `answer` quoting you (#1582).
+/// on the item: Ask me before (#1293), release (#1296), a test run (#1568), any prompt on an `answer` quoting you (#1582), a step not tried yet (#2009).
 #[allow(clippy::too_many_arguments)]
 fn allow_on_your_word(st: &mut Store, project: &str, by: &By, id: &str, (passed, answer): (&str, bool), now: u64, fx: &mut Effects) -> bool {
     if st.desk.item(id).is_none_or(|i| i.project != project) {
         return false;
     }
     let tests = crate::desk::hub::away::tests_yes::on_your_word(st, project, by, id, passed, now, fx);
-    let Some(a) = crate::desk::hub::away::yes_by_lead::allowed_by_you(st, by.sid, id, passed, answer) else { return tests };
+    let Some(a) = crate::desk::hub::away::yes_by_lead::allowed_by_you(st, by.sid, id, passed, answer) else { return crate::desk::hub::away::yes_by_lead::keep_ahead(st, project, by.name, by.sid, id, passed, now, fx) || tests };
     let quoted = crate::desk::hub::stall::unstick::quoted(&a.said);
     for sid in &a.release {
         crate::hub::said_yes::stand(st, sid);

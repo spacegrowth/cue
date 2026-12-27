@@ -300,6 +300,9 @@ pub struct DeskItem {
     /// its push and publish without asking you again (hub/said_yes.rs `stands`). 0: no yes given.
     #[serde(default, skip_serializing_if = "is_zero_u64")]
     pub release_yes_ms: u64,
+    /// Your yes, passed on by the lead, to a step its holder hadn't tried yet (#2009): its steps of those kinds go ahead for two hours.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub yes_ahead: Option<YesAhead>,
     /// The commit Looks right made of its files (short; one per repository, space apart), once it did
     /// (desk/hub/landing/commit.rs).
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -562,6 +565,14 @@ pub struct DeskItem {
     /// it (not shown while it's at work on a newer turn; gone when a later turn ends asking you nothing). Saved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asks: Option<(String, u64)>,
+}
+
+/// Your yes kept for an item's step not tried yet (#2009, desk/hub/away/yes_by_lead.rs): the kinds it names, when, your words.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct YesAhead {
+    pub kinds: Vec<String>,
+    pub at: u64,
+    pub said: String,
 }
 
 /// One time item went back to be redone (#421, desk/hub/core/steps.rs): the step it was at, why (as its DONE's card keeps
