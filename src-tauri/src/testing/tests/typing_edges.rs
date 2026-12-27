@@ -126,11 +126,11 @@ fn an_image_alone_is_sent_as_its_path() {
 }
 
 #[test]
-fn a_file_that_isnt_an_image_is_refused_and_nothing_is_typed() {
+fn a_file_of_a_kind_cue_doesnt_take_is_refused_and_nothing_is_typed() {
     let w = World::new();
     waiting(&w, "a");
-    let r = send_with(&w, "a", "see attached", vec![json!({"name": "notes.pdf", "mime": "application/pdf", "data": "JVBERi0="})]);
-    assert_eq!((r["ok"].as_bool(), detail(&r)), (Some(false), "notes.pdf isn't an image".to_string()));
+    let r = send_with(&w, "a", "see attached", vec![json!({"name": "tools.zip", "mime": "application/zip", "data": "UEs="})]);
+    assert_eq!((r["ok"].as_bool(), detail(&r)), (Some(false), format!("tools.zip can't be attached: Cue takes {}", crate::uploads::TAKES)));
     assert!(w.terminal.keys("a").is_empty());
 }
 

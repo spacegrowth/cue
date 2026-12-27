@@ -334,7 +334,8 @@ src-tauri/src/machines/**                      rust machines machine_stream
 # How long a machine was awake (#1984): every stuck timer reads it
 src-tauri/src/slept.rs                         rust @stall desk_feed team transcripts crew_lines machine_stream logs::steps:: sessions::quiet::
 src-tauri/src/notify/**                        rust notifications
-src-tauri/src/uploads.rs                       rust uploads
+src-tauri/src/uploads.rs                       rust uploads parity_chat
+src-tauri/src/uploads.rs                       window attach-files
 src-tauri/src/send_timing.rs                   rust hub::send:: locking::lint::
 src-tauri/src/sessions/answers.rs              rust sessions desk_checking_reply desk_yours_asked
 src-tauri/src/sessions/cue_said.rs             rust sessions desk_checking_reply

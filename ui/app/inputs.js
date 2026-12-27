@@ -34,28 +34,41 @@ function onInput(e) {
   if (b && !b.dataset.held) b.disabled = !e.target.value.trim() && !draft(id).images.length;
 }
 
-/** The box a paste or drop lands in, if it takes pictures. */
+/** The box a paste or drop lands in, if it takes pictures and files. */
 const dropKey = (e) => e.target.closest?.("[data-drop]")?.dataset.drop;
-/** Pictures pasted into a box. The web view sometimes hides a pasted image: when there's no text either, macOS
- *  is asked for it directly. */
+/** Pictures and files pasted into a box (one it doesn't take is refused by name: chat/patch.js attach). Plain text
+ *  pastes as text. The web view sometimes hands over neither a file nor words (a file copied in Finder, a hidden
+ *  image): macOS is asked for the files copied in Finder first (#2014), then for a picture. */
 async function onPaste(e) {
   const key = dropKey(e);
   if (!key) return;
   const cd = e.clipboardData;
-  const files = [...(cd?.items || [])].filter((i) => i.kind === "file" && i.type.startsWith("image/")).map((i) => i.getAsFile()).filter(Boolean);
+  const files = [...(cd?.items || [])].filter((i) => i.kind === "file").map((i) => i.getAsFile()).filter(Boolean);
   if (files.length) { e.preventDefault(); return attach(key, files); }
   if (!cd?.getData("text/plain")) {
     e.preventDefault();
+    const copied = await invoke("clipboard_files").catch(() => []);
+    if (copied?.length) return attachCopied(key, copied);
     const data = await invoke("clipboard_image");
     if (data) { draft(key).images.push({ name: "pasted image", mime: "image/png", data }); renderMain(); document.querySelector(`[data-text="${CSS.escape(key)}"]`)?.focus(); }
   }
 }
-/** Pictures dropped on a box. */
+/** Files copied in Finder, as Cue read them ({ name, mime, size, data }: no data when it didn't take one), into box
+ *  `key`; one it doesn't take or that's too big is refused by name, as a picked one is. */
+function attachCopied(key, copied) {
+  for (const c of copied.slice(0, 6)) {
+    if (!attachable({ name: c.name, type: c.mime, size: c.size }) || !c.data) continue;
+    draft(key).images.push({ name: c.name, mime: c.mime, data: c.data });
+  }
+  renderMain();
+  document.querySelector(`[data-text="${CSS.escape(key)}"]`)?.focus();
+}
+/** Pictures and files dropped on a box. */
 function onDrop(e) {
   const key = dropKey(e);
   if (!key) return;
   e.preventDefault();
-  attach(key, [...(e.dataTransfer?.files || [])].filter((f) => f.type.startsWith("image/")));
+  attach(key, [...(e.dataTransfer?.files || [])]);
 }
 
 /** A setting's field changed: History's keep count, the usage file, your names (Privacy), + New's model (Other…: the id you typed last

@@ -15,12 +15,12 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 
 | What | Count |
 |---|---|
-| `#[tauri::command]` | 234 (3 sync) |
+| `#[tauri::command]` | 235 (3 sync) |
 | Lock declarations (static or field) | 168 |
 | Lock acquisitions | 411 |
 | Lock-graph edges | 84 |
 | Spawn sites | 117 |
-| External calls: fs / db / process / notify / login / socket | 789 / 589 / 91 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 793 / 589 / 92 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -208,6 +208,7 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `copy_text` | async | `ipc/settings.rs::copy_text` | ipc::blocking |
 | `clipboard_has_picture` | async | `ipc/settings.rs::clipboard_has_picture` | ipc::blocking |
 | `clipboard_image` | async | `ipc/settings.rs::clipboard_image` | ipc::blocking |
+| `clipboard_files` | async | `ipc/settings.rs::clipboard_files` | ipc::blocking |
 | `test_notification` | async | `ipc/settings.rs::test_notification` | ipc::blocking |
 | `get_drafts` | async | `ipc/settings.rs::get_drafts` | ipc::blocking |
 | `set_draft` | async | `ipc/settings.rs::set_draft` | ipc::blocking |
@@ -653,7 +654,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (789)
+### fs (793)
 
 | In | Call | Times |
 |---|---|---|
@@ -1124,6 +1125,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `ipc/sessions.rs::lsof_program` | Path::is_file | 1 |
 | `ipc/settings.rs::how_to_open` | Path::is_dir | 1 |
 | `ipc/settings.rs::how_to_open` | canonicalize | 1 |
+| `ipc/settings.rs::image_data` | Path::canonicalize | 1 |
 | `ipc/settings.rs::image_data` | canonicalize | 1 |
 | `ipc/settings.rs::image_data` | metadata | 1 |
 | `ipc/settings.rs::image_data` | read | 1 |
@@ -1322,6 +1324,9 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `terminal/speak.rs::helper` | Path::exists | 1 |
 | `uploads.rs::clipboard_image` | read | 1 |
 | `uploads.rs::clipboard_image` | remove_file | 2 |
+| `uploads.rs::copied` | Path::is_file | 1 |
+| `uploads.rs::copied` | metadata | 1 |
+| `uploads.rs::copied` | read | 1 |
 | `uploads.rs::keep` | Path::exists | 1 |
 | `uploads.rs::keep` | copy | 1 |
 | `uploads.rs::keep` | hard_link | 1 |
@@ -1880,7 +1885,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `uploads.rs::save` | db::private_dir | 1 |
 | `uploads.rs::save_kept` | db::private_dir | 1 |
 
-### process (91)
+### process (92)
 
 | In | Call | Times |
 |---|---|---|
@@ -1967,6 +1972,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `uploads.rs::clipboard_has_image` | osascript | 1 |
 | `uploads.rs::clipboard_image` | osascript | 2 |
 | `uploads.rs::clipboard_image` | sips | 1 |
+| `uploads.rs::clipboard_paths` | osascript | 1 |
 | `voice/print.rs::command` | (program computed) | 1 |
 | `voice/talk.rs::dictation` | (program computed) | 1 |
 | `voice/talk.rs::launch` | (program computed) | 1 |

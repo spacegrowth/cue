@@ -61,6 +61,13 @@
 .chip-img { display: block; width: 100%; height: 100%; }
 .chip-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .chip-x { position: absolute; top: 3px; right: 3px; width: 18px; height: 18px; border-radius: 50%; background: color-mix(in srgb, var(--shade) 65%, transparent); color: var(--white); font-size: var(--type-small); line-height: 18px; text-align: center; }
+/* A file you attached (a CSV…, #2014): its name in a pill the pictures' height, × at its end. */
+.chip.chip-file { width: auto; max-width: 220px; display: inline-flex; align-items: center; gap: 6px; padding: 0 28px 0 10px; color: var(--muted); }
+.chip-file .chip-name { color: var(--ink); font-size: var(--type-small); line-height: var(--type-small-lh); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chip-file svg, .thumb-file svg { flex: none; }
+.chip-file .chip-x { top: 50%; transform: translateY(-50%); }
+.thumb-file { display: inline-flex; align-items: center; gap: 6px; max-width: 260px; height: 28px; padding: 0 10px; border-radius: var(--radius-qp); box-shadow: 0 0 0 1px var(--line); background: var(--panel-2); color: var(--muted); text-decoration: none; }
+.thumb-file span { color: var(--ink); font-size: var(--type-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chip-count { align-self: flex-end; font-size: var(--type-label); line-height: var(--type-label-lh); color: var(--muted); padding-bottom: 2px; }
 .thumbs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .thumb { width: 52px; height: 52px; border-radius: var(--radius-qp); overflow: hidden; box-shadow: 0 0 0 1px var(--line); background: var(--panel-2); }

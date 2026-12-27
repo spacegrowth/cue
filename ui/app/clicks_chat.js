@@ -145,8 +145,8 @@ const BOX_CLICKS = [
   rule("[data-cmd-refresh]", (cr) => { cmdList(sidOfKey(cr.dataset.cmdRefresh), true); renderMain(); document.querySelector(`[data-text="${CSS.escape(cr.dataset.cmdRefresh)}"]`)?.focus(); }),
   rule("[data-cmd-pick]", (cp) => pickCmd(cp.dataset.cmdPick, cp.dataset.cmdName, false)),
   rule("[data-astext]", sendAsText),
-  // 📎 on a box: Finder's picker, for that box; × on a picture takes it off.
-  rule("[data-attach]", (at) => pickImages(at.dataset.attach)),
+  // 📎 on a box: Finder's picker, for that box; × on a picture or a file takes it off.
+  rule("[data-attach]", (at) => pickFiles(at.dataset.attach)),
   // The clock on a session's box: its "Send at…" bar, open or shut; "Send tomorrow at 08:01" hands the text to Cue.
   rule("[data-send-at-open]", (so) => { sendAtFor = sendAtFor === so.dataset.sendAtOpen ? null : so.dataset.sendAtOpen; renderMain(); }),
   rule("[data-send-at-x]", () => { sendAtFor = null; renderMain(); }),
@@ -183,7 +183,11 @@ const MESSAGE_CLICKS = [
   rule("a[data-href]", (link, e) => { e.preventDefault(); openPathOrDoc(link.dataset.href); }),
   rule("[data-local-lb]", openLocalImages),
   rule("[data-lightbox]", (lb) => { lightbox = JSON.parse(lb.dataset.lightbox); renderMain(); }),
-  rule("[data-draft-lightbox]", (dlb) => { const [key, n] = dlb.dataset.draftLightbox.split(/:(?=\d+$)/); lightbox = { srcs: draft(key).images.map((im) => im.data), i: +n }; renderMain(); }),
+  // A box's pictures, large (its files aren't among them: they open from nowhere, #2014).
+  rule("[data-draft-lightbox]", (dlb) => {
+    const [key, n] = dlb.dataset.draftLightbox.split(/:(?=\d+$)/), all = draft(key).images, pics = all.filter(isPictureUpload);
+    lightbox = { srcs: pics.map((im) => im.data), i: Math.max(0, pics.indexOf(all[+n])) }; renderMain();
+  }),
   (t) => { if (!t.matches(".scrim")) return false; sheet = null; if (t.matches(".spot-scrim")) liveOpen = newOpen = false; renderMain(); return true; },
 ];
 

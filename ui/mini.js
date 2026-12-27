@@ -404,7 +404,7 @@
     delegate(root, "click", CLICKS_HERE);
     root.addEventListener("focusin", (e) => { if (!m.keyed && e.target.matches("textarea, input")) { m.keyed = true; invoke("mini_key", { on: true }).catch(() => {}); } });
     // A click anywhere outside takes the keyboard elsewhere: the open chat folds away, as a menu would. Not for Finder's
-    // picker (📎 in the box, chat/patch.js pickImages): the pictures land in the box that opened it.
+    // picker (📎 in the box, chat/patch.js pickFiles): the pictures and files land in the box that opened it.
     window.addEventListener("blur", () => { if (!picking) closeChat(false); });
     root.addEventListener("keydown", keyHere);
     // Hovering the island opens the first session's chat after a short pause (a pointer passing by doesn't).

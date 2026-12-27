@@ -269,3 +269,21 @@ fn a_picture_reaches_it(agent: &str) {
 fn a_picture_reaches_it_on_claude() {
     a_picture_reaches_it("claude");
 }
+
+/// A CSV you attach (#2014) goes by its path in the words to every agent, never as picture content (Pi and Codex
+/// take only pictures that way).
+#[test]
+fn a_csv_reaches_each_agent_by_its_path() {
+    for agent in ["claude", "codex", "pi"] {
+        let w = World::new();
+        let sid = started_as(&w, agent);
+        let csv = w.home().join("sales.csv");
+        std::fs::write(&csv, "a,b\n1,2\n").unwrap();
+        let saved = vec![crate::uploads::Saved { path: csv.to_string_lossy().into_owned(), mime: "text/csv".into() }];
+        w.hub().send_saved(&sid, "sum column b", saved, false, crate::sessions::Said::You).unwrap();
+        w.settle();
+        assert!(w.hosted.images().is_empty(), "{agent}: {:?}", w.hosted.images());
+        let csv = csv.to_string_lossy().into_owned();
+        assert!(w.hosted.sent().last().is_some_and(|(_, t)| t.starts_with("sum column b") && t.contains(&csv)), "{agent}: {:?}", w.hosted.sent());
+    }
+}
