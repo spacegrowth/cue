@@ -432,7 +432,7 @@ pub fn as_sent(message: &str) -> (String, Vec<crate::uploads::Saved>) {
             None => true,
         })
         .collect();
-    let saved = pics.into_iter().map(|p| crate::uploads::Saved { mime: crate::uploads::upload_mime(&p).into(), path: p }).collect();
+    let saved = pics.into_iter().map(|p| crate::uploads::Saved { mime: crate::uploads::mime_of(&p).into(), path: p }).collect();
     (words.join("\n"), saved)
 }
 

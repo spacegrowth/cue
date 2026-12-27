@@ -1,6 +1,6 @@
-//! Images and files you attach to a reply: saved under uploads/ in Cue's data folder so they can be handed to the
-//! agent — as a file path typed into Claude/Codex (Claude Code attaches pasted image paths), or read back and sent as
-//! real image content to Pi. A file that isn't a picture (a CSV, a PDF…, #2014) goes by its path alone, to every agent.
+//! Images you attach to a reply: saved under uploads/ in Cue's data folder so they can be handed to the agent —
+//! as a file path typed into Claude/Codex (Claude Code attaches pasted image paths), or read back
+//! and sent as real image content to Pi.
 
 use crate::model::{now_ms, Upload};
 use base64::Engine;
@@ -24,74 +24,6 @@ fn ext(mime: &str) -> &'static str {
         "image/gif" => "gif",
         "image/webp" => "webp",
         _ => "png",
-    }
-}
-
-/// The kinds of file other than pictures you can attach (#2014): by extension, with the type each is saved as.
-const FILES: &[(&str, &str)] = &[
-    ("csv", "text/csv"),
-    ("tsv", "text/tab-separated-values"),
-    ("txt", "text/plain"),
-    ("md", "text/markdown"),
-    ("json", "application/json"),
-    ("yaml", "application/yaml"),
-    ("yml", "application/yaml"),
-    ("log", "text/plain"),
-    ("pdf", "application/pdf"),
-    ("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
-];
-
-/// What you can attach, in words (the window's refusal says the same: ui/chat/patch.js ATTACH_TAKES).
-pub const TAKES: &str = "pictures, CSV, TSV, text, Markdown, JSON, YAML, log, PDF and Excel files";
-
-/// Why `name` wasn't attached.
-pub fn refused(name: &str) -> String {
-    format!("{name} can't be attached: Cue takes {TAKES}")
-}
-
-/// A name's extension, lowercased ("" for none).
-fn ext_of(name: &str) -> String {
-    std::path::Path::new(name).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase()
-}
-
-/// A file's type when it's one of the files (not pictures) Cue takes, from its name; "" when it isn't.
-pub fn file_mime(name: &str) -> &'static str {
-    let ext = ext_of(name);
-    FILES.iter().find(|(e, _)| *e == ext).map_or("", |(_, m)| *m)
-}
-
-/// The type of something you attached, from its path: a picture's or a file's ("" when it's neither).
-pub fn upload_mime(path: &str) -> &'static str {
-    match mime_of(path) {
-        "" => file_mime(path),
-        m => m,
-    }
-}
-
-/// `name` without its extension, as a file name that's safe anywhere it's typed or copied: letters, digits, `.`, `_`
-/// and `-` kept, anything else a `-` (runs of them one), at most 60 characters; "file" when nothing's left.
-fn safe_stem(name: &str) -> String {
-    let stem = std::path::Path::new(name).file_stem().and_then(|s| s.to_str()).unwrap_or("");
-    let mut out = String::new();
-    for c in stem.chars() {
-        let c = if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') { c } else { '-' };
-        if !(c == '-' && out.ends_with('-')) {
-            out.push(c);
-        }
-    }
-    let out: String = out.trim_matches(|c| c == '-' || c == '.').chars().take(60).collect();
-    if out.is_empty() { "file".into() } else { out }
-}
-
-/// Where an upload is saved, `stem` and `ext`, and its type: a picture as `<stamp>-<n>` with its type's extension, a
-/// file Cue takes as `<stamp>-<n>-<its name made safe>` with its own; anything else refused.
-fn named(stamp: u64, n: usize, up: &Upload) -> Result<(String, String, String), String> {
-    if up.mime.starts_with("image/") {
-        return Ok((format!("{stamp}-{n}"), ext(&up.mime).into(), up.mime.clone()));
-    }
-    match file_mime(&up.name) {
-        "" => Err(refused(&up.name)),
-        m => Ok((format!("{stamp}-{n}-{}", safe_stem(&up.name)), ext_of(&up.name), m.into())),
     }
 }
 
@@ -146,17 +78,19 @@ fn save_in(d: &std::path::Path, images: &[Upload]) -> Result<Vec<Saved>, String>
         .iter()
         .enumerate()
         .map(|(n, im)| {
-            let (stem, ext, mime) = named(stamp, n, im)?;
+            if !im.mime.starts_with("image/") {
+                return Err(format!("{} isn't an image", im.name));
+            }
             let raw = im.data.split_once(',').map(|(_, b)| b).unwrap_or(&im.data); // accept data: URLs
             let bytes = base64::engine::general_purpose::STANDARD.decode(raw.trim()).map_err(|e| format!("{}: {e}", im.name))?;
-            let (path, mut file) = new_file(d, &stem, &ext)?;
+            let (path, mut file) = new_file(&d, &format!("{stamp}-{n}"), ext(&im.mime))?;
             std::io::Write::write_all(&mut file, &bytes).map_err(|e| e.to_string())?;
-            Ok(Saved { path: path.to_string_lossy().to_string(), mime })
+            Ok(Saved { path: path.to_string_lossy().to_string(), mime: im.mime.clone() })
         })
         .collect()
 }
 
-/// A file for an upload named `stem`.`ext`, or `stem`-2.`ext` and on when that's taken: two saves in the same
+/// A file for an image named `stem`.`ext`, or `stem`-2.`ext` and on when that's taken: two saves in the same
 /// millisecond (a reply, and a message from another window) would otherwise write over each other's image.
 /// Made 0600, in folders made 0700 (`save`): a picture you attach is yours alone.
 fn new_file(d: &std::path::Path, stem: &str, ext: &str) -> Result<(std::path::PathBuf, std::fs::File), String> {
@@ -202,40 +136,6 @@ pub fn clipboard_has_image() -> bool {
         let info = String::from_utf8_lossy(&o.stdout);
         ["PNGf", "TIFF", "JPEG", "GIFf", "picture"].iter().any(|k| info.contains(k))
     })
-}
-
-/// The files copied in Finder that are on the macOS clipboard (their paths; none when it holds none): a paste the web
-/// view hands over with no file and no words is one of these, not Finder's picture of its icon (#2014).
-pub fn clipboard_paths() -> Vec<String> {
-    let script = "ObjC.import('AppKit'); const pb = $.NSPasteboard.generalPasteboard; \
-        const urls = pb.readObjectsForClassesOptions($([$.NSURL]), $({ NSPasteboardURLReadingFileURLsOnlyKey: true })); \
-        const out = []; if (urls) for (let i = 0; i < urls.count; i++) out.push(urls.objectAtIndex(i).path.js); out.join('\\n')";
-    std::process::Command::new("osascript").args(["-l", "JavaScript", "-e", script]).output().map_or(vec![], |o| {
-        String::from_utf8_lossy(&o.stdout).lines().map(str::trim).filter(|l| l.starts_with('/')).map(String::from).collect()
-    })
-}
-
-/// A file copied in Finder, as the window attaches it: its name, type ("" when Cue doesn't take its kind), size,
-/// and its bytes as a data: URL (none when its kind isn't taken or it's over `max` bytes).
-#[derive(Clone, Debug, Serialize, PartialEq)]
-pub struct Copied {
-    pub name: String,
-    pub mime: String,
-    pub size: u64,
-    pub data: Option<String>,
-}
-
-/// Each file at `paths` read as the window attaches it (`Copied`); one that can't be read is left out. A folder too.
-pub fn copied(paths: &[String], max: u64) -> Vec<Copied> {
-    paths.iter().filter_map(|p| {
-        let meta = std::fs::metadata(p).ok().filter(|m| m.is_file())?;
-        let name = std::path::Path::new(p).file_name()?.to_string_lossy().to_string();
-        let mime = upload_mime(p).to_string();
-        let data = if mime.is_empty() || meta.len() > max { None } else {
-            Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(std::fs::read(p).ok()?)))
-        };
-        Some(Copied { name, mime, size: meta.len(), data })
-    }).collect()
 }
 
 pub fn clipboard_image() -> Option<String> {
@@ -346,52 +246,7 @@ mod tests {
         assert_eq!(with_paths("/rename x", &[]), "/rename x"); // a command stays a command
         assert_eq!(with_paths("  hi  ", &[]), "hi");
         assert_eq!(escape_path("/Users/v/Library/Application Support/x.png"), "/Users/v/Library/Application\\ Support/x.png");
-        assert!(save(&[Upload { name: "x.exe".into(), mime: "application/octet-stream".into(), data: png.clone() }]).is_err());
-        let csv = base64::engine::general_purpose::STANDARD.encode("a,b\n1,2\n");
-        let saved = save(&[Upload { name: "Q3 sales (final).csv".into(), mime: "".into(), data: format!("data:text/csv;base64,{csv}") }]).unwrap();
-        assert_eq!(std::fs::read_to_string(&saved[0].path).unwrap(), "a,b\n1,2\n");
-        assert!(saved[0].path.ends_with("-0-Q3-sales-final.csv"), "{}", saved[0].path);
-        assert_eq!(saved[0].mime, "text/csv");
-        std::fs::remove_dir_all(&dir).ok();
-    }
-
-    #[test]
-    fn takes_the_files_it_names_and_makes_their_names_safe() {
-        for (name, mime) in [("a.csv", "text/csv"), ("b.TSV", "text/tab-separated-values"), ("c.txt", "text/plain"), ("d.md", "text/markdown"),
-            ("e.json", "application/json"), ("f.yaml", "application/yaml"), ("g.yml", "application/yaml"), ("h.log", "text/plain"),
-            ("i.pdf", "application/pdf"), ("j.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")] {
-            assert_eq!(file_mime(name), mime, "{name}");
-        }
-        assert_eq!(file_mime("k.zip"), "");
-        assert_eq!(file_mime("no-extension"), "");
-        assert_eq!(upload_mime("/x/shot.PNG"), "image/png");
-        assert_eq!(upload_mime("/x/data.csv"), "text/csv");
-        assert_eq!(safe_stem("Q3 sales (final).csv"), "Q3-sales-final");
-        assert_eq!(safe_stem("../../etc/passwd.txt"), "passwd");
-        assert_eq!(safe_stem("über; rm -rf.csv"), "ber-rm-rf");
-        assert_eq!(safe_stem("$$$.csv"), "file");
-        assert_eq!(safe_stem(&format!("{}.csv", "a".repeat(100))).len(), 60);
-        assert_eq!(refused("x.zip"), format!("x.zip can't be attached: Cue takes {TAKES}"));
-        let up = |name: &str, mime: &str| Upload { name: name.into(), mime: mime.into(), data: String::new() };
-        assert_eq!(named(7, 1, &up("pasted image", "image/jpeg")).unwrap(), ("7-1".into(), "jpg".into(), "image/jpeg".into()));
-        assert_eq!(named(7, 2, &up("My Notes.MD", "")).unwrap(), ("7-2-My-Notes".into(), "md".into(), "text/markdown".into()));
-        assert!(named(7, 3, &up("tool.exe", "application/x-msdownload")).is_err());
-    }
-
-    #[test]
-    fn a_file_copied_in_finder_is_read_as_the_window_attaches_it() {
-        let dir = std::env::temp_dir().join(format!("cue-copied-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let (csv, zip, big) = (dir.join("a b.csv"), dir.join("x.zip"), dir.join("big.pdf"));
-        std::fs::write(&csv, "a,b\n").unwrap();
-        std::fs::write(&zip, "PK").unwrap();
-        std::fs::write(&big, vec![0u8; 20]).unwrap();
-        let paths: Vec<String> = [&csv, &zip, &big, &dir.join("gone.csv"), &dir].iter().map(|p| p.to_string_lossy().to_string()).collect();
-        let got = copied(&paths, 10);
-        assert_eq!(got.len(), 3, "the missing file and the folder left out");
-        assert_eq!(got[0], Copied { name: "a b.csv".into(), mime: "text/csv".into(), size: 4, data: Some(format!("data:text/csv;base64,{}", base64::engine::general_purpose::STANDARD.encode("a,b\n"))) });
-        assert_eq!((got[1].mime.as_str(), got[1].data.is_none()), ("", true), "a kind Cue doesn't take: named, not read");
-        assert_eq!((got[2].size, got[2].data.is_none()), (20, true), "over the limit: not read");
+        assert!(save(&[Upload { name: "x.txt".into(), mime: "text/plain".into(), data: png }]).is_err());
         std::fs::remove_dir_all(&dir).ok();
     }
 

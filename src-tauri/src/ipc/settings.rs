@@ -216,10 +216,6 @@ pub(crate) async fn image_data(hub: State<'_, Arc<Hub>>, path: String) -> Result
         let mime = match uploads::mime_of(&real.to_string_lossy()) {
             // A chart a message came with (an <img> shows it, its scripts never run).
             "" if svg => "image/svg+xml",
-            // A file you attached (a CSV…, #2014), read back into the box with the message Cue kept.
-            "" if real.starts_with(uploads::dir().canonicalize().unwrap_or_else(|_| uploads::dir())) && !uploads::file_mime(&real.to_string_lossy()).is_empty() => {
-                uploads::file_mime(&real.to_string_lossy())
-            }
             "" => return Err("not an image".into()),
             m => m,
         };
@@ -307,13 +303,6 @@ pub(crate) async fn clipboard_has_picture() -> bool {
 #[tauri::command]
 pub(crate) async fn clipboard_image() -> Option<String> {
     blocking(uploads::clipboard_image).await.ok().flatten()
-}
-
-/// The files copied in Finder that are on the clipboard, read as the window attaches them (#2014): asked when a paste
-/// brought neither a file nor words. None over 15 MB is read (the window says it's too big).
-#[tauri::command]
-pub(crate) async fn clipboard_files() -> Vec<uploads::Copied> {
-    blocking(|| uploads::copied(&uploads::clipboard_paths(), 15 * 1024 * 1024)).await.unwrap_or_default()
 }
 
 /// Settings → "Send a test notification": the same path a real alert takes, minus the agent.

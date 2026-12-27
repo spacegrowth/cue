@@ -112,10 +112,10 @@ fn an_image_for_a_machine_since_removed_says_so() {
 }
 
 #[test]
-fn a_kind_cue_doesnt_take_or_an_upload_that_doesnt_decode_is_refused_by_name() {
+fn an_image_that_isnt_one_or_doesnt_decode_is_refused_by_name() {
     let _w = World::new();
-    let err = uploads::save(&[Upload { name: "tools.zip".into(), mime: "application/zip".into(), data: "aGk=".into() }]).unwrap_err();
-    assert_eq!(err, format!("tools.zip can't be attached: Cue takes {}", uploads::TAKES));
+    let err = uploads::save(&[Upload { name: "notes.txt".into(), mime: "text/plain".into(), data: "aGk=".into() }]).unwrap_err();
+    assert_eq!(err, "notes.txt isn't an image");
     let err = uploads::save(&[Upload { name: "shot.png".into(), mime: "image/png".into(), data: "data:image/png;base64,@@not base64@@".into() }]).unwrap_err();
     assert!(err.starts_with("shot.png: "), "{err}");
 }
@@ -141,31 +141,6 @@ fn a_message_with_an_image_to_a_machines_session_types_the_path_there_escaped() 
     let typed = w.terminal.typed("m1");
     let there = ssh.home("typed-img").join("my home/.cue/uploads").to_string_lossy().replace(' ', "\\ ");
     assert!(typed.last().is_some_and(|t| t.starts_with(&format!("look {there}/"))), "{typed:?}");
-}
-
-/// A CSV you attach (#2014) is saved under its own name made safe, with its own extension, and its path typed, to a
-/// session here and to one on a machine (copied there first), as a picture's is.
-#[test]
-fn a_csv_goes_with_the_message_by_its_path_here_and_on_a_machine() {
-    let (w, _ssh) = machine("csv-box");
-    w.session("far").on_machine("csv-box").in_tmux("%1").prompt("hi").stop("Done.");
-    w.session("here").in_tmux("%2").prompt("hi").stop("Done.");
-    let csv = json!([{"name": "Q3 sales.csv", "mime": "text/csv", "data": base64::engine::general_purpose::STANDARD.encode("a,b\n1,2\n")}]);
-    for sid in ["here", "far"] {
-        let told = w.ask(json!({"type": "send_to", "session_id": sid, "text": "sum column b", "images": csv, "now": false}));
-        assert_eq!(told["ok"], true, "{told}");
-        let typed = w.terminal.typed(sid).last().cloned().unwrap_or_default();
-        let path = typed.strip_prefix("sum column b ").unwrap_or_else(|| panic!("{typed}"));
-        assert!(path.ends_with("-Q3-sales.csv") && !path.contains(' '), "{path}");
-        if sid == "here" {
-            assert_eq!(std::fs::read_to_string(path).unwrap(), "a,b\n1,2\n");
-        } else {
-            assert!(path.contains("/.cue/uploads/"), "copied to the machine: {path}");
-        }
-    }
-    let zip = json!([{"name": "x.zip", "mime": "application/zip", "data": "aGk="}]);
-    let told = w.ask(json!({"type": "send_to", "session_id": "here", "text": "look", "images": zip, "now": false}));
-    assert!(told.to_string().contains("x.zip can't be attached"), "{told}");
 }
 
 /// What the window hears while a message's images go to a machine: a start with the whole size, steps a few

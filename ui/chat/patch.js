@@ -236,24 +236,11 @@ function grow(el) {
   el.scrollTop = atEnd ? el.scrollHeight : top;
   if (pinned) boxStickToEnd(chat, false);
 }
-/** The files other than pictures a box takes (#2014), by extension, with the type each goes as (a .md or .yaml often
- *  comes with none). Rust holds the same list (uploads.rs FILES) and refuses any other. */
-const ATTACH_FILES = { csv: "text/csv", tsv: "text/tab-separated-values", txt: "text/plain", md: "text/markdown", json: "application/json",
-  yaml: "application/yaml", yml: "application/yaml", log: "text/plain", pdf: "application/pdf",
-  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
-/** What a box takes, in words (uploads.rs TAKES). */
-const ATTACH_TAKES = "pictures, CSV, TSV, text, Markdown, JSON, YAML, log, PDF and Excel files";
-/** The type `f` (a File, or { name, type }) goes as: a picture's own, a file's by its extension; "" when a box doesn't take it. */
-function attachMime(f) {
-  if (f.type?.startsWith("image/")) return f.type;
-  const ext = /\.([^./]+)$/.exec(f.name || "")?.[1]?.toLowerCase();
-  return (ext && ATTACH_FILES[ext]) || "";
-}
-const picker = Object.assign(document.createElement("input"), { type: "file", accept: ["image/*", ...Object.keys(ATTACH_FILES).map((e) => `.${e}`)].join(","), multiple: true, hidden: true });
+const picker = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", multiple: true, hidden: true });
 /** Finder's picker is open (the window lost focus to it, not to another app: the mini window stays open, mini.js). */
 let picking = false;
 /** 📎 on box `key`: Finder's picker, for that box. */
-function pickFiles(key) {
+function pickImages(key) {
   picker.dataset.key = key;
   picker.value = "";
   picking = true;
@@ -264,19 +251,11 @@ picker.addEventListener("change", () => { picking = false; attach(picker.dataset
 picker.addEventListener("cancel", () => { picking = false; document.querySelector(`[data-text="${CSS.escape(picker.dataset.key)}"]`)?.focus(); });
 // The window has its focus back: the panel closed, whether or not it said so (a dismissed panel may send no cancel).
 addEventListener("focus", () => { picking = false; });
-/** Whether `f` may go in a box; when it may not, a toast says why, naming it (a kind a box doesn't take, over 15 MB). */
-function attachable(f) {
-  if (!attachMime(f)) { toast(`${f.name || "That file"} can't be attached: Cue takes ${ATTACH_TAKES}`, 5000); return false; }
-  if (f.size > 15 * 1024 * 1024) { toast(`${f.name} is over 15 MB`); return false; }
-  return true;
-}
-/** Pictures and files (picked, pasted or dropped) into box `key`'s draft, six at most at a time; one it doesn't take is
- *  refused by name. */
 async function attach(key, files) {
   for (const f of files.slice(0, 6)) {
-    if (!attachable(f)) continue;
+    if (f.size > 15 * 1024 * 1024) { toast(`${f.name} is over 15 MB`); continue; }
     const data = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(f); });
-    draft(key).images.push({ name: f.name || "pasted image", mime: attachMime(f), data });
+    draft(key).images.push({ name: f.name || "pasted image", mime: f.type, data });
   }
   renderMain();
   document.querySelector(`[data-text="${CSS.escape(key)}"]`)?.focus();

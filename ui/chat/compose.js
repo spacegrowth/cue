@@ -237,20 +237,9 @@ async function goTo(it) {
 /** Thumbnails of sent images; click to open full size (← → between them). */
 function thumbs(paths) {
   if (!paths?.length) return "";
-  // A file you attached (a CSV…, #2014) shows by its name and opens as a path does, never as a broken picture.
-  const pics = paths.filter((p) => !isFileUpload(p)), files = paths.filter(isFileUpload);
-  const srcs = pics.map(fileSrc);
-  const shownHtml = srcs.map((src, n) => `<button class="thumb" data-lightbox='${esc(JSON.stringify({ srcs, i: n }))}' aria-label="Open image ${n + 1}"><img src="${esc(src)}" alt=""/></button>`).join("");
-  const namedHtml = files.map((p) => `<a class="thumb-file" href="#" data-path="${esc(p)}">${FILE_ICON}<span>${esc(uploadName(p))}</span></a>`).join("");
-  return `<div class="thumbs">${shownHtml}${namedHtml}</div>`;
+  const srcs = paths.map(fileSrc);
+  return `<div class="thumbs">${srcs.map((src, n) => `<button class="thumb" data-lightbox='${esc(JSON.stringify({ srcs, i: n }))}' aria-label="Open image ${n + 1}"><img src="${esc(src)}" alt=""/></button>`).join("")}</div>`;
 }
-/** A box's upload ({ name, mime }) is a picture (else a file, shown by its name). */
-const isPictureUpload = (im) => String(im?.mime || "").startsWith("image/");
-/** A path Cue saved what you attached at is a file, not a picture: by its extension (one with none is a picture, as
- *  Cue's pictures always have one). */
-const isFileUpload = (p) => { const ext = /\.([^./]+)$/.exec(String(p))?.[1]?.toLowerCase(); return !!ext && !["png", "jpg", "jpeg", "gif", "webp", "svg", "heic"].includes(ext); };
-/** The name a saved upload shows as: its file name without the stamp Cue put before it ("msg-1797…-0-sales.csv" → "sales.csv"). */
-const uploadName = (p) => String(p).split("/").pop().replace(/^msg-/, "").replace(/^\d{6,}-\d+-/, "");
 
 /** A picture opened full size (← → between its set), over the window; "" when none is. */
 const lightboxHtml = () => !lightbox ? "" : `<div class="lightbox" data-act="close-lightbox"><img src="${esc(lightbox.srcs[lightbox.i])}" alt=""/>${lightbox.srcs.length > 1 ? `<div class="lb-count">${lightbox.i + 1} / ${lightbox.srcs.length} · ← →</div>` : ""}</div>`;
@@ -584,16 +573,10 @@ function sendPhrase(key, phrase, button = (k) => document.querySelector(`textare
     renderMain();
   }
 }
-/** A box's pictures and files, before they're sent: a picture opens large, a file shows by its name (#2014); × takes
- *  either off. */
+/** A box's images, before they're sent: each opens large, × takes it off. */
 function draftChips(key) {
   const d = draft(key);
-  if (!d.images.length) return "";
-  const chipsHtml = d.images.map((im, n) => isPictureUpload(im)
-    ? `<span class="chip"><button class="chip-img" data-draft-lightbox="${esc(key)}:${n}" aria-label="Open ${esc(im.name)}"><img src="${im.data}" alt="${esc(im.name)}"/></button><button class="chip-x" data-unattach="${esc(key)}:${n}" aria-label="Remove image">×</button></span>`
-    : `<span class="chip chip-file">${FILE_ICON}<span class="chip-name">${esc(im.name)}</span><button class="chip-x" data-unattach="${esc(key)}:${esc(n)}" aria-label="Remove ${esc(im.name)}">×</button></span>`).join("");
-  const countHtml = d.images.length < 2 ? "" : `<span class="chip-count">${d.images.length} ${d.images.every(isPictureUpload) ? "images" : "attached"}</span>`;
-  return `<div class="chips">${chipsHtml}${countHtml}</div>`;
+  return d.images.length ? `<div class="chips">${d.images.map((im, n) => `<span class="chip"><button class="chip-img" data-draft-lightbox="${esc(key)}:${n}" aria-label="Open ${esc(im.name)}"><img src="${im.data}" alt="${esc(im.name)}"/></button><button class="chip-x" data-unattach="${esc(key)}:${n}" aria-label="Remove image">×</button></span>`).join("")}${d.images.length > 1 ? `<span class="chip-count">${d.images.length} images</span>` : ""}</div>` : "";
 }
 /** Every chat's box (docs/chat-surfaces-inventory.md, step 6): a text box that grows as you type (Shift+Enter = new line, Enter = send),
  *  with pictures, the mic, the "/" menu, Send at (the clock) and Queue while the session it writes to works, wherever

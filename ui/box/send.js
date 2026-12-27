@@ -71,7 +71,7 @@ async function boxHeldImages(paths) {
   const out = [];
   for (const path of paths || []) {
     const data = await invoke("image_data", { path }).catch(() => null);
-    if (data) out.push({ name: uploadName(path), mime: data.slice(5, data.indexOf(";")), data });
+    if (data) out.push({ name: path.split("/").pop(), mime: data.slice(5, data.indexOf(";")), data });
   }
   return out;
 }
