@@ -253,6 +253,8 @@ impl Hub {
         let picked = self.desk_question_picked(id, &d);
         // Your yes to a one-way step of an item's holder is a call on that item (#1563).
         let one_way = self.desk_one_way_yes(id, &d);
+        // Your answer to an item's session's question about a step it was held on, or is to take (#2009).
+        let asked = self.read(|st| crate::desk::hub::away::yes_to_session::question_of(st, id)).filter(|_| d.behavior != "deny").map(|(s, q)| (s, q, crate::desk::hub::away::yes_to_session::answer_of(&d)));
         let outcome = describe(&d);
         let tx = self.write(|st| {
             super::said_yes::answered(st, id, &d);
@@ -270,6 +272,9 @@ impl Hub {
                 }
                 if let Some(yes) = one_way.filter(|_| delivered) {
                     self.desk_one_way_noted(yes);
+                }
+                if let Some((sid, q, answer)) = asked.filter(|_| delivered) {
+                    self.desk_yes_to_session(&sid, &q, &answer);
                 }
                 delivered
             }

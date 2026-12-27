@@ -409,6 +409,10 @@ impl Hub {
     /// agent's next step, or Cue keeps it and sends it when the turn ends when it can't (`keep_why`), unless `now`.
     pub(crate) fn send_saved(&self, session_id: &str, typed: &str, saved: Vec<crate::uploads::Saved>, now: bool, said: Said) -> Result<String, String> {
         crate::send_timing::begin(session_id, if matches!(said, Said::You) { "you" } else { "cue" });
+        // Your yes typed to an item's session, to its reply asking about a step (#2009).
+        if matches!(said, Said::You) {
+            self.desk_yes_to_session(session_id, &self.read(|st| crate::desk::hub::away::yes_to_session::last_reply(st, session_id)), typed);
+        }
         self.write(|st| match said {
             Said::Cue(kind) => st.sessions.cue_says(typed, kind),
             Said::You => st.sessions.you_say(typed),

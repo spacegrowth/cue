@@ -39,7 +39,7 @@ pub(crate) fn allows(said: &str) -> Option<Vec<&'static str>> {
 }
 
 /// The kinds of step `text` names ("delete", "push", "release"), yes or no: none for a plain "ok".
-fn named(text: &str) -> Vec<&'static str> {
+pub(crate) fn named(text: &str) -> Vec<&'static str> {
     let lower = text.to_lowercase().replace('’', "'");
     let words: Vec<&str> = lower.split(|c: char| !(c.is_alphanumeric() || c == '\'')).filter(|w| !w.is_empty()).collect();
     let mut named: Vec<&'static str> = NAMED.iter().filter(|(_, ws)| ws.iter().any(|n| words.iter().any(|w| w == n || w.strip_suffix('s') == Some(n)))).map(|(k, _)| *k).collect();

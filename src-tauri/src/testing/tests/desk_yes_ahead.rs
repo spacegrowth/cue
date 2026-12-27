@@ -155,3 +155,49 @@ fn no_yes_of_yours_keeps_nothing() {
         assert!(!steps(&w, &project, &id).iter().any(|t| t.contains("on your word")), "{note}: {:?}", steps(&w, &project, &id));
     }
 }
+
+/// Session `h` asks you `question` on a question card: its id.
+fn session_asks(w: &World, h: &str, question: &str) -> String {
+    use crate::hosted::{Ask, AskKind, HostedEvent};
+    w.hosted_says(h, HostedEvent::Ask(Ask {
+        request_id: "q-2009".into(), kind: AskKind::Question, tool_name: "AskUserQuestion".into(),
+        input: json!({ "questions": [{ "question": question, "options": [{ "label": "Yes" }, { "label": "No" }] }] }),
+        suggestions: json!([]), agent_id: String::new(), tool_use_id: "t-2009".into(), server: String::new(), message: String::new(), form: serde_json::Value::Null,
+    }));
+    w.settle();
+    w.snapshot().cards_of(h).iter().find(|c| c["kind"] == "question").and_then(|c| c["id"].as_str()).expect("its question is open").to_string()
+}
+
+/// The fourth case (#2007): the session's delete of a temporary test file is held while you're away; it asks you on a
+/// question card and you say Yes. Its try again goes ahead, and it's gone from Waiting on you.
+#[test]
+fn your_yes_to_the_sessions_own_question_lets_its_held_delete_run() {
+    let w = World::new();
+    let (h, project, _l, id, _) = desk_at_work(&w, true);
+    let s = w.session(&h).in_folder(w.home());
+    let rm = "rm -rf tests/fixture-out";
+    assert_eq!(told(&s, rm), "deny", "held");
+    assert_eq!(held(&w, &project), 1);
+    let q = "Cue held my delete of the temporary test file. May I delete it?";
+    let card = session_asks(&w, &h, q);
+    w.answer(&card, json!({ "behavior": "allow", "answers": { q: "Yes" } }));
+    w.settle();
+    assert_eq!(held(&w, &project), 0, "allowed on your answer");
+    assert_eq!(told(&s, rm), "allow", "its try again goes ahead: {:?}", steps(&w, &project, &id));
+    assert_eq!(told(&s, PUSH), "deny", "a push it never asked about: held");
+}
+
+/// Typed in its chat, before it tried: it asked in its reply, you typed "yes", and its delete goes ahead when it comes.
+/// A yes to a question that names no step, or a no, lets nothing through.
+#[test]
+fn your_typed_yes_to_its_reply_lets_the_delete_to_come_go_ahead() {
+    for (reply, yours, goes) in [("May I delete the temporary test file?", "yes", true), ("Shall I carry on with the tests?", "yes", false), ("May I delete the temporary test file?", "no, keep it", false)] {
+        let w = World::new();
+        let (h, _project, _l, _id, _) = desk_at_work(&w, true);
+        ends(&w, &h, reply);
+        w.hub().send_saved(&h, yours, vec![], false, crate::sessions::Said::You).unwrap();
+        w.settle();
+        let s = w.session(&h).in_folder(w.home());
+        assert_eq!(told(&s, "rm -rf tests/fixture-out"), if goes { "allow" } else { "deny" }, "{reply} / {yours}");
+    }
+}

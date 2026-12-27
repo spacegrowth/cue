@@ -105,6 +105,15 @@ pub(crate) fn unanswered_of(sids: &[&str]) -> Vec<(String, Vec<String>)> {
         .collect()
 }
 
+/// The same with each one's command: (id, its kinds, its command), for your yes to its session (#2009).
+pub(crate) fn unanswered_with_commands(sids: &[&str]) -> Vec<(String, Vec<String>, String)> {
+    let commands: Vec<(String, String)> = all().into_iter().map(|h| (str_of(&h, "id").to_string(), str_of(&h, "command").to_string())).collect();
+    unanswered_of(sids).into_iter().map(|(id, kinds)| {
+        let command = commands.iter().find(|(i, _)| *i == id).map(|(_, c)| c.clone()).unwrap_or_default();
+        (id, kinds, command)
+    }).collect()
+}
+
 impl Hub {
     /// Session `sid`'s step, let through on a yes you already gave: its id, or None.
     fn yes_given(&self, sid: &str, tool_name: &str, tool_input: &Value, kinds: &[String]) -> Option<String> {
