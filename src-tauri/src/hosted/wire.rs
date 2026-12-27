@@ -51,6 +51,18 @@ pub fn user_message(text: &str) -> String {
     json!({ "type": "user", "message": { "role": "user", "content": text } }).to_string()
 }
 
+/// Your message under id `uuid` (#2023): handed over mid-turn, Claude Code queues it, and `cancel_async_message`
+/// takes it back by that id while it's still waiting.
+pub fn user_message_id(text: &str, uuid: &str) -> String {
+    json!({ "type": "user", "uuid": uuid, "message": { "role": "user", "content": text } }).to_string()
+}
+
+/// Take back your queued message `uuid` (#2023). Claude answers `{"cancelled": true}` while it was still waiting,
+/// `false` once it has taken it in (or never had it).
+pub fn cancel_queued(uuid: &str) -> Value {
+    json!({ "subtype": "cancel_async_message", "message_uuid": uuid })
+}
+
 /// The setup request every host sends first (its reply lists commands, models and more). `promptSuggestions`:
 /// after a turn with an obvious next step, Claude says what you'd likely type (a `prompt_suggestion` line).
 pub fn initialize(request_id: &str) -> String {
@@ -174,5 +186,8 @@ mod tests {
         assert_eq!(r["response"], json!({ "subtype": "error", "request_id": "r1", "error": "no" }));
         let u: Value = serde_json::from_str(&user_message("hi")).unwrap();
         assert_eq!(u, json!({ "type": "user", "message": { "role": "user", "content": "hi" } }));
+        let m: Value = serde_json::from_str(&user_message_id("hi", "u-1")).unwrap();
+        assert_eq!(m, json!({ "type": "user", "uuid": "u-1", "message": { "role": "user", "content": "hi" } }));
+        assert_eq!(cancel_queued("u-1"), json!({ "subtype": "cancel_async_message", "message_uuid": "u-1" }));
     }
 }

@@ -214,6 +214,14 @@ impl Driver {
         self.speak(|p| p.message(text))
     }
 
+    /// Your message under id `id` (#2023), and whether it carries it (an agent that can't take one back gets it plain).
+    pub fn message_marked(&self, text: &str, id: &str) -> (Vec<String>, bool) {
+        self.speak(|p| match p.message_marked(text, id) {
+            Some(lines) => (lines, true),
+            None => (p.message(text), false),
+        })
+    }
+
     pub fn compact_overdue(&self) -> Vec<(String, String)> {
         self.speak(|p| p.compact_overdue())
     }

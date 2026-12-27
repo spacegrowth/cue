@@ -495,12 +495,13 @@ function chatYouHtml(c, e, n) {
   // seen it take it: Queued while it's mid-turn (#531), else Sending until it does (past half a minute, that Cue
   // hasn't seen it yet).
   const resend = sid ? sendAgainBtn(`data-act="resend" data-sid="${esc(sid)}" data-resend="${esc(original[n].text)}"`) : "";
-  // Cue started it again for this, and it ended or never took it (#857): said plainly, the message kept.
-  const m = e.unsent && e.no_wake ? { st: "failed", head: `${esc(msgTo(s) || "It")} didn't wake`, why: [noWakeWhy(e), "your message is kept here"].filter(Boolean).map(esc).join(" · "), acts: noWakeActs(sid, original[n].text) }
+  // Cue started it again for this, and it ended or never took it (#857): said plainly, the message kept. (`m`: queuedActs, #2023.)
+  const m0 = e.unsent && e.no_wake ? { st: "failed", head: `${esc(msgTo(s) || "It")} didn't wake`, why: [noWakeWhy(e), "your message is kept here"].filter(Boolean).map(esc).join(" · "), acts: noWakeActs(sid, original[n].text) }
     : e.unsent ? { st: "failed", why: esc(unsentWhy(e)), acts: resend }
     : e.pending ? withCancel(busyElsewhereLine(s, e, ex, chat, chatLeadWho(page) || msgTo(s)) || typedQueued(s) || slowSending(sid, e) || { st: "sending", note: Date.now() - e.at_ms > 30_000 ? "Sending… · Cue hasn't seen it take this yet" : "" }, sid, original[n].text, e.at_ms)
     // Queued by how it went out, until Cue has seen it taken (mid-turn too, #990): then sent, while the turn goes on.
     : { st: queued && !(e.delivery || []).some((d) => /^taken: /.test(d.what || "")) && typedQueued(s) ? "queued" : "delivered", at: msgTaken(e) };
+  const m = m0.st === "queued" && !m0.acts && e.msg_id ? { ...m0, acts: queuedActs(sid, e) } : m0;
   // Sent now right after the one above, before it answered: the agent got both as one (sessions.rs note_with).
   const joined = e.joined ? " · went to the agent with your message above, as one" : "";
   // A page's own head on your words (the Desk: what item they're about), and the words without it.
@@ -646,10 +647,10 @@ function laterOwn(e, page, key, meta) {
   const own = page?.you?.(e);
   return own ? `<div class="cv-later" data-key="${key}">${own}${meta}</div>` : "";
 }
-/** A message queued in its agent, read at its next step, with Send now. */
+/** A message queued in its agent, read at its next step, with Send now (and Edit and Cancel, queuedActs). */
 function queuedRow(s, page, key = "queued") {
   const sid = esc(s.session_id), now = `<button class="q-now" data-act="send-now" data-sid="${sid}">Send now</button>`;
-  const m = { st: "queued", to: msgTo(s), say: queuedSay(s, msgTo(s)), acts: page?.acts?.({ st: "queued", sid: s.session_id }) ?? now };
+  const m = { st: "queued", to: msgTo(s), say: queuedSay(s, msgTo(s)), acts: page?.acts?.({ st: "queued", sid: s.session_id, id: s.queued.msg_id }) ?? (queuedActs(s.session_id, s.queued) || now) };
   // Your send-back of an item (#688): yours, drawn below as any of your words; one marked Cue's (#837) never is.
   if (chatFrom(s.queued) === "cue" || !youBack(s.queued)) {
     const own = laterOwn(s.queued, page, key, msgLine(m));

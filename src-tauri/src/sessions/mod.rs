@@ -13,6 +13,7 @@ mod cue_said;
 pub use cue_said::{new_request, Kind, Said};
 mod delivery;
 mod kept_message;
+mod queued_ids;
 pub mod send_at;
 mod marks;
 pub(crate) mod names;

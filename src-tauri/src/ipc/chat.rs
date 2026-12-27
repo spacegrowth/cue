@@ -208,6 +208,13 @@ pub(crate) async fn cancel_send(hub: State<'_, Arc<Hub>>, session_id: String, te
     with_hub(&hub, move |h| h.cancel_send(&session_id, &text)).await?
 }
 
+/// Edit or Cancel on your message `id` queued in Claude Code session `session_id` (#2023): Claude Code drops it, and its
+/// words and pictures come back (Edit puts them in the box). "too late: …" when it was already read.
+#[tauri::command]
+pub(crate) async fn take_back_queued(hub: State<'_, Arc<Hub>>, session_id: String, id: String) -> Result<crate::hub::TakenBack, String> {
+    with_hub(&hub, move |h| h.take_back_queued(&session_id, &id)).await?
+}
+
 #[tauri::command]
 pub(crate) async fn send_to_session(hub: State<'_, Arc<Hub>>, session_id: String, text: String, images: Option<Vec<model::Upload>>, now: Option<bool>, kind: Option<String>, pressed_ms: Option<u64>) -> Result<String, String> {
     // When Send was pressed, for timing sends on a Mac that turned it on (send_timing.rs).

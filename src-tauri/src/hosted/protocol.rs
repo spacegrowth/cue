@@ -25,6 +25,11 @@ pub(super) trait Protocol: Send {
             None => self.message(text),
         }
     }
+    /// Your message under id `id`, for an agent that can take a queued one back by it (#2023: Claude Code's
+    /// `cancel_async_message`). None: this agent can't, and gets it as `message`.
+    fn message_marked(&mut self, _text: &str, _id: &str) -> Option<Vec<String>> {
+        None
+    }
     /// Your answer to its request `request_id` (an `Ask`'s). Err when nothing waits for one under that id.
     fn answer(&mut self, request_id: &str, a: &Answer) -> Result<Vec<String>, String>;
     /// Stop what it's doing.
@@ -115,6 +120,10 @@ impl Protocol for Claude {
 
     fn message(&mut self, text: &str) -> Vec<String> {
         vec![super::wire::user_message(text)]
+    }
+
+    fn message_marked(&mut self, text: &str, id: &str) -> Option<Vec<String>> {
+        Some(vec![super::wire::user_message_id(text, id)])
     }
 
     fn answer(&mut self, request_id: &str, a: &Answer) -> Result<Vec<String>, String> {

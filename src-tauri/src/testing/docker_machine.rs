@@ -374,6 +374,9 @@ impl Hosted for OnMachines {
     fn send_with_model(&self, session_id: &str, text: &str, model: &str) -> Result<(), String> {
         self.port(session_id).send_with_model(session_id, text, model)
     }
+    fn send_marked(&self, session_id: &str, text: &str, id: &str) -> Result<bool, String> {
+        self.port(session_id).send_marked(session_id, text, id)
+    }
     fn compact_overdue(&self, session_id: &str) -> Result<(), String> {
         self.port(session_id).compact_overdue(session_id)
     }

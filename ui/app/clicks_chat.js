@@ -35,6 +35,9 @@ const QUEUE_CLICKS = [
   rule("[data-act=held-edit]", (he) => chatTakeBack(he.dataset.sid, "held")),
   rule("[data-act=held-now]", (hn) => sendHeldNow(hn.dataset.sid)),
   rule("[data-act=held-x]", (hx) => chatTakeBack(hx.dataset.sid, "held")),
+  // Edit and Cancel on a message queued in a Claude Code session Cue runs (#2023): Claude Code drops it; Edit puts it back.
+  rule("[data-act=queued-edit]", (qe) => chatTakeBackQueued(qe.dataset.sid, qe.dataset.id, true)),
+  rule("[data-act=queued-x]", (qx) => chatTakeBackQueued(qx.dataset.sid, qx.dataset.id, false)),
   // A message for later: back to the box (Edit or Cancel), or sent now.
   rule("[data-act=send-at-edit]", (se) => chatTakeBack(se.dataset.sid, "later")),
   rule("[data-act=send-at-x]", (sx) => chatTakeBack(sx.dataset.sid, "later")),

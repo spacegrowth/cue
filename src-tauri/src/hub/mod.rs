@@ -93,6 +93,10 @@ pub(crate) mod said_yes;
 mod saves;
 mod send;
 mod send_at;
+mod take_back;
+pub use take_back::TakenBack;
+#[cfg(test)]
+pub(crate) use take_back::TOO_LATE as TAKE_BACK_TOO_LATE;
 mod typed_watch;
 #[cfg(test)]
 pub(crate) use send_at::probe as send_at_probe;

@@ -79,6 +79,10 @@ pub struct Exchange {
     /// settled by a turn starting: a turn that starts before it's in (a compaction's closing lines) didn't read it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub all_in: bool,
+    /// Yours, handed to a Claude Code session Cue runs under this id (#2023): queued mid-turn, Edit and Cancel take it
+    /// back by it (Claude Code's own cancel request). Empty for any other message.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub msg_id: String,
     /// How this message of yours got to the agent, step by step: typed where, Enter pressed again, who
     /// said it was taken (its prompt hook, its log, a dialog it opened), or why Cue said it didn't go.
     /// The last few steps only; a line each, so the question "which path flagged it" has an answer.

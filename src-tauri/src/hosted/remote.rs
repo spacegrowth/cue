@@ -148,6 +148,12 @@ impl Remote {
         self.put(&self.driver.message(text), Some(text))
     }
 
+    /// Your message under id `id` (#2023), and whether it carries it.
+    pub(super) fn send_marked(&self, text: &str, id: &str) -> Result<bool, String> {
+        let (lines, marked) = self.driver.message_marked(text, id);
+        self.put(&lines, Some(text)).map(|()| marked)
+    }
+
     /// What Codex held for an overdue Compact, each with its words, so one the host refuses is said not taken.
     pub(super) fn compact_overdue(&self) -> Result<(), String> {
         self.driver.send_overdue(|line, text| self.put(&[line.to_string()], Some(text)))

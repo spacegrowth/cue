@@ -161,15 +161,12 @@ impl Hub {
         self.send_to_hosted(sid, text, &[], busy)
     }
 
-    /// The same, for the kept message `held` (send_held): its copy takes its place in the same write (#422).
-    pub(crate) fn send_to_hosted_held(&self, sid: &str, typed: &str, saved: &[crate::uploads::Saved], busy: bool, held: Option<&crate::model::Exchange>) -> Result<String, String> {
-        let text = typed.trim();
-        // One of its agent's own commands (/config, /login): a terminal opens it, or it's refused; the session never
-        // gets it (terminal_only.rs).
-        if let Some(done) = self.run_own_command(sid, text) {
-            return done;
-        }
+    /// Your message `text` to hosted session `sid` in its chat, on its way (queued when `busy`; the kept message `held`'s
+    /// copy taking its place in the same write, #422). To Claude Code it goes under an id of its own, returned: queued
+    /// mid-turn, Edit and Cancel take it back by it (#2023).
+    fn note_handing(&self, sid: &str, text: &str, saved: &[crate::uploads::Saved], busy: bool, held: Option<&crate::model::Exchange>) -> Option<String> {
         let paths: Vec<String> = saved.iter().map(|s| s.path.clone()).collect();
+        let mark = self.hosted_origin(sid).filter(|o| o.harness == "claude").map(|_| crate::focus::new_session_id());
         self.write(|st| {
             let t0 = now_ms();
             st.sessions.note_yours_sent(sid, text, &paths, t0, crate::config::context_keep());
@@ -180,10 +177,25 @@ impl Hub {
             }
             st.sessions.set_pending(sid, text, true);
             if busy {
-                super::send::queue_typed(st, sid, text, paths.clone());
+                super::send::queue_typed(st, sid, text, paths);
+            }
+            if let Some(id) = &mark {
+                st.sessions.mark_id(sid, text, id);
             }
         });
         self.changed();
+        mark
+    }
+
+    /// The same, for the kept message `held` (send_held): its copy takes its place in the same write (#422).
+    pub(crate) fn send_to_hosted_held(&self, sid: &str, typed: &str, saved: &[crate::uploads::Saved], busy: bool, held: Option<&crate::model::Exchange>) -> Result<String, String> {
+        let text = typed.trim();
+        // One of its agent's own commands (/config, /login): a terminal opens it, or it's refused; the session never
+        // gets it (terminal_only.rs).
+        if let Some(done) = self.run_own_command(sid, text) {
+            return done;
+        }
+        let mark = self.note_handing(sid, text, saved, busy, held);
         // A wake that failed (its agent wouldn't start again) is the session not waking, not the message refused.
         let mut wake_failed = false;
         let (mut woke, mut mid_turn) = (None, false);
@@ -200,7 +212,7 @@ impl Hub {
             let there = crate::uploads::on_machine(&o.machine, saved, &|_, _| {})?;
             // Cancelled while it started its session or copied its pictures (#1790): never handed over.
             self.not_cancelled(sid, text)?;
-            self.hand_hosted(&o, &crate::uploads::with_paths(typed, &there), saved)
+            self.hand_hosted(&o, &crate::uploads::with_paths(typed, &there), saved, mark.as_deref())
         });
         if handed.is_ok() {
             crate::send_timing::step(sid, "handed");

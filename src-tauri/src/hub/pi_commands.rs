@@ -68,9 +68,16 @@ pub(crate) fn forget_permissions(sid: &str) {
 impl Hub {
     /// `message` handed to hosted session `o`: Pi and Codex with its pictures in the message (read here from the
     /// uploads, so on a machine too: they see them without opening a file), Codex on the model picked for it (pictures
-    /// or not), the rest as words.
-    pub(crate) fn hand_hosted(&self, o: &Origin, message: &str, saved: &[crate::uploads::Saved]) -> Result<(), String> {
+    /// or not), the rest as words; Claude Code's under id `mark` (#2023: Edit and Cancel take it back by it), its copy
+    /// losing the id when the agent can't carry it.
+    pub(crate) fn hand_hosted(&self, o: &Origin, message: &str, saved: &[crate::uploads::Saved], mark: Option<&str>) -> Result<(), String> {
         let sid = o.session_id.as_str();
+        if let Some(id) = mark.filter(|_| o.harness == "claude") {
+            if !self.hosted_for(sid).send_marked(sid, message, id)? {
+                self.write(|st| st.sessions.unmark_id(sid, id));
+            }
+            return Ok(());
+        }
         let model = crate::config::load()["codex_models"][sid].as_str().filter(|_| o.harness == "codex").map(str::to_string);
         let images = if o.harness == "pi" || o.harness == "codex" { crate::hosted::Image::of(saved) } else { vec![] };
         if !images.is_empty() {

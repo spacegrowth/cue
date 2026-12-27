@@ -276,6 +276,14 @@ function queuedSay(s, to = "") {
   const step = s?.state === "working" && typeof doingWords === "function" ? String(doingWords(s) || "").replace(/…$/, "").trim() : "";
   return step && !/^Thinking$/.test(step) ? `${head} · waiting for its step to finish: ${esc(step)}` : `${head} · goes in at its next step`;
 }
+/** Edit · Send now · Cancel on your message `e` queued in Claude Code session `sid` that Cue runs (#2023: it went under
+ *  an id, so Claude Code can drop it, hub/take_back.rs); "" for any other (a terminal's, Codex's, Pi's), and until its
+ *  copy in the chat says it's queued there (before then Claude Code has nothing to drop). */
+function queuedActs(sid, e) {
+  if (!sid || !e?.msg_id || !(sessionOf(sid)?.thread || []).some((x) => x.msg_id === e.msg_id && x.pending && x.step === "queued")) return "";
+  const attrsHtml = `data-sid="${esc(sid)}" data-id="${esc(e.msg_id)}"`;
+  return `<button class="q-now" data-act="queued-edit" ${attrsHtml}>Edit</button> · <button class="q-now" data-act="send-now" data-sid="${esc(sid)}">Send now</button> · <button class="q-now" data-act="queued-x" ${attrsHtml}>Cancel</button>`;
+}
 /** What a message Cue keeps for busy session `s` waits for (#1868, hub/send.rs keep_why): it compacting, your answer
  *  on its prompt, or its turn's end. */
 function heldSay(s) {

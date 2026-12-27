@@ -90,6 +90,14 @@ impl Session {
         Ok(())
     }
 
+    /// Your message under id `id` (#2023): whether it carries it (Claude Code's does: a queued one can be taken back).
+    pub fn send_marked(&self, text: &str, id: &str) -> Result<bool, String> {
+        let (lines, marked) = self.shared.driver.message_marked(text, id);
+        self.shared.write_lines(&lines)?;
+        self.shared.driver.delivered(text);
+        Ok(marked)
+    }
+
     /// A Compact asked of it is overdue: what its protocol held for it goes now. One that can't be written is said
     /// not taken (it was said delivered when it was held).
     pub fn compact_overdue(&self) -> Result<(), String> {

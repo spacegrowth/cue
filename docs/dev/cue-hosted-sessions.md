@@ -157,7 +157,11 @@ does. Each ask's answer waits on a thread of its own, so the session's next line
 that goes without an answer is a denial saying why (a form: dismissed), so Claude never waits on Cue.
 
 `Origin` gets one explicit field, `hosted: bool`. It decides: messages, replies and Stop go through the port
-instead of `Keys` (sent at once even mid-turn, since Claude reads them at its next step; nothing is held in Cue);
+instead of `Keys` (sent at once even mid-turn, since Claude reads them at its next step; nothing is held in Cue
+unless `hub/send.rs` `keep_why` says so: compacting, a permission prompt, a message kept before it, Cue's own words,
+or Settings' "when its turn ends"). Each message to Claude Code carries a `uuid` of Cue's (#2023): while it's queued,
+Edit and Cancel take it back with Claude Code's `cancel_async_message` (`hub/take_back.rs`), and only its
+`cancelled: true` takes it out of the chat;
 Go to tab, the terminal strip and Move to Cue aren't offered (the reply box's corner says Paused when it is, and
 offers Move to terminal); Claude Code's own list of running sessions (which only has terminal ones) never ends
 it. None of today's terminal code changes for terminal sessions.
@@ -219,7 +223,7 @@ still runs. Built in M1 (`hook.rs`).
    refused, non-JSON skipped, death mid-turn with its last words, closing (polite, stubborn, with a child left
    behind), and a leftover child holding the output open after Claude exits.
 3. **Compatibility suite** (built, `compat_tests.rs`, 10 cases, ~20 s): permission, denial with its reason,
-   question, sandbox network, MCP form, message mid-turn + interrupt, resume into the same transcript, hooks
+   question, sandbox network, MCP form, message mid-turn + interrupt, a queued message taken back by its id, resume into the same transcript, hooks
    seeing `CUE_HOSTED`, always allow, a named agent's ask. Run on each Claude Code update and before a release
    that touches `hosted/`:
    `CUE_CLAUDE_COMPAT=1 cargo test --lib hosted::compat -- --ignored --test-threads=3`

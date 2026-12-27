@@ -208,6 +208,21 @@ async function chatTakeBack(sid, what = "held", key = "") {
   if (s) delete s.held;
   chatPutBack(sid, h.text, await boxHeldImages(h.images), key);
 }
+/** Edit (`edit`) or Cancel on your message `id` queued in Claude Code session `sid` (#2023, hub/take_back.rs): Claude
+ *  Code drops it from its queue and it leaves the chat; Edit puts your own words back in the box (chatPutBack, #2022)
+ *  with their pictures and files, Cancel drops them. Read already: a toast says it's too late, and it stays as it is.
+ *  The add-on calls this too. */
+async function chatTakeBackQueued(sid, id, edit = true, key = "") {
+  if (!sid || !id) return;
+  let h;
+  try { h = await invoke("take_back_queued", { sessionId: sid, id }); }
+  catch (e) { toast(/^too late/.test(String(e)) ? "Too late: it had already read it" : `Couldn't take it back: ${e}`); return renderMain(); }
+  const s = sessionOf(sid);
+  if (s?.queued?.msg_id === id) delete s.queued;
+  if (s?.thread) s.thread = s.thread.filter((x) => x.msg_id !== id);
+  if (edit) chatPutBack(sid, h.text, await boxHeldImages(h.images), key);
+  else renderMain();
+}
 /** Stop a working session mid-turn (Esc in its terminal; Pi aborts directly). */
 async function interrupt(sid) {
   try { toast(`Stopped ${sessionOf(sid)?.project || "it"}: ${(await invoke("interrupt_session", { sessionId: sid })).replace(/^stopped via /, "via ")}`); return true; }

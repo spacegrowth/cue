@@ -61,6 +61,11 @@ pub trait Hosted: Send + Sync {
             None => self.send(session_id, text),
         }
     }
+    /// Your message under id `id` (#2023), for an agent that can take a queued one back by it (Claude Code's
+    /// `cancel_async_message`, by `control`): whether it carries the id. Any other gets it as `send`: false.
+    fn send_marked(&self, session_id: &str, text: &str, _id: &str) -> Result<bool, String> {
+        self.send(session_id, text).map(|()| false)
+    }
     fn answer(&self, session_id: &str, request_id: &str, answer: &Answer) -> Result<(), String>;
     fn interrupt(&self, session_id: &str) -> Result<(), String>;
     /// A Compact Cue asked of it hasn't started in its time (hub/codex_commands.rs): stop waiting for it, so the
@@ -192,6 +197,10 @@ impl Hosted for Running {
 
     fn send_with_images(&self, session_id: &str, text: &str, images: &[super::Image], model: Option<&str>) -> Result<(), String> {
         self.get(session_id)?.session.send_with_images(text, images, model)
+    }
+
+    fn send_marked(&self, session_id: &str, text: &str, id: &str) -> Result<bool, String> {
+        self.get(session_id)?.session.send_marked(text, id)
     }
 
     fn compact_overdue(&self, session_id: &str) -> Result<(), String> {

@@ -74,6 +74,8 @@ pub struct FakeHosted {
     turns: Mutex<HashSet<String>>,
     /// The connection to the sessions' host is down (`connection_down`): what's sent is held for it (#1346).
     held: std::sync::atomic::AtomicBool,
+    /// Messages sent under an id (#2023): (session, text, id).
+    marked: Mutex<Vec<(String, String, String)>>,
 }
 
 /// The process ids the stand-in hands out: none a real process has (they're past the system's largest).
@@ -191,6 +193,11 @@ impl FakeHosted {
     /// Messages sent: (session, text).
     pub fn sent(&self) -> Vec<(String, String)> {
         crate::locking::lock(&self.sent, "fake hosted sends").clone()
+    }
+
+    /// Messages sent under an id (#2023): (session, text, id).
+    pub fn marked(&self) -> Vec<(String, String, String)> {
+        crate::locking::lock(&self.marked, "fake hosted marked sends").clone()
     }
 
     /// Answers given: (session, request, answer).
@@ -339,6 +346,13 @@ impl Hosted for FakeHosted {
         }
         crate::locking::lock(&self.sent, "fake hosted sends").push((session_id.into(), text.into()));
         Ok(())
+    }
+
+    /// As Claude Code: it carries the id (the hub marks only a Claude Code session's messages).
+    fn send_marked(&self, session_id: &str, text: &str, id: &str) -> Result<bool, String> {
+        self.send(session_id, text)?;
+        crate::locking::lock(&self.marked, "fake hosted marked sends").push((session_id.into(), text.into(), id.into()));
+        Ok(true)
     }
 
     fn send_with_model(&self, session_id: &str, text: &str, model: &str) -> Result<(), String> {

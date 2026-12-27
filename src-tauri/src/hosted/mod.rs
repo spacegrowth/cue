@@ -106,6 +106,7 @@ pub use hosts::Hosts;
 pub use running::{end_leftovers, Hosted, Reattached, Report, Running, Started};
 pub use tails::{tail_running, tail_start, tail_stop};
 pub use session::Session;
+pub use wire::cancel_queued;
 
 use serde_json::Value;
 

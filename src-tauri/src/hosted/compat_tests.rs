@@ -209,6 +209,26 @@ fn compat_a_message_sent_mid_turn_is_taken_in_that_turn_and_an_interrupt_stops_i
     assert!(interrupted.elapsed() < Duration::from_secs(15), "the interrupt ended the turn, not the minute-long command");
 }
 
+/// #2023: a message sent mid-turn under an id of Cue's is queued, and Claude Code's own cancel takes it back by that id
+/// (never read); asked again once nothing waits, it says no.
+#[test]
+#[ignore = "real Claude: CUE_CLAUDE_COMPAT=1"]
+fn compat_a_queued_message_is_taken_back_by_its_id() {
+    let Some(r) = Real::start("take-back", quiet(), Start::fresh(), &[]) else { return };
+    r.s().send("Run this exact foreground bash command: python3 -c 'import time; time.sleep(12); print(1)'. Then reply in one line.").unwrap();
+    r.until(allow, |e| matches!(e, HostedEvent::ToolCall { name, .. } if name == "Bash"));
+    let id = crate::focus::new_session_id();
+    assert!(r.s().send_marked("Also include the word BANANA in that reply.", &id).unwrap(), "Claude Code carries the id");
+    std::thread::sleep(Duration::from_secs(1));
+    let said = r.s().control(super::wire::cancel_queued(&id), Duration::from_secs(10)).expect("an answer");
+    assert_eq!(said["cancelled"], true, "{said}");
+    let es = r.until_turn_ends(allow);
+    assert_eq!(es.iter().filter(|e| matches!(e, HostedEvent::Taken { .. })).count(), 0, "never read: {es:?}");
+    assert!(!ended(&es).0.to_uppercase().contains("BANANA"), "{es:?}");
+    let again = r.s().control(super::wire::cancel_queued(&id), Duration::from_secs(10)).expect("an answer");
+    assert_ne!(again["cancelled"], true, "nothing left to take back: {again}");
+}
+
 #[test]
 #[ignore = "real Claude: CUE_CLAUDE_COMPAT=1"]
 fn compat_a_resume_keeps_the_conversation_in_the_same_transcript() {

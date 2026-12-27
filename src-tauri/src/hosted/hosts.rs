@@ -489,6 +489,13 @@ impl Hosted for Hosts {
         }
     }
 
+    fn send_marked(&self, session_id: &str, text: &str, id: &str) -> Result<bool, String> {
+        match self.remote(session_id) {
+            Some(r) => r.send_marked(text, id),
+            None => self.direct.send_marked(session_id, text, id),
+        }
+    }
+
     fn compact_overdue(&self, session_id: &str) -> Result<(), String> {
         match self.remote(session_id) {
             Some(r) => r.compact_overdue(),
