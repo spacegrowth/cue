@@ -179,12 +179,16 @@ function chatFocusBox(key) {
   el.selectionStart = el.selectionEnd = el.value.length;
   return true;
 }
+/** Where one kept message ends and the next, from an item's page, starts (Cue joins them with a blank line). */
+const KEPT_NEXT = /\n\n+(?=(?:For your teammate [^:\n]+: )?(?:About|A question about Desk item) #[^\s(]+ \()/;
+/** Message `text` of yours as you typed it: not the Desk's summary Cue put before a message to its lead (#498, deskSaid),
+ *  then not the "About #12 (…): " an item's page put before your words, nor the lines Cue put after them (#422, #605,
+ *  deskYourWords); of each, when several were kept together (#2022). They'd go twice if sent again. */
+const typedWords = (text) => deskSaid(text).split(KEPT_NEXT).map((x) => (typeof deskYourWords === "function" && deskYourWords(x)?.words) ?? x).filter(Boolean).join("\n\n");
 /** Words you sent session `sid` back in a box (`key`, else its chat's, chatBoxFor), pictures after the box's own, ready
- *  to change. Your words only: not the Desk's summary Cue put before a message to its lead (#498, deskSaid), nor the
- *  "About #12 (…): " an item's page put before them (#422, #605, deskYourWords): they'd go twice if sent again. */
+ *  to change: yours only (typedWords). */
 function chatPutBack(sid, text, images = [], key = "") {
-  const words = (typeof deskYourWords === "function" && deskYourWords(text)?.words) ?? deskSaid(text);
-  return boxPutBack(key || chatBoxFor(sid), words, images, { imagesLast: true, focus: chatFocusBox });
+  return boxPutBack(key || chatBoxFor(sid), typedWords(text), images, { imagesLast: true, focus: chatFocusBox });
 }
 /** Take back what waits for session `sid` (Edit, Cancel, Esc): the message Cue kept till its turn ends (`what`
  *  "held"), or the one kept for later ("later"); back in the chat's box (`key`, else chatBoxFor). Too late (it went
@@ -218,8 +222,7 @@ function stoppedWords(s) {
   if (n < 0 || ex.slice(n + 1).some((e) => e.role === "agent")) return null;
   const t = ex[n].text || "";
   if (cueSaid(t) || (typeof cueMsgOf === "function" && cueMsgOf(t)) || (typeof cueBackOf === "function" && cueBackOf(t))) return null;
-  const words = ((typeof deskYourWords === "function" && deskYourWords(t)?.words) ?? deskSaid(t)).trim();
-  return words || null;
+  return typedWords(t).trim() || null;
 }
 const box_ = (key, placeholder, label, attrs, alt = "", extra = "", quick = true) => box(key, placeholder, label, attrs, true, alt, extra, quick);
 

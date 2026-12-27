@@ -368,6 +368,56 @@ assert.strictEqual(c._pinTop, 1000);
   reset(); did.length = 0; answer = async () => "later"; D("s:S", "");
   await ctx.chatTakeBack("S", "later");
   eq([ctx.drafts["s:S"].text, saves, draws, did], ["later", 1, 1, [["focus", "s:S"]]], "later, taken back");
+  // Only your own words come back (#2022): not the Desk's block, the item's head, nor a line Cue added after them. The
+  // same for what a Stop gives back (stoppedWords). deskSaid is the window's own here.
+  {
+    const from = (f, a, b) => { const t = fs.readFileSync(`${__dirname}/../ui/${f}`, "utf8"), i = t.indexOf(a), j = t.indexOf(b, i); assert.ok(i >= 0 && j > i, `${f}: ${a}`); return t.slice(i, j); };
+    const was = { deskSaid: ctx.deskSaid, cueSaid: ctx.cueSaid, desk: ctx.state.desk, deskIdIs: ctx.deskIdIs, deskItemBox: ctx.deskItemBox };
+    vm.runInContext((from("chat/handsfree.js", "const HF_NOTE_RE =", "let hfNoting") + from("chat/thread.js", "const DESK_BLOCK =", "/** Hands-free's note after") + from("chat/thread.js", "const deskSaid =", "\n")).replace(/^const /gm, "var "), ctx);
+    Object.assign(ctx, { cueSaid: () => false, deskIdIs: (i, id) => String(i.id) === id });
+    ctx.state.desk = { projects: [{ items: [{ id: 13, title: "Odd (one): here" }] }] };
+    const BLOCK = '<desk project="cue">\n#12 bug: Header\n</desk>\n\n', HEAD = "About #12 (Header): ";
+    // As desk/mod.rs not_done_words and landing/trees.rs wait_words write them.
+    const MORE = "\nIf there's more to do on it after all (the user wants more, or you found something left), say NOT DONE: #12 | <what's left> on a line of its own: Cue puts it back in progress (in line for a copy when none is free). Else it stays with the user to check.";
+    const WAIT = "\nIt waits for a free copy of cue: every copy is in use. Don't change any files until Cue sends you where its copy is; reading, planning and answering now are fine.";
+    const ALIKE = "ok\nIf there's more to do on it after all, tell me\nIf there's more to do on it after all (I doubt it), say so";
+    for (const [why, sent, words] of [
+      ["a block and a head", `${BLOCK}${HEAD}still off`, "still off"],
+      ["a head alone", `${HEAD}still off`, "still off"],
+      ["the line for an item to check", `${HEAD}still off${MORE}`, "still off"],
+      ["a block, a head and that line", `${BLOCK}${HEAD}still off${MORE}`, "still off"],
+      ["both of Cue's lines", `${HEAD}still off${MORE}${WAIT}`, "still off"],
+      ["a title with its own closing", `${BLOCK}About #13 (Odd (one): here): still off`, "still off"],
+      ["a plain message", "still off\n\nand the footer", "still off\n\nand the footer"],
+      ["a block and a plain message", `${BLOCK}still off`, "still off"],
+      ["words of yours that look alike", `${HEAD}${ALIKE}`, ALIKE],
+      ["the same, in a plain message", ALIKE, ALIKE],
+      // Messages kept together reach it as one, a blank line between (sessions/kept_message.rs).
+      ["two kept together", `${HEAD}one${MORE}\n\n${BLOCK}${HEAD}two`, "one\n\ntwo"],
+      ["two, the first waiting for a copy", `${HEAD}one${WAIT}\n\n${HEAD}two`, "one\n\ntwo"],
+      ["a question, for a teammate", `${BLOCK}For your teammate Ann: A question about Desk item #12 (Header), which is with the user to check: why?\nAnswer it. If you change code for it, say DONE: #12 once that's done.${MORE}\nWith your DONE, a line.\n\nand this`, "why?\n\nand this"],
+      // A picture sent on its own, then words: its block has nothing after it but the next one.
+      ["two blocks back to back", `${BLOCK}\n\n${BLOCK}${HEAD}still off`, "still off"],
+      ["one, then a plain one", `${HEAD}one${WAIT}\n\nand this`, "one\n\nand this"],
+    ]) {
+      reset(); D("s:S", ""); answer = async () => ({ text: sent, images: [] });
+      await ctx.chatTakeBack("S", "held");
+      assert.strictEqual(ctx.drafts["s:S"].text, words, `Edit: ${why}`);
+      // Edit on an item's page (desk/act.js): into that page's box, the same words.
+      D("page", ""); ctx.deskItemBox = () => "page";
+      await ctx.deskAct(12, "held_edit", { dataset: { sid: "S" } });
+      assert.strictEqual(ctx.drafts.page.text, words, `Edit on an item's page: ${why}`);
+      // Cancel on one still on its way (chat/send.js cancelSend), and one kept for later.
+      D("s:S", ""); ctx.cancelSend("S", sent);
+      assert.strictEqual(ctx.drafts["s:S"].text, words, `Cancel: ${why}`);
+      D("s:S", ""); answer = async () => sent;
+      await ctx.chatTakeBack("S", "later");
+      assert.strictEqual(ctx.drafts["s:S"].text, words, `Edit, kept for later: ${why}`);
+      assert.strictEqual(ctx.stoppedWords({ hosted: true, thread: [{ role: "you", text: sent }] }), words, `Stop: ${why}`);
+    }
+    Object.assign(ctx, { deskSaid: was.deskSaid, cueSaid: was.cueSaid, deskIdIs: was.deskIdIs, deskItemBox: was.deskItemBox });
+    ctx.state.desk = was.desk;
+  }
   // Gone already: nothing comes back, and a toast says so.
   reset(); answer = async () => null; D("s:S", "mine");
   await ctx.chatTakeBack("S", "held");

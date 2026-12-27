@@ -74,8 +74,9 @@ const deskUndoLink = (c) => (c.undo === "can" && c.crew ? `<button class="dk-und
   : c.undo === "can" ? `<button class="dk-undo-l" data-desk-undo="${esc(c.id)}" aria-label="Undo">${DESK_UNDO_ICON}</button>`
   : c.undo === "asked" ? `<span class="dk-u">Undo asked</span>` : "");
 /** Lines Cue adds after your words on their way to the session (the hub's desk/hub/landing: a wait for a free copy,
- *  where its copy is, another machine; desk/mod.rs: your pictures): the session reads them, you don't see them. */
-const DESK_CUE_TAIL = /\n(?:It waits for a free copy of |Work in its own copy of |You work on another machine: |Pictures you attached: )[\s\S]*$/;
+ *  where its copy is, another machine; desk/mod.rs: your pictures, and not_done_words on an item to check, #2022): the
+ *  session reads them, you don't see them. Up to a blank line: past one it's another message kept with this one. */
+const DESK_CUE_TAIL = /\n(?:It waits for a free copy of |Work in its own copy of |You work on another machine: |Pictures you attached: |If there's more to do on it after all \(the user wants more, or you found something left\), say NOT DONE: #)(?:(?!\n[ \t]*\n)[\s\S])*/g;
 /** Your words from an item's page as Cue sent them to a session or the lead (#605): "About #69 (its title)[, for x]: …"
  *  (a note, desk/hub/turn/act.rs) or "A question about Desk item #69 (its title), which is …: …\nAnswer it. …" (a
  *  question, desk/hub/turn/asked.rs), either maybe for a teammate. { id, title, words }: your words alone, Cue's around
@@ -96,7 +97,7 @@ function deskYourWords(text) {
     title = rest.slice(0, at);
   }
   let words = rest.slice(title.length).replace(close, "");
-  if (ask) words = words.replace(/\nAnswer it\. If you change code for it, say DONE:[\s\S]*$/, "");
+  if (ask) words = words.replace(/\nAnswer it\. If you change code for it, say DONE:(?:(?!\n[ \t]*\n)[\s\S])*/, "");
   // `crew`: for a teammate; `ask`: a question.
   const crew = t !== String(text || "") || !close.exec(rest.slice(title.length))?.[0].startsWith("): ");
   return { id: it?.id ?? m[1], it, title, ask, crew: !ask && crew, words: words.replace(DESK_CUE_TAIL, "").trim() };

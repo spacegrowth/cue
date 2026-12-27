@@ -185,8 +185,9 @@ const FORWARDED = /^(?:([\s\S]*?)\n\n)?\[Forwarded from the (.+?) session\]\n([\
 /** Cue's Desk block on a message to a lead (desk/hub/lead/run.rs `wrapped`): `<desk ` and any settings (id, name,
  *  project, changes="only", more later), then its lines and `</desk>` on a line of its own. Every such block goes, not only
  *  a leading one: messages sent while the lead was busy reach it as one, joined by a newline, each with its block (#627).
+ *  Some back to back go together: a picture sent on its own has only its block, then the next message's (#2022).
  *  As desk/mod.rs `blocks` takes them, but for a bare `<desk>`, which Cue never writes: words of yours that start so stay. */
-const DESK_BLOCK = /(^|\n)<desk ((?:[^\n">]|"[^"\n]*")*)>\n([\s\S]*?)\n<\/desk>(?:[ \t]*\n\s*|\s*$)/g;
+const DESK_BLOCK = /(^|\n)(?:<desk (?:[^\n">]|"[^"\n]*")*>\n[\s\S]*?\n<\/desk>(?:[ \t]*\n\s*|\s*$))+/g;
 /** The Crew note Cue puts after your message to a hosted Claude lead (hub/team/out.rs `with_team`: TEAM_ON, TEAM_OFF,
  *  "at most N"): the agent gets it, your bubble never shows it (#1163). Every one goes: kept messages reach it as one. */
 const CREW_NOTE = /(^|\n)\n*\(Crew: (?:on\. Split this into its independent parts and hand each to its own named background teammate, as your team instructions say\.(?: At most \d+ teammates? at once\.)?|off\. Do this yourself: start no teammates\.|at most \d+ teammates? at once\.)\)[ \t]*(?=\n|$)/g;
