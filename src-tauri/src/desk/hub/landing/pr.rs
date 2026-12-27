@@ -94,6 +94,7 @@ impl Hub {
                     i.updated = crate::desk::hub::core::desk::secs(now);
                     if let Some(f) = i.finish.as_mut() {
                         (f.step, f.at, f.pr, f.base, f.commit, f.repo, f.wait, f.wait_from, f.question) = ("review".into(), now, url, base, squash, repo, String::new(), 0, String::new());
+                        (f.you, f.told, f.updated) = (false, false, String::new());
                     }
                 });
                 self.write(|st| {
@@ -142,8 +143,9 @@ impl Hub {
         let t = it.tree.clone().unwrap_or_else(|| ItemTree { repo: f.repo.clone(), branch: it.remote.as_ref().map(|r| r.branch.clone()).unwrap_or_default(), ..Default::default() });
         // Merged when its checks pass (#1893): asked too whether GitHub's auto-merge is on and whether it may merge.
         let auto = f.queue.is_empty() && self.lands_auto(&it, &t.repo);
+        // And why it isn't merged yet, for any not in the merge queue (#2013, pr_stand.rs).
         let fields = crate::desk::hub::landing::pr_checks::PR_FIELDS;
-        let fields = if auto { format!("{fields},{}", crate::desk::hub::landing::pr_auto::AUTO_FIELDS) } else { fields.to_string() };
+        let fields = if f.queue.is_empty() { format!("{fields},{}", crate::desk::hub::landing::pr_stand::STAND_FIELDS) } else { fields.to_string() };
         let said = self.gh(&t.repo, &["pr", "view", &f.pr, "--json", &fields]);
         let v: Value = match said.and_then(|o| serde_json::from_str(&o).map_err(|e| e.to_string())) {
             Ok(v) => v,
@@ -176,7 +178,8 @@ impl Hub {
             // Open: a failed check or a clash goes back to its holder (pr_checks.rs, #1538), else it waits as it was.
             _ if self.pr_trouble(&it, &f, &t, &v) => {}
             _ if !f.queue.is_empty() => self.queue_look(&it, &f),
-            _ => self.pr_wait(id, ""),
+            // Plain pull request: Cue never merges it; its row says it's ready for a person to, or what holds it (#2013).
+            _ => self.pr_person_look(&it, &f, &v),
         }
     }
 
@@ -217,10 +220,15 @@ impl Hub {
 
     /// Item `id`, in review, says `why` it's still there ("" for nothing more than the review).
     pub(crate) fn pr_wait(&self, id: &str, why: &str) {
-        let same = self.read(|st| st.desk.item(id).and_then(|i| i.finish.as_ref()).is_some_and(|f| f.wait == why));
+        self.pr_wait_you(id, why, false);
+    }
+
+    /// `pr_wait`, `you` saying whether a person must act on GitHub (#2013): the window lists it as waiting on you.
+    pub(crate) fn pr_wait_you(&self, id: &str, why: &str, you: bool) {
+        let same = self.read(|st| st.desk.item(id).and_then(|i| i.finish.as_ref()).is_some_and(|f| f.wait == why && f.you == you));
         if !same {
             let why = why.to_string();
-            self.finish_fin(id, |f| f.wait = why);
+            self.finish_fin(id, |f| (f.wait, f.you) = (why, you));
         }
     }
 

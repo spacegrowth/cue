@@ -118,6 +118,28 @@ fn through_the_merge_queue_a_failed_check_goes_back_to_the_machine_and_the_fix_g
     assert!(git(&dir, &["log", "--format=%s"]).lines().all(|l| l != format!("Header jumps (#{id})")), "never squashed here");
 }
 
+/// #2013: worked on another machine, its session is told who merges, and its green pull request says it's ready for
+/// you to merge, waiting on you, never merged by Cue.
+#[test]
+fn on_another_machine_a_green_pull_request_says_its_ready_for_you_to_merge() {
+    let w = World::new();
+    let ((_, _, there, project, id, h, fake), _ssh) = routed(&w, "pr", true);
+    let told = w.hosted.sent().into_iter().filter(|(s, t)| *s == h && t.contains(&format!("Desk item #{id}"))).map(|(_, t)| t).next().unwrap_or_default();
+    assert!(told.contains("a person merges it on GitHub") && told.contains("Cue doesn't merge it"), "{told}");
+    works_there(&there, &id, "a.txt", "a\n", "first go");
+    let sha = git(&there, &["rev-parse", &format!("desk/{id}")]).trim().to_string();
+    ends(&w, &h, &done_there(&there, &id));
+    let v = json!({ "state": "OPEN", "mergeCommit": null, "headRefOid": sha, "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "autoMergeRequest": null,
+        "statusCheckRollup": [{ "__typename": "CheckRun", "name": "Tests", "status": "COMPLETED", "conclusion": "SUCCESS" }] });
+    std::fs::write(fake.join("state"), v.to_string()).unwrap();
+    w.hub().desk_pr_look(&id);
+    w.settle();
+    let f = item(&w, &project, "Header jumps")["finish"].clone();
+    assert!(f["wait"].as_str().unwrap_or("").contains("ready for you to merge on GitHub"), "{f}");
+    assert_eq!(f["you"], true, "{f}");
+    assert!(!asked(&fake).contains("pr merge"), "{}", asked(&fake));
+}
+
 #[test]
 fn a_remote_that_names_no_repository_opens_no_pull_request_and_says_why() {
     let w = World::new();

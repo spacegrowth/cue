@@ -21,6 +21,7 @@ pub(crate) mod pr;
 pub(crate) mod pr_checks;
 pub(crate) mod pr_line;
 pub(crate) mod pr_auto;
+pub(crate) mod pr_stand;
 pub(crate) mod pr_landed;
 pub(crate) mod pr_queue;
 pub(crate) mod tree_files;

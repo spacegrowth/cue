@@ -100,6 +100,17 @@ pub struct Finish {
     /// that's the branch it's on.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub base: String,
+    /// In review and waiting on you (#2013, desk/hub/landing/pr_stand.rs): a person must act on GitHub (merge it,
+    /// approve it, mark it ready, look at commits Cue didn't push). `wait` says what; the window lists it as yours.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub you: bool,
+    /// Its lead was told this round why its pull request isn't merging (#2013): told once, not each minute.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub told: bool,
+    /// The commit Cue asked GitHub to bring up to date with its base (#2013): GitHub's merge of the base onto it is
+    /// then taken as Cue's own head, as Cue asked for it; nothing else is.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub updated: String,
     /// Its Desk lands through GitHub's merge queue (#1541, desk/hub/landing/pr_queue.rs), and where its pull request is
     /// there: "testing" (GitHub's checks run; it joins once they pass), "queued" (in the merge queue: `wait` says its
     /// place), "out" (not in the queue: `wait` says why). "" for any other landing.

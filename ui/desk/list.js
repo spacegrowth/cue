@@ -155,6 +155,8 @@ const deskCheckText = (c) => `${DESK_CHECK_LABEL[c.kind]} ${c.text}`;
 const deskCheckHtml = (c) => `<b class="dk-vb">${DESK_CHECK_LABEL[c.kind]}</b> ${esc(c.text)}`;
 function deskVerb(i) {
   if (deskToCheck(i)) return ["", deskWhereLine(i).text];
+  // Its pull request waits on you on GitHub (#2013): what to do there, as its row says it.
+  if (deskPrYours(i)) return ["", deskOneLine(i.finish.wait)];
   if (i.state !== "needs_you") return null;
   const a = i.ask;
   if (a) return [a.kind === "permission" ? "Allow" : (a.choices || []).length > 1 ? "Pick" : "Answer", a.kind === "permission" ? deskAllowLine(i) : deskOneLine(a.text)];

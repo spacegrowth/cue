@@ -233,7 +233,9 @@ impl Hub {
                 Some(it.pushed_before.take())
             });
             let Some(from) = set else { continue };
-            let line = remote_line(&r, &id, from.as_ref()) + &self.remote_tests_line(&project, repo.as_ref());
+            // Who merges its pull request, on a Desk landing by one (#2013).
+            let who = self.remote_lands(&project, repo.as_ref(), None).map_or("", |(_, l)| crate::desk::hub::landing::pr_stand::who_merges(l.how));
+            let line = remote_line(&r, &id, from.as_ref()) + &self.remote_tests_line(&project, repo.as_ref()) + who;
             let text = held_start_text(fx, &to, &id, &line);
             let moved = from.is_some();
             let (desk, m, f) = (project.clone(), machine.clone(), folder.clone());

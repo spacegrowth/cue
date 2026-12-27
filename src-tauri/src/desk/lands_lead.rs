@@ -10,6 +10,8 @@ pub fn lead_line(l: &Lands) -> String {
     let ways = crate::desk::ways::lead_line(l);
     // A pull request or GitHub's merge queue (#1540, #1541) says what it means, as its help on the settings screen does.
     let how = match PARTS.iter().find(|p| p.key == "how").and_then(|p| p.choices.iter().find(|c| c.key == l.how)) {
+        // Plain pull request (#2013): the choice where Cue merges a green one is named too, as the block shows no other.
+        Some(c) if l.how == "pr" => format!("{} ({} A person merges it, never Cue; for Cue to merge each once its checks pass: {})", label("how", l.how), c.help, crate::desk::hub::landing::pr_stand::PR_AUTO_NAMED),
         Some(c) if by_pr(l.how) => format!("{} ({})", label("how", l.how), c.help),
         _ => label("how", l.how),
     };

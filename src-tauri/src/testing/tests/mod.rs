@@ -101,6 +101,7 @@ mod desk_branch;
 mod desk_pr;
 mod desk_main_same;
 mod desk_pr_auto;
+mod desk_pr_green;
 mod desk_pr_queue;
 mod desk_pr_trouble;
 mod desk_push_passed;

@@ -285,9 +285,13 @@ const deskReadyToReview = (i) => deskToCheck(i) && !deskInstallWait(i);
 /** The managed finish flow released a Cue change with a user-facing check. Older review cards can still be optional. */
 const deskNeedsVerification = (i) => deskReadyToReview(i) && !deskLooksSoon.has(i.id)
   && i.finish?.step === "checked" && !!deskLatestCheck(i)?.cue && !!(i.see || i.done_when)?.trim() && !i.designs;
+/** Whether item `i` is in review waiting on you to act on its pull request on GitHub (#2013). */
+const deskPrYours = (i) => i.state === "finishing" && i.finish?.step === "review" && !!i.finish.you && !!i.finish.wait;
 const deskWaits = (i) => i.state === "needs_you" && (!i.ask?.item_id || !!deskItemRequest(i))
   // Its holder's turn ended on it with what's left yours (pushed, waiting for your release: desk/item_state.js, #1147).
   || (typeof deskItemNow === "function" && !!deskItemNow(i)?.you)
+  // In review with a person to act on GitHub (#2013: merge it, approve it, mark it ready): its row says what.
+  || deskPrYours(i)
   || deskNeedsVerification(i) || (deskReadyToReview(i) && !deskLooksSoon.has(i.id) && !!deskPickLine(i));
 
 /** Use the same current request on the list, the item page, and the Desk's counts. */

@@ -267,7 +267,7 @@ impl Hub {
             crate::desk::hub::landing::in_place::save_owners(&t.repo, it);
         }
         let tests = it.as_ref().map_or("all", |i| crate::desk::hub::answer::desk_tests(&i.project, &t.repo, t.card_tests));
-        let mut line = tree_line(&t, tests);
+        let mut line = tree_line(&t, tests) + it.as_ref().map_or("", |i| self.who_merges_for(i, &t.repo)); // Who merges (#2013).
         if kept {
             line.push_str(" It holds this item's work from before it was dropped: read it first (git status, git log).");
         }

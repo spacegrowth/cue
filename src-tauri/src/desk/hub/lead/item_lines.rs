@@ -215,6 +215,12 @@ pub(super) fn main_behind_words(st: &Store, it: &DeskItem) -> String {
     if st.desk.run.queue_behind.contains_key(&it.id) {
         return " | merged by GitHub's merge queue, but this Mac's main isn't up to it yet; Cue tries each minute".into();
     }
+    // Its pull request open (#2013): what it waits for and who acts, so a green one never sits unsaid.
+    if let Some(f) = it.finish.as_ref().filter(|f| it.state == "finishing" && f.step == "review" && f.queue.is_empty() && !f.pr.is_empty()) {
+        let who = if f.you { "; it waits on the user, on GitHub: neither you nor its session waits on Cue for it" } else { "" };
+        let wait = if f.wait.is_empty() { "Cue hasn't read it yet" } else { f.wait.as_str() };
+        return format!(" | its pull request {} is open: {wait}{who}", f.pr);
+    }
     String::new()
 }
 

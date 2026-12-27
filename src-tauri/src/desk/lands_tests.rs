@@ -95,7 +95,12 @@ fn the_leads_block_says_a_pull_request_or_the_merge_queue_and_what_it_means() {
         let c = json!({ "project": { "lands": { "p": { "where": at, "how": key } } } });
         let line = lead_line(&of_in(&c, "p", Place::Repo));
         let (name, help) = help(key);
-        assert!(line.contains(&format!(" · how: {name} ({help}) · check: ")), "{key}: {line}");
+        if key == "pr" {
+            // Plain pull request (#2013): the choice where Cue merges a green one is named with its LANDS: line.
+            assert!(line.contains(&format!(" · how: {name} ({help} A person merges it, never Cue; for Cue to merge each once its checks pass: \"Pull request, merged when checks pass\" (LANDS: how -> pr_auto)) · check: ")), "{key}: {line}");
+        } else {
+            assert!(line.contains(&format!(" · how: {name} ({help}) · check: ")), "{key}: {line}");
+        }
     }
     assert!(lead_line(&of_in(&json!({}), "p", Place::Repo)).contains(" · how: one commit · check: "), "the others as before");
     // The lead's landing skill names every way an item can get onto main, by the key it proposes.
@@ -106,6 +111,16 @@ fn the_leads_block_says_a_pull_request_or_the_merge_queue_and_what_it_means() {
         }
     }
     assert!(skill.contains("LANDS: how -> squash") && skill.contains("merge_queue (GitHub's merge queue"));
+    // Each choice on a line of its own (#2013: one long line hid pr_auto from a lead), pr_auto saying it works with
+    // GitHub's auto-merge off and still runs the steps after landing, and who merges under each.
+    for p in PARTS.iter().filter(|p| p.key == "how") {
+        for c in p.choices {
+            assert!(skill.lines().any(|l| l.starts_with(&format!("- LANDS: how -> {} (", c.key))), "how -> {} on its own line", c.key);
+        }
+    }
+    let auto = skill.lines().find(|l| l.starts_with("- LANDS: how -> pr_auto (")).unwrap();
+    assert!(auto.contains("works with GitHub's auto-merge off") && auto.contains("steps after landing included") && auto.contains("Cue should merge a green pull request"), "{auto}");
+    assert!(skill.contains("Who merges, so no session waits on Cue nor Cue on a session: with pr the user does, with pr_auto GitHub's auto-merge or Cue, with merge_queue GitHub."));
 }
 
 #[test]
