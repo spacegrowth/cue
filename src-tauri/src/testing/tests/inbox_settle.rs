@@ -29,7 +29,7 @@ fn the_leads_inbox_done_line_archives_its_own_message_and_sends_none() {
     let w = World::new();
     let (h, project) = holder(&w);
     let l = new_lead(&w, &project);
-    says(&w, &l, "INBOX: box's disk is nearly full | Nothing starts there till it has room.\nINBOX: Task #77 waits on you | Pick one of its options.");
+    says(&w, &l, "INBOX: box's disk is nearly full | Nothing starts there till it has room. | needs: clear some space on box\nINBOX: Task #77 waits on you | needs: pick one of its options");
     assert_eq!(open(&w).len(), 2, "{:?}", msgs(&w));
     says(&w, &l, "It has room again.\nINBOX DONE: box's disk is nearly full\n- **INBOX DONE:** #77");
     assert!(open(&w).is_empty(), "both archived: {:?}", msgs(&w));
@@ -37,7 +37,7 @@ fn the_leads_inbox_done_line_archives_its_own_message_and_sends_none() {
     assert_eq!(all.len(), 2, "no new note: {all:?}");
     assert!(all.iter().all(|m| m.read_ms.is_some() && !m.auto_archived), "{all:?}");
     // Another session can't settle the lead's.
-    says(&w, &l, "INBOX: Release ready for your yes | Say yes and it ships.");
+    says(&w, &l, "INBOX: Release ready for your yes | needs: say yes and it ships");
     says(&w, &h, "INBOX DONE: Release ready for your yes");
     assert_eq!(open(&w), ["Release ready for your yes"]);
 }
@@ -49,7 +49,7 @@ fn a_message_naming_an_item_goes_once_the_item_is_dropped() {
     let l = new_lead(&w, &project);
     let id = w.hub().desk_add(&project, "feature", "Wider footer", "it's there", None).unwrap().id;
     w.settle();
-    says(&w, &l, &format!("INBOX: Feature #{id} needs your pick | Serif or sans.\nINBOX: Release ready for your yes | Say yes and it ships."));
+    says(&w, &l, &format!("INBOX: Feature #{id} needs your pick | needs: pick serif or sans\nINBOX: Release ready for your yes | needs: say yes and it ships"));
     assert_eq!(open(&w).len(), 2, "{:?}", msgs(&w));
     says(&w, &l, &format!("DROP: #{id} | why: not wanted any more"));
     assert_eq!(open(&w), ["Release ready for your yes"], "only the one about the dropped item goes: {:?}", msgs(&w));

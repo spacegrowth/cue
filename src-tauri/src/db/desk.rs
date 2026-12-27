@@ -73,6 +73,21 @@ pub fn desk_lead_relays() -> Vec<(String, u64, String)> {
     }).unwrap_or_default()
 }
 
+/// What you wrote Desk `project`'s leads (now or before) since `since`, the newest first, as sent (the Desk's summary may
+/// go before your words).
+pub fn desk_lead_yours(project: &str, since: u64) -> Vec<String> {
+    with(|c| {
+        let mut q = c.prepare(
+            "SELECT e.text FROM exchanges e
+             WHERE e.session_id IN (SELECT session_id FROM desk_lead WHERE project = ?1 UNION SELECT session_id FROM desk_lead_past WHERE project = ?1)
+               AND e.role = 'you' AND e.by_cue = 0 AND e.decision = 0 AND e.from_sid = '' AND e.at_ms >= ?2
+             ORDER BY e.at_ms DESC",
+        )?;
+        let rows = q.query_map(params![project, since as i64], |r| r.get::<_, String>(0))?;
+        Ok(rows.flatten().collect())
+    }).unwrap_or_default()
+}
+
 /// Every session Cue has kept, by the name it went by (#1123): (name, session, project). Its own name, else Claude's.
 pub fn session_names() -> Vec<(String, String, String)> {
     with(|c| {

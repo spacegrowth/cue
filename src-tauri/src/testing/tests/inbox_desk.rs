@@ -3,6 +3,7 @@
 //! as any other does (the window lists the pending card), and answering it there answers it on the Desk.
 
 use super::desk::{desk, ends, holder, item, new_lead, sent_to};
+use super::desk_unstick::you_write;
 use crate::db::InboxMsg;
 use crate::hosted::HostedEvent;
 use crate::testing::World;
@@ -27,11 +28,11 @@ fn the_desk_leads_inbox_line_is_a_message_from_it_sent_once() {
     let w = World::new();
     let (_, project) = holder(&w);
     let l = new_lead(&w, &project);
-    let told = says(&w, &l, "Release is built.\nINBOX: Release ready for your yes | Say yes in the Desk chat and it ships.");
+    let told = says(&w, &l, "Release is built.\nINBOX: Release ready for your yes | Say yes in the Desk chat and it ships. | needs: say yes to the release");
     let got = msgs(&w);
     assert_eq!(got.len(), 1, "{got:?}");
     let m = &got[0];
-    assert_eq!((m.title.as_str(), m.body.as_str(), m.session_id.as_str(), m.run_id.as_str()), ("Release ready for your yes", "Say yes in the Desk chat and it ships.", l.as_str(), ""));
+    assert_eq!((m.title.as_str(), m.body.as_str(), m.session_id.as_str(), m.run_id.as_str()), ("Release ready for your yes", "Say yes in the Desk chat and it ships.\n\nNeeds you: say yes to the release", l.as_str(), ""));
     assert!(m.id.starts_with(&format!("desk:{project}:")) && m.read_ms.is_none() && m.done_ms.is_none(), "from the Desk lead, new: {m:?}");
     assert!(!told.contains("INBOX"), "nothing to answer: {told}");
 }
@@ -46,6 +47,7 @@ fn a_message_set_for_when_an_item_is_done_goes_then_and_not_before() {
     w.advance(1000);
     w.hosted_says(&h, HostedEvent::Taken { text: format!("Desk item #{id}: Header stays put") });
     w.settle();
+    you_write(&w, &project, &l, "message me when that's in");
     let told = says(&w, &l, &format!("On it.\nINBOX: when #{id} lands | Header fix is in | Scroll any chat: the header stays at the top.\nINBOX: when #{id} lands"));
     assert!(msgs(&w).is_empty(), "nothing yet: {:?}", msgs(&w));
     assert!(!told.contains("Refused"), "{told}");
@@ -76,6 +78,7 @@ fn a_message_for_an_item_done_already_goes_at_once_and_one_for_no_item_is_refuse
     w.settle();
     w.advance(1000);
     ends(&w, &h, &format!("Done.\nDONE: #{id}"));
+    you_write(&w, &project, &l, "tell me when I can try dark mode");
     let told = says(&w, &l, &format!("INBOX: when #{id} lands | Dark mode is in\nINBOX: when #999 lands | Never"));
     let got = msgs(&w);
     assert_eq!(got.iter().map(|m| (m.title.as_str(), m.body.as_str())).collect::<Vec<_>>(), [("Dark mode is in", "Dark mode. It's ready for your check.")]);

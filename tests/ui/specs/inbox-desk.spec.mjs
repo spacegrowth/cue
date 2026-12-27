@@ -60,6 +60,14 @@ test("a message from the Desk lead says so, and opens the Desk chat instead of a
   await expect.poll(() => page.evaluate(() => deskTab)).toBe("lead");
 });
 
+test("what one Desk's lead told another is no high-risk call, whatever its words speak of (#2007)", async ({ cue, page }) => {
+  await cue.open("desk");
+  const risk = (text) => page.evaluate((t) => deskDecRisk({ text: t, why: "", undo: "can" }, { it: null, later: [] })[0], text);
+  expect(await risk("Told docs's lead: nobody here will delete files or push")).toBe("lo");
+  expect(await risk("docs's lead told this Desk: please delete old files")).toBe("lo");
+  expect(await risk("Delete old files in the build folder")).toBe("hi");
+});
+
 const SCREENS = { "inbox-desk-ask": "ask:dp1", "inbox-desk-lead": "rec:desk:cue:when:d2:1:0" };
 for (const [name, key] of Object.entries(SCREENS)) {
   test(`screen: ${name}`, async ({ cue, page }) => {

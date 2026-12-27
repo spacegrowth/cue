@@ -103,7 +103,7 @@ test("Archive moves a record to the Archive and opens the next one; with nothing
   await expect(rowOf(page, "rec:n1")).toBeVisible();
 });
 
-test("with nothing in it, the Inbox says the four things that land here", async ({ cue, page }) => {
+test("with nothing in it, the Inbox says what lands here, and what doesn't", async ({ cue, page }) => {
   await cue.open("board-empty");
   await expect(tabOf(page)).toHaveText("Inbox");
   await expect(tabOf(page).locator(".inb-n")).toHaveCount(0);
@@ -111,8 +111,8 @@ test("with nothing in it, the Inbox says the four things that land here", async 
   await expect(page.locator(".inb-sect")).toHaveText("INBOX · 0");
   await expect(reader(page).locator(".inb-empty > div")).toHaveText([
     "Nothing new",
-    "Four things land here: a question a session or the Desk lead waits on you for, a permission a session waits on or a loop step that can't be undone, a loop that stopped or left you something to do, and a message you asked a loop, a session or the Desk lead to send you.",
-    "Routine news stays where it is (the Board, the Desk, Loops), and the same thing said again comes as one message.",
+    "Only what's stuck until you act lands here: a question, a permission or a step that can't be undone, a loop that stopped or left you something to do, and what only you can do for a session or a machine.",
+    "Each leaves by itself once it's settled. News stays where it is (the Board, the Desk, Loops), unless you asked to be told: that comes once, and leaves after you've read it.",
   ]);
 });
 

@@ -37,6 +37,7 @@ mod server;
 // How long each message send took, step by step: off unless this Mac turns it on (docs/dev/send-timing.md).
 mod send_timing;
 mod sessions;
+mod screen_locked;
 mod slept;
 mod startup;
 mod uploads;

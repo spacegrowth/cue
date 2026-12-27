@@ -89,6 +89,28 @@ fn sentences(text: &str) -> Vec<&str> {
     out
 }
 
+/// Words that ask for a message itself, with or without a when.
+const MESSAGE: &[&str] = &["message me", "msg me", "inbox me", "notify me", "ping me", "alert me", "send me a message", "send me a note", "send it to my inbox", "in my inbox when"];
+
+/// Whether `text` asks to be told something, whatever it waits for (#2007): "tell me when I can try it", "let me know if
+/// it fails", "message me the result". Not "tell me what to do", which only asks for an answer.
+pub(crate) fn hears(text: &str) -> bool {
+    let lower = text.to_lowercase().replace(['\u{2019}', '\u{2018}'], "'");
+    sentences(without_about(&lower)).into_iter().any(|s| {
+        let s = s.trim_start_matches(|c: char| !c.is_alphanumeric());
+        !ASKED.iter().any(|a| s.starts_with(a)) && ASKS.iter().chain(MESSAGE).any(|ask| {
+            s.match_indices(ask).any(|(at, _)| {
+                let word_start = s[..at].chars().next_back().is_none_or(|c| !c.is_alphanumeric());
+                let clause = s[..at].rsplit([',', ':']).next().unwrap_or("");
+                let after = &s[at + ask.len()..];
+                let soon = after.split_whitespace().take(5).collect::<Vec<_>>().join(" ");
+                let when = ["when", "once", "as soon as", "after", "if", "every", "each", "whenever"].iter().any(|w| word_at(&soon, w).is_some());
+                word_start && !NOT.iter().any(|n| clause.contains(n)) && (when || ask.ends_with(" when") || MESSAGE.contains(ask))
+            })
+        })
+    })
+}
+
 /// Whether sentence `s` (lower case) asks to be told once work is done.
 fn is_request(s: &str) -> bool {
     let s = s.trim_start_matches(|c: char| !c.is_alphanumeric());
@@ -139,6 +161,16 @@ mod tests {
 
     fn ids(text: &str) -> Option<Vec<&'static str>> {
         asked(text).map(|v| v.into_iter().map(|s| &*Box::leak(s.into_boxed_str())).collect())
+    }
+
+    #[test]
+    fn asking_to_be_told_whatever_it_waits_for() {
+        for yes in ["tell me when I can try my mail", "Let me know if it fails", "Message me the result", "ok. tell me every time a release is out", "I'm not sure, but tell me once it's installed"] {
+            assert!(hears(yes), "{yes}");
+        }
+        for no in ["can you tell me what to click?", "don't tell me when it lands", "did you tell me when it landed?", "tell me the plan", "the footer looks off"] {
+            assert!(!hears(no), "{no}");
+        }
     }
 
     #[test]

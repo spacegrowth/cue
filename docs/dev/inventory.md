@@ -19,8 +19,8 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock declarations (static or field) | 168 |
 | Lock acquisitions | 411 |
 | Lock-graph edges | 84 |
-| Spawn sites | 115 |
-| External calls: fs / db / process / notify / login / socket | 789 / 570 / 91 / 4 / 1 / 5 |
+| Spawn sites | 117 |
+| External calls: fs / db / process / notify / login / socket | 789 / 589 / 91 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -618,6 +618,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `server/mod.rs::handle` | tokio::spawn | 1 |
 | `server/mod.rs::serve` | tokio::spawn | 1 |
 | `startup/mod.rs::setup` | async_runtime::spawn | 1 |
+| `startup/tickers.rs::inbox_screen` | async_runtime::spawn | 1 |
+| `startup/tickers.rs::inbox_screen` | async_runtime::spawn_blocking | 1 |
 | `startup/tickers.rs::inbox_sweep` | async_runtime::spawn | 1 |
 | `startup/tickers.rs::inbox_sweep` | async_runtime::spawn_blocking | 1 |
 | `startup/tickers.rs::install_line` | async_runtime::spawn | 1 |
@@ -1341,7 +1343,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::save` | write | 1 |
 | `voice/talk.rs::set` | write | 1 |
 
-### db (570)
+### db (589)
 
 | In | Call | Times |
 |---|---|---|
@@ -1372,6 +1374,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `db/desk.rs::desk_kept` | db::with | 1 |
 | `db/desk.rs::desk_lead_before` | db::with | 2 |
 | `db/desk.rs::desk_lead_relays` | db::with | 1 |
+| `db/desk.rs::desk_lead_yours` | db::with | 1 |
 | `db/desk.rs::desk_load` | db::desk_prune | 1 |
 | `db/desk.rs::desk_load` | db::with | 4 |
 | `db/desk.rs::desk_members` | db::with | 1 |
@@ -1432,18 +1435,28 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `db/inbox.rs::inbox_put` | db::inbox_change | 1 |
 | `db/inbox.rs::inbox_restore` | db::inbox_change | 1 |
 | `db/inbox.rs::inbox_sweep` | db::inbox_change | 1 |
-| `db/inbox.rs::inbox_sweep` | db::inbox_waits_on_you | 2 |
+| `db/inbox.rs::inbox_sweep` | db::over | 2 |
 | `db/inbox.rs::inbox_sweep` | db::with | 1 |
+| `db/inbox.rs::inbox_waits_on_you` | db::inbox_asks | 1 |
+| `db/inbox.rs::over` | db::inbox_waits_on_you | 1 |
 | `db/inbox_fold.rs::fold_key` | db::item_named | 1 |
 | `db/inbox_fold.rs::inbox_put_folding` | db::fold_key | 2 |
 | `db/inbox_fold.rs::inbox_put_folding` | db::inbox_change | 3 |
-| `db/inbox_fold.rs::inbox_put_folding` | db::inbox_waits_on_you | 2 |
 | `db/inbox_fold.rs::inbox_put_folding` | db::open_msgs | 1 |
+| `db/inbox_fold.rs::inbox_put_folding` | db::takes_place | 1 |
 | `db/inbox_fold.rs::inbox_settle` | db::inbox_settle_where | 1 |
+| `db/inbox_fold.rs::inbox_settle_needs` | db::fold_key | 1 |
+| `db/inbox_fold.rs::inbox_settle_needs` | db::inbox_asks | 1 |
+| `db/inbox_fold.rs::inbox_settle_needs` | db::inbox_mark | 1 |
+| `db/inbox_fold.rs::inbox_settle_needs` | db::open_msgs | 1 |
+| `db/inbox_fold.rs::inbox_settle_screen` | db::inbox_asks | 1 |
+| `db/inbox_fold.rs::inbox_settle_screen` | db::inbox_mark | 1 |
+| `db/inbox_fold.rs::inbox_settle_screen` | db::open_msgs | 1 |
 | `db/inbox_fold.rs::inbox_settle_where` | db::fold_key | 1 |
 | `db/inbox_fold.rs::inbox_settle_where` | db::inbox_change | 1 |
 | `db/inbox_fold.rs::inbox_settle_where` | db::open_msgs | 1 |
 | `db/inbox_fold.rs::open_msgs` | db::with | 1 |
+| `db/inbox_fold.rs::takes_place` | db::inbox_asks | 2 |
 | `db/insights.rs::auto_compacts` | db::with | 1 |
 | `db/insights.rs::insight_counts` | db::with | 1 |
 | `db/insights.rs::insight_event` | db::with | 1 |
@@ -1622,6 +1635,10 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/lead/handoff.rs::Hub::desk_hand_on_now` | db::handoff_continued | 1 |
 | `desk/hub/lead/inbox.rs::Hub::desk_inbox_closed` | db::inbox_settle | 1 |
 | `desk/hub/lead/inbox.rs::Hub::desk_inbox_closed` | db::inbox_settle_where | 1 |
+| `desk/hub/lead/inbox.rs::Hub::desk_inbox_ready` | db::inbox_settle_needs | 1 |
+| `desk/hub/lead/inbox_rule.rs::Hub::inbox_heard` | db::desk_lead_yours | 1 |
+| `desk/hub/lead/inbox_rule.rs::waiting` | db::inbox_waits_on_you | 1 |
+| `desk/hub/lead/risk_inbox.rs::Hub::desk_inbox_replied` | db::inbox_asks | 1 |
 | `desk/hub/lead/risk_inbox.rs::Hub::desk_risk_inbox` | db::inbox_get | 1 |
 | `desk/hub/lead/run.rs::Hub::desk_lead_candidate` | db::ended_session | 1 |
 | `desk/hub/theirs/theirs.rs::Hub::theirs` | db::ended_session | 1 |
@@ -1653,6 +1670,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/inbox.rs::Hub::inbox_done_said` | db::fold_key | 1 |
 | `hub/inbox.rs::Hub::inbox_done_said` | db::inbox_settle | 1 |
 | `hub/inbox.rs::Hub::inbox_list` | db::inbox_list | 1 |
+| `hub/inbox.rs::Hub::inbox_mark` | db::inbox_get | 1 |
 | `hub/inbox.rs::Hub::inbox_mark` | db::inbox_mark | 1 |
 | `hub/inbox.rs::Hub::inbox_restore` | db::inbox_restore | 1 |
 | `hub/inbox.rs::Hub::inbox_run_ended` | db::inbox_change | 1 |
@@ -1661,7 +1679,10 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/inbox.rs::Hub::inbox_said` | db::inbox_put_folding | 1 |
 | `hub/inbox.rs::Hub::inbox_said` | db::runs | 1 |
 | `hub/inbox.rs::Hub::inbox_sweep` | db::inbox_sweep | 1 |
+| `hub/inbox.rs::Hub::inbox_sweep` | db::open_msgs | 1 |
 | `hub/inbox.rs::loop_name` | db::loops | 1 |
+| `hub/inbox_screen.rs::Hub::inbox_screen_is` | db::inbox_settle_screen | 1 |
+| `hub/inbox_screen.rs::Hub::inbox_screen_tick` | db::open_msgs | 1 |
 | `hub/live_writes.rs::LiveWrites::write` | db::delete_session | 1 |
 | `hub/live_writes.rs::LiveWrites::write` | db::park | 1 |
 | `hub/live_writes.rs::LiveWrites::write` | db::save_ended | 1 |

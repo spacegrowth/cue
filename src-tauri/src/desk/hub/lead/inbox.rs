@@ -15,15 +15,21 @@ use crate::hub::{Hub, Store};
 const PER_ITEM: usize = 3;
 
 /// Lead `lsid` of Desk `project` wrote `text`: each `INBOX: when #<id> …` line in it kept on its item, once from a
-/// turn read again. What the lead is told of one Cue couldn't keep (no such item, another Desk's, too many); one kept
+/// turn read again. What the lead is told of one Cue couldn't keep (no such item, another Desk's, too many), and of
+/// each `INBOX:` line of the turn that was only news (hub/inbox.rs `inbox_judged`, read just before); one kept or sent
 /// isn't answered. An item done already sends it at once (`desk_inbox_check` after the change is saved).
 pub(crate) fn when_said(st: &mut Store, project: &str, lsid: &str, text: &str, now: u64, fx: &mut Effects) -> Vec<String> {
     if !text.contains("INBOX:") {
         return vec![];
     }
-    let mut answers = vec![];
+    let refused = st.desk.run.inbox_refused.remove(lsid).unwrap_or_default();
+    let mut answers: Vec<String> = refused.iter().map(|r| r.2.clone()).collect();
+    let yours = crate::desk::hub::stall::unstick::yours_answered(st, lsid).unwrap_or_default();
     for s in inbox_lines(text) {
         let Some(id) = when_item(&s.title) else { continue };
+        if refused.iter().any(|(t, b, _)| *t == s.title && *b == s.body) {
+            continue;
+        }
         let id = st.desk.canon(&id);
         // What follows the "when" part: its title, then its message.
         let (title, body) = s.body.split_once('|').unwrap_or((&s.body, ""));
@@ -39,7 +45,8 @@ pub(crate) fn when_said(st: &mut Store, project: &str, lsid: &str, text: &str, n
             answers.push(format!("Refused: INBOX: when #{id}: #{id} has {PER_ITEM} messages waiting on it already."));
             continue;
         }
-        it.inbox_when.push(InboxWhen { title, body, lead_sid: lsid.to_string(), at_ms: now, ..Default::default() });
+        let words = if s.asked.is_empty() { yours.clone() } else { s.asked };
+        it.inbox_when.push(InboxWhen { title, body, lead_sid: lsid.to_string(), at_ms: now, words, ..Default::default() });
         fx.items.push(id);
     }
     answers
@@ -72,7 +79,8 @@ fn once_each(mut ws: Vec<InboxWhen>) -> Vec<InboxWhen> {
 
 /// The messages waiting on items `ids` that are done now, taken off them: the Inbox messages to send, the items
 /// changed (to save), and the decisions that set them from your words (#1761), no longer undoable.
-pub(crate) fn due(st: &mut Store, ids: &[String], now: u64) -> (Vec<InboxMsg>, Vec<String>, Vec<String>) {
+/// One the lead sent already for the same words or by the same title (#2007), found in `kept`, isn't sent again.
+pub(crate) fn due(st: &mut Store, ids: &[String], kept: &[InboxMsg], now: u64) -> (Vec<InboxMsg>, Vec<String>, Vec<String>) {
     let (mut out, mut changed, mut said) = (vec![], vec![], vec![]);
     for it in st.desk.items.iter_mut().filter(|it| ids.contains(&it.id) && !it.inbox_when.is_empty() && is_done(it)) {
         let (title, body) = done_words(it);
@@ -80,8 +88,11 @@ pub(crate) fn due(st: &mut Store, ids: &[String], now: u64) -> (Vec<InboxMsg>, V
         said.extend(all.iter().map(|w| w.decision.clone()).filter(|d| !d.is_empty()));
         for (n, w) in once_each(all).into_iter().enumerate() {
             let (t, b) = if w.title.is_empty() { (title.clone(), body.clone()) } else if w.body.is_empty() { (w.title, body.clone()) } else { (w.title, w.body) };
+            if kept.iter().any(|m| told_already(m, &it.project, &t, &w.words, w.at_ms)) {
+                continue;
+            }
             let id = format!("desk:{}:when:{}:{now}:{n}", it.project, it.id);
-            out.push(InboxMsg { id, kind: "msg".into(), session_id: w.lead_sid, title: t, body: b, at_ms: now, ..Default::default() });
+            out.push(InboxMsg { id, kind: "msg".into(), session_id: w.lead_sid, title: t, body: b, at_ms: now, told: true, ..Default::default() });
         }
         changed.push(it.id.clone());
     }
@@ -95,6 +106,16 @@ pub(crate) fn due(st: &mut Store, ids: &[String], now: u64) -> (Vec<InboxMsg>, V
     (out, changed, said)
 }
 
+/// Whether message `m` is the news a notice set at `since` would tell: Desk `project`'s lead sent it since, titled the
+/// same, or for the same words of yours (`words`).
+fn told_already(m: &InboxMsg, project: &str, title: &str, words: &str, since: u64) -> bool {
+    let plain = |t: &str| format!(" {} ", crate::desk::unpark_said::words(t).join(" "));
+    m.told
+        && m.at_ms >= since
+        && m.id.strip_prefix("desk:").and_then(|r| r.strip_prefix(project)).is_some_and(|r| r.starts_with(':'))
+        && (m.title.eq_ignore_ascii_case(title) || (!m.asked.is_empty() && plain(words).contains(&plain(&m.asked))))
+}
+
 impl Hub {
     /// Items `ids` just changed: a message its lead set to wait on one (`when_said`) goes to your Inbox now if it's
     /// done, and the item is saved without it. Calls `calls` just changed: the lead's high-risk ones to your Inbox, or
@@ -102,12 +123,14 @@ impl Hub {
     pub(crate) fn desk_inbox_check(&self, ids: &[String], calls: &[String]) {
         self.desk_risk_inbox(calls);
         self.desk_inbox_closed(ids, &[]);
+        self.desk_inbox_ready(ids);
         let waits = self.read(|st| ids.iter().any(|id| st.desk.item(id).is_some_and(|it| !it.inbox_when.is_empty())));
         if !waits {
             return;
         }
         let now = crate::clock::now_ms();
-        let (msgs, changed, decisions) = self.write(|st| due(st, ids, now));
+        let kept = self.inbox_list();
+        let (msgs, changed, decisions) = self.write(|st| due(st, ids, &kept, now));
         if !changed.is_empty() {
             self.desk_done(Effects { items: changed, decisions, ..Default::default() });
         }
@@ -125,6 +148,21 @@ pub(crate) fn closed_keys(st: &Store, ids: &[String]) -> Vec<(String, String)> {
 }
 
 impl Hub {
+    /// Items `ids` just changed: of those with you to check, the Desk lead's messages about what only you could do for
+    /// one, sent before it got there, have nothing left to hold up, and are archived (#2007). A question stays till
+    /// you answer it or the item is closed.
+    fn desk_inbox_ready(&self, ids: &[String]) {
+        let now = crate::clock::now_ms();
+        // Not stamped yet (the window's state isn't built since): it got there just now.
+        let since = |it: &DeskItem| it.steps.get(crate::desk::hub::core::steps::TO_CHECK).copied().filter(|t| *t > 0).unwrap_or(now);
+        let ready: Vec<((String, String), u64)> = self.read(|st| {
+            ids.iter().filter_map(|id| st.desk.item(id)).filter(|it| it.state == "to_check").map(|it| ((format!("desk:{}", it.project), format!("#{}", it.id)), since(it))).collect()
+        });
+        if !crate::db::inbox_settle_needs(&ready, now).is_empty() {
+            self.inbox_changed();
+        }
+    }
+
     /// Items `ids` just changed, and `dropped` were dropped (off the list): the Desk lead's messages still in your Inbox
     /// about one now closed are archived (#1855), all but the one saying it's done (`due`), which is news of its own.
     pub(crate) fn desk_inbox_closed(&self, ids: &[String], dropped: &[String]) {

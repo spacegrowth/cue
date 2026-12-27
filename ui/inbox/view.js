@@ -156,7 +156,7 @@ function inbDecHtml(row, fresh) {
     <div class="inb-rf">${inbFootHtml(row, fresh, "Answering opens the next one")}</div>`;
 }
 /** Nothing new, and nothing open. */
-const inbEmptyHtml = () => `<div class="inb-empty"><div class="inb-e1">Nothing new</div><div class="inb-meta">Four things land here: a question a session or the Desk lead waits on you for, a permission a session waits on or a loop step that can't be undone, a loop that stopped or left you something to do, and a message you asked a loop, a session or the Desk lead to send you.</div><div class="inb-meta">Routine news stays where it is (the Board, the Desk, Loops), and the same thing said again comes as one message.</div></div>`;
+const inbEmptyHtml = () => `<div class="inb-empty"><div class="inb-e1">Nothing new</div><div class="inb-meta">Only what's stuck until you act lands here: a question, a permission or a step that can't be undone, a loop that stopped or left you something to do, and what only you can do for a session or a machine.</div><div class="inb-meta">Each leaves by itself once it's settled. News stays where it is (the Board, the Desk, Loops), unless you asked to be told: that comes once, and leaves after you've read it.</div></div>`;
 
 /** The list's head: INBOX and its count with Clear all, or (the Archive open) ARCHIVE and its count with ‹ Inbox. */
 function inbListHeadHtml(fresh, earlier) {
@@ -171,8 +171,8 @@ function inboxView() {
   inbSettle(fresh, earlier);
   const open = [...fresh, ...earlier].find((x) => x.key === inbSel) || null;
   const unread = fresh.filter((x) => x.unread).length;
-  // Nothing open with messages in the list: say so, and how many are unread; the four things that land here only when it's empty.
-  const pickHtml = `<div class="inb-empty"><div class="inb-e1">${unread ? `${esc(String(unread))} unread` : "Nothing unread"}</div><div class="inb-meta">Pick one on the left to read it. Archive puts it away; one left three days archives itself, unless it's a question still waiting on you.</div></div>`;
+  // Nothing open with messages in the list: say so, and how many are unread; what lands here only when it's empty.
+  const pickHtml = `<div class="inb-empty"><div class="inb-e1">${unread ? `${esc(String(unread))} unread` : "Nothing unread"}</div><div class="inb-meta">Pick one on the left to read it. Archive puts it away; what's settled leaves by itself.</div></div>`;
   const archHtml = `<div class="inb-empty"><div class="inb-e1">Archive</div><div class="inb-meta">What you archived, and what archived itself after three days. Pick one to read it; Restore brings it back into the Inbox.</div></div>`;
   const readerHtml = !open ? (inbArchiveOn ? archHtml : fresh.length ? pickHtml : inbEmptyHtml())
     : open.kind === "q" ? inbQHtml(open, fresh)

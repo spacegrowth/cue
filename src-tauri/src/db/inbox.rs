@@ -5,6 +5,7 @@
 //! folds into the newer one (inbox_fold.rs, #1674): put away and listed nowhere, its title kept on the newer one.
 
 use super::with;
+use crate::model::asks_you;
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
@@ -28,6 +29,8 @@ pub const ARCHIVE_SHOWN: usize = 500;
 /// The start of the id of Cue's own message about a machine (#1855, desk/hub/landing/machine_inbox.rs): one per
 /// machine, archived by Cue once what it says clears, never by itself after three days.
 pub const MACHINE_MSG: &str = "cue:machine:";
+/// How long a message you asked to be told (`told`) stays once you've read it: long enough to finish with it (#2007).
+pub const TOLD_READ_MS: u64 = 5 * 60 * 1000;
 
 /// One message in the Inbox (the inbox table).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -60,6 +63,16 @@ pub struct InboxMsg {
     pub earlier: Vec<InboxEarlier>,
     /// The newer message this one was folded into: put away, and off the list and the Archive. "" for most.
     pub folded_into: String,
+    /// What only you can do before the work goes on, as its sender said it (`| needs: …`, #2007): it stays till that's
+    /// settled. "" for a question (its words ask) and for news.
+    pub needs: String,
+    /// News you asked to be told: it stays till you've read it, then goes by itself (`TOLD_READ_MS`).
+    pub told: bool,
+    /// Your words that asked for it, as its sender quoted them ("" when it answered them in the same turn).
+    pub asked: String,
+    /// The locked screen it waits on, "screen:<machine>" ("here" for this Mac), so two messages about one screen are
+    /// one (inbox_fold.rs). "" for most.
+    pub about: String,
 }
 
 /// A message folded into a newer one, as that one keeps it: its title, its words and when it came.
@@ -142,32 +155,45 @@ pub fn inbox_list(now: u64) -> Vec<InboxMsg> {
     .collect()
 }
 
-/// A message that's a question still waiting on you: one from the Desk lead (`desk:` ids) that asks something (a line
-/// or sentence of it ends in "?"), not yet put away. The window puts it away once you answer the lead (inbox/questions.js
-/// `inbLeadAsks`, the same rule). It never archives itself, nor with Clear all.
-pub fn inbox_waits_on_you(m: &InboxMsg) -> bool {
-    let text = format!("{}\n{}", m.title, m.body);
-    let asks = text.match_indices('?').any(|(i, _)| text[i + 1..].chars().next().map_or(true, char::is_whitespace));
-    m.done_ms.is_none() && m.kind == "msg" && m.id.starts_with("desk:") && asks
+/// A message that's a question of the Desk lead's (`desk:` ids), not yet put away. It goes once you answer the lead
+/// (inbox/questions.js `inbLeadAsks`, the same rule).
+pub fn inbox_asks(m: &InboxMsg) -> bool {
+    m.done_ms.is_none() && m.kind == "msg" && m.id.starts_with("desk:") && asks_you(&format!("{}\n{}", m.title, m.body))
 }
 
-/// Every message left in the Inbox three days (since it came, or since you restored it) archived by itself at `now`,
-/// but a question still waiting on you and Cue's own message about a machine (it goes once the machine's fixed). The
-/// ids it moved.
+/// A message work still waits on: a question of the Desk lead's, or one that says what only you can do (`needs`), not
+/// yet put away. It never archives itself, nor with Clear all.
+pub fn inbox_waits_on_you(m: &InboxMsg) -> bool {
+    inbox_asks(m) || (m.done_ms.is_none() && !m.needs.is_empty())
+}
+
+/// Whether message `m` has had its time at `now`: one you asked to be told, a while after you read it (never before);
+/// any other, three days after it came or you restored it, but one work still waits on and Cue's own message about a
+/// machine (it goes once the machine's fixed).
+fn over(m: &InboxMsg, now: u64) -> bool {
+    if m.done_ms.is_some() || inbox_waits_on_you(m) || m.id.starts_with(MACHINE_MSG) {
+        return false;
+    }
+    let since = m.restored_ms.unwrap_or(0);
+    if m.told && since == 0 {
+        return m.read_ms.is_some_and(|r| r + TOLD_READ_MS <= now);
+    }
+    since.max(m.at_ms) < now.saturating_sub(INBOX_ARCHIVE_MS)
+}
+
+/// Every message in the Inbox whose time is up (`over`) archived by itself at `now`. The ids it moved.
 pub fn inbox_sweep(now: u64) -> Vec<String> {
-    let before = now.saturating_sub(INBOX_ARCHIVE_MS);
     let old = with(|c| {
-        let mut q = c.prepare("SELECT data FROM inbox WHERE done_ms IS NULL AND at_ms < ?1")?;
-        let rows = q.query_map(params![before as i64], |r| r.get::<_, String>(0))?;
+        let mut q = c.prepare("SELECT data FROM inbox WHERE done_ms IS NULL")?;
+        let rows = q.query_map([], |r| r.get::<_, String>(0))?;
         rows.collect::<rusqlite::Result<Vec<_>>>()
     })
     .unwrap_or_default();
-    let due = |m: &InboxMsg| m.done_ms.is_none() && m.restored_ms.unwrap_or(m.at_ms).max(m.at_ms) < before && !inbox_waits_on_you(m) && !m.id.starts_with(MACHINE_MSG);
-    let ids: Vec<String> = old.iter().filter_map(|d| serde_json::from_str::<InboxMsg>(d).ok()).filter(|m| due(m)).map(|m| m.id).collect();
+    let ids: Vec<String> = old.iter().filter_map(|d| serde_json::from_str::<InboxMsg>(d).ok()).filter(|m| over(m, now)).map(|m| m.id).collect();
     ids.into_iter()
         .filter(|id| {
             inbox_change(id, |was| {
-                let mut m = was.filter(|m| due(m))?;
+                let mut m = was.filter(|m| over(m, now))?;
                 (m.done_ms, m.auto_archived) = (Some(now), true);
                 Some(m)
             })
@@ -175,7 +201,7 @@ pub fn inbox_sweep(now: u64) -> Vec<String> {
         .collect()
 }
 
-/// Every message in the Inbox archived at `now` (Clear all), but a question still waiting on you. How many moved.
+/// Every message in the Inbox archived at `now` (Clear all), but what work still waits on. How many moved.
 pub fn inbox_clear(now: u64) -> usize {
     let ids = with(|c| {
         let mut q = c.prepare("SELECT id FROM inbox WHERE done_ms IS NULL")?;
@@ -306,6 +332,40 @@ mod tests {
         assert!(inbox_sweep(now + 4 * day).contains(&"old".to_string()));
         // The question answered (the window archives it): archived like any other, and restorable.
         assert!(inbox_mark("desk:p:1:0", true, true, now) && inbox_restore("desk:p:1:0", now));
+        leave(&dir);
+    }
+
+    #[test]
+    fn what_you_asked_to_be_told_goes_once_read_and_what_work_waits_on_stays() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = home("told");
+        let day = 24 * 3600 * 1000;
+        let now = 100 * day;
+        let old = now - 9 * day;
+        assert!(inbox_put(&InboxMsg { told: true, ..msg("desk:p:1:0", old) }) && inbox_put(&InboxMsg { needs: "unlock this Mac".into(), ..msg("desk:p:2:0", old) }));
+        assert!(inbox_sweep(now).is_empty(), "news you asked for waits till you read it");
+        assert!(inbox_mark("desk:p:1:0", true, false, now) && inbox_mark("desk:p:2:0", true, false, now));
+        assert!(inbox_sweep(now + TOLD_READ_MS - 1).is_empty(), "still being read");
+        assert_eq!(inbox_sweep(now + TOLD_READ_MS), ["desk:p:1:0"], "read: it goes, what work waits on stays");
+        assert_eq!(inbox_clear(now + day), 0, "nor with Clear all");
+        assert!(inbox_restore("desk:p:1:0", now + day) && inbox_sweep(now + 2 * day).is_empty(), "brought back: three days again");
+        leave(&dir);
+    }
+
+    #[test]
+    fn a_message_kept_before_the_rule_leaves_only_as_it_did() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = home("before-rule");
+        let day = 24 * 3600 * 1000;
+        let now = 100 * day;
+        // As #1944's Cue wrote them, read and unread: none of the new fields.
+        for (id, read) in [("desk:p:when:7:1:0", "null"), ("desk:p:decision:k1", "8640000000"), ("desk:p:2:0", "8640000000")] {
+            let m: InboxMsg = serde_json::from_str(&format!(r#"{{"id":"{id}","kind":"msg","title":"Header is in","at_ms":{},"read_ms":{read}}}"#, now - day)).unwrap();
+            assert!(!m.told && m.needs.is_empty() && inbox_put(&m));
+        }
+        assert!(inbox_sweep(now).is_empty());
+        assert_eq!(inbox_list(now).iter().filter(|m| m.done_ms.is_none()).count(), 3);
+        assert_eq!(inbox_sweep(now + 3 * day).len(), 3, "after its three days, as before");
         leave(&dir);
     }
 

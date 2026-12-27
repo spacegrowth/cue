@@ -172,4 +172,13 @@ pub struct DeskRun {
     /// You asked a lead to tell you when it lands without naming an item it could be (#1761): lead → (when, your
     /// words). Its reply's item settles which (desk/hub/lead/notify.rs `reply_said`). Not saved.
     pub notify_wait: HashMap<String, (u64, String)>,
+    /// A lead's `INBOX:` lines that weren't sent this turn, and why (#2007, desk/hub/lead/inbox_rule.rs): lead → (the
+    /// line's title and body, why). Told to it with its other lines' answers. Not saved.
+    pub inbox_refused: HashMap<String, Vec<(String, String, String)>>,
+    /// The leads' messages in your Inbox that work still waits on: (Desk, title), for each lead's block. Not saved:
+    /// read again with every change of the Inbox.
+    pub inbox_open: Vec<(String, String)>,
+    /// Since when (ms) this Mac's screen has been open while a message waits on it (hub/inbox_screen.rs); 0: it's
+    /// locked, or none does. Not saved.
+    pub screen_open: u64,
 }

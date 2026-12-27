@@ -1,11 +1,12 @@
 //! Repeats folded into one (#1674). A message that says again what one still in the Inbox says (the same sender
 //! about the same thing) takes its place: the new one comes in unread, carrying the earlier ones' titles
 //! (`InboxMsg::earlier`), and each earlier one is put away (`folded_into`), off the list and off the Archive.
-//! The same sender: one Desk's lead, or one session. The same thing: the Desk lead's high-risk calls (all of one
-//! Desk's), the item a message names in its title ("#12", or the item a `when #12` message waited on), else the same
-//! title. A loop's run has one message already, and an answer you gave never folds.
+//! The same sender: one Desk's lead, or one session. The same thing: one high-risk call that asks you, the item a
+//! message names in its title ("#12", or the item a `when #12` message waited on), else the same title. The same
+//! locked screen is one thing whoever says it and however (`InboxMsg::about`, #2007). A loop's run has one message
+//! already, and an answer you gave never folds.
 
-use super::inbox::{inbox_change, inbox_waits_on_you, InboxEarlier, InboxMsg};
+use super::inbox::{inbox_asks, inbox_change, InboxEarlier, InboxMsg};
 use super::with;
 
 /// The most earlier titles one message carries: the oldest drop off.
@@ -26,7 +27,7 @@ pub fn fold_key(m: &InboxMsg) -> Option<(String, String)> {
         None => (format!("msg:{}", m.session_id), ""),
     };
     let topic = if rest.starts_with("decision:") {
-        "decision".to_string()
+        rest.to_string()
     } else if let Some(n) = rest.strip_prefix("when:").and_then(|r| r.split(':').next()).filter(|n| !n.is_empty()) {
         format!("#{n}")
     } else if let Some(n) = item_named(&m.title) {
@@ -45,13 +46,19 @@ fn item_named(title: &str) -> Option<String> {
     })
 }
 
-/// Message `m` kept at `now`, folding into it every message still in the Inbox that says the same (`fold_key`): a
-/// question still waiting on you folds only into another question. Whether `m` was kept.
+/// Whether message `m` may take the place of `o`, still in the Inbox: a question gives way only to another question,
+/// and what only you can do only to a question or to what only you can do now. News never hides either.
+fn takes_place(m: &InboxMsg, o: &InboxMsg) -> bool {
+    inbox_asks(m) || (!inbox_asks(o) && (!m.needs.is_empty() || o.needs.is_empty()))
+}
+
+/// Message `m` kept at `now`, folding into it every message still in the Inbox that says the same (`fold_key`, or the
+/// same locked screen) and may give way to it (`takes_place`). Whether `m` was kept.
 pub fn inbox_put_folding(m: &InboxMsg, now: u64) -> bool {
     let Some(key) = fold_key(m) else { return inbox_change(&m.id, |_| Some(m.clone())) };
     let mut m = m.clone();
-    let asks = inbox_waits_on_you(&m);
-    let repeats: Vec<InboxMsg> = open_msgs().into_iter().filter(|o| o.id != m.id && fold_key(o).as_ref() == Some(&key) && (asks || !inbox_waits_on_you(o))).collect();
+    let same = |o: &InboxMsg| fold_key(o).as_ref() == Some(&key) || (!m.about.is_empty() && o.about == m.about);
+    let repeats: Vec<InboxMsg> = open_msgs().into_iter().filter(|o| o.id != m.id && same(o) && takes_place(&m, o)).collect();
     for o in &repeats {
         m.earlier.extend(o.earlier.iter().cloned());
         m.earlier.push(InboxEarlier { title: o.title.clone(), body: o.body.clone(), at_ms: o.at_ms });
@@ -99,8 +106,24 @@ pub fn inbox_settle_where(about: impl Fn(&(String, String)) -> bool, keep: impl 
         .collect()
 }
 
+/// Every message still in the Inbox that says what only you can do about one of `ready` (`fold_key`, and when that got
+/// where nothing waits on you, #2007), sent before then, archived at `now`. One that also asks you something stays. The
+/// ids it moved.
+pub fn inbox_settle_needs(ready: &[((String, String), u64)], now: u64) -> Vec<String> {
+    let over = |m: &InboxMsg| !m.needs.is_empty() && !inbox_asks(m) && fold_key(m).is_some_and(|k| ready.iter().any(|(r, since)| *r == k && m.at_ms < *since));
+    let ids: Vec<String> = open_msgs().into_iter().filter(|m| over(m)).map(|m| m.id).collect();
+    ids.into_iter().filter(|id| super::inbox::inbox_mark(id, true, true, now)).collect()
+}
+
+/// Every message waiting on the locked screen `about` ("screen:<machine>") archived at `now`: it's unlocked (#2007).
+/// One that also asks you something stays. The ids it moved.
+pub fn inbox_settle_screen(about: &str, came_before: u64, now: u64) -> Vec<String> {
+    let ids: Vec<String> = open_msgs().into_iter().filter(|m| m.about == about && m.at_ms <= came_before && !inbox_asks(m)).map(|m| m.id).collect();
+    ids.into_iter().filter(|id| super::inbox::inbox_mark(id, true, true, now)).collect()
+}
+
 /// Every message still in the Inbox (not archived), as kept.
-fn open_msgs() -> Vec<InboxMsg> {
+pub fn open_msgs() -> Vec<InboxMsg> {
     with(|c| {
         let mut q = c.prepare("SELECT data FROM inbox WHERE done_ms IS NULL")?;
         let rows = q.query_map([], |r| r.get::<_, String>(0))?;
@@ -122,7 +145,7 @@ mod tests {
 
     #[test]
     fn what_a_message_is_about() {
-        assert_eq!(fold_key(&lead("desk:cue:decision:k1", "High risk: Push it", 1)), Some(("desk:cue".into(), "decision".into())));
+        assert_eq!(fold_key(&lead("desk:cue:decision:k1", "High risk: Push it", 1)), Some(("desk:cue".into(), "decision:k1".into())), "each call its own: one that asks never hides another");
         assert_eq!(fold_key(&lead("desk:cue:when:1561:9:0", "Feature is done", 1)), Some(("desk:cue".into(), "#1561".into())));
         assert_eq!(fold_key(&lead("desk:cue:123:0", "Task #1670 waits on you", 1)), Some(("desk:cue".into(), "#1670".into())));
         assert_eq!(fold_key(&lead("desk:cue:123:0", "The iMac is offline ", 1)), Some(("desk:cue".into(), "title:the imac is offline".into())));
@@ -157,6 +180,20 @@ mod tests {
         assert!(inbox_put_folding(&InboxMsg { body: "Done.".into(), ..lead("desk:cue:7:0", "Release 0.2, yes?", 70) }, 70));
         let q = inbox_list(80).into_iter().filter(|m| m.title.starts_with("Release")).map(|m| m.id).collect::<Vec<_>>();
         assert_eq!(q, ["desk:cue:7:0"], "the same question asked again is one");
+        // Of what only you can do: news never takes its place, nor does it take a question's; a newer need does.
+        let needs = |id: &str, title: &str, at: u64| InboxMsg { needs: "sign in".into(), ..lead(id, title, at) };
+        assert!(inbox_put_folding(&needs("desk:cue:a1:0", "#30 needs you", 90), 90) && inbox_put_folding(&lead("desk:cue:when:30:91:0", "#30 is done", 91), 91));
+        assert!(inbox_get("desk:cue:a1:0").unwrap().done_ms.is_none(), "news hides nothing that waits");
+        assert!(inbox_put_folding(&needs("desk:cue:a2:0", "#30 still needs you", 92), 92));
+        assert_eq!(inbox_get("desk:cue:a1:0").unwrap().folded_into, "desk:cue:a2:0");
+        assert!(inbox_put_folding(&lead("desk:cue:a3:0", "#31 serif or sans?", 93), 93) && inbox_put_folding(&needs("desk:cue:a4:0", "#31 needs you", 94), 94));
+        assert!(inbox_get("desk:cue:a3:0").unwrap().done_ms.is_none(), "the question still shows");
+        // One locked screen is one message, whatever its title and whichever Desk says it.
+        let screen = |id: &str, title: &str, at: u64| InboxMsg { about: "screen:here".into(), ..needs(id, title, at) };
+        assert!(inbox_put_folding(&screen("desk:cue:b1:0", "This Mac's screen is locked", 95), 95) && inbox_put_folding(&screen("desk:other:b2:0", "Unlock this Mac when you're back", 96), 96));
+        assert_eq!(inbox_get("desk:cue:b1:0").unwrap().folded_into, "desk:other:b2:0");
+        assert!(inbox_settle_screen("screen:here", 95, 97).is_empty(), "it came later");
+        assert_eq!(inbox_settle_screen("screen:here", 96, 97), ["desk:other:b2:0"]);
         std::env::remove_var("CUE_HOME");
         reset();
         let _ = std::fs::remove_dir_all(&dir);

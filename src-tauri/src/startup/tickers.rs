@@ -142,7 +142,7 @@ pub(super) fn usage_file(hub: &Arc<Hub>) {
     });
 }
 
-/// The Inbox's messages left three days archive themselves (#1673): looked at every hour, so a quiet Inbox moves too.
+/// The Inbox's messages whose time is up archive themselves (#1673): looked at every hour, so a quiet Inbox moves too.
 pub(super) fn inbox_sweep(hub: &Arc<Hub>) {
     let h = hub.clone();
     tauri::async_runtime::spawn(async move {
@@ -151,6 +151,19 @@ pub(super) fn inbox_sweep(hub: &Arc<Hub>) {
             every.tick().await;
             let h = h.clone();
             let _ = tauri::async_runtime::spawn_blocking(move || h.inbox_sweep()).await;
+        }
+    });
+}
+
+/// A message waiting on this Mac's locked screen goes once it's unlocked (#2007): looked at every minute.
+pub(super) fn inbox_screen(hub: &Arc<Hub>) {
+    let h = hub.clone();
+    tauri::async_runtime::spawn(async move {
+        let mut every = tokio::time::interval(std::time::Duration::from_secs(60));
+        loop {
+            every.tick().await;
+            let h = h.clone();
+            let _ = tauri::async_runtime::spawn_blocking(move || h.inbox_screen_tick()).await;
         }
     });
 }

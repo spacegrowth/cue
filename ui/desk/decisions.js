@@ -35,6 +35,8 @@ function deskDecChain(project, c) {
 const DESK_OUT_RE = /\b(push(es|ed|ing)?|releas(e|es|ed|ing)|publish(es|ed|ing)?|private words?|go(es)? public)\b|\bdelet(e|es|ed|ing) (\w+ )?(files?|data|folders?|history|branch(es)?|tables?)\b/i;
 /** A change to an item's done when, as Cue words it (desk/hub/turn/done_when.rs). */
 const DESK_DW_RE = /^Changed #\S+ done when\b/;
+/** The note kept of one Desk's lead telling another's, on both Desks (desk/tell.rs `send`). */
+const DESK_TOLD_NOTE_RE = /^(Told .{1,80}'s lead: |.{1,80}'s lead told this Desk: )/;
 /** A call's words on how work reaches GitHub. */
 const DESK_GH_RE = /\b(pull requests?|merge queue|github)\b/i;
 /** Call `c`'s risk, by what going back on it costs (#1563), and why in a few words: [level, why]. "hi" (red: it can't
@@ -44,6 +46,8 @@ const DESK_GH_RE = /\b(pull requests?|merge queue|github)\b/i;
  *  landed doesn't count, nor whether it's housekeeping. `ch`: its chain (deskDecChain). */
 function deskDecRisk(c, ch) {
   const words = `${c.text} ${c.why || ""}`, landed = ch.later.filter(deskDecLanded).length, built = deskUndoHits(ch).length;
+  // What one Desk's lead told another (tell.rs): nothing was done, whatever its words speak of (#2007).
+  if (DESK_TOLD_NOTE_RE.test(c.text)) return ["lo", ""];
   if (c.undo === "one_way") return ["hi", ""];
   if (DESK_OUT_RE.test(words)) return ["hi", "About a step that can't be taken back"];
   if (landed >= 3) return ["hi", `${landed} landed items are built on it`];

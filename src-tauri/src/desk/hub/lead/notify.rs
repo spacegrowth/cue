@@ -55,7 +55,7 @@ pub(crate) fn set_yours(st: &mut Store, project: &str, lsid: &str, ids: &[String
     });
     for id in &fresh {
         if let Some(it) = st.desk.item_mut(id) {
-            it.inbox_when.push(InboxWhen { lead_sid: lsid.into(), at_ms: now, by_you: true, decision: decision.clone().unwrap_or_default(), ..Default::default() });
+            it.inbox_when.push(InboxWhen { lead_sid: lsid.into(), at_ms: now, by_you: true, decision: decision.clone().unwrap_or_default(), words: said.trim().to_string(), ..Default::default() });
             fx.items.push(id.clone());
         }
     }

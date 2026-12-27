@@ -1,4 +1,85 @@
-# The Inbox next to the Desk: a review (#713)
+# What the Inbox holds: the rule, and the week it was drawn from (#2007)
+
+26 December 2026.
+
+## The rule
+
+**A message belongs in your Inbox only while work is stuck until you do something only you can do.** Everything else
+has a place of its own: news on the item, calls on the Desk's Decisions, what happened in Activity.
+
+- **In:** a question, a permission, a held delete, push or release, a pick, a loop that stopped or left you something, a
+  machine only you can fix, and a lead's message that says what you must do (sign in, unlock, make an account).
+- **The one exception:** news you asked for ("tell me when I can try it"). It comes once, and leaves a few minutes
+  after you've read it.
+- **One message per thing.** The same item, the same title or the same locked screen is one message.
+- **Gone by itself once settled.** You answered it, the item got there or was dropped, the machine takes work again,
+  this Mac's screen has been unlocked for ten minutes, or the lead says it's settled (`INBOX DONE:`).
+- **Never lost.** A question or a thing only you can do never leaves because of its age, Clear all, or a message Cue
+  sent the lead. News never takes its place.
+
+What a lead writes: `INBOX: <title> | <message> | needs: <what only they can do>`, or a question ending in "?". A line
+that is neither goes back to it with why. News you asked for goes in the reply to your words, or later with
+`| asked: “<your words>”`, which Cue looks for in what you wrote. The rule is in `desk/hub/lead/inbox_rule.rs`; the lead
+reads it in `desk/lead_skills/core.md`.
+
+## The week, 19 to 26 December
+
+| Kind | How many | What became of them | The rule |
+| --- | --- | --- | --- |
+| A lead's question | 41 | 40 put away, 1 replaced by the next; 39 before you had written the lead a word, 22 within a minute | Keep |
+| A lead's note of what only you can do (sign in, unlock, an account) | 12 | 6 archived, 3 replaced, 3 still open; 3 were one locked screen, 3 one install said by two sessions | Keep, one per thing |
+| Cue's own message about a machine out of space | 2 | Both gone | Keep |
+| A lead's own message about that same full disk | 7 | 4 archived, 3 replaced by its "all clear" | Drop: Cue sends one per machine |
+| "It's fixed", "nothing for you to do", other news | 10 | 8 archived, 1 replaced, 1 still open | Drop: goes back to the lead |
+| News you asked for | 4 | 1 the same news twice | Keep, once |
+| News you had not asked for, set to come when an item landed | 1 | Archived two days later | Drop |
+| "High risk" decision | 18 | 11 replaced by the next, 5 archived, 2 still open; none asked you anything | Drop: on the Decisions list |
+
+95 messages in all. Another 22 rows are the record of permissions you
+answered; those go straight to the Archive and were never in the way.
+
+## What was wrong, at the cause
+
+1. **Questions left the Inbox unanswered.** This is the biggest one, and nobody had seen it. The window put a lead's
+   question away once "you" had written to the lead after it. It told your words from Cue's by matching phrases, and
+   most of Cue's own notes to a lead matched none. So the next note, often in the same second, counted as your answer.
+   In this week that happened to 39 of the 41 questions leads sent you, 22 of them within a minute. The lead then
+   asked again, which is much of why the same thing kept coming back. Now it goes by the mark every message carries,
+   never by its words.
+2. **The same news twice.** "Installed" came once from the lead's own line and again an hour later when the item was
+   done. Cue now knows both are for the same words of yours, or carry the same title, and sends one.
+3. **"High risk" for a note to another lead.** Any line that spoke of deleting, pushing or releasing was filed, even one
+   Desk's lead telling another that nobody would delete anything. High-risk calls now stay on the Decisions list, and
+   reach the Inbox only when they ask you something. A note between leads is no call at all.
+4. **Two messages for one locked screen.** They had different titles, so nothing tied them. A locked screen is now one
+   thing, however it's worded.
+5. **"All clear" messages.** A lead had no reason not to send one. They're news, so they go back, and the lead's own
+   summary now lists what it still has open in your Inbox, so it settles those instead.
+
+## Before and after
+
+The week's 95 messages, put through the new code:
+
+| | Before | After |
+| --- | --- | --- |
+| Messages that came in | 95 | 59 |
+| News, and decisions that ask nothing | 29 | 0 |
+| Questions put away before you answered | 39 | 0 |
+| Messages open at once for the locked screen | 2 | 1 |
+
+The 59: all 41 questions, 10 notes of what only you can do (the lead ends each with `needs:`; the 12 less two copies),
+5 of Cue's own about a machine (the 2, and one for each of the 3 times the leads wrote their own), and 3 pieces of
+news you had asked for. They are about some 33 different things. Many of the 41 were a lead asking again because its
+first question had gone, so a week run on the new code should have fewer.
+
+The replay reads each message as it was sent. The 12 notes said what you must do without a question or `needs:`; those
+would first go back to the lead, which sends them again in the new form.
+
+Nothing already in the Inbox is moved by this change: the new ways to leave apply only to messages sent after it.
+
+---
+
+# Earlier: the Inbox next to the Desk, a review (#713)
 
 22 November 2026. Nothing in the app changed for this review.
 

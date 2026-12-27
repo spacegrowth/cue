@@ -64,6 +64,7 @@ pub(crate) use hand_off_note::{handoff_continue_now, handoff_cue_ahead, handoff_
 mod history;
 pub(crate) mod inbox;
 mod inbox_files;
+mod inbox_screen;
 pub(crate) mod hosted;
 mod hosted_fork;
 mod hosted_start;

@@ -89,10 +89,12 @@ function inbQAll() {
 
 /** A message from the Desk lead that asks you something: a line or sentence of it ends in "?". */
 const inbLeadAsks = (rec) => inbFromLead(rec) && /\?(?=\s|$)/.test(`${rec.title || ""}\n${rec.body || ""}`);
-/** Whether you wrote to the lead that sent `rec` after it came: your words, not Cue's notes to it, in its chat. */
+/** Whether you wrote to the lead that sent `rec` after it came: your words, not Cue's notes to it, in its chat. Told by
+ *  the message's tags (chatFrom, chat/who.js), never by its words: most of Cue's notes match no words of cueSaid's, and
+ *  each one that came in put the lead's open questions away unanswered (#2007). */
 function inbLeadAnswered(rec) {
   const thread = sessionOf(rec.session_id)?.thread || [];
-  return thread.some((e) => e.role === "you" && !e.decision && (e.at_ms || 0) > (rec.at_ms || 0) && !(typeof cueSaid === "function" && cueSaid(e.text)));
+  return thread.some((e) => chatFrom(e) === "you" && e.role === "you" && !e.decision && (e.at_ms || 0) > (rec.at_ms || 0) && !cueSaid(e.text));
 }
 /** The lead's asking messages you've answered anywhere (here, its Desk chat, the phone): archived. */
 function inbSettleLeadAsks() {

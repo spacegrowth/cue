@@ -548,6 +548,11 @@ pub fn project_of_origin(o: &Origin) -> String {
     own_project(&o.cwd, &o.machine)
 }
 
+/// Whether `text` asks something: a line or sentence of it ends in "?".
+pub fn asks_you(text: &str) -> bool {
+    text.match_indices('?').any(|(i, _)| text[i + 1..].chars().next().map_or(true, char::is_whitespace))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

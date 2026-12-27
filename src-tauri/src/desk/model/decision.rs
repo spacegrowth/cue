@@ -68,6 +68,12 @@ impl DeskDecision {
         }
     }
 
+    /// Whether this only records what one Desk's lead told another (desk/tell.rs `send`): no call, whatever its words
+    /// speak of (#2007).
+    pub fn told_a_lead(&self) -> bool {
+        self.call && self.minor && ((self.text.starts_with("Told ") && self.text.contains("'s lead: ")) || self.text.contains("'s lead told this Desk: "))
+    }
+
     /// Whether this is call `c` said again: the same words by the same session on the same item and Desk.
     pub fn same_call(&self, project: &str, item: Option<&str>, sid: &str, text: &str) -> bool {
         self.call && self.project == project && self.item_id.as_deref() == item && self.sid == sid && call_words(&self.text) == call_words(text)

@@ -294,7 +294,10 @@ src-tauri/src/desk/hub/away/**                 rust @away
 src-tauri/src/desk/hub/stall/**                rust @stall
 src-tauri/src/desk/hub/theirs/**               rust @theirs
 src-tauri/src/desk/hub/lead/**                 rust @lead
-src-tauri/src/desk/hub/lead/*inbox.rs          rust inbox_desk inbox_desk_risk desk_notify
+src-tauri/src/desk/hub/lead/*inbox.rs          rust inbox_desk inbox_desk_risk inbox_rule inbox_settle desk_notify
+src-tauri/src/desk/hub/lead/inbox_rule.rs      rust inbox_desk inbox_desk_risk inbox_rule inbox_settle desk_notify
+src-tauri/src/hub/inbox_screen.rs              rust inbox_rule
+src-tauri/src/screen_locked.rs                 rust inbox_rule screen_locked::
 src-tauri/src/desk/hub/lead/send.rs            rust inbox_desk_risk desk_notify
 src-tauri/src/desk/hub/lead/notify.rs          rust desk_notify inbox_desk
 src-tauri/src/desk/notify_ask.rs               rust desk_notify

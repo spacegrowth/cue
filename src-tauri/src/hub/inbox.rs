@@ -1,10 +1,11 @@
-//! The Inbox (db/inbox.rs keeps it): the few things that come to you without your looking for them, only what waits
-//! on you, what you asked to be told, and what went wrong (#1674): routine news (a run that passed with nothing left
+//! The Inbox (db/inbox.rs keeps it): only what's stuck until you do something only you can do (#2007), and news you
+//! asked to be told, once, gone after you've read it. Routine news (a run that passed with nothing left
 //! for you) stays out, and the same thing said again folds into one message (db/inbox_fold.rs). A loop's run
 //! that stopped or left you something, a message a session or a loop's lead was asked to send (an `INBOX:` line in its reply),
 //! with any files its `ATTACH:` lines name (pictures, charts, anything; inbox_files.rs keeps a copy), and, already
 //! Done, what you answered to a session's permission or to a loop's one-way decision. A Desk's lead sends its own
-//! (`INBOX:` now, or `INBOX: when #<id> lands` once that item is done: desk/hub/lead/inbox.rs), each from the Desk lead.
+//! (`INBOX:` now, or `INBOX: when #<id> lands` once that item is done: desk/hub/lead/inbox.rs), each from the Desk lead; one that's only news goes back to it with why
+//! (desk/hub/lead/inbox_rule.rs).
 //! The window is handed the whole list after every change.
 
 use super::*;
@@ -26,11 +27,21 @@ impl Hub {
         db::inbox_list(now_ms())
     }
 
-    /// Those left three days in the Inbox archived by themselves (startup/tickers.rs, hourly), and the window told
-    /// when any moved.
+    /// Those whose time is up (three days, or read when you'd asked to be told: db/inbox.rs `over`) in the Inbox archived by themselves (startup/tickers.rs, hourly), and the window told
+    /// when any moved. The leads' open messages are read for their blocks too, as Cue starts.
     pub(crate) fn inbox_sweep(&self) {
         if !db::inbox_sweep(now_ms()).is_empty() {
             self.inbox_changed();
+        } else {
+            self.inbox_open_noted(&db::open_msgs());
+        }
+    }
+
+    /// The leads' messages work still waits on, as kept for each lead's block (desk/hub/lead/inbox_rule.rs).
+    fn inbox_open_noted(&self, msgs: &[InboxMsg]) {
+        let open = crate::desk::hub::lead::inbox_rule::waiting(msgs);
+        if self.read(|st| st.desk.run.inbox_open != open) {
+            self.write(|st| st.desk.run.inbox_open = open);
         }
     }
 
@@ -52,6 +63,10 @@ impl Hub {
     pub(crate) fn inbox_mark(&self, id: &str, read: bool, done: bool) {
         if db::inbox_mark(id, read, done, now_ms()) {
             self.inbox_changed();
+            // News you asked for, read: it goes in a while.
+            if read && !done && db::inbox_get(id).is_some_and(|m| m.told) {
+                self.later(db::TOLD_READ_MS + 1000, |h| h.inbox_sweep());
+            }
         }
     }
 
@@ -73,8 +88,10 @@ impl Hub {
 
     /// The window told the Inbox changed: the whole list, as `inbox_list` gives it.
     pub(crate) fn inbox_changed(&self) {
+        let list = self.inbox_list();
+        self.inbox_open_noted(&list);
         if let Some(app) = &self.app {
-            let _ = app.emit("inbox", &self.inbox_list());
+            let _ = app.emit("inbox", &list);
         }
     }
 
@@ -120,31 +137,69 @@ impl Hub {
     /// The files its `ATTACH:` lines name (relative to its folder `origin.cwd`) are copied into Cue's own folder, so
     /// they outlive the run (inbox_files.rs).
     /// A Desk's lead (#1523): each is from the Desk lead (its id `desk:<Desk>:…`), and one that waits on an item
-    /// (`INBOX: when #<id> lands | …`) is the Desk's to keep and send (desk/hub/lead/inbox.rs).
+    /// (`INBOX: when #<id> lands | …`) is the Desk's to keep and send (desk/hub/lead/inbox.rs). One that's only news isn't
+    /// sent; the lead is told why (`inbox_judged`).
     pub(super) fn inbox_said(&self, origin: &Origin, texts: &[&str], again: bool) {
         let sid = origin.session_id.as_str();
         let desk = self.read(|st| st.desk.lead_of(sid));
         let from = desk.as_ref().map_or_else(|| format!("msg:{sid}"), |d| format!("desk:{d}"));
         self.inbox_done_said(&from, sid, texts);
-        let lines: Vec<Said> = texts.iter().filter(|t| t.contains("INBOX:")).flat_map(|t| inbox_lines(t)).filter(|s| desk.is_none() || when_item(&s.title).is_none()).take(PER_TURN).collect();
+        let lines: Vec<Said> = texts.iter().filter(|t| t.contains("INBOX:")).flat_map(|t| inbox_lines(t)).collect();
         if lines.is_empty() {
             return;
         }
         let run_id = db::runs().into_iter().find(|r| r.session_id == sid && !r.closed()).map(|r| r.id).unwrap_or_default();
         let at_ms = now_ms();
         let kept: Vec<InboxMsg> = db::inbox_list(at_ms).into_iter().filter(|m| m.kind == "msg").collect();
-        let sent = |s: &Said| again && kept.iter().any(|m| m.session_id == sid && m.title == s.title && m.body == s.body);
+        let lines: Vec<Said> = match &desk {
+            Some(d) => self.inbox_judged(d, sid, lines, &kept, again),
+            None => lines,
+        };
+        let lines: Vec<Said> = lines.into_iter().take(PER_TURN).collect();
+        let machines: Vec<String> = crate::machines::list().into_iter().map(|m| m.name).collect();
+        let sent = |s: &Said| kept.iter().any(|m| {
+            // The same words another session of yours has in the Inbox already (a lead and the session it asked) are one.
+            let same = m.title == s.title && m.body == s.whole();
+            same && ((again && m.session_id == sid) || (m.done_ms.is_none() && m.session_id != sid))
+        });
         let room = if run_id.is_empty() { PER_TURN } else { PER_RUN.saturating_sub(kept.iter().filter(|m| m.run_id == run_id).count()) };
         let mut added = false;
         // Each under its place among the turn's lines: the same line at the turn's second end is the same message.
         for (n, s) in lines.into_iter().enumerate().filter(|(_, s)| !sent(s)).take(room) {
             let id = format!("{from}:{at_ms}:{n}");
             let attachments = super::inbox_files::copy_files(&s.files, &origin.cwd, origin.machine.is_empty(), &db::inbox_files_dir(&id));
-            added |= db::inbox_put_folding(&InboxMsg { id, kind: "msg".into(), run_id: run_id.clone(), session_id: sid.to_string(), title: s.title, body: s.body, at_ms, attachments, ..Default::default() }, at_ms);
+            let about = crate::desk::hub::lead::inbox_rule::screen_of(&s.title, &s.needs, &machines);
+            let told = s.needs.is_empty() && !crate::model::asks_you(&format!("{}\n{}", s.title, s.body));
+            added |= db::inbox_put_folding(&InboxMsg { id, kind: "msg".into(), run_id: run_id.clone(), session_id: sid.to_string(), body: s.whole(), title: s.title, at_ms, attachments, needs: s.needs, told, asked: s.asked, about, ..Default::default() }, at_ms);
         }
         if added {
             self.inbox_changed();
         }
+    }
+
+    /// Lead `sid` of `desk`'s lines of one turn, read by the rule (desk/hub/lead/inbox_rule.rs, #2007): those to send
+    /// now. The ones refused are kept with why, for the Desk to tell it with its other lines' answers, and to leave a
+    /// refused `when #<id> lands` unset (desk/hub/lead/inbox.rs `when_said`, right after).
+    fn inbox_judged(&self, desk: &str, sid: &str, lines: Vec<Said>, kept: &[InboxMsg], again: bool) -> Vec<Said> {
+        use crate::desk::hub::lead::inbox_rule::{judge, Is};
+        let heard = self.inbox_heard(desk, sid, kept);
+        let from = format!("desk:{desk}:");
+        let (mut send, mut refused) = (vec![], vec![]);
+        for s in lines {
+            let when = when_item(&s.title);
+            let set = when.as_ref().is_some_and(|id| self.read(|st| {
+                st.desk.run.notify_wait.contains_key(sid) || st.desk.item(&st.desk.canon(id)).is_some_and(|it| it.inbox_when.iter().any(|w| w.by_you))
+            }));
+            let told_before = |s: &Said| !again && kept.iter().any(|m| m.told && m.id.starts_with(&from) && m.title.eq_ignore_ascii_case(&s.title));
+            match judge(&s, &heard, set) {
+                Ok(Is::Told) if when.is_none() && told_before(&s) => refused.push((s.title.clone(), s.body, format!("Refused: INBOX: {}: you told them already. Once is enough.", s.title))),
+                Ok(_) if when.is_none() => send.push(s),
+                Ok(_) => {}
+                Err(why) => refused.push((s.title, s.body, why)),
+            }
+        }
+        self.write(|st| if refused.is_empty() { st.desk.run.inbox_refused.remove(sid) } else { st.desk.run.inbox_refused.insert(sid.to_string(), refused) });
+        send
     }
 
     /// Each `INBOX DONE: <title>` line in `texts`, written by session `sid` (sender `from`: `desk:<Desk>` for a Desk's
@@ -258,12 +313,49 @@ fn goal_start(goal: &str) -> String {
     }
 }
 
-/// One `INBOX:` line as read: its title, its body, and the files the `ATTACH:` lines after it named.
-#[derive(Debug, PartialEq)]
+/// One `INBOX:` line as read: its title, its body, what only you can do (`| needs: …`), your words that asked for it
+/// (`| asked: “…”`), and the files the `ATTACH:` lines after it named.
+#[derive(Debug, Default, PartialEq)]
 pub(crate) struct Said {
     pub title: String,
     pub body: String,
+    pub needs: String,
+    pub asked: String,
     pub files: Vec<String>,
+}
+
+impl Said {
+    /// Its message as the Inbox shows it: its body, then what it needs of you.
+    pub(crate) fn whole(&self) -> String {
+        match (self.body.is_empty(), self.needs.is_empty()) {
+            (_, true) => self.body.clone(),
+            (true, false) => format!("Needs you: {}", self.needs),
+            _ => format!("{}\n\nNeeds you: {}", self.body, self.needs),
+        }
+    }
+
+    /// The line's words after its mark, `rest`: `<title> | <message>`, then its `needs:` and `asked:` parts, last.
+    fn read(rest: &str) -> Said {
+        let mut parts: Vec<&str> = rest.split('|').collect();
+        let mut s = Said::default();
+        while parts.len() > 1 {
+            let last = parts[parts.len() - 1].trim().trim_end_matches("**").trim();
+            let of = |k: &str| last.get(..k.len()).filter(|h| h.eq_ignore_ascii_case(k)).map(|_| last[k.len()..].trim());
+            if let Some(n) = of("needs:") {
+                // "needs: nothing" needs nothing.
+                let none = ["", "nothing", "none", "no", "n/a", "-"].contains(&n.trim_end_matches('.').to_lowercase().as_str()) || n.starts_with('<');
+                s.needs = if none { String::new() } else { cut(n, TITLE_MAX) };
+            } else if let Some(a) = of("asked:") {
+                s.asked = cut(a.trim_matches(|c| matches!(c, '"' | '“' | '”')), TITLE_MAX * 2);
+            } else {
+                break;
+            }
+            parts.pop();
+        }
+        s.title = cut(parts[0], TITLE_MAX);
+        s.body = cut(parts[1..].join("|").trim().trim_end_matches("**"), BODY_MAX);
+        s
+    }
 }
 
 /// The `INBOX: <title> | <body>` lines of a reply `text`, cut to TITLE_MAX and BODY_MAX: at a line's start (a list
@@ -294,11 +386,10 @@ pub(crate) fn inbox_lines(text: &str) -> Vec<Said> {
         }
         let Some(rest) = l.strip_prefix("INBOX:") else { continue };
         let rest = rest.trim_start_matches('*').trim();
-        let (title, body) = rest.split_once('|').unwrap_or((rest, ""));
-        let (title, body) = (cut(title, TITLE_MAX), cut(body.trim().trim_end_matches("**"), BODY_MAX));
-        open = !title.is_empty() && !title.starts_with('<');
+        let s = Said::read(rest);
+        open = !s.title.is_empty() && !s.title.starts_with('<');
         if open {
-            out.push(Said { title, body, files: vec![] });
+            out.push(s);
         }
     }
     out
@@ -345,12 +436,23 @@ mod tests {
     }
 
     #[test]
+    fn what_a_line_needs_and_your_words_that_asked_are_read_off_its_end() {
+        let read = |l: &str| { let s = inbox_lines(l).remove(0); (s.title.clone(), s.body.clone(), s.needs.clone(), s.asked.clone(), s.whole()) };
+        let t = |a: &str, b: &str, c: &str, d: &str, e: &str| (a.to_string(), b.to_string(), c.to_string(), d.to_string(), e.to_string());
+        assert_eq!(read("INBOX: Sign in on box | It ran out. | needs: sign in there"), t("Sign in on box", "It ran out.", "sign in there", "", "It ran out.\n\nNeeds you: sign in there"));
+        assert_eq!(read("- **INBOX:** Sign in on box | Needs: sign in there**"), t("Sign in on box", "", "sign in there", "", "Needs you: sign in there"));
+        assert_eq!(read("INBOX: It's in | a | b | asked: “tell me when it's in”"), t("It's in", "a | b", "", "tell me when it's in", "a | b"));
+        assert_eq!(read("INBOX: It's in | Nothing left. | needs: Nothing."), t("It's in", "Nothing left.", "", "", "Nothing left."));
+        assert_eq!(read("INBOX: What the build needs: more room | a needs: b"), t("What the build needs: more room", "a needs: b", "", "", "a needs: b"));
+    }
+
+    #[test]
     fn attach_lines_go_with_the_inbox_line_before_them() {
         let text = "ATTACH: before.png\nINBOX: Charts | Both start at zero.\nATTACH: out/chart.svg\n\n- **ATTACH:** `/tmp/shot one.png`\n```\nATTACH: in-code.png\n```\nATTACH: <path>\nINBOX: <a few words> | <the message>\nATTACH: after-none.png\nINBOX: Report\n".to_string()
             + &(0..8).map(|n| format!("ATTACH: f{n}.csv\n")).collect::<String>();
         let got = inbox_lines(&text);
         assert_eq!(got.len(), 2, "{got:?}");
-        assert_eq!(got[0], Said { title: "Charts".into(), body: "Both start at zero.".into(), files: vec!["out/chart.svg".into(), "/tmp/shot one.png".into()] });
+        assert_eq!(got[0], Said { title: "Charts".into(), body: "Both start at zero.".into(), files: vec!["out/chart.svg".into(), "/tmp/shot one.png".into()], ..Default::default() });
         assert_eq!(got[1].files, (0..FILES_MAX).map(|n| format!("f{n}.csv")).collect::<Vec<_>>(), "only so many");
     }
 

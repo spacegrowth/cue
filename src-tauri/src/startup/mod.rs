@@ -125,6 +125,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     tickers::usage_file(&hub);
     tickers::install_line(&hub);
     tickers::inbox_sweep(&hub);
+    tickers::inbox_screen(&hub);
     if std::env::var_os("CUE_QUIET").is_none() {
         tickers::updates(app.handle());
     }

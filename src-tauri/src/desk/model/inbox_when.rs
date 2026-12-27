@@ -20,4 +20,7 @@ pub struct InboxWhen {
     /// The decision that said so in the lead's chat, with Undo (from your words only; "" for the toggle and the lead's).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub decision: String,
+    /// Your words that asked for it (#2007): a message the lead sent for the same words meanwhile stands for it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub words: String,
 }

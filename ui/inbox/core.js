@@ -1,13 +1,15 @@
-// Cue UI inbox — what the Inbox holds and what you do to it. Four things land here: a summary when a loop ends, a
-// question any session or the Desk lead waits on you for (#1561, inbox/questions.js), a permission from any session (a
-// Desk's too, #1523) or a loop step that can't be undone, and a message you asked a loop, a session or the Desk lead to
-// send you (the lead's ids start "desk:"). Summaries and messages are records Cue keeps (src-tauri: inbox_list,
-// inbox_mark, inbox_clear, inbox_restore, the "inbox" event), archived by you (Archive, Clear all) or by themselves
-// after three days, never a question still waiting on you, and brought back from the Archive with Restore (#1673); the asks are live: the same card the Board shows and the same decision a loop's page
-// shows, so answering in either place clears both. Drawn by inbox/view.js; clicks and the tab in inbox/clicks.js.
+// Cue UI inbox — what the Inbox holds and what you do to it. Only what's stuck until you act lands here (#2007): a loop
+// that stopped or left you something, a question any session or the Desk lead waits on you for (#1561,
+// inbox/questions.js), a permission from any session (a Desk's too, #1523) or a loop step that can't be undone, and a
+// message saying what only you can do; and news you asked a loop, a session or the Desk lead to send you (the lead's
+// ids start "desk:"). Summaries and messages are records Cue keeps (src-tauri: inbox_list, inbox_mark, inbox_clear,
+// inbox_restore, the "inbox" event), archived by you (Archive, Clear all) or by themselves after three days (news you
+// asked for, a few minutes after you read it), never what work still waits on, and brought back from the Archive with
+// Restore (#1673); the asks are live: the same card the Board shows and the same decision a loop's page shows, so
+// answering in either place clears both. Drawn by inbox/view.js; clicks and the tab in inbox/clicks.js.
 
 /** The records, newest first (null until read): { id, kind: "loop" | "msg" | "ask", run_id, session_id, title, body,
- *  said, at_ms, read_ms, done_ms (archived), auto_archived, restored_ms, attachments: [{ name, path, kind: "image" | "svg" | "html" | "file" | "missing",
+ *  said, at_ms, read_ms, done_ms (archived), auto_archived, restored_ms, needs (what only you can do), told (news you asked for), attachments: [{ name, path, kind: "image" | "svg" | "html" | "file" | "missing",
  *  size }] }. Every change comes from Cue ("inbox"). */
 let inbList = null;
 /** The open row's key ("rec:<id>", "ask:<card id>", "dec:<run id>:<decision id>"), or null. */
@@ -120,8 +122,9 @@ function inbRows() {
   const byAt = (a, b) => (b.at || 0) - (a.at || 0);
   return { fresh: [...inbAskRows(), ...recs.filter((x) => !x.rec.done_ms)].sort(byAt), earlier: recs.filter((x) => x.rec.done_ms).sort(byAt) };
 }
-/** The records Clear all archives: every one in the Inbox but a question still waiting on you (as Cue's inbox_clear). */
-const inbClearable = (fresh) => fresh.filter((x) => x.rec && x.kind !== "q");
+/** The records Clear all archives: every one in the Inbox but what work still waits on (as Cue's inbox_clear): a
+ *  question, or a message that says what only you can do (`needs`). */
+const inbClearable = (fresh) => fresh.filter((x) => x.rec && x.kind !== "q" && !x.rec.needs);
 /** The number on the tab: the unread rows in the Inbox. Opening one takes it off the count at once; it stays in the
  *  list, plain, until it's done or answered. */
 const inbCount = () => inbRows().fresh.filter((x) => x.unread).length;

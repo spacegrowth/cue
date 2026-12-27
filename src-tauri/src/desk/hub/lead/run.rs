@@ -482,6 +482,11 @@ impl Hub {
             out.push('\n');
             out.push_str(&place);
         }
+        let inbox = self.read(|st| super::inbox_rule::open_line(st, project));
+        if !inbox.is_empty() {
+            out.push('\n');
+            out.push_str(&inbox);
+        }
         if self.desk_folder(project).is_some_and(|f| crate::desk::hub::lead::checks::builds_this_cue(&f)) {
             out.push('\n');
             out.push_str(OWN_CONTROLS);

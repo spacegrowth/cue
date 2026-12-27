@@ -170,6 +170,35 @@ test("a message from the Desk lead that asks something leaves the Inbox once you
   await expect(page.locator(".inb-list > .inb-row [data-inb-row='rec:desk:cue:msg:1']")).toHaveCount(0);
 });
 
+test("Cue's own notes to the lead answer nothing: its question stays in the Inbox until you do (#2007)", async ({ cue, page }) => {
+  await cue.open("desk");
+  await leadAsks(cue, page);
+  await tabOf(page).click();
+  const row = rowOf(page, "rec:desk:cue:msg:1");
+  await expect(row).toHaveAttribute("data-inb-kind", "q");
+  // As the hub marks them: Cue's (cue), of a kind, and another session's words Cue passed on.
+  await cue.change((st) => {
+    const s = st.sessions.find((x) => x.session_id === "lead"), at = now();
+    s.thread = [...(s.thread || []), { role: "you", cue: true, text: "#12 finished: it's ready for your check.", at_ms: at }, { role: "you", cue: true, kind: "answer", text: "Noted: #14 waits.", at_ms: at + 1 }, { role: "peer", text: "The footer is done", at_ms: at + 2 }];
+  });
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await expect(row).toHaveAttribute("data-inb-kind", "q");
+  expect(await cue.calls("inbox_mark")).toEqual([]);
+  await cue.change((st) => { const s = st.sessions.find((x) => x.session_id === "lead"); s.thread = [...s.thread, { role: "you", text: "#12 first", at_ms: now() + 5 }]; });
+  await expect.poll(async () => (await cue.calls("inbox_mark")).some((c) => c.args.id === "desk:cue:msg:1" && c.args.done)).toBe(true);
+});
+
+test("Clear all leaves what only you can do", async ({ cue, page }) => {
+  await cue.open("desk");
+  const at = await page.evaluate(() => now());
+  await cue.emit("inbox", [
+    { id: "desk:cue:5:0", kind: "msg", run_id: "", session_id: "lead", title: "Sign in on box", body: "Needs you: sign in there", needs: "sign in there", said: "", at_ms: at - 60000, read_ms: null, done_ms: null },
+    { id: "desk:cue:when:d2:1:0", kind: "msg", run_id: "", session_id: "lead", title: "Header fix is in", body: "Scroll any chat.", told: true, said: "", at_ms: at - 90000, read_ms: null, done_ms: null },
+  ]);
+  await tabOf(page).click();
+  expect(await page.evaluate(() => inbClearable(inbRows().fresh).map((x) => x.rec.title))).toEqual(["Header fix is in"]);
+});
+
 // Dismiss (#1944): every question's ⋯ menu and its reader have it; it moves the question to the Archive and tells
 // whoever asked that you passed, and the question stays out of the Inbox while it asks the same thing.
 const menuOf = (page, key) => page.locator(`.inb-list .inb-row:has([data-inb-row="${key}"])`);
