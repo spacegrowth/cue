@@ -297,7 +297,6 @@ impl Hub {
         LAST.store(now, std::sync::atomic::Ordering::Relaxed);
         self.team_quiet_check(now);
         self.crew_overtime_check(now);
-        self.asked_overdue(now);
         self.team_tidy_tick(now);
     }
 

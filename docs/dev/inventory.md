@@ -16,11 +16,11 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | What | Count |
 |---|---|
 | `#[tauri::command]` | 236 (3 sync) |
-| Lock declarations (static or field) | 169 |
-| Lock acquisitions | 412 |
-| Lock-graph edges | 88 |
+| Lock declarations (static or field) | 168 |
+| Lock acquisitions | 411 |
+| Lock-graph edges | 84 |
 | Spawn sites | 117 |
-| External calls: fs / db / process / notify / login / socket | 794 / 593 / 92 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 794 / 589 / 92 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -367,7 +367,6 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `hub/saves.rs::SaveLocks.review_queue` | `Mutex<()>` | "review queue saves" (1 sites) |
 | `hub/saves.rs::SaveLocks.parked` | `Mutex<()>` | "parked saves" (1 sites) |
 | `hub/saves.rs::SaveLocks.desk` | `Mutex<()>` | "desk saves" (3 sites) |
-| `hub/saves.rs::SaveLocks.asked` | `Mutex<()>` | — |
 | `hub/send.rs::Gate.lock` | `Mutex<()>` | — |
 | `hub/send.rs::Gate.line` | `Mutex<std::collections::VecDeque<(u64,bool)>>` | "typing gate line" (1 sites) |
 | `hub/shown.rs::Shown.kept` | `RwLock<(u64,Option<(Reads,Arc<Value>)>)>` | "shown snapshot" (3 sites) |
@@ -444,7 +443,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `voice/talk.rs::LAUNCH` | `Mutex<Option<Launch>>` | "talk launch" (2 sites) |
 | `voice/talk/colors.rs::OWN` | `std::sync::Mutex<(f64,f64)>` | "talk own hue" (2 sites) |
 
-Lock names not matched to a declaration: "FOUND" (4 sites), "agent checks passed" (2 sites), "asked saves" (1 sites), "caches" (5 sites), "codex models kept" (3 sites), "command list reader" (2 sites), "copies" (7 sites), "desk skills plugin" (2 sites), "desk: found after-landing steps" (2 sites), "desk: lands undos" (7 sites), "desk: new Desk hellos" (2 sites), "disk ok" (1 sites), "ended sessions read for their edits" (2 sites), "full disks" (2 sites), "full run items" (2 sites), "hosts: a session's queue" (2 sites), "hosts: older hosts" (8 sites), "hosts: sessions" (8 sites), "leads sweeping for Away" (4 sites), "logs read for their edits" (4 sites), "machine hosts placed" (2 sites), "machine tails" (6 sites), "machine tails: expect" (3 sites), "music: Listen's holds" (1 sites), "open_terms" (8 sites), "pi models kept" (2 sites), "remote poll schedule" (2 sites), "shell line: done" (2 sites), "shell line: timed out" (2 sites), "typing gate" (15 sites), "warm check folders" (2 sites), "watchers" (2 sites).
+Lock names not matched to a declaration: "FOUND" (4 sites), "agent checks passed" (2 sites), "caches" (5 sites), "codex models kept" (3 sites), "command list reader" (2 sites), "copies" (7 sites), "desk skills plugin" (2 sites), "desk: found after-landing steps" (2 sites), "desk: lands undos" (7 sites), "desk: new Desk hellos" (2 sites), "disk ok" (1 sites), "ended sessions read for their edits" (2 sites), "full disks" (2 sites), "full run items" (2 sites), "hosts: a session's queue" (2 sites), "hosts: older hosts" (8 sites), "hosts: sessions" (8 sites), "leads sweeping for Away" (4 sites), "logs read for their edits" (4 sites), "machine hosts placed" (2 sites), "machine tails" (6 sites), "machine tails: expect" (3 sites), "music: Listen's holds" (1 sites), "open_terms" (8 sites), "pi models kept" (2 sites), "remote poll schedule" (2 sites), "shell line: done" (2 sites), "shell line: timed out" (2 sites), "typing gate" (15 sites), "warm check folders" (2 sites), "watchers" (2 sites).
 
 ## Lock graph
 
@@ -461,16 +460,12 @@ An edge A → B: B is taken (here or in something called) while A is held. Also 
 | "a session's feed" | "machine tails" |  | `logs/steps/queries.rs::catch_up_shared` → `logs/steps/reading.rs::Feed::apply` → `logs/steps/reading.rs::Feed::put` → `logs/steps/feed.rs::Feed::put_log` → `logs/steps/take.rs::Feed::take` → `logs/steps/take.rs::Feed::take_user` → `logs/steps/take.rs::Feed::finish` → `logs/steps/background.rs::Feed::add_helper` → `logs/steps/background.rs::Feed::add_agent` → `machines/log_mirror.rs::copy_helper` → `machines/log_mirror.rs::Copier::running` → `hosted/tails.rs::tail_running`, takes it |
 | "a session's feed" | "machine tails: links" |  | `logs/steps/queries.rs::catch_up_shared` → `logs/steps/reading.rs::Feed::apply` → `logs/steps/reading.rs::Feed::put` → `logs/steps/feed.rs::Feed::put_log` → `logs/steps/take.rs::Feed::take` → `logs/steps/take.rs::Feed::take_user` → `logs/steps/take.rs::Feed::finish` → `logs/steps/background.rs::Feed::add_helper` → `logs/steps/background.rs::Feed::add_agent` → `machines/log_mirror.rs::copy_helper` → `machines/log_mirror.rs::start_after` → `machines/log_mirror.rs::start` → `hosted/tails.rs::tail_start`, takes it |
 | "a session's feed" | "slept" |  | `logs/steps/history.rs::history` in a closure logs::steps::history::with_history runs holding the lock → `logs/steps/queries.rs::helper_json` → `logs/steps/helper.rs::Helper::running` → `logs/steps/helper.rs::Helper::at_work` → `logs/steps/helper.rs::Helper::running` → `logs/steps/helper.rs::Helper::at_work` → `logs/steps/helper.rs::Helper::running` → `logs/steps/helper.rs::Helper::at_work` → `logs/steps/helper.rs::Helper::running` → `logs/steps/helper.rs::Helper::at_work` → `logs/steps/helper.rs::Helper::running` → `logs/steps/helper.rs::Helper::at_work` → `logs/steps/helper.rs::Helper::running` → `logs/steps/helper.rs::Helper::at_work` → `logs/steps/helper.rs::Helper::running` → `logs/steps/helper.rs::Helper::at_work` → `logs/steps/helper.rs::Helper::running` → `logs/steps/helper.rs::Helper::at_work` → `logs/steps/helper.rs::Helper::running` → `logs/steps/helper.rs::Helper::at_work` → `logs/steps/helper.rs::Helper::running` → `logs/steps/helper.rs::Helper::at_work` → `logs/steps/helper.rs::Helper::running` → `logs/steps/helper.rs::Helper::at_work` → `logs/steps/helper.rs::Helper::running` → `logs/steps/helper.rs::Helper::at_work` → `logs/steps/helper.rs::Helper::running` → `logs/steps/helper.rs::Helper::at_work` → `logs/steps/helper.rs::Helper::running` → `logs/steps/helper.rs::Helper::at_work` → `logs/steps/helper.rs::Helper::running` → `logs/steps/helper.rs::Helper::at_work` → `logs/steps/helper.rs::Helper::running` → `logs/steps/helper.rs::Helper::at_work` → `logs/steps/helper.rs::Helper::running` → `logs/steps/helper.rs::Helper::at_work` → `logs/steps/helper.rs::Helper::running` → `logs/steps/helper.rs::Helper::at_work` → `logs/steps/helper.rs::Helper::running` → `logs/steps/helper.rs::Helper::at_work`, takes it |
-| "asked saves" | "DB" |  | `desk/hub/turn/for_you.rs::Hub::asked_save` → `db/desk.rs::desk_save_asked` → `db/mod.rs::with` → `db/mod.rs::attempt`, takes it |
-| "asked saves" | "folder facts" |  | `desk/hub/turn/for_you.rs::Hub::asked_save` → `db/desk.rs::desk_save_asked` → `db/mod.rs::with` → `db/mod.rs::attempt` → `db/schema.rs::open` → `db/schema.rs::set_up` → `db/schema.rs::migrate` → `db/schema.rs::regroup_projects` → `logs/repos.rs::first_look` → `logs/repos.rs::Folders::first_look`, takes it |
-| "asked saves" | "the hub's store" |  | `desk/hub/turn/for_you.rs::Hub::asked_save` → `hub/store_access.rs::Hub::write`, takes it |
 | "config file" | "config in memory" |  | `config/cache.rs::refresh` → `config/cache.rs::kept_stamp`, takes it |
 | "copies" | "machine tails" |  | `machines/log_mirror.rs::local_copy` → `machines/log_mirror.rs::Copier::running` → `hosted/tails.rs::tail_running`, takes it |
 | "copies" | "machine tails: links" |  | `machines/log_mirror.rs::local_copy` → `machines/log_mirror.rs::start_after` → `machines/log_mirror.rs::start` → `hosted/tails.rs::tail_start`, takes it |
 | "db writer's marks" | "DB" |  | `hub/live_writes.rs::LiveWrites::write` → `hub/live_writes.rs::save_live` → `db/live.rs::save_live` → `db/mod.rs::with` → `db/mod.rs::attempt`, takes it |
 | "db writer's marks" | "folder facts" |  | `hub/live_writes.rs::LiveWrites::write` → `hub/live_writes.rs::save_live` → `db/live.rs::save_live` → `db/mod.rs::with` → `db/mod.rs::attempt` → `db/schema.rs::open` → `db/schema.rs::set_up` → `db/schema.rs::migrate` → `db/schema.rs::regroup_projects` → `logs/repos.rs::first_look` → `logs/repos.rs::Folders::first_look`, takes it |
 | "desk saves" | "DB" |  | `desk/hub/core/desk.rs::Hub::desk_lead_to` → `db/desk.rs::desk_put_lead` → `db/mod.rs::with` → `db/mod.rs::attempt`, takes it |
-| "desk saves" | "asked saves" |  | `desk/hub/core/desk.rs::Hub::desk_save` → `desk/hub/turn/for_you.rs::Hub::asked_save`, takes it |
 | "desk saves" | "config in memory" |  | `desk/hub/core/project_folder.rs::Hub::desk_set_folder` in a closure desk::hub::core::desk::Hub::desk_saving runs holding the lock → `machines/mod.rs::display_name` → `machines/mod.rs::get` → `machines/mod.rs::list` → `config.rs::load` → `config/cache.rs::current`, takes it |
 | "desk saves" | "folder facts" |  | `desk/hub/core/desk.rs::Hub::desk_lead_to` → `db/desk.rs::desk_put_lead` → `db/mod.rs::with` → `db/mod.rs::attempt` → `db/schema.rs::open` → `db/schema.rs::set_up` → `db/schema.rs::migrate` → `db/schema.rs::regroup_projects` → `logs/repos.rs::first_look` → `logs/repos.rs::Folders::first_look`, takes it |
 | "desk saves" | "the hub's store" |  | `desk/hub/core/desk.rs::Hub::desk_lead_to` → `hub/store_access.rs::Hub::write`, takes it |
@@ -1355,7 +1350,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::save` | write | 1 |
 | `voice/talk.rs::set` | write | 1 |
 
-### db (593)
+### db (589)
 
 | In | Call | Times |
 |---|---|---|
@@ -1372,7 +1367,6 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `db/commands.rs::set_commands` | db::with | 1 |
 | `db/commands.rs::stale_commands` | db::with | 1 |
 | `db/desk.rs::desk_all_items` | db::with | 1 |
-| `db/desk.rs::desk_asked` | db::with | 1 |
 | `db/desk.rs::desk_bands` | db::with | 1 |
 | `db/desk.rs::desk_delete` | db::with | 1 |
 | `db/desk.rs::desk_done_page` | db::with | 1 |
@@ -1407,7 +1401,6 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `db/desk.rs::desk_put_space` | db::with | 1 |
 | `db/desk.rs::desk_retire_member` | db::with | 1 |
 | `db/desk.rs::desk_save` | db::with | 1 |
-| `db/desk.rs::desk_save_asked` | db::with | 1 |
 | `db/desk.rs::desk_save_bands` | db::with | 1 |
 | `db/desk.rs::desk_save_holds` | db::with | 1 |
 | `db/desk.rs::desk_sent_to` | db::with | 1 |
@@ -1594,7 +1587,6 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/core/desk.rs::Hub::desk_put_lead` | db::session_harness | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_restart_went` | db::desk_put_decision | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_restart_went` | db::desk_put_item | 1 |
-| `desk/hub/core/desk.rs::Hub::desk_restore` | db::desk_asked | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_restore` | db::desk_bands | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_restore` | db::desk_feed_load | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_restore` | db::desk_holds | 1 |
@@ -1661,7 +1653,6 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/turn/act.rs::Hub::desk_kept_pickup` | db::desk_drop_kept | 1 |
 | `desk/hub/turn/asked.rs::Hub::desk_prompt_taken` | db::desk_sent_to | 1 |
 | `desk/hub/turn/features.rs::Hub::feature_pieces_on_disk` | db::desk_get_item | 1 |
-| `desk/hub/turn/for_you.rs::Hub::asked_save` | db::desk_save_asked | 1 |
 | `desk/hub/turn/one_way_yes.rs::Hub::desk_one_way_noted` | db::desk_put_decision | 1 |
 | `desk/hub/turn/said/one_cause_said.rs::from_loop_run` | db::loops | 1 |
 | `desk/hub/turn/said/one_cause_said.rs::from_loop_run` | db::run | 1 |

@@ -6,7 +6,7 @@ use crate::desk::parse::{self, Line};
 use crate::desk::DeskItem;
 use crate::desk::hub::core::desk::{Effects, resolve, secs, shown_name};
 use crate::desk::hub::turn::route::{By, decide, decide_call, note, route, waits_on};
-use crate::desk::hub::turn::heard::{desk_line_start, holder_said, kind_of, new_item, replied, session_items};
+use crate::desk::hub::turn::heard::{designs_said, desk_line_start, holder_said, kind_of, new_item, replied, session_items};
 
 use crate::desk::one_cause;
 
@@ -406,7 +406,7 @@ fn turn_said(st: &mut Store, sid: &str, text: &str, turn: &[crate::model::TurnPa
         crate::desk::hub::stall::stall::stalls_asked(st, sid, text, &on, now, &mut fx);
         return fx;
     }
-    crate::desk::hub::turn::heard::any_session_said(st, sid, text, now, &mut fx);
+    any_session_said(st, sid, text, now, &mut fx);
     let lead = st.desk.lead_of(sid);
     match &lead {
         Some(project) => lead_said(st, project, sid, text, (&repos, &loops, &model_names, &routed), &changes, now, &mut fx),
@@ -846,6 +846,16 @@ fn done_refused(st: &mut Store, id: &str) -> Option<String> {
 /// (ui/desk/lead.js deskDoneNotes).
 const DONE_NOTE_FOR_LEAD: &str = "Say DONE for an item only once it's finishing or waiting on the user's check. Don't say DONE for these again.";
 
+/// The lines any session's turn may say, lead or not: DESIGNS:, PREVIEW: (#1484, its holder's), IF PICKED: (#543), PICKED: (#864) and TO LEAD:.
+fn any_session_said(st: &mut Store, sid: &str, text: &str, now: u64, fx: &mut Effects) {
+    designs_said(st, sid, text, fx);
+    crate::desk::hub::turn::heard::preview_said(st, sid, text, fx);
+    crate::desk::hub::turn::heard::next_said(st, sid, text, fx);
+    crate::desk::hub::turn::heard::picked_said(st, sid, text, now, fx);
+    crate::desk::hub::turn::heard::to_lead_said(st, sid, text, now, fx);
+    crate::desk::hub::turn::peer::peer_said(st, sid, text, now, fx);
+}
+
 impl Hub {
     /// Session `sid`'s turn ended, saying `text`: a lead's lines (ITEM, ROUTE, ASK, DECIDED, and DONE for what it
     /// keeps), any session's ITEM lines, and a holder's (DONE, DECIDED) acted on; an item it ended on with no DONE
@@ -863,7 +873,6 @@ impl Hub {
     /// `desk_turn_ended`'s work: the turn's lines acted on.
     fn desk_turn_ended_said(&self, sid: &str, text: &str, turn: &[crate::model::TurnPart]) {
         self.keep_from_now(sid);
-        self.asked_holder_turn_ended(sid, text);
         // Its turn is over: the lead's notes to it may go again (#1147, route.rs `note`).
         let mine = format!("{sid}|");
         if self.read(|st| st.desk.run.notes_sent.keys().any(|k| k.starts_with(&mine))) {

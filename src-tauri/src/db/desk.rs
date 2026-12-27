@@ -105,29 +105,6 @@ pub fn desk_bands_forget() {
     with(|c| c.execute("DELETE FROM desk_bands", [])).unwrap();
 }
 
-/// What the leads asked for you still waiting for answers (#2027), by who was asked.
-pub fn desk_asked() -> std::collections::HashMap<String, crate::desk::hub::turn::for_you::Asked> {
-    with(|c| {
-        let mut q = c.prepare("SELECT key, data FROM desk_asked")?;
-        let rows = q.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
-        Ok(rows.flatten().filter_map(|(k, data)| serde_json::from_str(&data).ok().map(|a| (k, a))).collect())
-    }).unwrap_or_default()
-}
-
-/// What the leads asked for you still waiting for answers (#2027), saved whole in place of what was, in one transaction.
-pub fn desk_save_asked(open: &std::collections::HashMap<String, crate::desk::hub::turn::for_you::Asked>) -> Result<(), String> {
-    let data: Vec<(&String, String)> = open.iter().map(|(k, a)| serde_json::to_string(a).map(|d| (k, d)).map_err(|e| e.to_string())).collect::<Result<_, _>>()?;
-    with(|c| {
-        let tx = c.unchecked_transaction()?;
-        tx.execute("DELETE FROM desk_asked", [])?;
-        for (k, d) in &data {
-            tx.execute("INSERT INTO desk_asked (key, data) VALUES (?1, ?2)", params![k, d])?;
-        }
-        tx.commit()
-    })
-    .ok_or_else(|| "the database refused it".to_string())
-}
-
 /// Bands sent or answered (#540), each saved as it is now, in one transaction.
 pub fn desk_save_bands(bands: &[crate::desk::tell::Band]) -> Result<(), String> {
     if bands.is_empty() {

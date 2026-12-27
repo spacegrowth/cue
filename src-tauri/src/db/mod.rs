@@ -12,7 +12,7 @@
 
 mod commands;
 mod desk;
-pub use self::desk::{desk_put_space, desk_spaces, desk_delete, desk_holds, desk_save_holds, desk_bands, desk_save_bands, desk_asked, desk_save_asked, desk_lead_relays, desk_lead_yours, session_names};
+pub use self::desk::{desk_put_space, desk_spaces, desk_delete, desk_holds, desk_save_holds, desk_bands, desk_save_bands, desk_lead_relays, desk_lead_yours, session_names};
 #[cfg(test)]
 pub use self::desk::desk_bands_forget;
 mod drafts;

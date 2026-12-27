@@ -11,16 +11,12 @@ digraph locks {
   "a session's feed" -> "machine tails";
   "a session's feed" -> "machine tails: links";
   "a session's feed" -> "slept";
-  "asked saves" -> "DB";
-  "asked saves" -> "folder facts";
-  "asked saves" -> "the hub's store";
   "config file" -> "config in memory";
   "copies" -> "machine tails";
   "copies" -> "machine tails: links";
   "db writer's marks" -> "DB";
   "db writer's marks" -> "folder facts";
   "desk saves" -> "DB";
-  "desk saves" -> "asked saves";
   "desk saves" -> "config in memory";
   "desk saves" -> "folder facts";
   "desk saves" -> "the hub's store";

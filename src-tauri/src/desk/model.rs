@@ -773,9 +773,6 @@ pub struct Desk {
     pub holds: Vec<super::holds::Hold>,
     /// Bands one Desk's lead sent another's (#540, desk/tell.rs), the last day's (saved: db/desk.rs).
     pub bands: Vec<super::tell::Band>,
-    /// What a lead asked a holder, its crew or another Desk while answering you, still waiting for the answer (#2027,
-    /// desk/hub/turn/for_you.rs), so that answer carries your question back (saved: db/desk.rs).
-    pub asked_for: crate::desk::hub::turn::for_you::AskedFor,
     /// What the Desk keeps only while Cue runs (desk/state.rs): never saved, empty after a restart.
     pub run: super::state::DeskRun,
 }
