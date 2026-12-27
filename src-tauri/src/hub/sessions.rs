@@ -446,6 +446,7 @@ impl Hub {
     pub fn drop_session(&self, session_id: &str) {
         // A crew member at work that ends won't report (#1711): its row says it stopped.
         self.crew_member_gone(session_id);
+        self.asked_session_gone(session_id, false);
         let removed = self.write(|st| {
             let gone = st.sessions.take(session_id);
             // Its "missing since" goes with it: resumed later (same id), an old one would count it gone at once.

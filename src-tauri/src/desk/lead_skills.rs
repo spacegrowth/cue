@@ -135,6 +135,8 @@ mod tests {
         assert!(core.contains("goes to the Desk's Activity") && core.contains("no line of it reaches them"), "the rule is in the lead's core");
         assert!(!core.contains("TO YOU"), "no TO YOU line");
         assert!(core.contains("a session's TO LEAD answer to a NOTE you sent while answering them"));
+        // Every answer to what it asked for you, crew's and another Desk's too, however late (#2027).
+        assert!(core.contains("your crew member's report or stop, after CREW or CREW TO") && core.contains("another Desk's lead's answer to your TELL DESK") && core.contains("When none comes in a day, Cue tells you so"));
         assert!(core.contains("Queued, Started and \"No question waits\" answers carry nothing on"));
     }
 

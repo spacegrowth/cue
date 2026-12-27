@@ -288,6 +288,9 @@ src-tauri/src/desk/hub/turn/peer*.rs           rust desk_peer_ask desk_to_lead
 src-tauri/src/desk/parse/peer.rs               rust desk_peer_ask
 src-tauri/src/desk/hub/turn/queue.rs           rust @queue
 src-tauri/src/desk/hub/turn/asked.rs           rust @asks
+# answers to what the lead asked for you come back to your chat (#1624, #2027)
+src-tauri/src/desk/hub/turn/for_you.rs         rust desk_your_chat desk_answers_back desk_answers_crew desk_checking_reply
+src-tauri/src/hub/team/members.rs              rust crew_lines desk_crew_close desk_answers_crew
 src-tauri/src/desk/hub/turn/features.rs        rust desk_features
 
 # the rest of the Desk
@@ -310,7 +313,7 @@ src-tauri/src/desk/across.rs                   rust desk_across
 src-tauri/src/desk/holds.rs                    rust @holds
 src-tauri/src/desk/hold_check.rs               rust @holds
 src-tauri/src/desk/move_desk.rs                rust desk_move_desk
-src-tauri/src/desk/tell.rs                     rust desk_tell
+src-tauri/src/desk/tell.rs                     rust desk_tell desk_answers_back
 src-tauri/src/desk/unpark_said.rs              rust desk_unstick desk_yours_asked desk::unpark_said::
 src-tauri/src/desk/unpark_said/**              rust desk_unstick desk::unpark_said::
 # Ask me before: what a command is, and your yes to it

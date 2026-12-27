@@ -302,6 +302,8 @@ impl Hub {
         let now = now_ms();
         let all = crate::db::desk_bands(now.saturating_sub(crate::desk::tell::BAND_KEEP_MS));
         st.desk.bands = all.iter().filter(|b| b.kept(now)).cloned().collect();
+        // What the leads asked for you, still waiting for answers (#2027).
+        st.desk.asked_for.open = crate::db::desk_asked();
         st.desk.members.clear();
         st.desk.worked.clear();
         for (p, sid) in crate::db::desk_worked() {
@@ -821,6 +823,7 @@ impl Hub {
         if let Err(e) = crate::db::desk_save_bands(&std::mem::take(&mut fx.bands)) {
             eprintln!("cue: desk: couldn't save the bands between Desks: {e}");
         }
+        self.asked_save();
         if let Err(e) = crate::db::desk_save(&items, &fx.dropped, &rows) {
             eprintln!("cue: desk: couldn't save {} item(s) and {} change(s): {e}", items.len() + fx.dropped.len(), rows.len());
         }
