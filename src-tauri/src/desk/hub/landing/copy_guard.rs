@@ -221,7 +221,45 @@ fn changes_waiting(tool: &str, input: &Value, cwd: &str, repo: &str) -> Option<S
     None
 }
 
+/// Whether a shell command puts files back (git restore, checkout, reset, stash): what an item's session tries on
+/// edits it left in the shared folder (#2016).
+fn puts_back(tool: &str, input: &Value, cwd: &str) -> bool {
+    tool == "Bash" && git_calls(input["command"].as_str().unwrap_or(""), cwd).iter().any(|(_, g)| matches!(g.verb.as_str(), "restore" | "checkout" | "reset" | "stash"))
+}
+
+/// What item `id`'s session is told to do instead of putting files back in the shared folder itself (#2016).
+pub(crate) fn put_back_words(id: &str) -> String {
+    format!(
+        " To put back files this item changed in the shared folder, ask the user, naming them (your question, or TO LEAD: #{id} | …); on their yes the Desk lead writes PUT BACK: #{id} | <files>, and Cue puts just those back to main's version. Lines in them that aren't in your copy go only if the user says to drop them."
+    )
+}
+
 impl Hub {
+    /// The item at work session `sid` holds whose copy is due and not made yet (#2016), with the repository it's of:
+    /// one Cue didn't make as it went to work (its session not yet known here, say), so it worked in the shared folder
+    /// unguarded until the copy came. Not one whose copy couldn't be made, one with no code, or one on another machine.
+    fn copy_due(&self, sid: &str, cwd: &str) -> Option<(String, String)> {
+        let held: Vec<(String, String, String, bool)> = self.read(|st| {
+            st.desk
+                .items
+                .iter()
+                .filter(|i| i.state == "working" && i.tree.is_none() && !i.tree_wait && !i.copy_failed && i.remote.is_none())
+                .filter(|i| i.holder.as_ref().is_some_and(|h| h.sid == sid))
+                .filter(|i| i.copy_on.is_some() || i.in_repo.is_some() || !crate::desk::hub::landing::unlanded::rules_out_code(&i.done_when))
+                .map(|i| match (&i.copy_on, &i.in_repo) {
+                    (Some(c), _) => (i.id.clone(), i.project.clone(), c.repo.clone(), true),
+                    (None, Some(r)) => (i.id.clone(), r.project.clone(), r.repo.clone(), true),
+                    (None, None) => (i.id.clone(), i.project.clone(), cwd.to_string(), false),
+                })
+                .collect()
+        });
+        held.into_iter().find_map(|(id, project, folder, given)| {
+            let due = given || matches!(crate::desk::hub::answer::desk_lands_known(&project, &folder).at, "copy" | "branch");
+            let repo = main_checkout(&folder).map(|(m, _)| m)?;
+            due.then_some((id, repo))
+        })
+    }
+
     /// The item session `sid` holds that waits for a free copy (#1510), queued or at work without one, with the
     /// repository it waits on; None when it also holds an item at work that works where it is (no copy, not waiting).
     fn waiting_for_copy(&self, sid: &str) -> Option<(String, String)> {
@@ -295,6 +333,13 @@ impl Hub {
             let what = changes_waiting(tool, input, &origin.cwd, &repo)?;
             return Some(format!("Cue stopped this: Desk item #{id} waits for a free copy of {repo} (every copy is in use), and {what}. Don't change any files in it until Cue sends you where its copy is; reading, planning and answering now are fine."));
         }
+        // Its copy not made yet (#2016): nothing in its repository changes before it is, as while it waits for one.
+        if let Some((id, repo)) = self.copy_due(&origin.session_id, &origin.cwd) {
+            let what = changes_waiting(tool, input, &origin.cwd, &repo)?;
+            let fx = crate::desk::hub::core::desk::Effects { items: vec![id.clone()], ..Default::default() };
+            self.later(0, move |h| h.desk_done(fx));
+            return Some(format!("Cue stopped this: Desk item #{id} works in a copy of its own, which isn't ready yet, and {what}. Don't change any files in {repo} until Cue sends you where its copy is (it's being made now); reading, planning and answering are fine."));
+        }
         let held = self.held_trees(&origin.session_id);
         let (id, tree) = held.iter().find(|(_, t)| t.is_some()).or(held.first())?.clone();
         let copies: Vec<ItemTree> = held.iter().filter_map(|(_, t)| t.clone()).collect();
@@ -307,7 +352,8 @@ impl Hub {
         };
         let lands = if copies.iter().any(|t| t.keep) { "commits it on its branch" } else { "lands it on main" };
         let keep = if what.contains("a branch of your own") { " (git branch <name> makes a branch and stays where you are)" } else { "" };
-        Some(format!("Cue stopped this: {place}, and {what}. Change files only there, with no worktree of your own and on the branch that's there{keep}; at your DONE Cue {lands}."))
+        let back = if puts_back(tool, input, &origin.cwd) { put_back_words(&id) } else { String::new() };
+        Some(format!("Cue stopped this: {place}, and {what}. Change files only there, with no worktree of your own and on the branch that's there{keep}; at your DONE Cue {lands}.{back}"))
     }
 }
 

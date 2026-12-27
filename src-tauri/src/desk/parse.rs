@@ -140,9 +140,10 @@ pub enum Line {
     /// The Desk lead installing what's on main now, through Cue so the Desk shows it (#867): `INSTALL: main`, or a
     /// plain `INSTALL:`.
     Install,
-    /// The Desk lead running one item's landing again where it's stuck after landing (#1580): `RUN AGAIN: #<id>`, or
-    /// `INSTALL: #<id>`. Its why after a "|" isn't kept.
+    /// The Desk lead running one item's landing again where it's stuck after landing (#1580): `RUN AGAIN: #<id>`, or `INSTALL: #<id>`. Its why after a "|" isn't kept.
     RunAgain { id: String },
+    /// On your yes, item `id`'s files in the shared folder put back to main's version (#2016, desk/hub/landing/put_back.rs): `PUT BACK: #<id> | <files> [| drop]`.
+    PutBack { id: String, files: Vec<String>, drop: bool },
     /// The Desk lead renaming a session on its Desk, as your ✎ does (#1849): `RENAME: <session> -> <new name>`, the
     /// session by its name, its old "<desk>-<n>", "#<n>" for the one started for item n, or "me". Its why after a "|"
     /// isn't kept.
@@ -151,8 +152,7 @@ pub enum Line {
     Stop { id: String },
 }
 
-/// What a LOOP: line says (#583). A part with no label of its own goes on the one before it, so a goal or a check
-/// may hold a "|" (`check: npm test | tail -5`).
+/// What a LOOP: line says (#583). A part with no label of its own goes on the one before it, so a goal or a check may hold a "|" (`check: npm test | tail -5`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LoopDraft {
     pub project: String,

@@ -39,6 +39,7 @@ pub(super) fn work_line(word: &str, body: &str) -> Option<Line> {
         "MOVE" => crate::desk::move_desk::parse(body),
         "SHOW" => show(body),
         "RUN AGAIN" => run_again(body),
+        "PUT BACK" => crate::desk::hub::landing::put_back::parse(body).map(|(id, files, drop)| Line::PutBack { id, files, drop }),
         "RENAME" => rename(body),
         "STOP" => stop(body),
         _ => None,

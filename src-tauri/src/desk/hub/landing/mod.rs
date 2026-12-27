@@ -12,6 +12,7 @@ pub(crate) mod land_check;
 pub(crate) mod code_first;
 pub(crate) mod copies;
 pub(crate) mod copy_guard;
+pub(crate) mod put_back;
 pub(crate) mod stale_index;
 pub(crate) mod install;
 pub(crate) mod install_back;

@@ -212,7 +212,7 @@ fn own_branch_left(m: &str, id: &str, keep: &[String], skip: &Skip, out: &mut Ow
 }
 
 /// `abs` as a path inside folder `top` (relative), as given or with either one's links read; None when outside it.
-fn rel_in(abs: &str, top: &str) -> Option<String> {
+pub(crate) fn rel_in(abs: &str, top: &str) -> Option<String> {
     let real = |p: &str| -> String {
         let path = std::path::Path::new(p);
         match (path.parent().and_then(|d| std::fs::canonicalize(d).ok()), path.file_name()) {
