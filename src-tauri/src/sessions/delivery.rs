@@ -130,10 +130,11 @@ impl Sessions {
     /// Your message `text` to it, still on its way, has got as far as `step` (#1345: "starting", "received",
     /// "delivered"; #1346: "connection", held while the connection to its machine is down; "queued": handed to it
     /// mid-turn, which stays whatever the host says after; #1361: "not_reading", its host says the agent isn't reading
-    /// its input, until all of it goes in): only ever forward, as the facts come in whatever order (the host can say
+    /// its input, until all of it goes in; #2039: "not_started", it has it and answers, but hasn't begun on it minutes
+    /// on): only ever forward, as the facts come in whatever order (the host can say
     /// it's delivered before Cue has heard it received it). True when its bubble changed.
     pub fn step_to(&mut self, session_id: &str, text: &str, step: &str, what: &str) -> bool {
-        let rank = |s: &str| ["", "waiting", "starting", "connection", "received", "not_reading", "delivered", "queued"].iter().position(|x| *x == s).unwrap_or(0);
+        let rank = |s: &str| ["", "waiting", "starting", "connection", "received", "not_reading", "delivered", "queued", "not_started"].iter().position(|x| *x == s).unwrap_or(0);
         let Some(e) = self.0.get_mut(session_id).and_then(|s| on_its_way_mut(s, text)) else { return false };
         // All in, whatever step it shows (one handed mid-turn stays "queued"): a turn starting may settle it now.
         if e.pending && step == "delivered" {
@@ -232,6 +233,11 @@ impl Sessions {
     /// Every message of yours Cue is still waiting to see taken, oldest first.
     pub fn all_pending(&self, session_id: &str) -> Vec<String> {
         self.0.get(session_id).map(|s| s.thread.iter().filter(|e| e.role == "you" && e.pending).map(|e| e.text.clone()).collect()).unwrap_or_default()
+    }
+
+    /// The same, each with when you sent it.
+    pub fn all_pending_at(&self, session_id: &str) -> Vec<(String, u64)> {
+        self.0.get(session_id).map(|s| s.thread.iter().filter(|e| e.role == "you" && e.pending).map(|e| (e.text.clone(), e.at_ms)).collect()).unwrap_or_default()
     }
 
     /// One more step in your message's way to the agent ("Enter again: it was still in its box").

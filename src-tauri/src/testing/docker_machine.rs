@@ -392,6 +392,12 @@ impl Hosted for OnMachines {
     fn control(&self, session_id: &str, body: serde_json::Value) -> Result<serde_json::Value, String> {
         self.port(session_id).control(session_id, body)
     }
+    fn ask_reading(&self, session_id: &str) -> Result<crate::hosted::Answers, String> {
+        self.port(session_id).ask_reading(session_id)
+    }
+    fn connected(&self, session_id: &str) -> bool {
+        self.port(session_id).connected(session_id)
+    }
     fn close(&self, session_id: &str) {
         self.port(session_id).close(session_id)
     }

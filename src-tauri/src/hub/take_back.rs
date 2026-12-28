@@ -64,7 +64,7 @@ impl Hub {
         match self.hosted_for(sid).control(sid, crate::hosted::cancel_queued(&e.msg_id)) {
             Ok(said) if cancelled(&said) => {
                 self.let_go(sid, &e.msg_id);
-                self.taken_out(sid, &e.msg_id);
+                self.taken_out(sid, e);
                 Ok(TakenBack::of(e))
             }
             // Not in its queue: read. Unless it was asked before and never said (another press): Cue is still checking.
@@ -87,10 +87,10 @@ impl Hub {
         }
     }
 
-    /// Message `id`, taken back, out of session `sid`'s chat.
-    pub(super) fn taken_out(&self, sid: &str, id: &str) {
-        self.write(|st| st.sessions.drop_by_id(sid, id));
-        crate::send_timing::ended_one(sid, "you took it back");
+    /// Message `e`, taken back, out of session `sid`'s chat.
+    pub(super) fn taken_out(&self, sid: &str, e: &Exchange) {
+        self.write(|st| st.sessions.drop_by_id(sid, &e.msg_id));
+        crate::send_timing::ended_one(sid, &e.text, "you took it back");
         self.changed();
     }
 
@@ -142,8 +142,14 @@ impl Hub {
         for id in ids {
             self.let_go(sid, id);
         }
-        if self.write(|st| ids.iter().filter(|id| st.sessions.unsend_by_id(sid, id, LATE)).count()) > 0 {
-            crate::send_timing::ended_one(sid, "you took it back");
+        let unsent: Vec<String> = self.write(|st| {
+            let texts: Vec<_> = ids.iter().map(|id| (id, st.sessions.pending_by_id(sid, id).map(|e| e.text.clone()))).collect();
+            texts.into_iter().filter(|(id, _)| st.sessions.unsend_by_id(sid, id, LATE)).map(|(_, t)| t.unwrap_or_default()).collect()
+        });
+        for text in &unsent {
+            crate::send_timing::ended_one(sid, text, "you took it back");
+        }
+        if !unsent.is_empty() {
             self.changed();
         }
     }

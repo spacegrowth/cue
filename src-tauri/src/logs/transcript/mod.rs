@@ -19,12 +19,12 @@ mod tests;
 
 pub use activity::{activity_of, describe_tool, describe_writing, edited_at, gist_of, REPLY_WRITTEN};
 pub use conversation::{conversation_before, conversation_in, recent_context, recent_context_of, status_asks};
-pub use queue::{is_message, prompt_since, queued_state, read_state, taken_mid_turn, Queued};
+pub use queue::{is_message, prompt_since, queued_since, queued_state, read_state, taken_mid_turn, Queued};
 pub use senders::{about, handed_over_peer, harness_text, is_stop_hook, opens_a_turn, peer_text, placeholder_reply, prompt_sender, queued_from_harness, teammate_messages, teammate_messages_after, yours_mid_turn, Heard, Sender};
 pub use tools::{command_count, find_tool_use_id, has_result, waiting_tool_use};
 #[cfg(test)]
 pub use turns::compact_finished;
-pub use turns::{compact_outcome, interrupted_at, mid_turn, turn_ended_parts};
+pub use turns::{compact_outcome, interrupted_at, mid_turn, reply_over, turn_ended_parts};
 
 use serde_json::Value;
 use std::fs::File;

@@ -95,7 +95,10 @@ impl Hub {
 
     /// A turn began (its prompt hook): working again, whoever started it.
     fn on_active(&self, origin: Origin, message: &str, from_you: bool) {
-        crate::send_timing::step(&origin.session_id, "taken");
+        // A hosted session goes to work with no words when nothing sent started its turn (hosted_at_work).
+        if !message.trim().is_empty() || !origin.hosted {
+            crate::send_timing::step_of(&origin.session_id, "taken", message);
+        }
         let started = self.write(|st| Self::working_on(st, &origin, message, from_you));
         // Whatever its prompt hook calls it: a prompt the Desk didn't send answers what it asked you (#475).
         self.desk_prompt_taken(&origin.session_id, message);

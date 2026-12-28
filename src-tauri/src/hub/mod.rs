@@ -76,6 +76,7 @@ mod cue_restart;
 mod message_step;
 mod not_reading;
 mod kept_history;
+mod kept_tick;
 mod live_writes;
 mod log_paths;
 pub(crate) use log_paths::{codex_log, codex_sessions_dir, pi_log, pi_sessions_dir, steps_path};
@@ -157,6 +158,13 @@ pub(crate) struct Store {
     /// When Cue last stopped a session's turn itself to send a message now (⌘↵): the interrupt that
     /// leaves in its transcript is Cue's, with your message on its way, not a turn you stopped.
     stopped_to_send: HashMap<String, u64>,
+    /// When each session's kept message is tried again by the tick, and how often it was (kept_tick.rs).
+    kept_tries: HashMap<String, (u64, u32)>,
+    /// Hosted sessions whose turn Cue ended by their log, with its last words: that turn's own end, come late, says
+    /// nothing twice (kept_tick.rs).
+    ended_by_log: HashMap<String, String>,
+    /// Hosted sessions whose last turn is over and no other begun: a line of it come late starts nothing (kept_tick.rs).
+    hosted_over: HashSet<String>,
     /// When Cue last pressed Esc in a session for you (its Stop button): Claude Code hands the stopped prompt
     /// back to its box, so a message typed in soon after needs a blank line before it, or the two go as one.
     /// By the forward-only clock (clock::now_mono_ms).
@@ -190,6 +198,10 @@ pub(crate) struct Store {
     /// When Cue last started a hosted session again by itself because it wasn't reading its input (#1361,
     /// not_reading.rs): once in a while at most, so one that won't read is never started over and over.
     not_reading_restarted: HashMap<String, u64>,
+    /// Hosted sessions asked whether they read their input, not answered yet (not_reading.rs).
+    reading_asked: HashSet<String>,
+    /// The message (its words, when it was sent) each of them is left to read in its own time: it reads its input.
+    left_to_read: HashMap<String, (String, u64)>,
     /// Hosted sessions Cue is starting again for a message, and when it began (quiet.rs): only a few at once.
     start_slots: HashMap<String, u64>,
     /// Cue's notices to a resting hosted session, in order, with their kind (quiet.rs): it isn't woken for them;

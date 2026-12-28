@@ -53,8 +53,14 @@ pub enum Request {
     },
     /// Messages in the session's inbox read: the first delivered one whose `text` is this, with any delivered before
     /// it (a child reads its input in order), or, when none has it, the oldest delivered. None: the whole inbox
-    /// dropped (Cue said those messages didn't go).
-    Took { session: String, text: Option<String> },
+    /// dropped (Cue said those messages didn't go). `msg`: Cue's own id for this telling, as a line's: Cue tells it again
+    /// when no answer came, and one already heard lets nothing more go.
+    Took {
+        session: String,
+        text: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        msg: Option<String>,
+    },
     /// The message `msg` (Cue's id for it) out of the session's inbox (#2040): you took it back, so no later start is
     /// handed it. Only that one, wherever it stands. Answered with `dropped` (whether it was there) and `handed`
     /// (whether a child runs, which has been given it: only its agent can drop it there). A host from before this

@@ -270,7 +270,7 @@ mod tests {
             assert_eq!(of(hub, o).doing, REPLY_WRITTEN);
             clock.advance(120_000);
             hub.refresh_activity();
-            assert!(of(hub, o).stuck_ms != 0, "its reply ended two minutes ago, and it's said");
+            assert_eq!(of(hub, o).state, "waiting", "its reply ended two minutes ago: its turn is over (#2039)");
         });
     }
 

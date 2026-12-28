@@ -390,8 +390,8 @@ fn a_message_that_goes_in_and_is_read_after_all_needs_no_restart() {
 
 /// A message handed to an idle session and never taken, with no word from its host that it isn't reading (#1361):
 /// what happened to the Desk lead after a compaction, every message waiting in the host behind a line already stuck,
-/// or a short line that went all in and was never read. The first such message gets it started again, about 10 s on,
-/// and goes in once; nothing waits for it to be given up on.
+/// or a short line that went all in and was never read. Asked about 10 s on whether it reads its input (#2039), it says
+/// nothing for 20 s: started again, and the message goes in once; nothing waits for it to be given up on.
 #[test]
 fn a_send_handed_to_an_idle_session_but_never_taken_starts_it_again() {
     let w = World::new();
@@ -404,8 +404,10 @@ fn a_send_handed_to_an_idle_session_but_never_taken_starts_it_again() {
     assert!(w.hosted.closed().is_empty(), "an idle Claude gets its few seconds to read it");
     w.advance(2_000);
     assert!(w.hosted.closed().is_empty(), "idle at one look: it may only be slow (#1468)");
-    w.advance(10_000);
-    assert_eq!(w.hosted.closed(), vec![sid.clone()], "not taken, idle at two looks, not in its log: started again");
+    w.advance(18_000);
+    assert!(w.hosted.closed().is_empty(), "asked, it still has a moment to answer (#2039)");
+    w.advance(2_000);
+    assert_eq!(w.hosted.closed(), vec![sid.clone()], "not taken, not in its log, and no answer: started again");
     assert_eq!(w.hosted.launched().len(), launches + 1);
     assert_eq!(w.hosted.launched().last().map(|l| l.start.clone()), Some(Start::Resume(sid.clone())));
     assert_eq!(handed(&w, &sid, "you never answered me"), 2, "once to each process");
@@ -668,10 +670,10 @@ fn a_message_sent_while_its_session_is_started_again_says_starting_not_delivered
     let launches = w.hosted.launched().len();
     w.send_to(&sid, "#1441 looks stuck");
     w.hosted_says(&sid, HostedEvent::Delivered { text: "#1441 looks stuck".into() });
-    // Idle at two looks, 10 s apart, and never in its log: it isn't reading.
+    // Idle, never in its log, and no answer to Cue's question for 20 s (#2039): it isn't reading.
     w.advance(10_300);
     assert!(w.hosted.closed().is_empty(), "one look isn't enough: it may only be slow");
-    w.advance(10_000);
+    w.advance(20_000);
     assert_eq!((w.hosted.closed(), w.hosted.launched().len()), (vec![sid.clone()], launches + 1), "Cue is starting it again");
     assert_eq!(w.snapshot().last_yours(&sid)["step"], "starting", "what it hadn't read says Starting it too");
     // 36 s on, the new process still loading: your message.

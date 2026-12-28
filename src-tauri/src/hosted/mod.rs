@@ -60,6 +60,8 @@ mod hosts_tests;
 #[cfg(test)]
 mod no_answer_tests;
 #[cfg(test)]
+mod slow_link_tests;
+#[cfg(test)]
 mod machine_tests;
 #[cfg(test)]
 mod pi_tests;
@@ -104,7 +106,7 @@ pub use launch::{Agent, Program, Spec, Start};
 #[cfg(test)]
 pub(crate) use launch::for_host;
 pub use hosts::Hosts;
-pub use running::{end_leftovers, Dropped, Hosted, Reattached, Report, Running, Started};
+pub use running::{end_leftovers, Answers, Dropped, Hosted, Reattached, Report, Running, Started};
 pub use live_blocks::window_named;
 pub use tails::{link_down, tail_running, tail_start, tail_stop};
 pub use session::Session;

@@ -68,6 +68,8 @@ struct State {
     /// The clients attached, by their number, each with where its lines go.
     subs: Vec<(u64, Sender<String>)>,
     msgs: VecDeque<String>,
+    /// The ids of Cue's last few "it read it" (`took`), so one told again counts once.
+    told: VecDeque<String>,
     /// Messages of yours not yet read, oldest first (`Request::Write` with a text): kept across the child's exit, so
     /// the next start hands them over again; dropped once read (`took`) or when Cue closes the session.
     inbox: VecDeque<Kept>,
@@ -209,7 +211,7 @@ impl Host {
                 self.start(&session, &argv, &env, &cwd, meta).map(|(pid, after)| json!({ "pid": pid, "after": after }))
             }
             Request::Write { session, line, msg, text } => self.session(&session)?.write(&line, msg, text).map(|wrote| json!({ "written": wrote })),
-            Request::Took { session, text } => Ok(json!({ "read": self.session(&session)?.took(text.as_deref()) })),
+            Request::Took { session, text, msg } => Ok(json!({ "read": self.session(&session)?.took(text.as_deref(), msg) })),
             Request::Drop { session, msg } => {
                 let (dropped, handed) = self.session(&session)?.drop_msg(&msg);
                 Ok(json!({ "dropped": dropped, "handed": handed }))
@@ -451,7 +453,7 @@ impl Session {
         let next_seq = log.last().map_or(1, |l| l + 1);
         let records = log.records();
         let code = records.last().and_then(|r| if let What::Exited(c) = r.what { c } else { None });
-        let state = State { log, next_seq, running: false, pid: None, code, run_first: run_first(&records), dead_since: None, subs: vec![], msgs: VecDeque::new(), inbox: VecDeque::new() };
+        let state = State { log, next_seq, running: false, pid: None, code, run_first: run_first(&records), dead_since: None, subs: vec![], msgs: VecDeque::new(), told: VecDeque::new(), inbox: VecDeque::new() };
         Ok(Session { id: id.to_string(), dir: dir.to_path_buf(), meta: Mutex::new(meta), state: Mutex::new(state), child: Mutex::new(None) })
     }
 
@@ -521,14 +523,8 @@ impl Session {
     /// kept once all of it is in the child's input, not before (#1349).
     fn write(self: &Arc<Self>, line: &str, msg: Option<String>, text: Option<String>) -> Result<bool, String> {
         let mut st = lock(&self.state);
-        if let Some(m) = &msg {
-            if st.msgs.contains(m) {
-                return Ok(false);
-            }
-            if st.msgs.len() == MSGS_KEPT {
-                st.msgs.pop_front();
-            }
-            st.msgs.push_back(m.clone());
+        if msg.as_ref().is_some_and(|m| !first_time(&mut st.msgs, m)) {
+            return Ok(false);
         }
         let child = lock(&self.child).clone().filter(|_| st.running);
         let kept = match text {
@@ -596,9 +592,12 @@ impl Session {
     }
 
     /// Messages read (`Request::Took`): the first delivered one labelled `text` and those before it, or the oldest
-    /// delivered when none is; None: the whole inbox. How many went.
-    fn took(&self, text: Option<&str>) -> usize {
+    /// delivered when none is; None: the whole inbox. How many went. `msg` told before: none.
+    fn took(&self, text: Option<&str>, msg: Option<String>) -> usize {
         let mut st = lock(&self.state);
+        if msg.as_ref().is_some_and(|m| !first_time(&mut st.told, m)) {
+            return 0;
+        }
         let Some(text) = text else {
             let n = st.inbox.len();
             st.inbox.clear();
@@ -670,6 +669,18 @@ impl Session {
         }
         dropped
     }
+}
+
+/// Whether Cue's id `m` is new to `seen` (the last few it gave), remembered from now on.
+fn first_time(seen: &mut VecDeque<String>, m: &str) -> bool {
+    if seen.iter().any(|s| s == m) {
+        return false;
+    }
+    if seen.len() == MSGS_KEPT {
+        seen.pop_front();
+    }
+    seen.push_back(m.to_string());
+    true
 }
 
 /// Where the latest run in `records` began: the record after the last exit before its end (the first, if none).

@@ -297,7 +297,7 @@ impl Hub {
         match handed {
             Ok(()) => crate::send_timing::step(sid, step),
             Err(e) if wake_failed => crate::send_timing::ended(sid, &format!("didn't wake: {e}")),
-            Err(e) => crate::send_timing::ended_one(sid, &format!("not sent: {e}")),
+            Err(e) => crate::send_timing::ended_one(sid, text, &format!("not sent: {e}")),
         }
         self.write(|st| match handed {
             Ok(()) => {
@@ -435,7 +435,13 @@ impl Hub {
         match e {
             HostedEvent::ToolCall { id, name, input, agent: None } if name == "SendMessage" => self.peer_send_out(origin, id, input),
             HostedEvent::ToolResult { id, output, failed, agent: None } => self.peer_send_back(origin, id, output, *failed),
-            HostedEvent::Exited { .. } => self.peer_sends_stopped(&origin.session_id),
+            // A turn begins (or its agent is gone: the next one starts afresh).
+            HostedEvent::TurnStarted | HostedEvent::Taken { .. } | HostedEvent::Exited { .. } => {
+                self.hosted_turn_begins(&origin.session_id);
+                if matches!(e, HostedEvent::Exited { .. }) {
+                    self.peer_sends_stopped(&origin.session_id);
+                }
+            }
             HostedEvent::Said { text, agent: None } if !text.trim().is_empty() => {
                 self.write(|st| st.hosted_said.insert(origin.session_id.clone()));
             }
@@ -508,11 +514,17 @@ impl Hub {
 
     /// A hosted turn is over (`cost`: the session's cost so far): its reply, the stop Cue made, or an API error (a
     /// usage limit leaves it limited, with Cue's carry-on, as a terminal session's StopFailure does).
-    fn hosted_turn_ended(&self, origin: Origin, cost: f64, text: String, failed: bool, unprompted: bool) {
+    pub(super) fn hosted_turn_ended(&self, origin: Origin, cost: f64, text: String, failed: bool, unprompted: bool) {
         // A message to another session still going out as its turn ends: its call's result never came.
         self.peer_sends_stopped(&origin.session_id);
-        self.write(|st| st.turn_start_unsettled.remove(&origin.session_id));
+        self.write(|st| {
+            st.turn_start_unsettled.remove(&origin.session_id);
+            st.hosted_over.insert(origin.session_id.clone());
+        });
         self.set_cost(&origin.session_id, cost);
+        if !failed && self.ended_already(&origin, &text) {
+            return;
+        }
         let (stopped, api_error, said) = self.write(|st| (st.hosted_stopped.remove(&origin.session_id), st.hosted_api_error.remove(&origin.session_id), st.hosted_said.remove(&origin.session_id)));
         if let Some((error, said)) = api_error {
             // Its turn ended on an API error (a usage limit, say): handled as a terminal session's StopFailure.
@@ -554,30 +566,6 @@ impl Hub {
         self.loops_turn_ended(&sid, ended);
     }
 
-    /// A turn Cue stopped has ended. Stopped by you (`by_you`), it stays stopped (a step it was on may have brought it
-    /// back to work meanwhile). Stopped by Cue to send a message now (⌘↵, send.rs `send_saved_hosted`): kept until this
-    /// turn ended, it goes now, the session at its prompt for it (#1125).
-    fn hosted_stopped_turn_ended(&self, origin: &Origin, by_you: bool) {
-        let sid = origin.session_id.clone();
-        if by_you {
-            self.write(|st| st.sessions.mark(origin, "stopped", None));
-            self.changed();
-            self.loops_turn_ended(&sid, super::loops::TurnEnd::Stopped);
-            return;
-        }
-        let send_kept = self.write(|st| {
-            let kept = st.sessions.held(&sid).is_some();
-            if kept && st.sessions.state(&sid).as_deref() == Some("working") {
-                st.sessions.mark(origin, "waiting", None);
-            }
-            kept
-        });
-        if send_kept {
-            self.changed();
-            self.send_held_soon(&sid, 0);
-        }
-    }
-
     /// A Desk lead's turn ended on an error (`last`: what the error said): the Desk lines it wrote before it, read off
     /// its transcript, are carried out as a finished turn's are (#1598). Its turn sent again, or carried on, the same
     /// lines do nothing twice (an open item's title files none, a turn's messages go once). A holder's failed turn
@@ -607,7 +595,7 @@ impl Hub {
             st.sessions.mark_unsent(&origin.session_id, text, why);
             st.sessions.set_queued(&origin.session_id, None);
         });
-        crate::send_timing::ended_one(&origin.session_id, &format!("not sent: {why}"));
+        crate::send_timing::ended_one(&origin.session_id, text, &format!("not sent: {why}"));
         self.changed();
     }
 
@@ -649,7 +637,7 @@ impl Hub {
             // Nothing settled: the message that started this turn, already taken when the turn started.
             if self.write(|st| st.sessions.got_message(&sid, &text, "it took it mid-turn")) {
                 // Taken, for the send log too (#1411: a session started for a message shows working as it takes it).
-                crate::send_timing::step(&sid, "taken");
+                crate::send_timing::step_of(&sid, "taken", &text);
                 self.write(|st| st.sessions.set_queued(&sid, None));
                 self.changed();
             }
@@ -706,12 +694,12 @@ impl Hub {
     /// A turn started with message `first` (all in its input), taken now.
     fn turn_start_settles(&self, origin: Origin, first: Option<String>) {
         let sid = origin.session_id.clone();
-        crate::send_timing::step(&sid, "taken");
         let working = self.read(|st| st.sessions.state(&sid).as_deref() == Some("working"));
         let Some(text) = first else { return };
         if !working {
             return self.hosted_taken(origin, text);
         }
+        crate::send_timing::step_of(&sid, "taken", &text);
         self.ports.hosted.took(&sid, Some(&text));
         self.write(|st| {
             st.sessions.got_message(&sid, &text, "it started a turn with it");

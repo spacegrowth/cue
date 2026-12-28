@@ -147,9 +147,13 @@ pub(crate) fn resume_hosted(h: &Hub, p: crate::sessions::Parked, unread: &[Strin
     let o = Origin { agent_pid: None, ..p.session.origin.clone() };
     let sid = o.session_id.clone();
     let woken = h.resume_hosted_as(&o)?;
-    h.unparked(p, woken, message.trim());
+    // One still kept for it goes before what you send with Resume, as before anything you send (send.rs `kept_first`).
+    let kept = p.session.held.is_some();
+    h.unparked(p, woken, if kept { "" } else { message.trim() });
     h.send_unread_again(&sid, unread);
-    if !message.trim().is_empty() {
+    if kept && !message.trim().is_empty() {
+        h.send_to_session(&sid, message.trim(), &[], false)?;
+    } else if !message.trim().is_empty() {
         h.hosted_for(&sid).send(&sid, message.trim())?;
     }
     Ok("Resumed, hosted in Cue".into())

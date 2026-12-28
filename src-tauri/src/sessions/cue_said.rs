@@ -210,6 +210,17 @@ fn without_parts(text: &str, parts: &[String]) -> String {
     rest.split("\n\n").map(str::trim).filter(|p| !p.is_empty()).collect::<Vec<_>>().join("\n\n")
 }
 
+/// Kept message `h` without Cue's words about the session's crew; None when there was nothing else.
+pub(super) fn without_crew(mut h: crate::model::Exchange) -> Option<crate::model::Exchange> {
+    let kinds = std::mem::take(&mut h.cue_kinds).into_iter().chain(std::iter::repeat(String::new()));
+    let (crew, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut h.cue_parts).into_iter().zip(kinds).partition(|(_, k)| k == Kind::Crew.as_str());
+    (h.cue_parts, h.cue_kinds) = rest.into_iter().unzip();
+    if !crew.is_empty() {
+        h.text = without_parts(&h.text, &crew.into_iter().map(|(p, _)| p).collect::<Vec<_>>());
+    }
+    (!h.text.trim().is_empty() || !h.images.is_empty()).then_some(h)
+}
+
 impl Sessions {
     /// Cue is about to send `text` to a session as a message of kind `kind`: it's Cue's, not yours, wherever it
     /// shows up next.

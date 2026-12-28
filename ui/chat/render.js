@@ -439,7 +439,7 @@ function chatCueRow(page, s, sid, e, n, reviewAt) {
 const youHeadOf = (page, e) => (page?.youHead ? page.youHead(e) : typeof deskAboutHead === "function" ? deskAboutHead(e) : null);
 /** Message `e` is your send-back of a Desk item (desk/cue_said.js cueBackOf): drawn as yours, never as Cue's card. */
 const youBack = (e) => typeof cueBackOf === "function" && !!cueBackOf(e?.text);
-/** Send again on a message of yours that didn't go (`attrs`: what sends it, the board's resend or a page's own). */
+/** Send again on a message of yours (`attrs`: what sends it). */
 const sendAgainBtn = (attrs) => `<button class="q-now" ${attrs}>Send again</button>`;
 /** Cancel beside Send again (#1657), only on a message Cue still holds (never handed to a session or the lead: a Desk
  *  send that couldn't go): it leaves the chat and is never sent (`attrsHtml`: what drops it). A message already handed
@@ -451,12 +451,10 @@ const noWakeActs = (sid, text) => sid ? `${sendAgainBtn(`data-act="resend" data-
 /** Your message `e` on its way to session `sid`: where it is, from what Cue and the session's host said (#1345),
  *  not a guess: waiting its turn to start, starting, received, delivered (all of it in the session's input), or queued
  *  (handed to it mid-turn: it reads it at its next step). Read is it being taken. Cue keeps waiting and closes nothing;
- *  you can Cancel it (withCancel, #1790). Send again is only for a session that has really ended (the message then
- *  says it didn't go, or that the session didn't wake). Its line, as msgLine takes it; null when nothing has said where
- *  it is. Not reading: its host says it isn't taking its input in, and Cue starts it again itself once it's idle a few
- *  seconds (#1361). A session compacting says so first (thread.js typedQueued). */
-function slowSending(sid, e) {
-  // No faint mark before these words (#1345): it read as a gap, and the words say it all.
+ *  you can Cancel it (withCancel, #1790). Send again is for a session that has ended, or has it and minutes on hasn't
+ *  started on it (#2039). Its line, as msgLine takes it; null when nothing has said where it is. Not reading: Cue
+ *  starts it again itself once it's idle a few seconds (#1361). Compacting says so first (thread.js typedQueued). */
+function slowSending(sid, e, text = e?.text) {
   if (e?.step === "queued") return { st: "queued", say: queuedSay(sessionOf(sid)), bare: true };
   const words = {
     waiting: "<b>Waiting to start</b> · Cue starts a few sessions at a time",
@@ -465,8 +463,10 @@ function slowSending(sid, e) {
     received: "<b>Received</b> · on its way into the session",
     not_reading: "<b>Not reading</b> · Cue starts it again if it stays idle",
     delivered: "<b>Delivered</b> · waiting for it to read it",
+    not_started: "<b>The session has it</b> · it hasn't started on it",
   }[e?.step];
-  return words ? { st: "sending", note: words, bare: true } : null;
+  const acts = e?.step === "not_started" ? { acts: `${sendAgainBtn(`data-act="slow-again" data-sid="${esc(sid)}"`)} · ${cancelSendHtml(sid, text, e.msg_id || "")}` } : {};
+  return words ? { st: "sending", note: words, bare: true, ...acts } : null;
 }
 /** Why a session didn't wake for your message `e`, in plain words, from what Cue saw (its delivery record, #922): it
  *  stopped before reading it, never picked it up in time, or couldn't be started (what starting it said). */
@@ -498,7 +498,7 @@ function chatYouHtml(c, e, n) {
   // Cue started it again for this, and it ended or never took it (#857): said plainly, the message kept. (`m`: queuedActs, #2023.)
   const m0 = e.unsent && e.no_wake ? { st: "failed", head: `${esc(msgTo(s) || "It")} didn't wake`, why: [noWakeWhy(e), "your message is kept here"].filter(Boolean).map(esc).join(" · "), acts: noWakeActs(sid, original[n].text) }
     : e.unsent ? { st: "failed", why: esc(unsentWhy(e)), acts: resend }
-    : e.pending ? withCancel(busyElsewhereLine(s, e, ex, chat, chatLeadWho(page) || msgTo(s)) || typedQueued(s) || slowSending(sid, e) || { st: "sending", note: Date.now() - e.at_ms > 30_000 ? "Sending… · Cue hasn't seen it take this yet" : "" }, sid, original[n].text, e.at_ms, e.msg_id)
+    : e.pending ? withCancel(busyElsewhereLine(s, e, ex, chat, chatLeadWho(page) || msgTo(s)) || typedQueued(s) || slowSending(sid, e, original[n].text) || { st: "sending", note: Date.now() - e.at_ms > 30_000 ? "Sending… · Cue hasn't seen it take this yet" : "" }, sid, original[n].text, e.at_ms, e.msg_id)
     // Queued by how it went out, until Cue has seen it taken (mid-turn too, #990): then sent, while the turn goes on.
     : { st: queued && !(e.delivery || []).some((d) => /^taken: /.test(d.what || "")) && typedQueued(s) ? "queued" : "delivered", at: msgTaken(e) };
   const m = m0.st === "queued" && !m0.acts && e.msg_id ? { ...m0, acts: queuedActs(sid, e) } : m0;

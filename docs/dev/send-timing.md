@@ -35,7 +35,7 @@ ended before reading):
 | connection | held: the connection to its machine is down; it goes once that's back          |
 | received   | its host has it                                                                |
 | stuck      | the session isn't reading its input: its host said so, or it sat idle ~10 s without taking it (#1361) |
-| restarted  | Cue started that session again by itself, idle ~10 s after stuck (#1361)        |
+| restarted  | Cue started that session again by itself: not all in, or no answer (#1361, #2039) |
 | delivered  | all of it is in the session's input                                            |
 | queued     | handed to it mid-turn: it reads it at its next step                            |
 | taken      | the session said it took it (its turn began)                                   |
@@ -44,8 +44,8 @@ ended before reading):
 - `(kept)`: the session was busy, so Cue kept it until its turn ends; the line stops there.
 - `(failed)`: the send returned an error.
 - `(never taken)`: nothing said the session took it within 60 s. A second send to a session while one is still open
-  doesn't end the first (#1373): both stay open, each gets its own line, and a step goes to the oldest that hasn't
-  reached it (a session reads in order). `starting`, `stuck` and `restarted` go to every open send.
+  doesn't end the first (#1373): both stay open, each gets its own line, and a step goes on the message it's about, by
+  its words (#2039). `starting`, `stuck` and `restarted` go to every open send.
 - `SLOW: stalled at <step> (<ms>)`: the send took over 3 s; the step named is the one that took longest.
   `SLOW: stalled before <step>`: it never reached that step.
 
@@ -95,6 +95,17 @@ reads), that's a line too: the message went in twice.
 ```
 
 The log watcher's rules for this log are on docs/checks.md ("Watcher rules").
+
+## Whether a session reads its input (#2039)
+
+When a message isn't taken about 10 s after a session has it, Cue asks the session something harmless on the same input
+(hub/not_reading.rs). The question, its answer, and each restart or why there was none are a line each:
+
+```
+2026-12-27 18:04:10.500 937b2bc1 reading: a message not taken, not in its log, and it idle: asked whether it reads its input
+2026-12-27 18:04:11.502 937b2bc1 reading: answered within 1 s: it reads its input, so it's left to it
+2026-12-27 18:09:40.101 937b2bc1 reading: started again: no answer in 20 s, its connection up
+```
 
 ## Cue's hook, when it runs slow (#1469)
 

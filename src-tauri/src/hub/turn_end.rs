@@ -204,6 +204,8 @@ impl Hub {
         st.sessions.turn_ended(&sid);
         if let Some(ended) = open_asks(st, &sid) {
             if matches!(ended, Ended::Asking) {
+                // Its turn is over: answered, it's back at its prompt, not at work with no end to come (#2039).
+                st.items.iter_mut().filter(|i| i.origin.session_id == sid && i.kind != "waiting" && !i.desk).for_each(|i| i.at_prompt = true);
                 return ended;
             }
             // Answered, Cue's Trust card puts it back at its prompt, not at work (machine_trust.rs `close_trust_card`).

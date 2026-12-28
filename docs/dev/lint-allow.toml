@@ -55,8 +55,8 @@ reason = "a redraw (snapshot → build_snapshot → time_left::refresh, #1756) c
 
 [[lock_order]]
 from = "hosts: a session's outbox"
-to = "cue-host link: end"
-reason = "hosted/host_link.rs unanswered (#1790): a held line's write that the host said nothing to ends its stuck connection, under the outbox flush_locked holds; cue-host link: end is held only to call the connection's own shutdown, which takes no lock (the reader thread that sees it end takes its own, after)"
+to = "hosts: lines refused"
+reason = "hosted/remote.rs send_each (#2039): why a line was refused is noted before it leaves the outbox, so whoever gave it finds the reason once it's gone; lines refused is a leaf, held only to add or take entries"
 
 [[lock_order]]
 from = "typing gate"
@@ -92,11 +92,6 @@ reason = "send_timing.rs notes each step of a send (handed to a hosted session) 
 from = "typing gate"
 to = "pi models kept"
 reason = "hub/hosted.rs resume_hosted_as wakes a Pi under a send's typing gate on the model it ran on, else its ChatGPT model (hosted/pi_models.rs, #1680); pi models kept is a leaf, held only to copy or put one machine's list, never across reading Pi's list"
-
-[[lock_order]]
-from = "hosts: a session's outbox"
-to = "hosts: messages sent"
-reason = "hosted/remote.rs flush_locked remembers each message's words by its id (sent_as, #1345) as it hands it to the host, in order under the outbox; messages sent is a leaf, held only to add or find one entry"
 
 [[lock_order]]
 from = "typing gate"
@@ -384,16 +379,6 @@ reason = "the typing gate is held while a message is typed, by design (hub/send.
 from = "typing gate"
 to = "db writes"
 reason = "the typing gate is held while a message is typed, by design (hub/send.rs wait_turn); the draw a reply asks for hands its save to the writer's queue: a lock held for a push"
-
-[[lock_order]]
-from = "hosts: a session's outbox"
-to = "cue-host link: out"
-reason = "hosted::remote: a session's lines are written to the host under its outbox, so they go in the order they were given; the link's locks are leaves and never take an outbox"
-
-[[lock_order]]
-from = "hosts: a session's outbox"
-to = "cue-host link: waiting"
-reason = "hosted::remote: as for cue-host link: out (a request's answer is waited for under the outbox; the link's reader never takes it)"
 
 [[lock_order]]
 from = "a session's feed"

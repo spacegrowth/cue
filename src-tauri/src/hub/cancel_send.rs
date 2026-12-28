@@ -93,7 +93,7 @@ impl Hub {
             if self.write(|st| st.sessions.cancel_pending(sid, &e)) {
                 self.changed();
             }
-            crate::send_timing::ended_one(sid, "you cancelled it");
+            crate::send_timing::ended_one(sid, &e.text, "you cancelled it");
             return Ok(TakenBack::of(&e));
         }
         let e = match e {
@@ -114,7 +114,7 @@ impl Hub {
         // Its session isn't up: it waits in its host's inbox, handed to nothing yet.
         match self.hosted_for(sid).drop_message(sid, &e.msg_id) {
             crate::hosted::Dropped::Out { handed: false } => {
-                self.taken_out(sid, &e.msg_id);
+                self.taken_out(sid, &e);
                 Ok(TakenBack::of(&e))
             }
             _ => Err(HAS_IT.into()),

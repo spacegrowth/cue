@@ -174,7 +174,7 @@ impl Hub {
             return Err("nothing to send".into());
         }
         // Timed as the box's sends are (#1643: a reply to a lead's finished turn was never in the send log).
-        crate::send_timing::begin(&sid, "you");
+        crate::send_timing::begin(&sid, "you", text);
         let sent = self.reply_gated(it, id, &sid, text, images);
         crate::send_timing::returned(&sid, &sent);
         sent
@@ -187,6 +187,7 @@ impl Hub {
         let _typing = wait_turn(&gate, true)?;
         crate::send_timing::step(sid, "gate");
         self.set_later(sid, false); // you replied: decided
+        self.kept_first(sid, true)?;
         let t0 = now_ms();
         let saved = crate::uploads::save(images)?;
         // The card is stale (the session went on to another turn since): typed now, the reply would land
@@ -408,7 +409,7 @@ impl Hub {
     /// Send `typed` (and images already saved) to a session, as `said` says whose it is. Mid-turn it goes in at the
     /// agent's next step, or Cue keeps it and sends it when the turn ends when it can't (`keep_why`), unless `now`.
     pub(crate) fn send_saved(&self, session_id: &str, typed: &str, saved: Vec<crate::uploads::Saved>, now: bool, said: Said) -> Result<String, String> {
-        crate::send_timing::begin(session_id, if matches!(said, Said::You) { "you" } else { "cue" });
+        crate::send_timing::begin(session_id, if matches!(said, Said::You) { "you" } else { "cue" }, typed);
         // Your yes typed to an item's session, to its reply asking about a step (#2009).
         if matches!(said, Said::You) {
             self.desk_yes_to_session(session_id, &self.read(|st| crate::desk::hub::away::yes_to_session::last_reply(st, session_id)), typed);
@@ -431,6 +432,8 @@ impl Hub {
             if let Some(held) = match said { Said::Cue(kind) if !now => self.hold_notice(session_id, typed, kind), _ => None } {
                 return Ok(held);
             }
+            // Not now, then: it was at its prompt, and stopping the turn the kept one starts would end that instead.
+            let now = !self.kept_first(session_id, matches!(said, Said::You))? && now;
             self.send_in_turn(session_id, typed, saved, now, None)
         });
         crate::send_timing::returned(session_id, &sent);
@@ -642,7 +645,7 @@ impl Hub {
     /// Where a session is and whether it's busy (working or compacting: Claude Code holds what you type until
     /// it's done, and that can take a minute; or mid-turn on a permission prompt), and whether it listens directly;
     /// an error while it's asking you a question (typing now would answer it).
-    fn send_state(st: &Store, session_id: &str) -> Result<(Option<Origin>, bool, bool), String> {
+    pub(super) fn send_state(st: &Store, session_id: &str) -> Result<(Option<Origin>, bool, bool), String> {
         let state = st.sessions.state(session_id);
         let deciding = state.as_deref() == Some("deciding");
         // Asking you something it waits on. Not a Desk card in a lead's chat (desk_ask): nobody waits on those, the
@@ -673,13 +676,37 @@ impl Hub {
     fn send_held_gated(&self, session_id: &str, now: bool, failed: &mut Vec<(String, String)>) -> Result<String, String> {
         let gate = self.typing_gate(session_id);
         let _typing = wait_turn(&gate, true)?;
+        self.send_held_in_turn(session_id, now, failed)
+    }
+
+    /// A message is about to go to a session at its prompt with one still kept for it (its turn just ended, or its
+    /// release failed): the kept one goes first, so they're read in the order they were written (#2039). At work, the
+    /// new one is kept behind it (`keep_why`). Yours never waits for one that's only Cue's (#1344). True when it went.
+    fn kept_first(&self, session_id: &str, yours: bool) -> Result<bool, String> {
+        let first = self.read(|st| {
+            let free = matches!(Self::send_state(st, session_id), Ok((_, false, _)));
+            free && st.sessions.held(session_id).is_some_and(|h| !yours || st.sessions.cue_kind(&h.text).is_none())
+        });
+        if !first {
+            return Ok(false);
+        }
+        let mut failed = Vec::new();
+        let sent = self.send_held_in_turn(session_id, false, &mut failed);
+        if !failed.is_empty() {
+            self.later(0, move |h| h.desk_told(&failed));
+        }
+        sent.map(|_| true).map_err(|e| format!("the message kept before it couldn't go: {e}"))
+    }
+
+    /// `send_held` once it holds the session's typing gate.
+    fn send_held_in_turn(&self, session_id: &str, now: bool, failed: &mut Vec<(String, String)>) -> Result<String, String> {
         *failed = self.desk_fresh_held(session_id);
         let h = self.write(|st| crate::desk::hub::lead::held_yours_first(st, session_id)).ok_or("nothing kept for it")?;
         let saved = h.images.iter().map(|p| crate::uploads::Saved { path: p.clone(), mime: crate::uploads::upload_mime(p).into() }).collect();
         // Timed from here, with how long it was kept (#1643: a kept message's way in was never in the send log).
         // Cue's own kept words are known by what they say, not a mark on the kept copy (#1643: they were logged as yours).
         let cues = h.cue || self.read(|st| st.sessions.cue_kind(&h.text).is_some());
-        crate::send_timing::begin_kept(session_id, if cues { "cue" } else { "you" }, h.at_ms);
+        crate::send_timing::begin_kept(session_id, if cues { "cue" } else { "you" }, &h.text, h.at_ms);
         crate::send_timing::step(session_id, "gate");
         let sent = self.send_in_turn(session_id, &h.text, saved, now, Some(&h));
         crate::send_timing::returned(session_id, &sent);
@@ -689,6 +716,7 @@ impl Hub {
         })?;
         // Gone (not kept again, its session busy once more): a crew member whose fixes it carried is at work now.
         if !super::team::kept(&sent) {
+            self.write(|st| st.kept_tries.remove(session_id));
             self.team_kept_left(session_id, &h.text, true);
         }
         Ok(sent)

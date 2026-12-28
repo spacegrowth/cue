@@ -55,12 +55,43 @@ fn sent_words(msg: &str) -> Option<String> {
     crate::locking::lock(&SENT, "hosts: messages sent").iter().find(|(m, _)| m == msg).map(|(_, t)| t.clone())
 }
 
-/// A line on its way to the host: Cue's id for it, and the message of yours it carries, if any (said not taken
-/// should it never get there).
+/// Something on its way to the host, under Cue's id for it: given again after a dropped connection, the host takes it
+/// once.
 struct Pending {
     msg: String,
-    line: String,
-    text: Option<String>,
+    what: Going,
+}
+
+enum Going {
+    /// A line to the agent, and the message of yours it carries, if any (said not taken should it never get there).
+    Line { line: String, text: Option<String> },
+    /// That it read a message (`Remote::took`), told until the host has it (#2039): said once and lost with the
+    /// connection, the host handed that message to the session's next start, which read it a second time.
+    Took(Option<String>),
+}
+
+impl Pending {
+    /// The message of yours it carries.
+    fn text(&self) -> Option<&str> {
+        match &self.what {
+            Going::Line { text, .. } => text.as_deref(),
+            Going::Took(_) => None,
+        }
+    }
+
+    fn is_line(&self) -> bool {
+        matches!(self.what, Going::Line { .. })
+    }
+
+    /// The request that gives it to the host, for its session `id`. A message of yours goes with its words: the host
+    /// keeps it in the session's inbox until it's read.
+    fn request(&self, id: &str) -> Value {
+        match &self.what {
+            Going::Line { line, text: Some(t) } => json!({ "op": "write", "session": id, "line": line, "msg": self.msg, "text": t }),
+            Going::Line { line, text: None } => json!({ "op": "write", "session": id, "line": line, "msg": self.msg }),
+            Going::Took(text) => json!({ "op": "took", "session": id, "text": text, "msg": self.msg }),
+        }
+    }
 }
 
 /// An id no other line of this Cue's has: this run's (its start, in nanoseconds) and a count.
@@ -84,14 +115,36 @@ pub(super) struct Remote {
     pub(super) closing: AtomicBool,
     /// Its records, to its own thread.
     pub(super) queue: Mutex<Option<Sender<Event>>>,
-    /// Lines not yet with the host, oldest first. Held while they're sent, so lines go in the order they were given.
+    /// What isn't yet with the host, oldest first. Never held while something is on its way (#2039: a large message can
+    /// take a while to cross, and Cancel, or the session's next record, waited it out).
     outbox: Mutex<VecDeque<Pending>>,
+    /// A thread is sending what's in the outbox (`Sending`): one at a time, so it goes in the order it was given.
+    sending: AtomicBool,
+    /// Why each of the last few lines the host refused was, by its id: for whoever gave it, when another thread sent it.
+    refused: Mutex<VecDeque<(String, String)>>,
+}
+
+/// The outbox's one sender, until dropped.
+struct Sending<'a>(&'a AtomicBool);
+
+impl Drop for Sending<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+/// What became of the outbox (`Remote::send_waiting`): the messages of yours the host took, in order, and, when it
+/// refused a line (or won't be reached again), why, with the messages dropped.
+#[derive(Default)]
+struct Went {
+    got: Vec<String>,
+    refused: Option<(String, Vec<String>)>,
 }
 
 impl Remote {
     pub(super) fn new(host_id: &str, driver: Driver, link: Arc<HostLink>, seen: &Path) -> Remote {
         let cursor = Cursor { path: seen.join(format!("{host_id}.json")), session: host_id.to_string(), host: host_key(&link), seq: 0 };
-        Remote { host_id: host_id.to_string(), driver, link, cursor: Mutex::new(cursor), running: AtomicBool::new(false), pid: AtomicI32::new(0), closing: AtomicBool::new(false), queue: Mutex::new(None), outbox: Mutex::default() }
+        Remote { host_id: host_id.to_string(), driver, link, cursor: Mutex::new(cursor), running: AtomicBool::new(false), pid: AtomicI32::new(0), closing: AtomicBool::new(false), queue: Mutex::new(None), outbox: Mutex::default(), sending: AtomicBool::new(false), refused: Mutex::default() }
     }
 
     pub(super) fn seq(&self) -> u64 {
@@ -177,36 +230,51 @@ impl Remote {
     /// The same, the first line under id `id` when given (the rest, if any, under ids of their own: the host skips an
     /// id it has written).
     fn put_as(&self, lines: &[String], text: Option<&str>, id: Option<&str>) -> Result<(), String> {
-        let mut got = Vec::new();
-        let sent = {
-            let mut out = crate::locking::lock(&self.outbox, "hosts: a session's outbox");
-            let msg = |n: usize| id.filter(|_| n == 0).map_or_else(next_msg, str::to_string);
-            out.extend(lines.iter().enumerate().map(|(n, l)| Pending { msg: msg(n), line: l.clone(), text: text.map(str::to_string) }));
-            self.flush_locked(&mut out, &mut got)
-        };
-        // Earlier messages held for the connection went with these: each is with the host now. This one's hand-over
-        // is its sender's to say.
-        self.received(got.into_iter().filter(|t| Some(t.as_str()) != text));
-        let Err((why, dropped)) = sent else { return Ok(()) };
-        self.not_taken(dropped.into_iter().filter(|t| Some(t.as_str()) != text), &why);
-        Err(why)
+        let ids: Vec<String> = (0..lines.len()).map(|n| id.filter(|_| n == 0).map_or_else(next_msg, str::to_string)).collect();
+        self.outbox().extend(ids.iter().zip(lines).map(|(msg, l)| Pending { msg: msg.clone(), what: Going::Line { line: l.clone(), text: text.map(str::to_string) } }));
+        self.said(self.send_waiting(), text);
+        // Another thread sends them, then: until they're with the host, held for the connection, or refused.
+        while self.sending.load(Ordering::SeqCst) && self.outbox().iter().any(|p| ids.contains(&p.msg)) {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let mut refused = crate::locking::lock(&self.refused, "hosts: lines refused");
+        match refused.iter().position(|(id, _)| ids.contains(id)).and_then(|i| refused.remove(i)) {
+            Some((_, why)) => Err(why),
+            None => Ok(()),
+        }
     }
 
     /// What's waiting sent, now the connection is back: each message of yours with the host said received, any the
     /// host refuses said not taken.
     pub(super) fn flush(&self) {
-        let mut got = Vec::new();
-        let sent = self.flush_locked(&mut crate::locking::lock(&self.outbox, "hosts: a session's outbox"), &mut got);
-        self.received(got);
-        if let Err((why, dropped)) = sent {
-            eprintln!("cue: couldn't hand {} what was waiting for it: {why}", self.host_id);
-            self.not_taken(dropped, &why);
-        }
+        self.said(self.send_waiting(), None);
+    }
+
+    /// `went` said: earlier messages held for the connection went with this one (`mine`, its sender's to say).
+    fn said(&self, went: Went, mine: Option<&str>) {
+        self.received(went.got.into_iter().filter(|t| Some(t.as_str()) != mine));
+        let Some((why, dropped)) = went.refused else { return };
+        eprintln!("cue: couldn't hand {} what was waiting for it: {why}", self.host_id);
+        self.not_taken(dropped.into_iter().filter(|t| Some(t.as_str()) != mine), &why);
+    }
+
+    fn outbox(&self) -> crate::locking::Guard<'_, VecDeque<Pending>> {
+        crate::locking::lock(&self.outbox, "hosts: a session's outbox")
+    }
+
+    /// This thread the outbox's sender; None when another is.
+    fn sender(&self) -> Option<Sending<'_>> {
+        (!self.sending.swap(true, Ordering::SeqCst)).then(|| Sending(&self.sending))
     }
 
     /// Whether lines for it are held for a connection that is down (#1346): a message given it now waits with them.
     pub(super) fn holding(&self) -> bool {
-        !crate::locking::lock(&self.outbox, "hosts: a session's outbox").is_empty()
+        self.outbox().iter().any(Pending::is_line)
+    }
+
+    /// Whether anything waits to go to its host.
+    pub(super) fn waiting(&self) -> bool {
+        !self.outbox().is_empty()
     }
 
     /// Your message `text` (under id `id`, "" for none), held for the connection, taken out so it's never sent again (#1790: you cancelled it).
@@ -215,8 +283,10 @@ impl Remote {
     pub(super) fn cancel(&self, text: &str, id: &str) -> bool {
         // As the hub handed it: its pictures' paths after the words.
         let (text, after) = (text.trim(), format!("{} /", text.trim()));
-        let is_it = |p: &Pending| if !id.is_empty() && p.msg == id { true } else { !text.is_empty() && p.text.as_deref().map(str::trim).is_some_and(|t| t == text || t.starts_with(&after)) };
-        let mut out = crate::locking::lock(&self.outbox, "hosts: a session's outbox");
+        // The one crossing now is past taking back.
+        let crossing = if self.sending.load(Ordering::SeqCst) && self.link.connected() { self.outbox().front().map(|p| p.msg.clone()) } else { None };
+        let is_it = |p: &Pending| Some(&p.msg) != crossing.as_ref() && ((!id.is_empty() && p.msg == id) || (!text.is_empty() && p.text().map(str::trim).is_some_and(|t| t == text || t.starts_with(&after))));
+        let mut out = self.outbox();
         let n = out.len();
         out.retain(|p| !is_it(p));
         out.len() < n
@@ -229,9 +299,10 @@ impl Remote {
         }
     }
 
-    /// Nothing waiting goes any more (the session is gone with its host): each message of yours in it said not taken.
+    /// No line waiting goes any more (its agent stopped, or its host lost it): each message of yours in them said not
+    /// taken. What it read is still told: its host would hand it to the next start.
     pub(super) fn drop_pending(&self, why: &str) {
-        let dropped = texts(crate::locking::lock(&self.outbox, "hosts: a session's outbox").drain(..));
+        let dropped = drop_lines(&mut self.outbox());
         self.not_taken(dropped, why);
     }
 
@@ -242,38 +313,60 @@ impl Remote {
         }
     }
 
-    /// The lines waiting, sent in order. Ok when they're all with the host, or held for a connection that's coming
-    /// back (the first one sent again then, under the same id: if it got there before, the host skips it). Err with
-    /// why and the messages that were waiting, all dropped, when the host refused one or won't be reached again.
-    /// `got`: the messages of yours the host took, in order.
-    fn flush_locked(&self, out: &mut VecDeque<Pending>, got: &mut Vec<String>) -> Result<(), (String, Vec<String>)> {
-        while let Some(p) = out.front() {
-            // A message of yours goes with its words: the host keeps it in the session's inbox until it's read.
-            let mut req = json!({ "op": "write", "session": self.host_id, "line": p.line, "msg": p.msg });
-            if let Some(t) = &p.text {
-                req["text"] = json!(t);
-                sent_as(&p.msg, t);
+    /// What's waiting, sent in order: all of it with the host now, or held for a connection that's coming back (the first
+    /// sent again then, under the same id: if it got there before, the host skips it). Nothing when another thread is
+    /// sending: that one takes what was added meanwhile too.
+    fn send_waiting(&self) -> Went {
+        let mut went = Went::default();
+        while let Some(_sending) = self.sender() {
+            if !self.send_each(&mut went) {
+                return went;
             }
-            match self.link.try_request(req) {
-                Ok(_) => {
-                    if let Some(t) = out.pop_front().and_then(|p| p.text) {
-                        got.push(t);
-                    }
-                }
-                Err(Failed::Unreachable(e)) if self.link.comes_back() => {
-                    eprintln!("cue: {} line(s) for {} held until cue-host is back ({e})", out.len(), self.host_id);
-                    return Ok(());
-                }
-                Err(e) => return Err((e.to_string(), texts(out.drain(..)))),
+            drop(_sending);
+            // Added as this one finished, its giver seeing a sender at work.
+            if self.outbox().is_empty() {
+                return went;
             }
         }
-        Ok(())
+        went
     }
 
-    /// Messages it read: the host lets them go from its inbox (`Hosted::took`).
-    pub(super) fn took(&self, text: Option<&str>) {
-        if let Err(e) = self.link.try_request(json!({ "op": "took", "session": self.host_id, "text": text })) {
-            eprintln!("cue: couldn't tell cue-host {} read a message: {e}", self.host_id);
+    /// The outbox, one after another, until it's empty (true) or one can't go (false).
+    fn send_each(&self, went: &mut Went) -> bool {
+        loop {
+            let (msg, line, text, req) = match self.outbox().front() {
+                Some(p) => (p.msg.clone(), p.is_line(), p.text().map(str::to_string), p.request(&self.host_id)),
+                None => return true,
+            };
+            if let Some(t) = &text {
+                sent_as(&msg, t);
+            }
+            let said = self.link.try_request(req);
+            let mut out = self.outbox();
+            match said {
+                Err(Failed::Unreachable(e)) if self.link.comes_back() => {
+                    eprintln!("cue: {} line(s) for {} held until cue-host is back ({e})", out.len(), self.host_id);
+                    return false;
+                }
+                Err(e) if line => {
+                    let why = e.to_string();
+                    let mut refused = crate::locking::lock(&self.refused, "hosts: lines refused");
+                    refused.extend(out.iter().filter(|p| p.is_line()).map(|p| (p.msg.clone(), why.clone())));
+                    let over = refused.len().saturating_sub(SENT_KEPT);
+                    refused.drain(..over);
+                    went.refused = Some((why, drop_lines(&mut out)));
+                }
+                said => {
+                    if let Err(e) = said {
+                        eprintln!("cue: couldn't tell cue-host {} read a message: {e}", self.host_id);
+                    }
+                    // Unless it was taken out meanwhile (its agent stopped).
+                    if out.front().is_some_and(|p| p.msg == msg) {
+                        out.pop_front();
+                    }
+                    went.got.extend(text);
+                }
+            }
         }
     }
 
@@ -287,6 +380,30 @@ impl Remote {
                 Dropped::Cant
             }
         }
+    }
+
+    /// Messages it read: the host lets them go from its inbox (`Hosted::took`), told again until it has.
+    pub(super) fn took(&self, text: Option<&str>) {
+        self.outbox().push_back(Pending { msg: next_msg(), what: Going::Took(text.map(str::to_string)) });
+        self.flush();
+    }
+
+    /// Whether its host has heard of every message it read, told now if not: its next start is handed what the host
+    /// takes for unread.
+    pub(super) fn told_what_it_read(&self) -> bool {
+        if self.outbox().iter().all(Pending::is_line) {
+            return true;
+        }
+        // Another thread sending: it tells them itself, or lets go.
+        let Some(_sending) = std::iter::repeat_with(|| self.sender().or_else(|| { std::thread::sleep(std::time::Duration::from_millis(20)); None })).take(1000).flatten().next() else { return false };
+        let told: Vec<(String, Value)> = self.outbox().iter().filter(|p| !p.is_line()).map(|p| (p.msg.clone(), p.request(&self.host_id))).collect();
+        for (msg, req) in told {
+            if matches!(self.link.try_request(req), Err(Failed::Unreachable(_))) {
+                return false;
+            }
+            self.outbox().retain(|p| p.msg != msg);
+        }
+        true
     }
 
     /// Closed in its host: the messages it held that weren't all in the agent's input yet, gone with it (#1373; none
@@ -390,12 +507,19 @@ fn not_reading_note(note: &str) -> bool {
 /// The messages of yours among `lines`, each once.
 fn texts(lines: impl Iterator<Item = Pending>) -> Vec<String> {
     let mut seen: Vec<String> = vec![];
-    for t in lines.filter_map(|p| p.text) {
+    for t in lines.filter_map(|p| p.text().map(str::to_string)) {
         if !seen.contains(&t) {
             seen.push(t);
         }
     }
     seen
+}
+
+/// The lines in `out` taken out, what's told of messages read left in: the messages of yours among them.
+fn drop_lines(out: &mut VecDeque<Pending>) -> Vec<String> {
+    let (lines, told): (VecDeque<Pending>, VecDeque<Pending>) = out.drain(..).partition(Pending::is_line);
+    *out = told;
+    texts(lines.into_iter())
 }
 
 /// Which host a mark is for: where it lives (a build's folder on this Mac, or on a machine). Each host numbers a

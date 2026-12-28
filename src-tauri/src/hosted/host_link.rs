@@ -13,11 +13,13 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::{channel, Receiver, Sender};
-use std::sync::{Arc, Mutex, Weak};
-use std::time::Duration;
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::time::{Duration, Instant};
 
-/// How long a request waits for its answer (a close waits for its child: a few seconds at most).
+/// How long a request waits for its answer, from when all of it is written (a close waits for its child: a few seconds
+/// at most). Until then, how long the connection may take nothing at all (#2039: counted from when it was asked, a large
+/// message on a slow line was cut off partway, each time, and a request behind it given up before it was written).
 const ANSWER_WITHIN: Duration = Duration::from_secs(20);
 
 /// `ANSWER_WITHIN`, or this test thread's shorter one (`set_answer_within`).
@@ -39,6 +41,8 @@ thread_local! {
 pub fn set_answer_within(ms: u64) {
     TEST_ANSWER.with(|w| w.set(Some(ms)));
 }
+/// How much of a line is written at a time.
+const PIECE: usize = 4096;
 /// Pauses between tries to reach a host that's gone.
 const RETRY_FIRST: Duration = Duration::from_secs(1);
 const RETRY_MOST: Duration = Duration::from_secs(30);
@@ -70,7 +74,9 @@ pub struct HostLink {
     /// To the thread that writes the connection's lines, while there is one (`write_lines`). No request writes the
     /// connection itself: a write waits when the host is slow to read, and the lock a request held over it once kept
     /// every other session's requests behind it for minutes.
-    out: Mutex<Option<Sender<String>>>,
+    out: Mutex<Option<Sender<Line>>>,
+    /// When the connection last took any of what's written to it.
+    moved: Mutex<Instant>,
     /// How many connections it has made.
     opened: AtomicU64,
     /// Ends the connection there is.
@@ -92,6 +98,12 @@ pub struct HostLink {
     answered: AtomicU64,
 }
 
+/// A request's line on its way to the connection's writer, and when all of it was written.
+struct Line {
+    text: String,
+    written: Arc<OnceLock<Instant>>,
+}
+
 impl HostLink {
     /// A link to the host in `home` on this Mac, connected now (starting the host if it isn't running).
     pub fn connect(home: PathBuf, serve: Vec<String>) -> Result<Arc<HostLink>, String> {
@@ -100,7 +112,7 @@ impl HostLink {
 
     /// A link to the host `dial` reaches, connected now.
     pub fn over(dial: Dial) -> Result<Arc<HostLink>, String> {
-        let link = Arc::new(HostLink { dial, out: Mutex::new(None), opened: AtomicU64::new(0), end: Mutex::new(None), waiting: Mutex::default(), routes: Mutex::default(), next: AtomicU64::new(1), connected: AtomicBool::new(false), retrying: AtomicBool::new(false), shut: AtomicBool::new(false), on_back: Mutex::new(None), key: Mutex::new(None), answered: AtomicU64::new(0) });
+        let link = Arc::new(HostLink { dial, out: Mutex::new(None), moved: Mutex::new(Instant::now()), opened: AtomicU64::new(0), end: Mutex::new(None), waiting: Mutex::default(), routes: Mutex::default(), next: AtomicU64::new(1), connected: AtomicBool::new(false), retrying: AtomicBool::new(false), shut: AtomicBool::new(false), on_back: Mutex::new(None), key: Mutex::new(None), answered: AtomicU64::new(0) });
         link.open().map_err(|e| format!("couldn't reach cue-host: {e}"))?;
         Ok(link)
     }
@@ -149,7 +161,7 @@ impl HostLink {
 
     fn open(self: &Arc<Self>) -> std::io::Result<()> {
         let Conn { read: input, write, end } = self.dial.open()?;
-        let (lines, to_write) = channel::<String>();
+        let (lines, to_write) = channel::<Line>();
         *crate::locking::lock(&self.out, "cue-host link: out") = Some(lines);
         *crate::locking::lock(&self.end, "cue-host link: end") = Some(end);
         self.connected.store(true, Ordering::SeqCst);
@@ -229,11 +241,12 @@ impl HostLink {
         crate::locking::lock(&self.waiting, "cue-host link: waiting").insert(id, tx);
         let mut req = op;
         req["id"] = json!(id);
+        let (asked, written) = (Instant::now(), Arc::new(OnceLock::new()));
         // Handed to the connection's writer, never written here: this returns at once however slow the host reads.
         let sent = {
             let out = crate::locking::lock(&self.out, "cue-host link: out");
             match out.as_ref() {
-                Some(lines) => lines.send(req.to_string()).map_err(|_| "Cue is reconnecting to cue-host".to_string()),
+                Some(lines) => lines.send(Line { text: req.to_string(), written: written.clone() }).map_err(|_| "Cue is reconnecting to cue-host".to_string()),
                 None => Err("Cue is reconnecting to cue-host".to_string()),
             }
         };
@@ -242,13 +255,25 @@ impl HostLink {
             return Err(Failed::Unreachable(e));
         }
         let nth = self.opened.load(Ordering::SeqCst);
-        match rx.recv_timeout(answer_within()) {
-            Ok(answer) => answer,
-            Err(_) => {
-                crate::locking::lock(&self.waiting, "cue-host link: waiting").remove(&id);
-                self.unanswered(id, nth);
-                Err(Failed::Unreachable("cue-host didn't answer".to_string()))
+        while let Some(left) = answer_within().checked_sub(self.waiting_since(asked, &written).elapsed()) {
+            match rx.recv_timeout(left) {
+                Ok(answer) => return answer,
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => break,
             }
+        }
+        crate::locking::lock(&self.waiting, "cue-host link: waiting").remove(&id);
+        self.unanswered(id, nth);
+        Err(Failed::Unreachable("cue-host didn't answer".to_string()))
+    }
+
+    /// Since when a request `asked` then waits on the host: from when all of it was `written`, or, while it or what's
+    /// ahead of it is still being written, from when the connection last took anything. Written isn't there yet: the end
+    /// of it still crosses, held on the way, so a slow line gets as long again as the writing took (none on a quick one).
+    fn waiting_since(&self, asked: Instant, written: &OnceLock<Instant>) -> Instant {
+        match written.get() {
+            Some(at) => *at + at.saturating_duration_since(asked),
+            None => asked.max(*crate::locking::lock(&self.moved, "cue-host link: moved")),
         }
     }
 
@@ -333,9 +358,20 @@ impl HostLink {
 /// (`lost` drops the sender) or a write fails. A failed write ends the connection, so its reader sees the end and
 /// every request waiting is told (`lost`), instead of each waiting out its own time.
 /// `nth`: which of the link's connections this one is; one made since is never ended for this one's failure.
-fn write_lines(link: Weak<HostLink>, nth: u64, mut write: Box<dyn Write + Send>, lines: Receiver<String>) {
-    for line in lines {
-        if writeln!(write, "{line}").and_then(|()| write.flush()).is_err() {
+fn write_lines(link: Weak<HostLink>, nth: u64, mut write: Box<dyn Write + Send>, lines: Receiver<Line>) {
+    for Line { mut text, written } in lines {
+        text.push('\n');
+        // In pieces, so a large line on a slow connection is seen to move (`waiting_since`).
+        let sent = text.as_bytes().chunks(PIECE).try_for_each(|piece| {
+            write.write_all(piece)?;
+            if let Some(l) = link.upgrade() {
+                *crate::locking::lock(&l.moved, "cue-host link: moved") = Instant::now();
+            }
+            Ok(())
+        });
+        let sent = sent.and_then(|()| write.flush());
+        let _ = written.set(Instant::now());
+        if sent.is_err() {
             if let Some(l) = link.upgrade().filter(|l| l.opened.load(Ordering::SeqCst) == nth) {
                 l.end_connection();
             }

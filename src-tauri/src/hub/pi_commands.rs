@@ -192,8 +192,11 @@ impl Hub {
     }
 
     /// A hosted session's own step (a line, a tool call, its result): it's at work; and a hosted Pi on another machine
-    /// says what it's doing by it (`pi_doing`).
+    /// says what it's doing by it (`pi_doing`). Not a line of a turn already over, come late (#2039).
     pub(super) fn hosted_own_step(&self, origin: Origin, e: &crate::hosted::HostedEvent) {
+        if self.late_line(&origin.session_id, e) {
+            return;
+        }
         self.hosted_at_work(origin.clone());
         self.pi_doing(&origin, e);
         self.hosted_step_label(&origin, e);

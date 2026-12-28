@@ -72,6 +72,7 @@ impl Hub {
         self.read_spinners(now);
         self.put_reads(reads, now);
         self.note_silence(now);
+        self.release_kept(now);
         self.read_about();
     }
 
@@ -202,6 +203,10 @@ impl Hub {
         let quiet = crate::slept::awake_ms(&q.machine, at, now);
         let stuck = quiet >= limit;
         let sid = &q.sid;
+        // Its reply is written and its turn's end was missed: ended now (kept_tick.rs), not said to be stuck.
+        if stuck && q.doing == transcript::REPLY_WRITTEN && self.end_missed_turn(sid, now) {
+            return;
+        }
         if stuck && (q.was == 0 || at > q.was) {
             self.write(|st| st.sessions.set_stuck(sid, now.saturating_sub(quiet)));
             self.changed();

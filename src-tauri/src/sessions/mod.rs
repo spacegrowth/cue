@@ -328,8 +328,8 @@ pub struct Parked {
 }
 
 impl Parked {
-    /// Its record back on a new terminal (`origin`), at its prompt: nothing it was doing or holding
-    /// carries over (that ended with its agent).
+    /// Its record back on a new terminal (`origin`), at its prompt: nothing it was doing
+    /// carries over (that ended with its agent), only a message kept for it.
     pub fn into_session(self, origin: Origin) -> Session {
         let mut s = self.session;
         let now = now_ms();
@@ -339,7 +339,8 @@ impl Parked {
         s.segments = vec![Segment { kind: "waiting".into(), start_ms: now, end_ms: None }];
         s.queued = None;
         s.suggestion.clear();
-        s.held = None;
+        // Still kept: it goes now it's back (#2039). Not what its crew was to hear, gone with its agent.
+        s.held = s.held.and_then(cue_said::without_crew);
         // Crew fixes that were in that kept message never went: those members are ready again (Send fixes).
         team::kept_fixes_dropped(&mut s.team, "Its fixes weren't sent: its lead's session ended first", now);
         s.limit = None;

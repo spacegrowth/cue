@@ -264,9 +264,9 @@ function withCancel(m, sid, text, at, id = "") {
     if (!cancelTimers.has(k)) { cancelTimers.add(k); setTimeout(() => { cancelTimers.delete(k); renderMain(); }, wait + 50); }
     return m;
   }
-  const offHtml = takingOffHtml(sid, id || text);
-  return { ...m, acts: `<button class="q-now" data-act="cancel-send" data-sid="${esc(sid)}" data-text="${esc(text)}" data-id="${esc(id)}"${offHtml} title="Stop sending it, and put it back in the box">Cancel</button>` };
+  return { ...m, acts: cancelSendHtml(sid, text, id) };
 }
+const cancelSendHtml = (sid, text, id) => `<button class="q-now" data-act="cancel-send" data-sid="${esc(sid)}" data-text="${esc(text)}" data-id="${esc(id)}"${takingOffHtml(sid, id || text)} title="Stop sending it, and put it back in the box">Cancel</button>`;
 /** Your message typed into session `s`'s box while it's mid-turn (#531): its agent takes it in when it's free, so it
  *  says Queued, not Sending (that's for one still on its way to the box). Its line, as msgLine takes it; null when
  *  `s` isn't busy. */

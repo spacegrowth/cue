@@ -25,36 +25,42 @@ pub fn is_message(got: &str, sent: &str) -> bool {
 /// The queue log says `enqueue` (with the text), then `remove` (reason "absorbed_mid_turn", with the
 /// text) or `dequeue` (the oldest, no text). None: the log doesn't mention this message.
 pub fn queued_state(path: &str, text: &str) -> Option<Queued> {
+    queued_since(path, text, 0)
+}
+
+/// The same for the message sent at `since_ms`: the same words sent before then ("yes") are another message's.
+pub fn queued_since(path: &str, text: &str, since_ms: u64) -> Option<Queued> {
     if text.trim().is_empty() {
         return None;
     }
     let len = std::fs::metadata(path).ok()?.len();
     let log = read_from(path, len.saturating_sub(256 * 1024))?;
     let mine = |c: &str| is_message(&crate::sessions::unwrap_pasted(c), text);
-    let (mut pending, mut last): (Vec<String>, Option<Queued>) = (vec![], None);
+    // Each one waiting, and whether it's this message.
+    let (mut pending, mut last): (Vec<(String, bool)>, Option<Queued>) = (vec![], None);
     for e in lines(&log) {
         if e.get("type").and_then(Value::as_str) != Some("queue-operation") {
             continue;
         }
+        let at = e.get("timestamp").and_then(Value::as_str).and_then(iso_ms);
         let content = e.get("content").and_then(Value::as_str).unwrap_or("").to_string();
         match e.get("operation").and_then(Value::as_str) {
             Some("enqueue") => {
-                if mine(&content) {
+                let it = mine(&content) && at.is_none_or(|t| t >= since_ms);
+                if it {
                     last = Some(Queued::Waiting);
                 }
-                pending.push(content);
+                pending.push((content, it));
             }
             Some("remove") => {
-                if let Some(i) = pending.iter().position(|c| *c == content) {
-                    pending.remove(i);
-                }
-                if mine(&content) {
+                let was = pending.iter().position(|(c, _)| *c == content).map(|i| pending.remove(i).1);
+                if was.unwrap_or_else(|| mine(&content) && at.is_none_or(|t| t >= since_ms)) {
                     last = Some(Queued::Absorbed);
                 }
             }
             Some("dequeue") if !pending.is_empty() => {
-                if mine(&pending.remove(0)) {
-                    last = Some(Queued::Taken(e.get("timestamp").and_then(Value::as_str).and_then(iso_ms)));
+                if pending.remove(0).1 {
+                    last = Some(Queued::Taken(at));
                 }
             }
             _ => {}

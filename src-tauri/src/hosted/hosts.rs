@@ -18,7 +18,7 @@ use super::driver::Driver;
 use super::host_link::{Failed, HostLink};
 use super::older_builds::{self, OldHost};
 use super::on_machines::OnMachines;
-use super::remote::{host_key, logged, sink, Cursor, Mark, Remote};
+use super::remote::{host_key, logged, sink, Cursor, Mark, Remote, UNREACHABLE};
 use super::running::{Hosted, Reattached, Report, Running, Started};
 use super::session::wait_open;
 use super::{launch, Answer, Spec};
@@ -128,6 +128,10 @@ impl Hosts {
 
     fn start_hosted(&self, link: &Arc<HostLink>, spec: &Spec, report: Report) -> Result<Started, String> {
         let host_id = spec.start.session_id().to_string();
+        // What it read before this start, its host must know first: it hands the rest to the new process (#2039).
+        if self.remote(&host_id).is_some_and(|old| !old.told_what_it_read()) {
+            return Err(UNREACHABLE.into());
+        }
         if let Some(old) = self.drop_remote(&host_id) {
             old.close();
         }
@@ -267,6 +271,13 @@ impl Hosts {
         r.link.request(json!({ "op": "close", "session": r.host_id })).unwrap();
     }
 
+    /// How many messages wait in session `sid`'s inbox on its host for its next start, emptied by asking.
+    #[cfg(test)]
+    pub(super) fn empty_inbox(&self, sid: &str) -> u64 {
+        let r = self.remote(sid).unwrap();
+        r.link.request(json!({ "op": "took", "session": r.host_id, "text": null })).unwrap()["read"].as_u64().unwrap()
+    }
+
     /// The check that runs every CHECK_EVERY, now.
     #[cfg(test)]
     pub(super) fn check_now(&self) {
@@ -377,6 +388,10 @@ pub(super) fn check_all(remotes: &Remotes) {
                 Some(info) => {
                     if r.match_host(info) {
                         r.drop_pending("its agent had stopped; send it again to start it");
+                    }
+                    // Not answered in time on a connection that then went on: given again (the host takes it once).
+                    if r.waiting() {
+                        r.flush();
                     }
                 }
                 None => {
@@ -526,6 +541,17 @@ impl Hosted for Hosts {
             }
             None => self.direct.control(session_id, body),
         }
+    }
+
+    fn ask_reading(&self, session_id: &str) -> Result<super::running::Answers, String> {
+        let r = self.remote(session_id).ok_or("no host runs it")?;
+        let asked = r.driver.control(serde_json::json!({ "subtype": "mcp_status" }))?;
+        r.write_now(&asked.lines)?;
+        Ok(asked.to_come())
+    }
+
+    fn connected(&self, session_id: &str) -> bool {
+        self.remote(session_id).is_none_or(|r| r.link.connected())
     }
 
     fn close(&self, session_id: &str) {

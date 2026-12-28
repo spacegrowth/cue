@@ -72,8 +72,8 @@ pub struct Exchange {
     /// starts a few sessions at a time), "starting" (Cue is starting its agent for it), "connection" (held while the
     /// connection to its machine is down, #1346), "received" (cue-host has it in the session's inbox), "not_reading"
     /// (cue-host says the agent isn't reading its input: Cue starts it again once it's idle a while, #1361), "delivered"
-    /// (all of it is in the agent's input), "queued" (handed to it mid-turn: it reads it at its next step). Read is it
-    /// being taken (`pending` off).
+    /// (all of it is in the agent's input), "queued" (handed to it mid-turn: it reads it at its next step), "not_started"
+    /// (it has it and answers Cue, but minutes on hasn't begun on it, #2039). Read is it being taken (`pending` off).
     /// Cue keeps waiting and closes nothing at work. Empty once it's taken or settled otherwise.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub step: String,

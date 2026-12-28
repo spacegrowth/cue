@@ -136,6 +136,16 @@ test("A message to a session that isn't reading says Cue starts it again, with o
   await expect(row.locator('button:not([data-act="cancel-send"])')).toHaveCount(0);
 });
 
+test("A message the session has but hasn't started on says so, with Send again and Cancel (#2039)", async ({ cue, page }) => {
+  await openCard(page, "n1");
+  await markLastYours(cue, "relay", { pending: true, step: "not_started", at_ms: Date.now() - 2 * 60_000 });
+  const row = page.locator(".active-pane .cv-you.pending").last();
+  await expect(row).toContainText("The session has it · it hasn't started on it");
+  await expect(row.locator(".ml-acts button")).toHaveText(["Send again", "Cancel"]);
+  await row.locator('button[data-act="slow-again"]').click();
+  expect((await cue.called("slow_send", { sessionId: "relay" })).args).toMatchObject({ again: true });
+});
+
 test("A message to a session compacting says Compacting · reads it after, and never offers Send again (#1361)", async ({ cue, page }) => {
   await openCard(page, "n1");
   await cue.change((st) => { st.sessions.find((x) => x.session_id === "relay").compacting_ms = Date.now(); });

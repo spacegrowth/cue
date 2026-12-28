@@ -14,7 +14,7 @@ use std::path::Path;
 const PRIMITIVES: [&str; 7] = ["type_into(", "send_direct(", "send_saved_hosted(", "send_to_hosted(", "send_to_hosted_held(", "hosted().send(", "send_to_session("];
 /// The lines that may call them, as (file, the call as written there). A file named with "*" may call `what` on any
 /// line: where the primitive is made (the terminal's keys, the hosted connections), or where your words are sent.
-const ALLOWED: [(&str, &str); 23] = [
+const ALLOWED: [(&str, &str); 24] = [
     // deliver itself, and typing a command
     ("hub/send.rs", "self.send_saved_hosted(session_id, typed, saved, busy, now, held)"),
     ("hub/send.rs", "self.send_direct(session_id, text, saved, now)"),
@@ -46,6 +46,8 @@ const ALLOWED: [(&str, &str); 23] = [
     ("desk/hub/core/card_words.rs", "h.send_to_session(&lead, &words, &[], false)"),
     ("ext/*", "send_to_session("),
     ("hub/send.rs", "send_to_session("),
+    // What you typed with Resume, after one still kept for it (#2039).
+    ("hub/resuming.rs", "h.send_to_session(&sid, message.trim(), &[], false)"),
 ];
 /// Calls that must say their kind (last argument), and what may stand there.
 const TAGGED: [(&str, &[&str]); 5] = [

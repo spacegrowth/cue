@@ -46,6 +46,11 @@ pub fn unanswered(why: &str) -> bool {
 }
 
 impl Asked {
+    /// Its answer, for whoever looks for it now and then rather than wait. Closed once the agent has ended.
+    pub fn to_come(self) -> Receiver<Result<Value, String>> {
+        self.answer
+    }
+
     /// Its answer, waited for up to `limit`.
     pub fn answer(self, limit: Duration) -> Result<Value, String> {
         self.answer.recv_timeout(limit).map_err(|e| match e {

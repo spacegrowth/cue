@@ -74,6 +74,11 @@ pub struct FakeHosted {
     turns: Mutex<HashSet<String>>,
     /// The connection to the sessions' host is down (`connection_down`): what's sent is held for it (#1346).
     held: std::sync::atomic::AtomicBool,
+    /// Asked whether it reads its input (`ask_reading`), not answered yet: (session, where its answer goes).
+    asked_reading: Mutex<Vec<(String, std::sync::mpsc::Sender<Result<serde_json::Value, String>>)>>,
+    /// How often each was asked, and why it can't be.
+    times_asked: Mutex<Vec<String>>,
+    cant_ask: Mutex<Option<String>>,
     /// Messages sent under an id (#2023): (session, text, id).
     marked: Mutex<Vec<(String, String, String)>>,
     /// With `keep_inbox`: what waits in each session's inbox, as cue-host keeps it (host/src/server.rs): (session, id,
@@ -282,6 +287,26 @@ impl FakeHosted {
         crate::locking::lock(&self.control_answers, "fake hosted control answers").insert(subtype.into(), said);
     }
 
+    /// Asked whether it reads its input, `id` says nothing until told to answer here.
+    pub fn answers_reading(&self, id: &str) {
+        crate::locking::lock(&self.asked_reading, "fake hosted asked reading").retain(|(s, tx)| {
+            if s == id {
+                let _ = tx.send(Ok(serde_json::json!({})));
+            }
+            s != id
+        });
+    }
+
+    /// How many times `id` was asked whether it reads its input.
+    pub fn asked_reading(&self, id: &str) -> usize {
+        crate::locking::lock(&self.times_asked, "fake hosted times asked").iter().filter(|s| *s == id).count()
+    }
+
+    /// No session can be asked whether it reads its input (an older Claude Code, say).
+    pub fn cant_ask_reading(&self, why: &str) {
+        *crate::locking::lock(&self.cant_ask, "fake hosted can't ask") = Some(why.into());
+    }
+
     fn live(&self, session_id: &str) -> Result<(), String> {
         if self.running(session_id) { Ok(()) } else { Err("it isn't running".into()) }
     }
@@ -453,6 +478,21 @@ impl Hosted for FakeHosted {
         let subtype = body["subtype"].as_str().or_else(|| body["method"].as_str()).or_else(|| body["type"].as_str()).unwrap_or_default().to_string();
         crate::locking::lock(&self.controls, "fake hosted controls").push((session_id.into(), body));
         crate::locking::lock(&self.control_answers, "fake hosted control answers").get(&subtype).cloned().unwrap_or_else(|| Ok(serde_json::json!({})))
+    }
+
+    fn ask_reading(&self, session_id: &str) -> Result<crate::hosted::Answers, String> {
+        self.live(session_id)?;
+        if let Some(why) = crate::locking::lock(&self.cant_ask, "fake hosted can't ask").clone() {
+            return Err(why);
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        crate::locking::lock(&self.asked_reading, "fake hosted asked reading").push((session_id.into(), tx));
+        crate::locking::lock(&self.times_asked, "fake hosted times asked").push(session_id.into());
+        Ok(rx)
+    }
+
+    fn connected(&self, _session_id: &str) -> bool {
+        !self.held.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     fn close(&self, session_id: &str) {

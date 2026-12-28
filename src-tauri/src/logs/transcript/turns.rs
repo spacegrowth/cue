@@ -197,3 +197,88 @@ pub fn turn_ended_parts(path: &str) -> Option<(u64, String, Vec<TurnPart>)> {
     }
     ended.filter(|t| *t > 0).map(|t| (t, last_reply, last_parts))
 }
+
+/// A reply that is over, by its log (`reply_over`).
+pub struct ReplyOver {
+    pub at_ms: u64,
+    pub reply: String,
+    pub parts: Vec<TurnPart>,
+    /// Its Stop hooks ran after it, and none sent it back to work.
+    pub hooks_ran: bool,
+}
+
+/// The reply a log ends on, when its turn is over: it says `end_turn`, and nothing of the conversation came after, no
+/// message queued for it either. For a session run without a terminal (Cue's), which writes no `turn_duration`
+/// (`turn_ended_parts`). Its Stop hooks may still be running: `hooks_ran` says when they're known to be done.
+pub fn reply_over(path: &str) -> Option<ReplyOver> {
+    let len = std::fs::metadata(path).ok()?.len();
+    let text = read_from(path, len.saturating_sub(256 * 1024))?;
+    if crate::logs::steps::harness_of(path) == "codex" {
+        return codex_reply_over(&text);
+    }
+    let (mut over, mut queued): (Option<(u64, bool)>, usize) = (None, 0);
+    let (mut reply, mut parts, mut hooked): (String, Vec<TurnPart>, bool) = (String::new(), vec![], false);
+    for e in lines(&text).into_iter().filter(|e| e.get("isSidechain").and_then(Value::as_bool) != Some(true)) {
+        let field = |k: &str| e.get(k).and_then(Value::as_str).unwrap_or("");
+        match field("type") {
+            "queue-operation" => match field("operation") {
+                "enqueue" => queued += 1,
+                "popAll" => queued = 0,
+                _ => queued = queued.saturating_sub(1),
+            },
+            "system" if field("subtype") == "stop_hook_summary" => over = over.map(|(at, _)| (at, true)),
+            "assistant" => {
+                over = (e.pointer("/message/stop_reason").and_then(Value::as_str) == Some("end_turn")).then(|| (stamp(&e), false));
+                for t in content_blocks(&e).iter().filter(|b| b.get("type").and_then(Value::as_str) == Some("text")).filter_map(|b| b.get("text").and_then(Value::as_str)).filter(|t| !t.trim().is_empty()) {
+                    reply = t.to_string();
+                    parts.push(TurnPart { text: t.trim().to_string(), hooked });
+                }
+            }
+            "user" => {
+                over = None;
+                let said: String = content_blocks(&e).iter().filter_map(|b| b.get("text").and_then(Value::as_str)).collect();
+                if is_stop_hook(&e) {
+                    hooked = true;
+                } else if opens_a_turn(&said) && !peer_text(&said) && !harness_text(&said) {
+                    (parts, hooked, reply) = (vec![], false, String::new());
+                }
+            }
+            _ => {}
+        }
+    }
+    let (at_ms, hooks_ran) = over.filter(|(at, _)| *at > 0 && queued == 0)?;
+    Some(ReplyOver { at_ms, reply, parts, hooks_ran })
+}
+
+/// The same from a Codex rollout: its `task_complete`, with its last words, and no turn since.
+fn codex_reply_over(text: &str) -> Option<ReplyOver> {
+    let mut over = None;
+    for e in lines(text).filter(|e| e.get("type").and_then(Value::as_str) == Some("event_msg")) {
+        let p = e.get("payload").unwrap_or(&Value::Null);
+        match p.get("type").and_then(Value::as_str) {
+            Some("task_complete") => {
+                let reply = p.get("last_agent_message").and_then(Value::as_str).unwrap_or_default().to_string();
+                over = Some(ReplyOver { at_ms: stamp(&e), parts: vec![TurnPart { text: reply.trim().to_string(), hooked: false }], reply, hooks_ran: true });
+            }
+            Some("task_started" | "user_message") => over = None,
+            _ => {}
+        }
+    }
+    over
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_codex_turn_is_over_at_its_task_complete_until_the_next_one_starts() {
+        let line = |s: u32, what: &str| format!("{{\"timestamp\":\"2026-12-14T10:00:{s:02}.000Z\",\"type\":\"event_msg\",\"payload\":{{\"type\":\"{what}\",\"last_agent_message\":\"Fixed.\"}}}}\n");
+        let mut log = line(1, "task_started");
+        assert!(codex_reply_over(&log).is_none());
+        log += &line(2, "task_complete");
+        assert_eq!(codex_reply_over(&log).map(|o| (o.reply, o.hooks_ran)), Some(("Fixed.".into(), true)));
+        log += &line(3, "task_started");
+        assert!(codex_reply_over(&log).is_none());
+    }
+}

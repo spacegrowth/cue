@@ -7,6 +7,9 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+/// The answer to a request of Cue's, when it comes.
+pub type Answers = std::sync::mpsc::Receiver<Result<serde_json::Value, String>>;
+
 /// How long a request of Cue's to an agent waits for its answer (a sign-in link can take a few seconds to make).
 pub const CONTROL_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 
@@ -88,6 +91,15 @@ pub trait Hosted: Send + Sync {
     /// agent's answer. Blocking, up to `CONTROL_WAIT`: call it off the main thread.
     fn control(&self, _session_id: &str, _body: serde_json::Value) -> Result<serde_json::Value, String> {
         Err("this session takes no requests of Cue's".into())
+    }
+    /// Ask its agent something harmless on the input its messages go in by (#2039, hub/not_reading.rs): any answer says
+    /// it reads it, a refusal too. Err: it can't be asked, and why.
+    fn ask_reading(&self, _session_id: &str) -> Result<Answers, String> {
+        Err("it takes no requests of Cue's".into())
+    }
+    /// Whether the connection to what runs it is up: down, nothing it says (or doesn't) is known.
+    fn connected(&self, _session_id: &str) -> bool {
+        true
     }
     /// Close it and return once it's gone. Blocking: up to a few seconds for one that won't end.
     fn close(&self, session_id: &str);

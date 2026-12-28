@@ -26,7 +26,7 @@ impl Hub {
             "received" => "received: the connection is back, and its host has it",
             _ => "delivered: all of it is in its input",
         };
-        crate::send_timing::step(sid, step);
+        crate::send_timing::step_of(sid, step, text);
         // All in while Cue is still starting its session again (#1468): it says Starting it until it's read, not Delivered.
         let starting = |st: &Store| step == "delivered" && started_again(st, sid);
         if self.write(|st| if starting(st) { st.sessions.all_in_while_starting(sid, text) } else { st.sessions.step_to(sid, text, step, what) }) {

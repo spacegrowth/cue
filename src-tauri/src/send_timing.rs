@@ -31,8 +31,10 @@
 //! GIVE_UP_MS is written then, as never taken; one that didn't go says why (`ended`).
 //!
 //! Every send to a session stays open until it ends (#1373): a second one begun meanwhile is kept beside it, oldest
-//! first. A session reads its input in order, so a step goes to the oldest open send that hasn't reached it yet;
-//! what happens to the session itself (it's started again, it isn't reading, Cue restarted it) goes to every one.
+//! first. A step goes on the message it's about (#2039: yours can pass one of Cue's still waiting its turn, and one
+//! message can be said taken twice, so "the oldest that hasn't reached it" put them on the wrong line): one Cue itself
+//! makes, on the send this thread is making (`MAKING`); one the session or its host reports, on the send with those
+//! words. What happens to the session itself (it's started again, it isn't reading) goes to every one.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
@@ -59,6 +61,9 @@ const SESSION_STEPS: [&str; 3] = ["starting", "stuck", "restarted"];
 struct Send {
     at: Vec<(&'static str, u64)>,
     from: &'static str,
+    /// Which send it is, and its words (to know it by; never written).
+    id: u64,
+    words: String,
     /// The hub's send returned (its answer: "sent", "kept", "failed").
     returned: Option<&'static str>,
 }
@@ -78,8 +83,46 @@ impl Send {
     }
 }
 
+/// Which send a step is about.
+enum Which<'a> {
+    Id(u64),
+    /// The one with these words: the oldest that hasn't reached the step.
+    Words(&'a str),
+    /// Not known: the oldest that hasn't reached it.
+    Oldest,
+}
+
+thread_local! {
+    /// The sends this thread is making (`begin` to `returned`), the session and id of each, innermost last: a kept
+    /// message can go inside the send of the one after it.
+    static MAKING: std::cell::RefCell<Vec<(String, u64)>> = const { std::cell::RefCell::new(vec![]) };
+}
+
+/// The send to `sid` this thread is making.
+fn making(sid: &str) -> Option<u64> {
+    MAKING.with(|m| m.borrow().iter().rev().find(|(s, _)| s == sid).map(|(_, id)| *id))
+}
+
+/// The one of `sends` with words `words`, the oldest `fits` says yes to: the very same words, else the same message as
+/// an agent gives it back (a paste's spacing, its pictures' paths after it).
+fn with_words(sends: &VecDeque<Send>, words: &str, fits: impl Fn(&Send) -> bool) -> Option<usize> {
+    let got = crate::sessions::unwrap_pasted(words);
+    if got.trim().is_empty() {
+        return None;
+    }
+    let is = |same: &dyn Fn(&Send) -> bool| sends.iter().position(|s| same(s) && fits(s));
+    let exact = |s: &Send| s.words.trim() == got.trim();
+    // Said already, by the very words: not another that only starts alike.
+    if sends.iter().any(exact) {
+        return is(&exact);
+    }
+    is(&|s| crate::transcript::is_message(&got, &s.words))
+}
+
 #[derive(Default)]
 struct Open {
+    /// The last send's id.
+    last_id: u64,
     /// Send pressed in the window, per session, waiting for its send to begin.
     pressed: HashMap<String, u64>,
     /// Every send open to each session, oldest first.
@@ -95,6 +138,26 @@ struct Open {
     /// Tests only: how many times each session was said to read a message (#1535), logging on or off.
     #[cfg(test)]
     reads: HashMap<String, usize>,
+    /// Tests only: what `reading` was told, by session.
+    #[cfg(test)]
+    reading: Vec<(String, String)>,
+}
+
+/// Tests only: what the send log was told of whether session `sid` reads its input.
+#[cfg(test)]
+pub fn reading_said(sid: &str) -> Vec<String> {
+    with_open(|o| o.reading.iter().filter(|(s, _)| s == sid).map(|(_, w)| w.clone()).collect())
+}
+
+/// Whether session `sid` reads its input (hub/not_reading.rs): each question, its answer, and each restart or why there
+/// was none, one line each.
+pub fn reading(sid: &str, what: &str) {
+    eprintln!("cue: hosted session {sid}: {what}");
+    #[cfg(test)]
+    with_open(|o| o.reading.push((sid.to_string(), what.to_string())));
+    if on() {
+        write(&format!("{} {} reading: {}", stamp(now()), short(sid), what.replace('\n', " ")));
+    }
 }
 
 /// Tests only: how many messages session `sid` was said to read, as the send log counts them.
@@ -180,13 +243,15 @@ pub fn pressed(sid: &str, ms: u64) {
     }
 }
 
-/// The hub began a send to `sid`; `from`: "you" or "cue". One to it still open stays open beside it.
-pub fn begin(sid: &str, from: &'static str) {
+/// The hub began a send of `words` to `sid`, on this thread till `returned`; `from`: "you" or "cue". One to it still
+/// open stays open beside it.
+pub fn begin(sid: &str, from: &'static str, words: &str) {
     if !on() {
         return;
     }
     let t = now();
-    let stale = with_open(|o| begin_in(o, sid, from, t));
+    let (stale, id) = with_open(|o| (begin_in(o, sid, from, words, t), o.last_id));
+    MAKING.with(|m| m.borrow_mut().push((sid.to_string(), id)));
     for (id, s) in stale {
         write(&line(&id, &s, t, Some("never taken")));
     }
@@ -194,9 +259,10 @@ pub fn begin(sid: &str, from: &'static str) {
 }
 
 /// A send to `sid` begun at `t`, after those open to it; the sends open too long, taken out.
-fn begin_in(o: &mut Open, sid: &str, from: &'static str, t: u64) -> Vec<(String, Send)> {
+fn begin_in(o: &mut Open, sid: &str, from: &'static str, words: &str, t: u64) -> Vec<(String, Send)> {
     let pressed = o.pressed.remove(sid).filter(|p| t.saturating_sub(*p) < PRESS_KEPT_MS && from == "you");
-    let mut s = Send { from, ..Send::default() };
+    o.last_id += 1;
+    let mut s = Send { from, id: o.last_id, words: words.to_string(), ..Send::default() };
     s.at.extend(pressed.map(|p| ("pressed", p)));
     s.at.push(("cue", t));
     o.sends.entry(sid.to_string()).or_default().push_back(s);
@@ -216,32 +282,46 @@ fn give_up(o: &mut Open, t: u64) -> Vec<(String, Send)> {
     old
 }
 
-/// A send to `sid` reached step `step` (one of STEPS): the oldest open one that hasn't yet, or, for one that happens to
-/// the session (SESSION_STEPS), every one not taken. A step it's at already isn't noted again; one it comes back to
+/// The send to `sid` this thread is making reached step `step` (one of STEPS), or, for one that happens to the session
+/// (SESSION_STEPS), every one not taken. A step it's at already isn't noted again; one it comes back to
 /// (started again after ending, say) is. Taken, with the hub's send returned, it's written.
 pub fn step(sid: &str, step: &str) {
+    step_on(sid, step, making(sid).map_or(Which::Oldest, Which::Id));
+}
+
+/// The send of `words` to `sid` reached step `step`, as its session or its host says.
+pub fn step_of(sid: &str, step: &str, words: &str) {
+    step_on(sid, step, if words.trim().is_empty() { Which::Oldest } else { Which::Words(words) });
+}
+
+fn step_on(sid: &str, step: &str, which: Which) {
     if !on() {
         return;
     }
     let t = now();
-    for s in with_open(|o| step_in(o, sid, step, t)) {
+    for s in with_open(|o| step_in(o, sid, step, which, t)) {
         write(&line(sid, &s, t, None));
     }
 }
 
 /// `step` noted at `t` (see `step`); the sends it finished, taken out.
-fn step_in(o: &mut Open, sid: &str, step: &str, t: u64) -> Vec<Send> {
+fn step_in(o: &mut Open, sid: &str, step: &str, which: Which, t: u64) -> Vec<Send> {
     let Some(name) = STEPS.iter().find(|s| **s == step) else { return vec![] };
     let Some(q) = o.sends.get_mut(sid) else { return vec![] };
-    let mut open = q.iter_mut().filter(|s| !s.reached("taken"));
+    let fits = |s: &Send| !s.reached("taken") && !s.reached(name);
     if SESSION_STEPS.contains(name) {
-        for s in open {
+        for s in q.iter_mut().filter(|s| !s.reached("taken")) {
             if s.at.last().map(|(n, _)| n) != Some(name) {
                 s.at.push((name, t));
             }
         }
-    } else if let Some(s) = open.find(|s| !s.reached(name)) {
-        s.at.push((name, t));
+    } else if let Some(i) = match which {
+        Which::Id(id) => q.iter().position(|s| s.id == id && fits(s)),
+        Which::Words(w) => with_words(q, w, fits),
+        // One still waiting its turn here can't have been taken.
+        Which::Oldest => q.iter().position(|s| fits(s) && (*name != "taken" || s.reached("handed") || s.returned.is_some())),
+    } {
+        q[i].at.push((name, t));
     }
     o.finished(sid)
 }
@@ -266,18 +346,19 @@ pub fn drawn() {
 
 /// A message Cue kept for `sid` since `kept_at` goes now; `from`: "you" or "cue". Timed as `begin`, its line
 /// starting with how long it was kept.
-pub fn begin_kept(sid: &str, from: &'static str, kept_at: u64) {
+pub fn begin_kept(sid: &str, from: &'static str, words: &str, kept_at: u64) {
     if !on() {
         return;
     }
     let t = now();
-    let stale = with_open(|o| {
-        let stale = begin_in(o, sid, from, t);
+    let (stale, id) = with_open(|o| {
+        let stale = begin_in(o, sid, from, words, t);
         if let Some(s) = o.sends.get_mut(sid).and_then(|q| q.back_mut()) {
             s.at.insert(0, ("kept", kept_at.min(t)));
         }
-        stale
+        (stale, o.last_id)
     });
+    MAKING.with(|m| m.borrow_mut().push((sid.to_string(), id)));
     for (id, s) in stale {
         write(&line(&id, &s, t, Some("never taken")));
     }
@@ -296,21 +377,22 @@ pub fn ended(sid: &str, why: &str) {
     }
 }
 
-/// The newest send to `sid` not taken won't be (`why`: its host refused it): written now. Those before it stay open.
-pub fn ended_one(sid: &str, why: &str) {
+/// The send of `words` to `sid` won't be taken (`why`: its host refused it): written now. The others stay open.
+pub fn ended_one(sid: &str, words: &str, why: &str) {
     if !on() {
         return;
     }
     let t = now();
-    if let Some(s) = with_open(|o| end_newest(o, sid)) {
+    if let Some(s) = with_open(|o| end_one(o, sid, words)) {
         write(&line(sid, &s, t, Some(why)));
     }
 }
 
-/// The newest send to `sid` not taken, taken out.
-fn end_newest(o: &mut Open, sid: &str) -> Option<Send> {
+/// The send of `words` to `sid` not taken (the newest, when none has them), taken out.
+fn end_one(o: &mut Open, sid: &str, words: &str) -> Option<Send> {
     let q = o.sends.get_mut(sid)?;
-    let i = q.iter().rposition(|s| !s.reached("taken"))?;
+    let open = |s: &Send| !s.reached("taken");
+    let i = with_words(q, words, open).or_else(|| q.iter().rposition(open))?;
     let s = q.remove(i);
     if q.is_empty() {
         o.sends.remove(sid);
@@ -321,24 +403,31 @@ fn end_newest(o: &mut Open, sid: &str) -> Option<Send> {
 /// The hub's send to `sid` returned with `answer`. Kept in Cue for the turn's end, or failed, it's written now; sent,
 /// it waits for the session to take it (written then, or after GIVE_UP_MS).
 pub fn returned(sid: &str, answer: &Result<String, String>) {
+    let id = making(sid);
+    MAKING.with(|m| {
+        let mut m = m.borrow_mut();
+        if let Some(i) = m.iter().rposition(|(s, _)| s == sid) {
+            m.remove(i);
+        }
+    });
     if !on() {
         return;
     }
     let how = match answer {
         Err(_) => "failed",
-        Ok(a) if a.starts_with("kept") => "kept",
+        // A notice to a resting session (quiet.rs) is "held" for its next start.
+        Ok(a) if a.starts_with("kept") || a.starts_with("held") => "kept",
         Ok(_) => "sent",
     };
     let t = now();
-    for s in with_open(|o| returned_in(o, sid, how)) {
+    for s in with_open(|o| returned_in(o, sid, id, how)) {
         write(&line(sid, &s, t, None));
     }
 }
 
-/// The oldest send to `sid` the hub hadn't returned from returned `how` (sends to a session go one at a time, in
-/// order); the sends that finished, taken out.
-fn returned_in(o: &mut Open, sid: &str, how: &'static str) -> Vec<Send> {
-    let Some(s) = o.sends.get_mut(sid).and_then(|q| q.iter_mut().find(|s| s.returned.is_none())) else { return vec![] };
+/// Send `id` to `sid` returned `how`; the sends that finished, taken out.
+fn returned_in(o: &mut Open, sid: &str, id: Option<u64>, how: &'static str) -> Vec<Send> {
+    let Some(s) = o.sends.get_mut(sid).and_then(|q| q.iter_mut().find(|s| Some(s.id) == id)) else { return vec![] };
     s.returned = Some(how);
     o.finished(sid)
 }
@@ -560,7 +649,25 @@ mod tests {
 
     /// A send that reached `at`'s steps, in that order, and returned "sent".
     fn send(at: &[(&'static str, u64)]) -> Send {
-        Send { at: at.to_vec(), from: "you", returned: Some("sent") }
+        Send { at: at.to_vec(), from: "you", returned: Some("sent"), ..Send::default() }
+    }
+
+    // One send at a time to a session, or steps told in order: each on the oldest it can be.
+    fn begin_in(o: &mut Open, sid: &str, from: &'static str, t: u64) -> Vec<(String, Send)> {
+        super::begin_in(o, sid, from, "", t)
+    }
+
+    fn step_in(o: &mut Open, sid: &str, step: &str, t: u64) -> Vec<Send> {
+        super::step_in(o, sid, step, Which::Oldest, t)
+    }
+
+    fn returned_in(o: &mut Open, sid: &str, how: &'static str) -> Vec<Send> {
+        let id = o.sends.get(sid).and_then(|q| q.iter().find(|s| s.returned.is_none())).map(|s| s.id);
+        super::returned_in(o, sid, id, how)
+    }
+
+    fn end_newest(o: &mut Open, sid: &str) -> Option<Send> {
+        end_one(o, sid, "")
     }
 
     #[test]
@@ -765,5 +872,65 @@ mod tests {
         assert_eq!(gone, vec!["both".to_string(), "old".to_string()]);
         assert!(o.sends.contains_key("new"));
         assert_eq!(o.sends["both"].len(), 1, "only the old one of the two");
+    }
+
+    /// A send of `words` begun at `t`: its id.
+    fn begun(o: &mut Open, from: &'static str, words: &str, t: u64) -> u64 {
+        super::begin_in(o, "s", from, words, t);
+        o.last_id
+    }
+
+    fn on_send(o: &mut Open, id: u64, step: &str, t: u64) -> Vec<Send> {
+        super::step_in(o, "s", step, Which::Id(id), t)
+    }
+
+    fn on_words(o: &mut Open, words: &str, step: &str, t: u64) -> Vec<Send> {
+        super::step_in(o, "s", step, Which::Words(words), t)
+    }
+
+    #[test]
+    fn one_message_said_taken_twice_doesnt_mark_the_next_one_waiting() {
+        let mut o = Open::default();
+        let yours = begun(&mut o, "you", "fix the header", 1_000);
+        on_send(&mut o, yours, "gate", 1_001);
+        on_send(&mut o, yours, "handed", 1_005);
+        super::returned_in(&mut o, "s", Some(yours), "sent");
+        let cues = begun(&mut o, "cue", "Note: use 8px", 1_010);
+        // Yours is taken: said at the turn's start, and again by its prompt.
+        assert_eq!(on_words(&mut o, "fix the header", "taken", 1_044).len(), 1);
+        assert!(on_words(&mut o, "fix the header", "taken", 1_044).is_empty());
+        let kept = super::returned_in(&mut o, "s", Some(cues), "kept");
+        let l = line("s", &kept[0], 1_050, None);
+        assert!(l.ends_with("from=cue total=0ms cue (kept)"), "never taken, only kept: {l}");
+    }
+
+    #[test]
+    fn a_send_that_passes_another_at_the_gate_keeps_its_own_steps_and_answer() {
+        let mut o = Open::default();
+        // Cue's message begins and waits its turn at the gate; yours begins after it and goes ahead of it (#1344).
+        let cues = begun(&mut o, "cue", "Note: use 8px", 1_000);
+        let yours = begun(&mut o, "you", "fix the header", 1_002);
+        on_send(&mut o, yours, "gate", 1_003);
+        on_send(&mut o, yours, "handed", 1_010);
+        super::returned_in(&mut o, "s", Some(yours), "sent");
+        on_words(&mut o, "fix the header", "received", 1_012);
+        let names = |s: &Send| s.at.iter().map(|(n, _)| *n).collect::<Vec<_>>();
+        let (cue, you) = (&o.sends["s"][0], &o.sends["s"][1]);
+        assert_eq!((names(cue), cue.returned), (vec!["cue"], None), "still waiting");
+        assert_eq!((names(you), you.returned), (vec!["cue", "gate", "handed", "received"], Some("sent")));
+        on_send(&mut o, cues, "gate", 1_020);
+        assert_eq!(on_words(&mut o, "fix the header /tmp/shot.png", "taken", 1_044)[0].from, "you", "as the agent gives it back, its picture after it");
+        assert_eq!(o.sends["s"].len(), 1);
+    }
+
+    #[test]
+    fn a_message_that_only_starts_like_another_isnt_taken_for_it() {
+        let mut o = Open::default();
+        begun(&mut o, "you", "go", 0);
+        let long = begun(&mut o, "you", "go on with the footer", 10);
+        on_words(&mut o, "go on with the footer", "delivered", 20);
+        assert!(!o.sends["s"][0].reached("delivered") && o.sends["s"][1].id == long && o.sends["s"][1].reached("delivered"));
+        // The one refused is the one that ends.
+        assert_eq!(end_one(&mut o, "s", "go").unwrap().words, "go");
     }
 }

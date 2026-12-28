@@ -104,8 +104,10 @@ impl Hub {
         self.restart_step(sid, "start");
         // Cue sends them again itself: none left in its host's inbox to go a second time.
         self.ports.hosted.took(sid, None);
+        self.settle_what_its_log_read(sid);
         let pending = self.write(|st| {
             st.hosted_waking.remove(sid);
+            st.left_to_read.remove(sid);
             st.sessions.set_pid(sid, None);
             st.sessions.process_ended(sid, crate::clock::now_ms());
             st.sessions.step_all(sid, "starting", what);
