@@ -277,7 +277,7 @@ Only when neither can be had are the mic's words used, as before. A stretch stil
 dropped, with its length and score but never its words. So the next time something gets through, it shows whether the
 check passed it. Test: SpeakerTests.testATVsWordsBetweenYourStretchesNeverComeWithYours.
 
-**iPhone.** No voice-print check was found in the iPhone's code, so it doesn't have this cause. When one is built there, it should start from these bars and the wait for the model.
+**Anywhere else.** Only the Mac app has a voice-print check, so nothing else has this cause. One built elsewhere should start from these bars and the wait for the model.
 
 ### The check never ran at all (#1925, third time)
 

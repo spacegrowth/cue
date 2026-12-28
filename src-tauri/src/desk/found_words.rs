@@ -32,13 +32,14 @@ const COMMON: &[&str] = &[
 ];
 
 /// A project Cue knows on this Mac: its name, the name it shows under, its repository's folder name, and whether
-/// it's public.
+/// it's public, and its GitHub repository ("owner/name", "" for none).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Known {
     pub project: String,
     pub shown: String,
     pub folder: String,
     pub public: bool,
+    pub repo: String,
 }
 
 /// What Cue found: words for every push (your account names), and the projects it knows.
@@ -49,11 +50,12 @@ pub(crate) struct Found {
 }
 
 impl Found {
-    /// The words found for a push of `project`: yours, and the other projects' names that aren't public when
-    /// `project` is.
+    /// The words found for a push of `project`: yours, the other projects' names that aren't public when
+    /// `project` is, and the ones in its repository's own list (word_list.rs).
     pub(crate) fn words_for(&self, project: &str) -> Vec<String> {
         let mut out = vec![];
-        for w in self.mine.iter().cloned().chain(private_names(project, &self.projects)) {
+        let listed = self.projects.iter().filter(|k| k.project == project).flat_map(|k| crate::desk::word_list::listed(&k.repo));
+        for w in self.mine.iter().cloned().chain(private_names(project, &self.projects)).chain(listed) {
             add(&mut out, w);
         }
         out
@@ -262,7 +264,8 @@ fn known_projects() -> Vec<Known> {
             let project = crate::model::project_at(root, "");
             let shown = names.get(&project).and_then(Value::as_str).unwrap_or(&project).to_string();
             let folder = crate::logs::repos::repo_name(std::path::Path::new(root));
-            Known { public: repo.is_some_and(|r| public.get(&r).copied().unwrap_or(false)), project, shown, folder }
+            let repo = repo.unwrap_or_default();
+            Known { public: public.get(&repo).copied().unwrap_or(false), project, shown, folder, repo }
         })
         .collect()
 }
@@ -342,7 +345,7 @@ mod tests {
     use serde_json::json;
 
     fn k(project: &str, shown: &str, folder: &str, public: bool) -> Known {
-        Known { project: project.into(), shown: shown.into(), folder: folder.into(), public }
+        Known { project: project.into(), shown: shown.into(), folder: folder.into(), public, repo: String::new() }
     }
 
     #[test]

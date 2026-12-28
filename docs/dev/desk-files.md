@@ -114,6 +114,7 @@ in `ui/`.
 | `landing/pr_queue.rs` | Landing through GitHub's merge queue: the pull request joins it, its row says where it is, its copy let go while queued, done at the merge with nothing run here, back to its holder if the queue takes it out |
 | `landing/remote_pr.rs` | Items on another machine in a Desk that lands by pull request: the branch pushed from that machine, the pull request opened from here by the repository's name, never landed on this Mac |
 | `landing/pr_checks.rs` | A pull request's branch name, title and text checked for private words before the push; a failed check or a clash sends the item back to its holder |
+| `desk/word_list.rs` | A repository's own list of private words, kept outside it; every landing and push is checked for it, and a release stops without it |
 | `lead/lands.rs` | The lead's `LANDS:` line: a change to how work lands, asked of you; only your yes saves it |
 | `landing/trees.rs` | Each item in its own copy (a git worktree), landed as one squash |
 | `landing/tree_files.rs` | An item's copy on disk: made from its branch, linked to its own build folder, checked, removed |

@@ -3,7 +3,7 @@
 //! lead isn't told it stopped. Only its last line counts, as with a question (#511).
 //!
 //! A line that waits on something else isn't waiting on you, whatever "you" it has in it (#1913): "Waiting for the
-//! build and install to finish on your iPhone", "The build is still going, so I'll check back once you can try it".
+//! build and install to finish on your tablet", "The build is still going, so I'll check back once you can try it".
 //! Only what it waits for counts: you ("Waiting for your pick"), or words that ask you ("let me know which").
 
 /// Words that ask you for the next step, wherever they sit in the line.
@@ -128,7 +128,7 @@ mod tests {
         for l in [
             "Waiting for the build and install to finish.",
             "The build is still going.",
-            "Waiting for the build and install to finish on your iPhone.",
+            "Waiting for the build and install to finish on your tablet.",
             "The build is still going, so I'll check back once you can try it.",
             "Waiting for the build to finish before Sam can try it.",
             "Waiting for the window test run to finish.",

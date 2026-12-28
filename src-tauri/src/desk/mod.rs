@@ -8,6 +8,7 @@ pub(crate) mod across;
 pub mod escalate;
 pub mod feed;
 pub(crate) mod found_words;
+pub(crate) mod word_list;
 pub(crate) mod hold_check;
 pub(crate) mod lead_skills;
 pub mod holds;

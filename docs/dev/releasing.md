@@ -25,11 +25,12 @@ Run in this order. The first one that fails stops the release, and its log is in
 
 1. **clean tree:** `git status --porcelain` is empty, untracked files included. The record names the commit,
    so the build must be that commit.
-2. **private words:** `scripts/check-private-words.sh` finds none of the words listed in
-   `.git/info/private-words` (kept outside the repo: names, hosts, private projects) in the code at HEAD, nor
-   in the message or added lines of any commit not yet on `origin/main`, since a word taken out later is still
-   in the pushed history. No list, nothing to check. It runs even with `--skip-gates`, and works as a
-   pre-push hook too.
+2. **private words:** `scripts/check-private-words.sh` finds none of this repo's private words (names, hosts, private
+   projects) in the code at HEAD (vendored libraries and lock files aside), in the release's notes, nor in the message
+   or added lines of any commit not yet on `origin/main`, since a word taken out later is still in the pushed history.
+   The words are one per line in `~/.cue/private-words/<owner>/<name>.txt`, outside the repo, so a fresh clone uses the
+   same ones. **A missing or empty list stops the release.** It runs even with `--skip-gates`, and works as a pre-push
+   hook too. Cue checks each item for the same words as it lands: its title and the lines it adds.
 3. **xtask check:** `cargo run -p xtask -- check` (lints, function and file sizes, lock order).
 4. **inventory current:** `cargo run -p xtask -- inventory`, then `git diff --exit-code` on
    `docs/dev/inventory.md` and `docs/dev/lock-graph.dot`. A stale one is left regenerated in the tree to commit.

@@ -16,9 +16,10 @@ gate_clean_tree() {
   return 1
 }
 
-# No private word (a name, a host) in the code or in any commit about to become public: see the script.
+# No private word (a name, a host) in the code, in any commit about to become public, or in the release's notes (its
+# version commit's message and the update card): see the script. No list of them fails it.
 gate_private_words() {
-  scripts/check-private-words.sh
+  scripts/check-private-words.sh --text "$NOTES"
 }
 
 gate_xtask_check() {

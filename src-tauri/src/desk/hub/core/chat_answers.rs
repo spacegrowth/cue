@@ -1,5 +1,5 @@
-//! The lead's question answered in chat (#1907): you wrote to the lead after it asked (ASK: …), from any window or the
-//! iPhone, so its question card closes, its words taken as the answer; it no longer stays over the box or waits on you.
+//! The lead's question answered in chat (#1907): you wrote to the lead after it asked (ASK: …), from any window or
+//! an add-on, so its question card closes, its words taken as the answer; it no longer stays over the box or waits on you.
 
 use crate::desk::hub::prelude::*;
 

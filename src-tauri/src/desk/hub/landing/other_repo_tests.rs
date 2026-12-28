@@ -15,7 +15,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
 
 /// A public Desk project "deskapp" and a private one, "hushproj", in its folder "hushproj"; your name "Pat Example".
 fn found() {
-    let known = |p: &str, public| Known { project: p.into(), shown: p.into(), folder: p.into(), public };
+    let known = |p: &str, public| Known { project: p.into(), shown: p.into(), folder: p.into(), public, repo: format!("pat-example/{p}") };
     set_for_test(Found { mine: vec!["Pat Example".into()], projects: vec![known("deskapp", true), known("hushproj", false)] });
 }
 
@@ -63,4 +63,18 @@ fn an_item_landing_in_the_public_desks_repo_naming_a_private_project_is_still_re
     // Routed back to the Desk's own repository by name, the same.
     assert!(never_words("deskapp", &item(Some("deskapp"))).iter().any(|w| w == "hushproj"));
     let _ = std::fs::remove_dir_all(root);
+}
+
+/// #2035: the list a release is checked for is what a landing is checked for too, of the repository it lands in.
+#[test]
+fn an_item_is_held_to_its_repositorys_own_list_of_private_words() {
+    found();
+    let lists = std::env::temp_dir().join(format!("cue-word-lists-{}", std::process::id()));
+    std::fs::create_dir_all(lists.join("pat-example")).unwrap();
+    std::fs::write(lists.join("pat-example/deskapp.txt"), "# machines\nzorblax\n").unwrap();
+    crate::desk::word_list::set_for_test(lists.clone());
+    let (here, elsewhere) = (never_words("deskapp", &item(None)), never_words("deskapp", &item(Some("hushproj"))));
+    let _ = std::fs::remove_dir_all(lists);
+    assert!(here.iter().any(|w| w == "zorblax"), "{here:?}");
+    assert!(!elsewhere.iter().any(|w| w == "zorblax"), "another repository has its own list: {elsewhere:?}");
 }

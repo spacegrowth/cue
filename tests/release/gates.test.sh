@@ -97,7 +97,10 @@ STUB
 echo "build-host.sh $*" >>"$CALLS"
 STUB
   chmod +x "$repo/scripts/build-host.sh"
-  (cd "$repo" && git init -q && git add -A && git -c user.email=t@t -c user.name=t commit -qm init)
+  # Its private words, outside the repo by its GitHub name; the remote is only a name here, never reached.
+  mkdir -p "$WORK/home/.cue/private-words/pat-example"
+  printf '# names\nRobin Sample\n' >"$WORK/home/.cue/private-words/pat-example/widget.txt"
+  (cd "$repo" && git init -q && git remote add origin https://github.com/pat-example/widget.git && git add -A && git -c user.email=t@t -c user.name=t commit -qm init)
   echo "$repo"
 }
 
@@ -251,7 +254,6 @@ passed; not_called "gh api"
 done_case
 
 start "a private word in the code or in an unpushed commit stops the release, even with the gates skipped"
-mkdir -p "$REPO/.git/info"; printf '# names\nRobin Sample\n' >"$REPO/.git/info/private-words"
 release 0.2.0 "Notes." --beta --dry-run
 passed; says "passed  private words"
 (cd "$REPO" && echo "asked by robin sample" >notes.txt && git add notes.txt && git -c user.email=t@t -c user.name=t commit -qm "notes")
@@ -266,7 +268,38 @@ release 0.2.0 "Notes." --beta --dry-run --skip-gates "in a hurry"
 passed
 (cd "$REPO" && git -c user.email=t@t -c user.name=t commit -q --allow-empty -m "what Robin Sample asked")
 release 0.2.0 "Notes." --beta --dry-run --skip-gates "in a hurry"
-refused; says "what Robin Sample asked"
+refused; says "'s message:"; says "what Robin Sample asked"
+done_case
+
+start "a private word in the release's notes stops it"
+release 0.2.0 "Thanks to robin sample." --beta --dry-run --skip-gates "in a hurry"
+refused; says "in the text given:"; says "Thanks to robin sample."
+done_case
+
+start "no list of private words, or an empty one, stops the release and says so"
+LIST="$WORK/home/.cue/private-words/pat-example/widget.txt"
+rm "$LIST"
+release 0.2.0 "Notes." --beta --dry-run --skip-gates "in a hurry"
+refused; says "the private words gate failed"; says "there is no list of private words at $LIST"
+: >"$LIST"
+release 0.2.0 "Notes." --beta --dry-run
+refused; says "the list of private words at $LIST is empty"; not_called "tests/run.sh"
+printf '# names\n\n   \n' >"$LIST"
+release 0.2.0 "Notes." --beta --dry-run
+refused; says "the list of private words at $LIST is empty"
+done_case
+
+start "with no GitHub remote there's no knowing which list: refused, unless one is named"
+git -C "$REPO" remote remove origin
+release 0.2.0 "Notes." --beta --dry-run
+refused; says "origin isn't a GitHub repo"
+printf 'zorblax\n' >"$WORK/named-list"
+export PRIVATE_WORDS="$WORK/named-list"
+release 0.2.0 "Notes." --beta --dry-run
+passed; says "passed  private words"
+release 0.2.0 "Zorblax notes." --beta --dry-run
+refused; says "in the text given:"
+unset PRIVATE_WORDS
 done_case
 
 start "skipping the gates runs none and records why"

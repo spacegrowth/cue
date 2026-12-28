@@ -254,7 +254,7 @@ pub(crate) fn question_for_you(text: &str) -> Option<String> {
     // Its last line says it waits on you (#511: only its last line, as the question is; a line before it, a list of
     // what its teammates do, isn't what it ends on): "Waiting for your pick", or in other plain words (#1846): "Let me
     // know which you want.", "Your call." Only what it waits for counts (#1913): "Waiting for the build to finish on
-    // your iPhone" waits on the build, though "your" is in it.
+    // your tablet" waits on the build, though "your" is in it.
     super::plain_wait::waits_on_you(last, crate::owner::first_name().as_deref()).then(|| plain_line(last))
 }
 

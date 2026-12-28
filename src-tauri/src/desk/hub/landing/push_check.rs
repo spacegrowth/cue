@@ -18,8 +18,8 @@ pub(crate) struct Hit {
 const SHOWN: usize = 8;
 
 /// What no push, commit or landing of `project` may carry: its words never committed, your own names, and the words
-/// Cue finds by itself (found_words.rs: your accounts' names, and your private projects' names when `project` is
-/// public), any case.
+/// Cue finds by itself (found_words.rs: your accounts' names, your private projects' names when `project` is public,
+/// and its repository's list of private words, the one a release is checked for too), any case.
 pub(crate) fn words_for(project: &str) -> Vec<String> {
     let mut words = crate::config::never_words(project);
     for n in crate::config::owner_names().into_iter().chain(crate::desk::found_words::words_for(project)) {
