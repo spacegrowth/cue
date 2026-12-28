@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 const END_GRACE: Duration = Duration::from_secs(2);
 
 /// An older host Cue is connected to while it finishes what it runs.
+#[derive(Clone)]
 pub(super) struct OldHost {
     pub link: Arc<HostLink>,
     pub pid: i32,
@@ -47,9 +48,48 @@ pub(super) fn hello(link: &HostLink) -> Result<Hello, String> {
     serde_json::from_value(link.request(json!({ "op": "hello", "version": cue_host::proto::VERSION }))?).map_err(|e| e.to_string())
 }
 
-/// Whether the host on `link` still runs any agent.
-pub(super) fn busy(link: &HostLink) -> bool {
-    hello(link).map(|hello| hello.sessions.iter().any(|s| s.running)).unwrap_or(false)
+/// Where an older host stands, for `drain` (hosts.rs).
+#[derive(Debug, PartialEq)]
+pub(super) enum Standing {
+    /// It still runs an agent: kept.
+    Busy,
+    /// It runs nothing: stopped, its sessions let go.
+    Idle,
+    /// It's gone, its agents with it: its sessions said to have stopped.
+    Gone,
+    /// Its connection is down and being made again, and the host may still run (#2046): its sessions are kept,
+    /// showing as reconnecting, with what's held for them, so nothing starts a second agent beside one still at work.
+    Away,
+}
+
+/// Where older host `o` stands now. A host on this Mac whose connection dropped is gone (its socket only goes with
+/// it). One on a machine whose connection dropped may only be out of reach: only the machine says it's gone.
+pub(super) fn standing(o: &OldHost) -> Standing {
+    let link = &o.link;
+    if link.connected() {
+        match hello(link) {
+            Ok(h) if h.sessions.iter().any(|s| s.running) => return Standing::Busy,
+            Ok(_) => return Standing::Idle,
+            Err(_) if !link.comes_back() => return Standing::Idle,
+            Err(_) => {}
+        }
+    } else if !link.comes_back() {
+        return Standing::Gone;
+    }
+    match still_runs(o) {
+        Some(false) => Standing::Gone,
+        _ => Standing::Away,
+    }
+}
+
+/// Whether older host `o` on a machine still runs, as the machine says; None when it can't be asked (out of reach).
+fn still_runs(o: &OldHost) -> Option<bool> {
+    let (host, build) = o.machine.as_ref()?;
+    let b = build.chars().filter(char::is_ascii_hexdigit).collect::<String>();
+    let pid = o.pid;
+    let ask = format!("if [ \"$(cat \"$HOME/.cue/host/b-{b}/host.pid\" 2>/dev/null)\" = {pid} ] && kill -0 {pid} 2>/dev/null; then echo host-runs; else echo host-gone; fi");
+    let said = crate::machines::run(host, &ask).ok()?;
+    Some(said.contains("host-runs"))
 }
 
 /// The host ended by a signal, then its folder cleared (on a machine, its program too).
@@ -90,7 +130,9 @@ pub(super) fn find_there(host: &str, m_name: &str, current: &str) -> Vec<OldHost
     for b in homes {
         let script = format!("exec \"$HOME/.cue/bin/b-{b}/cue-host\" connect --only-running --home \"$HOME/.cue/host/b-{b}\"");
         let ssh = host.to_string();
-        let dial = super::conn::Dial::Machine { home: PathBuf::from(format!("{m_name}:~/.cue/host/b-{b}")), command: Box::new(move || crate::machines::direct_command(&ssh, &script)), once: true };
+        // Made again when it drops, as the current build's is (#2046): `--only-running` never starts a host there, and
+        // a drop on the way to a machine says nothing of whether its host still runs.
+        let dial = super::conn::Dial::Machine { home: PathBuf::from(format!("{m_name}:~/.cue/host/b-{b}")), command: Box::new(move || crate::machines::direct_command(&ssh, &script)), once: false };
         match HostLink::over(dial).and_then(|link| hello(&link).map(|h| (link, h))) {
             Ok((link, h)) => found.push(OldHost { link, pid: h.pid, legacy: false, machine: Some((host.to_string(), b)) }),
             // Not reached: cleared, unless its host still runs (the connection may have failed, not the host).

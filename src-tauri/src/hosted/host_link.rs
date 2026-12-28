@@ -316,7 +316,8 @@ impl HostLink {
         // In the send log (development only, #1347): when it dropped, unless Cue let it go, and when it's back.
         let shut = self.shut.load(Ordering::SeqCst);
         let mut down = (!shut).then(|| crate::send_timing::connection_lost(&self.dial.label(), if self.comes_back() { "made again" } else { "not made again" }));
-        // Done with, or an older host Cue only lets finish: not made again (its sessions are let go: hosts.rs drain).
+        // Done with, or an older host on this Mac Cue only lets finish: not made again (its sessions are let go:
+        // hosts.rs drain). An older host on a machine is made again: a drop there says nothing of the host (#2046).
         if !self.comes_back() {
             return;
         }
@@ -329,6 +330,11 @@ impl HostLink {
             loop {
                 std::thread::sleep(pause);
                 let Some(link) = me.upgrade() else { return };
+                // Let go meanwhile (an older host found gone: hosts.rs drain): not made again.
+                if !link.comes_back() {
+                    link.retrying.store(false, Ordering::SeqCst);
+                    return;
+                }
                 match link.open() {
                     Ok(()) => {
                         link.retrying.store(false, Ordering::SeqCst);

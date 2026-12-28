@@ -62,6 +62,8 @@ mod no_answer_tests;
 #[cfg(test)]
 mod slow_link_tests;
 #[cfg(test)]
+mod older_drop_tests;
+#[cfg(test)]
 mod machine_tests;
 #[cfg(test)]
 mod pi_tests;

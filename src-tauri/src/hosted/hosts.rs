@@ -16,7 +16,7 @@
 
 use super::driver::Driver;
 use super::host_link::{Failed, HostLink};
-use super::older_builds::{self, OldHost};
+use super::older_builds::{self, OldHost, Standing};
 use super::on_machines::OnMachines;
 use super::remote::{host_key, logged, sink, Cursor, Mark, Remote, UNREACHABLE};
 use super::running::{Hosted, Reattached, Report, Running, Started};
@@ -230,11 +230,33 @@ impl Hosts {
         let current = self.machines.link(name, &self.remotes).map_err(|e| eprintln!("cue: {e}")).ok();
         let older = self.machines.older(name);
         let links: Vec<Arc<HostLink>> = older.iter().map(|o| o.link.clone()).collect();
-        if !older.is_empty() {
-            crate::locking::lock(&self.old, "hosts: older hosts").extend(older);
-            self.watch_old();
-        }
+        self.keep_older(older);
         current.into_iter().chain(links).collect()
+    }
+
+    /// Older hosts found on a machine, kept and let finish what they run. A connection to one that drops is made again,
+    /// and its sessions then attach again and get what was held for them, as on this build's host (#2046).
+    pub(super) fn keep_older(&self, older: Vec<OldHost>) {
+        if older.is_empty() {
+            return;
+        }
+        for o in &older {
+            rejoin_when_back(&o.link, &self.remotes);
+        }
+        crate::locking::lock(&self.old, "hosts: older hosts").extend(older);
+        self.watch_old();
+    }
+
+    /// A session started on the host `link` reaches (an older one, say), as Cue starts one on its own build's.
+    #[cfg(test)]
+    pub(super) fn start_on(&self, link: &Arc<HostLink>, spec: &Spec, report: Report) -> Result<Started, String> {
+        self.start_hosted(link, spec, report)
+    }
+
+    /// The older hosts looked at now, as every DRAIN_EVERY.
+    #[cfg(test)]
+    pub(super) fn drain_now(&self) -> usize {
+        drain(&self.old, &self.remotes)
     }
 
     /// The connection to its own build's host dropped, as the network would drop it (it's made again).
@@ -431,15 +453,17 @@ fn let_go(remotes: &Remotes, link: &Arc<HostLink>, gone: bool) {
 }
 
 /// The older hosts looked at once: each that's gone, or runs nothing any more, let go (and stopped, and its folder
-/// cleared). How many are left.
+/// cleared). One out of reach is kept, its sessions with it (#2046). How many are left.
 fn drain(old: &Olds, remotes: &Remotes) -> usize {
     // Asked outside the list's lock: each is a question to a host.
-    let links: Vec<Arc<HostLink>> = crate::locking::lock(old, "hosts: older hosts").iter().map(|o| o.link.clone()).collect();
-    for link in links {
-        if link.connected() && older_builds::busy(&link) {
-            continue;
-        }
-        let gone = !link.connected();
+    let olds: Vec<OldHost> = crate::locking::lock(old, "hosts: older hosts").clone();
+    for o in olds {
+        let gone = match older_builds::standing(&o) {
+            Standing::Busy | Standing::Away => continue,
+            Standing::Idle => false,
+            Standing::Gone => true,
+        };
+        let link = o.link;
         let_go(remotes, &link, gone);
         let mut all = crate::locking::lock(old, "hosts: older hosts");
         if let Some(i) = all.iter().position(|o| Arc::ptr_eq(&o.link, &link)) {
