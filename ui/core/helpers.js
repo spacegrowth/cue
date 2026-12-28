@@ -177,6 +177,11 @@ function fullItem(it) {
   return it;
 }
 const sessionOf = (sid) => state.sessions.find((s) => s.session_id === sid);
+/** Session `s` in a turn but getting nowhere (#2051): quiet too long (stuck_ms) or Claude retrying a request that
+ *  doesn't get through (retry). Its line says so; no count of what's working counts it. Compacting is still work. */
+const sessStuck = (s) => !!s && s.state === "working" && !s.compacting_ms && (!!s.stuck_ms || !!s.retry);
+/** Session `s` at work in a turn and getting somewhere: what the counts of working sessions count. */
+const sessWorking = (s) => !!s && s.state === "working" && !sessStuck(s);
 /** A session you parked (stopped, kept to resume): not live, so not in state.sessions. */
 const parkedOf = (sid) => (state.parked || []).find((p) => p.session_id === sid);
 /** Sessions that ended in the last 30 days (at most 30), the Parked drawer's Closed tab: asked for when

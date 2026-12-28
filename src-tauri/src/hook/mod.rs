@@ -112,6 +112,8 @@ pub(crate) fn event_for(event: &str, p: &Value) -> Option<(&'static str, String)
         "end" => ("ended", String::new()),
         "compact" => ("compacting", s(p, "trigger")),
         "notice" if s(p, "notification_type") == "permission_prompt" => ("terminal_ask", s(p, "message")),
+        // A machine's permission question the hook left there while Cue wasn't watching (#2051): asked in its terminal.
+        "asked" => ("terminal_ask", match s(p, "tool_name").as_str() { "AskUserQuestion" => "Asking in its terminal: a question for you".into(), tool => format!("Asking in its terminal: permission to use {tool}") }),
         _ => return None,
     })
 }

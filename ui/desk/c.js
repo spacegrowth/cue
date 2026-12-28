@@ -468,7 +468,8 @@ function deskCShort(i) {
     if (i.remote?.quiet_since > 0) return amber("Machine not answering");
     if (deskBusyUnseen(i)) return amber("Machine busy");
     if (i.remote?.wait) return [`Waits on ${esc(machName(i.machine || "") || "its machine")}`, ""];
-    const s = sessionOf(deskHolderSid(i));
+    const s = sessionOf(deskHolderSid(i));   // its session stuck (#2051): retrying (which try), or no new output
+    if (deskItemStuck(i)) return amber(s.retry ? esc(s.doing || "No connection") : `No new output · <span data-ago="${s.stuck_ms}">${ago(s.stuck_ms)}</span>`);
     // Its session is back at its prompt while the item still works, nothing of its own running on (#1638): quiet,
     // amber after 5 minutes.
     const runsOn = deskSessRunsOn(s);
@@ -498,6 +499,7 @@ function deskCSays(i) {
   // Its session back at its prompt while the item works: Quiet and for how long (deskCShort), never "Thinking…".
   const short = i.state === "working" && !i.waiting ? deskCShort(i)[0] : "";
   if (/^Quiet\b/.test(short)) return [`${short}: its session is back at its prompt; open its chat to nudge it`, ""];
+  if (short && deskItemStuck(i)) return [short, ""];   // its session stuck (#2051): that, in amber, not its step
   // A big feature at work or waiting (#282): how many of its pieces are done, and its thin bar; its pieces are on its page.
   if (deskFeat(i) && ["work", "q"].includes(deskFeatState(i)) && !deskToCheck(i) && i.state !== "needs_you") return [deskFeatBar(i), ""];
   // To try before it lands (#1483): when its row's tag (deskCWay) already names the same way, the line doesn't say it twice.
@@ -509,7 +511,7 @@ function deskCSays(i) {
 }
 /** What item `i`'s session is doing on it now in its own plain words (#1350): its latest step's description or the last
  *  thing it wrote, read by Cue from its log, never asked of it. "" unless it's at work on this item right now. */
-const deskCNowWords = (i) => (i.state === "working" && !i.waiting && !deskItemNow(i) ? i.now_words || "" : "");
+const deskCNowWords = (i) => (i.state === "working" && !i.waiting && !deskItemNow(i) && !deskItemStuck(i) ? i.now_words || "" : "");
 /** A row's sentence under its title (#810 option B, #896; the Desk's only look, no Now column): where it stands and what's next, in full; what it asks in the asking
  *  colour; Done · Undo right after you press the row's ✓ (deskCOk). */
 function deskCLine(i) {

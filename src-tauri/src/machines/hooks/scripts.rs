@@ -120,7 +120,13 @@ while :; do
   else
     quiet=600
   fi
-  [ $(( $(date +%s) - seen )) -lt $quiet ] || { [ "$1" = guard ] && [ $quiet = 600 ] && printf '%s' "$lost"; rm -f "$d/in/$id.json"; exit 0; }
+  if [ $(( $(date +%s) - seen )) -ge $quiet ]; then
+    [ "$1" = guard ] && [ $quiet = 600 ] && printf '%s' "$lost"
+    # A permission question Cue never took, from a machine it watched before (#2051): it asks in its terminal now, and
+    # that's left for Cue to read once it watches again, so the session shows as asking you, not at work.
+    if [ "$1" = permission ] && [ $quiet = 20 ] && [ "$seen" != 0 ] && [ -e "$d/in/$id.json" ]; then put asked "$2"; else rm -f "$d/in/$id.json"; fi
+    exit 0
+  fi
   sleep 0.2 2>/dev/null || sleep 1
 done
 "#;

@@ -246,7 +246,8 @@ function deskAtWork(d) {
   const going = (i) => !!i && (i.state === "working" || deskFinishing(i)) && !deskLane(i) && !deskWaits(i);
   for (const sid of new Set(d.members || [])) {
     // At work itself, through its crew, or its turn over while its own scripts or agents run on (#1638): not quiet.
-    const s = sessionOf(sid), on = s && deskSessWithHelpers(s)[0] === "" && deskSessItem(d, sid);
+    // Stuck isn't at work (#2051): its item is among the quiet ones, in amber and uncounted.
+    const s = sessionOf(sid), on = s && !sessStuck(s) && deskSessWithHelpers(s)[0] === "" && deskSessItem(d, sid);
     if (going(on)) out.push({ sid, name: deskHolderName(sid), on });
   }
   for (const i of d.items) {
@@ -255,6 +256,8 @@ function deskAtWork(d) {
   }
   return out;
 }
+/** Item `i`'s own session (not a crew member's) is stuck (#2051): it isn't counted as working. */
+const deskItemStuck = (i) => !!i?.holder && i.holder.kind !== "crew" && sessStuck(sessionOf(i.holder.sid));
 /** The rows of Items' Working (#1444): the items at work, a feature's piece as its feature (listed in its place). */
 function deskAtWorkItems(d) {
   const listed = new Set((d?.items || []).map((i) => i.id)), byId = new Map();

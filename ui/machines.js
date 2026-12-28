@@ -30,8 +30,8 @@ const machLogins = new Map();
 
 /** How machine `name` stands: its dot, one word for it, and how many sessions run there. */
 function machineStateOf(name) {
-  // Running now: at work, not every session ever started there.
-  const running = (state.sessions || []).filter((s) => (s.machine || "") === (name || "") && s.state === "working").length;
+  // Running now: at work, not every session ever started there, nor one stuck (#2051).
+  const running = (state.sessions || []).filter((s) => (s.machine || "") === (name || "") && sessWorking(s)).length;
   if (!name) return { dot: "ok", word: "Ready", running };
   const st = machineState.get(name), login = machLogins.get(name);
   if (!st || st === "checking") return { dot: "wait", word: login === "waiting" ? "Connecting: answer it in Terminal" : "Checking…", running };
@@ -149,9 +149,10 @@ function machMacPaneHtml() {
  *  behind its count and, opened, in a box of its own that scrolls; never one long run of names. */
 function machUsingHtml(name) {
   const there = (state.sessions || []).filter((s) => (s.machine || "") === name);
-  const working = there.filter((s) => s.state === "working");
+  // A stuck one is said apart, never counted as working (#2051).
+  const working = there.filter(sessWorking), stuck = there.filter(sessStuck);
   const rowsHtml = (list) => list.map((s) => `<li>${esc(nameOf(s.session_id, s.project))}</li>`).join("");
-  const count = there.length ? `${working.length} working · ${there.length} in all` : "None now";
+  const count = there.length ? [`${working.length} working`, stuck.length ? `${stuck.length} stuck` : "", `${there.length} in all`].filter(Boolean).join(" · ") : "None now";
   const nowHtml = working.length ? `<ul class="mw-run-now">${rowsHtml(working)}</ul>` : "";
   const allHtml = there.length ? `<details class="mw-run-all"${machWin?.allOpen ? " open" : ""}><summary>All ${there.length} sessions there</summary><ul class="mw-run-list">${rowsHtml(there)}</ul></details>` : "";
   const desks = (state.desk?.projects || []).filter((d) => !d.closed && ((d.machines?.picked || []).includes(name) || (name && d.machines?.lands_on === name))).map((d) => d.name || projLabel(d.project));

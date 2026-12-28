@@ -7,6 +7,8 @@
 function deskSessState(s) {
   const asks = state.items.some((i) => i.session_id === s.session_id && actionableRequest(i));
   if (asks) return ["ask", "needs you"];
+  // In its turn but getting nowhere (#2051): listed with the working ones, said stuck, and not counted.
+  if (sessStuck(s)) return ["", "stuck"];
   if (s.state === "working") return ["", "working"];
   // Its tests or build running on (#556): "working · running tests…".
   return deskSessBusy(s) ? ["", `working · ${s.running.charAt(0).toLowerCase()}${s.running.slice(1)}`] : ["idle", "idle"];
@@ -178,7 +180,7 @@ function deskSessions(project) {
   // Pinned (#1640): above Working, in the order you pinned them, each keeping its state and machine; out of the groups
   // below, which its state puts it back into once unpinned.
   const pinned = mine.filter((s) => s.pinned_ms).sort((a, b) => a.pinned_ms - b.pinned_ms);
-  const runsPinned = pinned.filter(busy).length;
+  const runsPinned = pinned.filter((s) => busy(s) && !sessStuck(s)).length;
   const unpinned = mine.filter((s) => !s.pinned_ms);
   const atWork = recent(unpinned.filter(busy));
   // The rest (#485, #1604): idle ones still warm, or holding an open item, under Idle; cold ones holding none fold
@@ -190,7 +192,8 @@ function deskSessions(project) {
   const group = (title, list) => (list.length ? `<div class="dk-gh dk-g-${title.toLowerCase()}">${title} <span class="n">${list.length}</span></div>${list.map((s) => row(s)).join("")}` : "");
   // The strip's meta line counts this Desk's sessions, and the working ones as the Working group lists them: working
   // itself, or its helpers ("agent") or crew at work; working means working (#402).
-  const runs = atWork.length + runsPinned;
+  // A stuck one isn't counted (#2051).
+  const runs = atWork.filter((s) => !sessStuck(s)).length + runsPinned;
   const key = `side:${project}`, shut = !deskOlderOpen.has(key), stale = cold.filter(deskSessStale).map((s) => s.session_id);
   const close = stale.length ? `<button class="dk-older-close" data-desk-close-idle="${esc(stale.join(" "))}">Close ${stale.length} idle over a day</button>` : "";
   const coldRowsHtml = shut ? "" : cold.map((s) => row(s)).join("");

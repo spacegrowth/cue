@@ -37,7 +37,8 @@ function deskKindCell(d, kind) {
   const icon = deskKindIcon(kind);
   if (!open.length) return `<span class="dh-cell z"><span class="dh-big">${icon}–</span></span>`;
   // Finishing (committed, being built and installed) is moving too, said apart from working.
-  const working = open.filter((i) => i.state === "working" && !i.stopped).length, fin = open.filter(deskFinishing).length;
+  // One whose session is stuck isn't working (#2051).
+  const working = open.filter((i) => i.state === "working" && !i.stopped && !deskItemStuck(i)).length, fin = open.filter(deskFinishing).length;
   const need = open.filter(deskWaits).length, review = open.filter((i) => deskReadyToReview(i) && !deskWaits(i)).length;
   const resume = open.filter((i) => i.state === "needs_resume").length, paused = open.filter((i) => i.state === "paused").length, held = open.filter((i) => i.state === "held").length;
   // Each piece whole on its line; the line wraps between them, so it stays in its column (#440).
@@ -48,7 +49,7 @@ function deskKindCell(d, kind) {
 function deskOnIt(d, ss) {
   const leadSid = deskLead(d)?.sid, lead = deskLeadName(d);
   // A session counts at work itself, or while its own agents run on (#1867); its crew members are named below.
-  const busy = ss.filter((s) => s.session_id !== leadSid && deskSessWithHelpers(s, false)[0] === "").map((s) => deskHolderName(s.session_id));
+  const busy = ss.filter((s) => s.session_id !== leadSid && !sessStuck(s) && deskSessWithHelpers(s, false)[0] === "").map((s) => deskHolderName(s.session_id));
   for (const s of ss) for (const t of sessionOf(s.session_id)?.team || []) if (deskMateBusy(t)) busy.push(t.name);
   return `${lead ? `<b>${esc(lead)}</b>` : `<span class="dh-none">no lead yet</span>`}${busy.length ? ` · ${esc(busy.join(", "))}` : ""}`;
 }

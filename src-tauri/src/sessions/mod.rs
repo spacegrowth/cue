@@ -231,6 +231,9 @@ pub struct Session {
     /// Working, but nothing new in its transcript since then (a command waiting for input, or hung); 0 = fine.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub stuck_ms: u64,
+    /// Stuck with no log written at all (the disk too full to create it, or none named yet, #2051): its line says so.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stuck_no_log: bool,
     /// You put it off ("Later"): since when; 0 = it isn't. Its finished turns
     /// wait under Need to decide without a notification, until you reply or put it back.
     #[serde(default, skip_serializing_if = "is_zero")]

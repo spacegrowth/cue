@@ -29,7 +29,8 @@ function headViewHtml() {
 /** What Desk `d` has going: how many wait on you (its lead's own ask among them) and how many are being worked on. */
 function hvDeskGoing(d) {
   const waits = deskWaitingItems(d).length + (typeof deskLeadAsk === "function" && deskLead(d) && deskLeadAsk(d) ? 1 : 0);
-  const working = d.items.filter((i) => (i.state === "working" && !i.stopped && !(typeof deskItemNow === "function" && deskItemNow(i)?.you)) || deskFinishing(i)).length;
+  // One whose session is stuck isn't working (#2051).
+  const working = d.items.filter((i) => (i.state === "working" && !i.stopped && !deskItemStuck(i) && !(typeof deskItemNow === "function" && deskItemNow(i)?.you)) || deskFinishing(i)).length;
   return { waits, working };
 }
 /** In a few words: "1 waits on you", "7 working", or "nothing going". */

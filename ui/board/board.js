@@ -348,12 +348,13 @@ function recentEntry(i) {
  *  in words. The dot: pulsing while it works, red when it asks you, Moss on your turn, amber when stuck. */
 function starEntry(s, open) {
   const sid = s.session_id, it = state.items.find((i) => i.session_id === sid);
-  const stuck = s.state === "working" && s.stuck_ms && !s.compacting_ms;
+  // Stuck: quiet too long, or Claude retrying a request that doesn't get through (#2051; its try is in `what`).
+  const stuck = sessStuck(s);
   const dot = stuck ? "stuck" : it ? (it.kind === "waiting" ? "ok" : "no") : s.state === "working" || s.compacting_ms ? "live" : "";
   // Its prompt unless it was Cue's message (#1440, chat/who.js chatPromptOf).
   const p = chatPromptOf(s);
   const what = it ? plain(summary(it)) : s.compacting_ms ? "Compacting…" : s.state === "working" ? s.doing || (p ? `› ${p}` : "Thinking") : p ? `› ${p}` : plain(firstLine(lastSaid(s)));
-  const st = stuck ? `no new output for ${ago(s.stuck_ms)}` : it ? (it.kind === "waiting" ? (it.interrupted ? "interrupted" : "your turn") : `asks you · ${verb(it)}`) : s.state === "working" ? "working" : idleNote(s) || "idle";
+  const st = stuck ? (s.retry ? "retrying" : `no new output for ${ago(s.stuck_ms)}`) : it ? (it.kind === "waiting" ? (it.interrupted ? "interrupted" : "your turn") : `asks you · ${verb(it)}`) : s.state === "working" ? "working" : idleNote(s) || "idle";
   return `<div class="tl star-tl ${dot} ${open ? "on" : ""}" data-session="${esc(sid)}">
     <div class="tl-top">${nameSpan(sid, s.project, "tl-name")}${oddAgent(s.harness)}${machTag(s.machine)}<span style="margin-left:auto">${ago(it?.created_ms ?? s.since_ms)}</span>${starBtn(sid)}</div>
     <div class="tl-title">${esc(what)}</div><div class="tl-out">${esc(st)}</div></div>`;
@@ -535,7 +536,9 @@ function workColumn(all, isOpen) {
   // A Desk's sessions, its lead's too, are never here: they're the Desk's.
   const shown = all.filter((s) => !offBoardCard(s.session_id));
   const busy = shown.filter((s) => !idleNote(s)), idle = shown.filter((s) => idleNote(s) && s.state !== "limited"), outs = shown.filter((s) => s.state === "limited");
-  return (busy.length ? `<div class="col-sub">WORKING · ${busy.length}</div>${busy.map(card).join("")}` : "")
+  // A stuck one stays listed here, said apart and not counted as working (#2051).
+  const stuckN = busy.filter(sessStuck).length, workN = stuckN ? `${busy.length - stuckN} · ${stuckN} stuck` : busy.length;
+  return (busy.length ? `<div class="col-sub">WORKING · ${esc(workN)}</div>${busy.map(card).join("")}` : "")
     + (outs.length ? `<div class="col-sub lim">${outs.every((s) => lifted(s.limit)) ? "READY TO RESEND" : "OUT OF USAGE"} · ${outs.length}</div>${outs.map(card).join("")}` : "")
     + (idle.length ? `<div class="col-sub">IDLE · ${idle.length}</div>${idle.map(card).join("")}` : "")
     || `<div class="col-sub">NO OTHER SESSIONS</div>`;

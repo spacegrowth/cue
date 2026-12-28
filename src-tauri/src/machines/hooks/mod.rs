@@ -24,6 +24,8 @@ mod tests_full;
 mod tests_pi;
 #[cfg(test)]
 mod tests_restart;
+#[cfg(test)]
+mod tests_unwatched;
 
 pub(crate) use events::log_raw;
 pub(crate) use scripts::hostname;

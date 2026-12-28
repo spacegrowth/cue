@@ -184,14 +184,18 @@ impl Hub {
     pub(crate) fn catch_stuck(&self, now: u64) {
         let working: Vec<Quiet> = self.read(|st| {
             // One Cue can't hear just now isn't silent: its line says that instead (doing.rs).
-            st.sessions.all().into_iter().filter(|s| s.state == "working" && !s.origin.transcript_path.is_empty() && s.unheard.is_empty())
+            st.sessions.all().into_iter().filter(|s| s.state == "working" && s.unheard.is_empty())
                 .map(|s| Quiet { heard: s.heard_ms, sid: s.origin.session_id, machine: s.origin.machine, path: s.origin.transcript_path, since: s.since_ms, doing: s.doing, was: s.stuck_ms, name: if s.name.is_empty() { crate::model::folder_of(&s.origin.cwd) } else { s.name } })
                 .collect()
         });
         // When each log was last written: looked at with the store let go (a stat can be slow).
+        // No log at all (none named yet, or the disk too full to create it, #2051): quiet since its turn began, and
+        // its line says no log was written.
         for q in working {
-            let Some(written) = written_ms(&q.path) else { continue };
-            self.quiet_since(&q, written.max(q.since).max(q.heard), now);
+            let written = if q.path.is_empty() { None } else { written_ms(&q.path) };
+            let no_log = written.is_none();
+            self.write(|st| st.sessions.set_stuck_no_log(&q.sid, no_log));
+            self.quiet_since(&q, written.unwrap_or(0).max(q.since).max(q.heard), now);
         }
     }
 

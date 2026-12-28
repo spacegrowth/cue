@@ -697,7 +697,9 @@ function retryLine(s) {
 /** Working, but nothing new from it in a while: a command waiting for input in its terminal, or hung. One Cue runs in
  *  the background has no terminal to look in: Stop ends the turn (messages kept for it go then). */
 function stuckLine(s) {
-  const headHtml = `<span class="lim-dot"></span><span><b>No new output for <span data-ago="${s.stuck_ms}">${ago(s.stuck_ms)}</span>.</b> ${esc((doingWords(s) || "Thinking").replace(/…$/, ""))}.`;
+  // Its log was never written (a full disk, #2051): said, since that's likely why.
+  const noLogHtml = s.stuck_no_log ? " No log written." : "";
+  const headHtml = `<span class="lim-dot"></span><span><b>No new output for <span data-ago="${s.stuck_ms}">${ago(s.stuck_ms)}</span>.</b>${noLogHtml}${esc((doingWords(s) || "Thinking").replace(/…$/, ""))}.`;
   if (!s.hosted) return `<div class="mg-status cv-status stuck">${headHtml} If it's waiting for input, it's in its terminal.</span></div>`;
   return `<div class="mg-status cv-status stuck">${headHtml} If it stays quiet, Stop ends its turn.</span><button class="btn small deny" data-act="interrupt" data-sid="${esc(s.session_id)}">Stop</button></div>`;
 }

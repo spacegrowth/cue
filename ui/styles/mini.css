@@ -12,6 +12,7 @@ body.mini { overflow: hidden; font-size: var(--type-body); }
 .m-dot.turn { width: 8px; height: 8px; background: repeating-linear-gradient(45deg, var(--accent) 0 2px, transparent 2px 3.5px); box-shadow: 0 0 0 1.5px var(--accent); }
 .m-dot.ask { background: var(--deny-bright); }
 .m-dot.work { background: var(--work); }
+.m-dot.stuck { background: var(--caution); }
 .m-dot.idle { background: var(--line); }
 .m-tag { font: 600 var(--type-label)/var(--type-label-lh) var(--mono); letter-spacing: 0.06em; border-radius: var(--radius-pill); padding: 2px 7px; white-space: nowrap; }
 .m-tag.turn { background: var(--sel); color: var(--on-sel); }

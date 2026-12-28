@@ -61,7 +61,7 @@
    *  work, each newest first. Each { sid, project, cls, talk }. */
   function tabList() {
     const items = needs(Infinity).shown.filter((it) => !onDesk(it.session_id)).map((it) => ({ sid: it.session_id, project: it.project, cls: dotCls(it), talk: talking(it), at: it.created_ms, back: it.back_ms || 0 }));
-    const works = working().filter((s) => !onDesk(s.session_id)).map((s) => ({ sid: s.session_id, project: s.project, cls: "work", talk: workingOnYours(s), at: (s.thread || []).filter((e) => e.role === "you").pop()?.at_ms || s.since_ms, back: 0 }));
+    const works = working().filter((s) => !onDesk(s.session_id)).map((s) => ({ sid: s.session_id, project: s.project, cls: sessStuck(s) ? "stuck" : "work", talk: workingOnYours(s), at: (s.thread || []).filter((e) => e.role === "you").pop()?.at_ms || s.since_ms, back: 0 }));
     const all = [...items, ...works];
     // In conversation: the ones at work on what you said first, then the ones back to you (your turn).
     const talk = all.filter((t) => t.talk).sort((a, b) => ((a.cls !== "work") - (b.cls !== "work")) || a.at - b.at);
@@ -115,7 +115,7 @@
   /** A lead's dot in its Desk's tab: it asks or it's your turn (its card), else blinking while it works, else none. */
   function leadDotHtml(sid) {
     const it = itemFor(sid), s = sessionOf(sid);
-    const cls = it ? dotCls(it) : s?.state === "working" || s?.state === "agent" || onItsWay(s) ? "work" : "";
+    const cls = it ? dotCls(it) : sessStuck(s) ? "stuck" : s?.state === "working" || s?.state === "agent" || onItsWay(s) ? "work" : "";
     return cls ? `<i class="m-dot ${esc(cls)}"></i>` : "";
   }
 
@@ -133,7 +133,8 @@
     // counted, steady. Right: how many are at work, its dot blinking (a blink is always work, as in the tabs; your
     // turn never blinks).
     const { shown } = needs();
-    const ask = shown.filter(asks).length, turn = shown.length - ask, busy = working().length, dn = deskWaitN();
+    // A stuck session isn't at work: not counted (#2051), its tab's dot says so instead.
+    const ask = shown.filter(asks).length, turn = shown.length - ask, busy = working().filter((s) => !sessStuck(s)).length, dn = deskWaitN();
     const desk = dn ? `<span class="m-n m-dk-n">${deskKindIcon("tray")}${dot({ kind: "ask" })}${dn}</span>` : "";
     const left = `${desk}${ask ? `<span class="m-n">${dot({ kind: "ask" })}${ask}</span>` : ""}${turn ? `<span class="m-n">${dot({ kind: "waiting" })}${turn}</span>` : ""}`;
     const right = busy ? `<span class="m-n m-quiet"><i class="m-dot work"></i>${busy}</span>` : "";
@@ -186,7 +187,7 @@
     const cur = current(), old = document.querySelector("[data-chat]"), caret = caretNow();
     const was = { oldChat: old, chatPinned: boxAtEnd(old) };
     const lifted = liftChat();
-    pane.className = `active-pane ${cur?.s?.state === "working" || cur?.s?.compacting_ms ? "busy" : ""}`;
+    pane.className = `active-pane ${sessWorking(cur?.s) || cur?.s?.compacting_ms ? "busy" : ""}`;
     // The box kept too, as Cue's window keeps its own (app/render.js drawWindow), not built afresh: built afresh at a
     // Send, the old box still held your words, so your message couldn't fly from it into its bubble (chat/motion.js
     // cmoBoxFor) and popped in with the chat jumping under it (#1781).

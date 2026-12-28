@@ -76,6 +76,17 @@ impl Sessions {
         }
     }
 
+    /// Whether its log has been written at all (#2051): shown only with `stuck_ms`. True when it changed.
+    pub fn set_stuck_no_log(&mut self, session_id: &str, no_log: bool) -> bool {
+        match self.0.get_mut(session_id) {
+            Some(s) if s.stuck_no_log != no_log => {
+                s.stuck_no_log = no_log;
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// Compacting since `at_ms` (0: done).
     pub fn set_compacting(&mut self, session_id: &str, at_ms: u64) {
         if let Some(s) = self.0.get_mut(session_id) {

@@ -242,6 +242,8 @@ mod idle_cap;
 mod reply_saves;
 mod reply_style;
 mod retrying;
+mod stuck_no_log;
+mod asked_on_machine;
 mod lead_chat_whole;
 mod sessions;
 mod sessions_edges;
