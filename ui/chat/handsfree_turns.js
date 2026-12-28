@@ -27,9 +27,21 @@ function handsFreeTurn(t) {
   if (!h || h.ro || h.phase !== "listen" || !hfTurnsOn()) return;
   clearTimeout(h.turnT);
   h.turnT = 0;
+  h.late = undefined;
+  if (!t?.talking) hfLog(t?.other ? "pause-other" : t?.done === true ? "pause-finished" : t?.done === false ? "pause-thinking" : "pause-unjudged");
   if (t?.talking && h.hold) hfHoldOff(h);   // talking again after "hold on": sent on a pause as usual
-  if (h.hold || t?.talking || !h.said || !draft(h.key).text.trim()) return;   // held, going on, or nothing said yet
+  if (t?.talking) return;   // going on
+  if (h.hold) return hfLog("not-sent-hold");
+  // Nothing said yet, or the recognizer is behind the sound (hfHeardLate).
+  if (!h.said || !draft(h.key).text.trim()) { hfLog("not-sent-no-words"); if (!t?.other) h.late = t?.done === true; return; }
   h.turnT = setTimeout(hfTurnSend, t?.done === true ? HF_TURN_SETTLE_MS : HF_TURN_WAIT_MS);
+}
+/** Words after the pause that ended them was judged, with no talking since: a short "Yes, do it" is over before the
+ *  recognizer has written any of it. They're sent as if they had come first (#2057: nothing was, till you talked again). */
+function hfHeardLate(h) {
+  if (h.late === undefined) return;
+  clearTimeout(h.turnT);
+  h.turnT = setTimeout(hfTurnSend, h.late ? HF_TURN_SETTLE_MS : HF_TURN_WAIT_MS);
 }
 
 /** Your turn ended: the box is sent (the send phrase left out, if you said it too). */
@@ -38,7 +50,7 @@ function hfTurnSend() {
   if (!h || h.phase !== "listen" || h.hold) return;
   const said = draft(h.key).text.trim();
   if (hfBeforeSend(said, HF_HOLD) != null) return;   // "hold on" just said: it holds instead (hfHoldOn)
-  if (said) hfSendText(h, hfBeforeSend(said) ?? said);
+  if (said) hfSendText(h, hfBeforeSend(said) ?? said, "sent-pause");
 }
 
 /** The words that hold through the pause after them. */
@@ -68,3 +80,9 @@ function hfHoldOn() {
   setBox(h.key, before);
   renderMain();
 }
+
+// ---- The voice log (#2057): each of your turns, by number, from its start to its end, sent or why not, in voice.log
+// beside cue-voice's own lines. Only the names below ever go there, never what you said: Cue's side writes no other
+// (voice/turn_log.rs EVENTS, the same names).
+let hfTurnNo = 1;   // your turn since the headset was tapped on
+function hfLog(event) { invoke("hands_free_log", { event, turn: hfTurnNo }).catch(() => {}); }

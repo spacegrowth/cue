@@ -15,12 +15,12 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 
 | What | Count |
 |---|---|
-| `#[tauri::command]` | 236 (3 sync) |
+| `#[tauri::command]` | 237 (3 sync) |
 | Lock declarations (static or field) | 172 |
 | Lock acquisitions | 429 |
 | Lock-graph edges | 85 |
 | Spawn sites | 117 |
-| External calls: fs / db / process / notify / login / socket | 812 / 594 / 93 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 813 / 594 / 93 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -248,6 +248,7 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `voice_forget` | async | `ipc/terminal.rs::voice_forget` | ipc::blocking |
 | `dictate_stop` | async | `ipc/terminal.rs::dictate_stop` | ipc::blocking |
 | `speak_send` | async | `ipc/terminal.rs::speak_send` | ipc::blocking |
+| `hands_free_log` | async | `ipc/terminal.rs::hands_free_log` | ipc::blocking |
 | `music_hold` | async | `ipc/terminal.rs::music_hold` | ipc::blocking |
 | `music_release` | async | `ipc/terminal.rs::music_release` | ipc::blocking |
 | `shell_open` | async | `ipc/terminal.rs::shell_open` | ipc::blocking |
@@ -660,7 +661,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (812)
+### fs (813)
 
 | In | Call | Times |
 |---|---|---|
@@ -1370,6 +1371,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::said_in` | read_to_string | 1 |
 | `voice/talk.rs::save` | write | 1 |
 | `voice/talk.rs::set` | write | 1 |
+| `voice/turn_log.rs::append` | OpenOptions::new | 1 |
 
 ### db (594)
 

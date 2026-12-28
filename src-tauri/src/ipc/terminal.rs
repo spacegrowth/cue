@@ -63,6 +63,12 @@ pub(crate) async fn speak_send(app: tauri::AppHandle, line: serde_json::Value) -
     blocking(move || crate::terminal::speak::send(app.clone(), &app.state::<crate::terminal::speak::Speak>(), &line)).await?
 }
 
+/// A turn of hands-free's, in the voice log by name (voice/turn_log.rs, #2057): never what was said.
+#[tauri::command]
+pub(crate) async fn hands_free_log(event: String, turn: u64) -> Result<(), String> {
+    blocking(move || crate::voice::turn_log::write(&event, turn)).await?
+}
+
 /// Listen started: whatever is playing (a video, music) paused while it reads (terminal/music.rs).
 #[tauri::command]
 pub(crate) async fn music_hold() -> Result<(), String> {

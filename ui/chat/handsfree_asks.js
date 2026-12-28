@@ -93,7 +93,7 @@ function hfAnswerOf(said) {
  *  for an answer, or you're mid-sentence (words in the box). True when the tick is over (a prompt is the thing now). */
 function hfAskTick(h) {
   if (h.phase === "answer") { if (h.ask?.stage === "listen" && !hfAskLive(h.ask)) hfAskGone(h); return true; }
-  if (h.phase === "read" || (h.phase === "listen" && draft(h.key).text.trim())) return false;
+  if (h.phase === "read" || hfMidTurn(h)) return false;
   const next = hfAsksWaiting().find((a) => !h.asked.has(a.key));
   if (!next) return false;
   h.asked.add(next.key);
@@ -116,7 +116,7 @@ function hfAskReadDone(h) {
   h.phase = "answer";
   h.ask.stage = "listen";
   invoke("music_hold").catch(() => {});
-  if (!h.micBusy) hfAskMicOn(h);
+  hfMicSoon(h);
   clearTimeout(h.askT);
   h.askT = setTimeout(() => hfAskSettle(h), HF_ASK_WAIT_MS);
   renderMain();
@@ -126,7 +126,9 @@ function hfAskReadDone(h) {
 function hfAskMicOn(h) {
   h.mic = h.micBusy = true;
   dictating = { ...dictationFor(h.key, true), ask: true };
-  dictateStart().catch((e) => { dictating = null; h.mic = h.micBusy = false; handsFreeEnd(`the mic couldn't start (${e})`); });
+  const starting = dictateStart();
+  h.run = dictRun;
+  starting.catch((e) => { dictating = null; h.mic = h.micBusy = false; handsFreeEnd(`the mic couldn't start (${e})`); });
 }
 /** The mic heard `text` while it waits for an answer: judged once you've stopped a moment. */
 function handsFreeAskHeard(text) {

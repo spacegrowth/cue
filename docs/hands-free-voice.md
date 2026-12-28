@@ -353,3 +353,46 @@ or failed, and hands-free then keeps everyone's words, as with no voice learned.
 **Tests.** LearningTests: the cause (learned under a louder TV, your own voice is dropped), one clear voice learned, a
 mixed one refused, talking before you read noticed, a quiet room, a fan and a knock let through,
 and an empty stretch keeping nothing.
+
+### The second message didn't go (#2057)
+
+**What was seen.** You talked once and it went; sometimes the next message didn't, and voice.log showed nothing for it.
+
+**The main cause: Only my voice wasn't ready, and what you said was dropped.** Each time it listens, a fresh cue-voice
+loads three models: the voice check, the end of a turn, and Parakeet (450 MB). They loaded side by side. When macOS
+hasn't got Parakeet prepared (after Cue is installed, or once macOS clears its caches because the disk is nearly full),
+preparing it takes over 20 s and holds up the two small ones. What you said waited 20 s for the voice check and was then
+dropped, with a score of 0.0 in voice.log. And as each helper quit before Parakeet was done, the next one started over.
+With recorded speech and nothing prepared, 4 messages of 4 were dropped.
+
+The helper was also slow to go: told to stop, it first worked out a last text that hands-free never read, and the next
+listening waits for it to quit. The headset said Listening with no mic on, for up to half a minute.
+
+**Fix (cue-voice).** The voice check loads first, then the end of a turn, then Parakeet; until Parakeet is there, Apple's
+recognizer writes the words, and where that isn't allowed the words wait for Parakeet. A stretch waits up to 90 s for
+the voice check. A hands-free helper quits as soon as it's
+told to. From nothing prepared, the voice check was ready in about 6 s and the first message was kept.
+
+**Also found, in the window (chat/handsfree.js), each with a test that failed before:**
+
+- A reply arriving while you talked was read at once: the mic went off mid-sentence and your words were lost. With Only
+  my voice on, nothing is in the box until you pause, so Cue took you for silent. Now it waits for you (hfMidTurn).
+- Words that came just after the pause was judged weren't sent until you talked again (a short "Yes, do it").
+- A turn the lead ended with nothing to read could leave the headset on Waiting: Cue only looked again when something
+  redrew the window. It now also looks every second.
+- The box's own mic used between turns left hands-free waiting for an end it never hears of.
+- A mic told to stop could go on for 20 s and more writing its last text (after a permission prompt, or with both
+  hands-free switches off), and the next listening waited for it. It now waits a second at most.
+- With another page of Cue open (Read), your message wasn't sent and hands-free ended.
+
+**Not a cause.** The send phrase, on or off; ten turns in a row in the window with nothing else going on; Only my voice
+judging the same recorded voice (kept every time over ten turns). The bar for your voice is unchanged.
+
+**The log.** voice.log now has each turn by number: listening, heard you, you stopped (finished or not), sent, or why
+not; and how long the voice check took to load. Cue writes only names from a fixed list (voice/turn_log.rs), so nothing
+you say can be in it. Before, only Only my voice's helper wrote there, so a turn with no helper listening left no line.
+
+**Tests.** desk-handsfree-rounds.spec.mjs: ten turns with Only my voice, ten on the send phrase, and each cause above.
+desk-handsfree-recorded.spec.mjs: ten turns of recorded speech through the real cue-voice (CUE_VOICE_SOUND in place of
+the mic, its own home folder); it needs cue-voice built and the models here, so it runs only when asked, as its head
+says.

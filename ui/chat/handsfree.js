@@ -88,7 +88,9 @@ function handsFreeToggle(key, ro = false) {
   if (ro) { handsFree = { sid, key, ro: true, phase: "wait", since: now(), read }; renderMain(); return handsFreeTick(); }
   if (dictating) { invoke("dictate_stop"); dictating = null; }
   // asked: the permission prompts it has read (chat/handsfree_asks.js, #1918); ask: the one it's on.
-  handsFree = { sid, key, phase: "listen", since: now(), read, mic: false, micBusy: false, pauseT: 0, said: false, before: draft(key).text, asked: new Set(), ask: null, askT: 0 };
+  hfTurnNo = 1;
+  handsFree = { sid, key, phase: "listen", since: now(), read, mic: false, micBusy: false, run: 0, pauseT: 0, said: false, before: draft(key).text, asked: new Set(), ask: null, askT: 0, tickT: setInterval(handsFreeTick, HF_TICK_MS) };
+  hfLog("on");
   hfListen();
 }
 /** Hands-free `h` ended by a tap: the words it heard since the last send leave the box, which is again as it was
@@ -113,7 +115,8 @@ function handsFreeEnd(why, quiet = false) {
   const h = handsFree;
   if (!h) return;
   handsFree = null;
-  clearTimeout(h.pauseT); clearTimeout(h.askT); clearTimeout(h.turnT); clearTimeout(h.holdT);
+  clearTimeout(h.pauseT); clearTimeout(h.askT); clearTimeout(h.turnT); clearTimeout(h.holdT); clearTimeout(h.micT); clearInterval(h.tickT);
+  if (!h.ro) hfLog("off");
   if (h.mic) endDictation(h.key);
   if (h.phase === "read" && listening) listenStop();
   if (!h.ro) invoke("music_release").catch(() => {});   // read only held nothing: Listen's Stop played it again
@@ -133,19 +136,38 @@ function hfListen() {
   // played meanwhile pauses too (terminal/music.rs asks Now Playing each time) and isn't written down as yours.
   // It plays again only when hands-free ends.
   invoke("music_hold").catch(() => {});
-  if (!h.micBusy) hfMicOn();
+  hfMicSoon(h);
   renderMain();
+}
+/** Whether its mic waits for a helper still quitting, whose end starts it (handsFreeMicDone). Not one that another mic
+ *  has followed since: that one's end isn't told (onDictation drops an older run's), and waiting for it left hands-free
+ *  deaf, "Listening" on its pill (#2057). */
+const hfMicHeld = (h) => h.micBusy && h.run === dictRun;
+/** Its mic on, to listen or for an answer: at once, or when the last helper has quit, at most HF_MIC_WAIT_MS from now.
+ *  One told to stop has let go of the microphone by then, though it may go on for 20 s and more writing down a last
+ *  text nobody reads; its late lines aren't taken for the new one's (#2057). */
+const HF_MIC_WAIT_MS = 1000;
+function hfMicSoon(h) {
+  const on = () => (h.phase === "answer" ? hfAskMicOn(h) : hfMicOn());
+  clearTimeout(h.micT);
+  if (!hfMicHeld(h)) return on();
+  h.micT = setTimeout(() => { if (handsFree === h && !h.mic && (h.phase === "listen" || h.phase === "answer")) on(); }, HF_MIC_WAIT_MS);
 }
 function hfMicOn() {
   const h = handsFree;
+  if (dictating && !dictating.hf) return;   // you're dictating by hand: its end starts this one (handsFreeMicDone)
   h.mic = h.micBusy = true;
+  h.late = undefined;
+  hfLog("listening");
   dictating = dictationFor(h.key, true);
   // The box's own mic, as its button starts it (chat/compose.js): no voice processing, which on a Mac turns the mic
   // into five channels the recognizer hears nothing in (#1890: on, it never heard you). With the end-of-turn model
   // unless it's turned off (chat/handsfree_turns.js, #1921), and for your voice alone once it's learned
   // (chat/handsfree_voice.js, #1923).
   h.onlyMe = hfOnlyMe();   // the mic as started: Only my voice changed since, it starts again (handsfree_voice.js)
-  dictateStart(hfTurnsOn(), h.onlyMe).catch((e) => { dictating = null; h.mic = h.micBusy = false; handsFreeEnd(`the mic couldn't start (${e})`); });
+  const starting = dictateStart(hfTurnsOn(), h.onlyMe);
+  h.run = dictRun;
+  starting.catch((e) => { hfLog("mic-failed"); dictating = null; h.mic = h.micBusy = false; handsFreeEnd(`the mic couldn't start (${e})`); });
 }
 function hfMicOff() {
   const h = handsFree;
@@ -159,22 +181,25 @@ function hfMicOff() {
 function handsFreeHeard() {
   const h = handsFree;
   if (!h || h.phase !== "listen") return;
+  if (!h.said) hfLog("words");
   h.said = true;
   clearTimeout(h.pauseT);
   if (hfSaysSend(draft(h.key).text)) h.pauseT = setTimeout(hfSaidSend, HF_SETTLE_MS);
+  hfHeardLate(h);   // words a moment behind the pause they came before (chat/handsfree_turns.js)
   hfHoldHeard(h);   // "hold on": nothing sent on the pause after it (chat/handsfree_turns.js)
 }
 /** The mic's helper quit (it was told to, or stopped by itself): listening again if it's still its turn. */
 function handsFreeMicDone(error) {
   const h = handsFree;
   if (!h) return;
-  if (error) return handsFreeEnd("the mic stopped");
+  if (error) { hfLog("mic-failed"); return handsFreeEnd("the mic stopped"); }
   const own = h.mic;
   h.mic = h.micBusy = false;
   if (h.phase === "answer") return hfAskMicDone(h, own);   // waiting for "allow" or "deny" (#1918)
   if (h.phase !== "listen") return;
   // Stopped by itself right after "send it to Cue": that's sent. Mid-sentence: it listens on, after what it has.
   if (own && hfSaysSend(draft(h.key).text)) return hfSaidSend();
+  if (own) hfLog("mic-restart");
   hfMicOn();
 }
 /** "Send it to Cue" ended what you said: what came before it is sent (those words left out), and hands-free goes on:
@@ -183,28 +208,32 @@ function hfSaidSend() {
   const h = handsFree;
   if (!h || h.phase !== "listen") return;
   const text = hfBeforeSend(draft(h.key).text.trim());
-  if (text != null) hfSendText(h, text);
+  if (text != null) hfSendText(h, text, "sent-phrase");
 }
 /** `text` is sent from the box (the phrase said, or your turn ended, chat/handsfree_turns.js): the reply is read,
  *  then it listens again. Nothing to send: it listens on. */
-function hfSendText(h, text) {
+function hfSendText(h, text, how) {
   hfMicOff();
   h.said = false; h.before = ""; h.hold = false;
   setBox(h.key, text);
-  if (!text) return hfListen();
-  if (!hfSend(h.key)) return handsFreeEnd("its box was closed");
+  if (!text) { hfLog("not-sent-empty"); return hfListen(); }
+  if (!hfSend(h.key)) { hfLog("not-sent-no-box"); return handsFreeEnd("its box was closed"); }
+  hfLog(how);
+  hfTurnNo++;
   h.phase = "wait";
   h.sentAt = now();
   renderMain();
   handsFreeTick();
 }
-/** The box's own Send, as a click would: the Desk's lead box or the lead's chat box. The send it makes carries
- *  HF_NOTE (box/send.js boxSend asks handsFreeNoted). */
+/** The box's own Send, as a click would: the Desk's lead box or the lead's chat box; with another page of Cue open, so
+ *  no such box on screen, what that button calls (#2057: hands-free ended there instead, your words unsent). The send
+ *  it makes carries HF_NOTE (box/send.js boxSend asks handsFreeNoted). */
 function hfSend(key) {
   const b = document.querySelector(`textarea[data-text="${CSS.escape(key)}"]`)?.closest(".composer")?.querySelector(".btn.send");
-  if (!b || b.disabled) return false;
+  const own = b ? null : boxOwner(key), sid = !b && !own && key.startsWith("s:") ? key.slice(2) : "";
+  if (b ? b.disabled : !own && !sid) return false;
   hfNoting = { key, at: now() };
-  b.click();
+  if (b) b.click(); else if (own) own.send(key); else sendTo(sid, false, key);
   return true;
 }
 /** The note after what hands-free sends the lead: the lead gets it, no chat shows it (thread.js deskSaid), and your
@@ -224,6 +253,13 @@ function handsFreeNoted(key, typed) {
 }
 /** Whether your message's words `text`, as sent, came from hands-free (it has HF_NOTE). */
 const handsFreeSaid = (text) => { HF_NOTE_RE.lastIndex = 0; const r = HF_NOTE_RE.test(String(text ?? "")); HF_NOTE_RE.lastIndex = 0; return r; };
+/** Whether you're talking, or what you said waits to be sent: words in the box, or heard and not yet judged yours (Only
+ *  my voice, dictating.live). A reply or a prompt waits then: read at once, it turned the mic off mid-sentence and what
+ *  you were saying was lost (#2057). */
+const hfMidTurn = (h) => h.phase === "listen" && !!(draft(h.key).text.trim() || (dictating?.key === h.key && dictating.live));
+/** It also looks by itself this often, not only when something redraws the window: a turn of the lead's that ended with
+ *  nothing to read, with no redraw after it, left hands-free on Waiting with the mic off (#2057). */
+const HF_TICK_MS = 1000;
 /** Each redraw: the lead's new replies are read, one by one, when it isn't your turn to talk (or you've said nothing
  *  yet); a reply is read once it's whole (the lead has stopped, or wrote on after it). */
 function handsFreeTick() {
@@ -234,9 +270,10 @@ function handsFreeTick() {
   if (!handsFreeAllowed()) return handsFreeEnd("turned off in Settings");
   if (h.ro) return hfReadOnlyTick(h, s);
   hfvMicFollows(h);
-  if (h.phase === "listen" && listening?.playing && !draft(h.key).text.trim()) { hfMicOff(); h.phase = "read"; return; }   // Listen pressed by hand: not while it reads
+  if (h.phase === "listen" && listening?.playing && !hfMidTurn(h)) { hfMicOff(); h.phase = "read"; return; }   // Listen pressed by hand: not while it reads
   if (hfAskTick(h)) return;   // a permission prompt waiting: read, and answered by voice, before the next reply (#1918)
-  if (h.phase === "read" || (h.phase === "listen" && draft(h.key).text.trim())) return;
+  if (h.phase === "read" && !listening) return handsFreeReadDone();   // it couldn't be read out: on to your turn
+  if (h.phase === "read" || hfMidTurn(h)) return;
   const all = hfReplies(s), fresh = all.filter((r) => !h.read.has(r.key) && r.at_ms >= h.since);
   const next = fresh.find((r) => s.state !== "working" || all.indexOf(r) < all.length - 1);
   if (next) return hfRead(next);
@@ -285,7 +322,7 @@ function hfRead(r) {
   h.read.add(r.key);
   const words = hfSpoken(r.text);
   if (!words) return handsFreeTick();   // only Desk lines: nothing to hear, on to the next (or your turn)
-  if (!h.ro) hfMicOff();
+  if (!h.ro) { hfMicOff(); hfLog("reading"); }
   h.phase = "read";
   listenPlay(h.sid, r.key, false, 0, md(words), true);
 }

@@ -10,16 +10,23 @@ final class OnlyMe: @unchecked Sendable {
   /// one's words are written from its own sound, so a TV heard between your stretches never comes with them (#1925).
   let heard = YourWords(waiting: true, writeDown: StretchWords.of)
 
+  private let loading: Task<Void, Never>
+
+  /// Its model is loaded, or can't be.
+  func loaded() async { await loading.value }
+
   /// Nil when no voice print is saved.
   static func make() -> OnlyMe? { Voiceprint.load().map(OnlyMe.init) }
 
   /// A model that can't be had keeps every stretch, as with no voice print (and says why in the voice log).
   private init(_ you: Voiceprint) {
-    Task.detached { [heard] in
+    loading = Task.detached { [heard] in
+      let from = Date()
       do {
         try await SpeakerModel.fetch()
         let m = try SpeakerModel()
         heard.use(OnlyYou(you, print: m.print))
+        note("only me: voice model ready after \((Date().timeIntervalSince(from) * 10).rounded() / 10)s")
       } catch {
         note("voice model: \(error)")
         heard.use(nil)
@@ -37,15 +44,5 @@ final class OnlyMe: @unchecked Sendable {
     note("only me: \((Double(stretch.count) / rate * 10).rounded() / 10)s \(v)")
     if case .dropped = v { return false }
     return true
-  }
-
-  /// What was said, at the end: Parakeet's text of only your talking when it's picked and ready, else the words kept.
-  @MainActor func final() async -> String {
-    let (audio, rate) = heard.talking
-    if Prefs.load().model != "apple", Parakeet.shared.ready, !audio.isEmpty,
-      let t = try? await Parakeet.shared.transcribe(audio, rate: rate), !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-      return t
-    }
-    return heard.text
   }
 }

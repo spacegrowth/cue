@@ -7,6 +7,7 @@
 import AVFoundation
 import Foundation
 import Speech
+import VoiceCore
 
 enum StretchWords {
   /// What was said in `s` (mono, at `rate`): "" when nothing, nil when neither recognizer can be had here (then the
@@ -19,19 +20,30 @@ enum StretchWords {
       out.text = await best(s, rate: rate)
       done.signal()
     }
-    guard done.wait(timeout: .now() + 15) == .success else { return "" }
+    guard done.wait(timeout: .now() + longest) == .success else { return "" }
     return out.text
   }
+
+  /// The longest it waits for the words: as long as a stretch waits for the voice check, since Parakeet may be loading.
+  private static let longest = YourWords.loadWait
 
   private final class Box: @unchecked Sendable { var text: String? }
 
   @MainActor private static func best(_ s: [Float], rate: Double) async -> String? {
-    if Prefs.load().model != "apple", Parakeet.shared.ready {
-      // Parakeet takes a second or more: a short phrase gets quiet after it.
-      let padded = s + [Float](repeating: 0, count: max(0, Int(rate * 1.2) - s.count))
-      if let t = try? await Parakeet.shared.transcribe(padded, rate: rate) { return t.trimmingCharacters(in: .whitespacesAndNewlines) }
-    }
-    return await apple(s, rate: rate)
+    let picked = Prefs.load().model != "apple"
+    if picked, Parakeet.shared.ready, let t = await parakeet(s, rate: rate) { return t }
+    if let t = await apple(s, rate: rate) { return t }
+    // No Apple recognizer here, and Parakeet still loading: waited for, else what you said is lost (#2057).
+    guard picked, Parakeet.downloaded else { return nil }
+    try? await Parakeet.shared.prepare { _ in }
+    return await parakeet(s, rate: rate)
+  }
+
+  /// Parakeet's words for `s`; nil when it isn't loaded or fails.
+  @MainActor private static func parakeet(_ s: [Float], rate: Double) async -> String? {
+    // It takes a second or more: a short phrase gets quiet after it.
+    let padded = s + [Float](repeating: 0, count: max(0, Int(rate * 1.2) - s.count))
+    return (try? await Parakeet.shared.transcribe(padded, rate: rate))?.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
   /// Apple's on-device recognizer on `s` alone; nil when it isn't here or allowed.

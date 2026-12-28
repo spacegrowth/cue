@@ -389,13 +389,7 @@ pub(crate) fn result_file() -> std::path::PathBuf {
 
 /// `ms` since 1970 as a UTC time ("2026-11-29T07:33:00Z"); "" for 0.
 fn utc(ms: u64) -> String {
-    if ms == 0 {
-        return String::new();
-    }
-    let secs = (ms / 1000) as libc::time_t;
-    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    unsafe { libc::gmtime_r(&secs, &mut tm) };
-    format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec)
+    if ms == 0 { String::new() } else { crate::clock::utc(ms) }
 }
 
 /// A step as `result_file()` shows it: its name and whether it passed; one that names what failed in it or has a note

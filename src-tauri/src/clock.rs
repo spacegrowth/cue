@@ -18,6 +18,14 @@ pub fn now_ms() -> u64 {
     wall
 }
 
+/// `ms` since 1970 as a UTC time ("2026-11-29T07:33:00Z").
+pub fn utc(ms: u64) -> String {
+    let secs = (ms / 1000) as libc::time_t;
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    unsafe { libc::gmtime_r(&secs, &mut tm) };
+    format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec)
+}
+
 /// Milliseconds since Cue started, on a clock that only moves forward: for how long something takes. Setting
 /// the Mac's clock (or the network setting it) moves `now_ms` and never this, so every deadline and every
 /// "how long since" reads it. A fake clock moves it on as it moves `now_ms`.

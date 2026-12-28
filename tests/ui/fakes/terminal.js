@@ -66,6 +66,7 @@ CueBridge.area("terminal", (w) => {
     // Full screen as macOS would: the window's size changes, so the page hears "resize".
     set_fullscreen: ({ on }) => { fullscreen = on; dispatchEvent(new Event("resize")); return null; },
     is_fullscreen: () => fullscreen,
+    hands_free_log: () => null,
     dictate_start: () => null,
     dictate_stop: () => { w.emit("dictation", { done: true }); return null; },
     voice_enroll: () => new Promise((resolve) => { enroll.end?.(false); enroll.timers.forEach(clearTimeout); enroll.timers = []; enroll.end = resolve; enrollPlay(); }),

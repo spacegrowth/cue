@@ -82,6 +82,8 @@ fn commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync +
     tauri::generate_handler![
         // Read's Ask (#1016): which session wrote a doc. On a line of its own, off the long list below.
         doc_writer,
+        // Hands-free's turns in the voice log (#2057).
+        hands_free_log,
         // Cancel on a message still on its way (#1790).
         cancel_send,
         // Edit and Cancel on a message queued in a Claude Code session Cue runs (#2023).

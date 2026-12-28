@@ -18,8 +18,13 @@ enum Dictate {
       let turns = args.contains("--turns") || only != nil ? Turns(judge: args.contains("--turns"), only: only) : nil
       listen.onWords = { t in if only != nil, let turns { turns.words(t) } else { emit(["text": t, "final": false]) } }
       if let turns { listen.onSound = turns.heard }
-      // Loaded now, while you talk, so the final text doesn't wait for it.
-      if Prefs.load().model != "apple", Parakeet.downloaded { Task { try? await Parakeet.shared.prepare { _ in } } }
+      // Loaded now, while you talk, so the final text doesn't wait for it; hands-free's own two small models first
+      // (#2057: beside Parakeet's, 450 MB, they took over 20 s to load, and everything you said meanwhile was dropped).
+      Task {
+        await only?.loaded()
+        await turns?.loaded()
+        if Prefs.load().model != "apple", Parakeet.downloaded { try? await Parakeet.shared.prepare { _ in } }
+      }
       Task {
         if let why = await listen.allowed() { emit(["error": why]); exit(1) }
         do { try listen.start() } catch { emit(["error": "Couldn't start the microphone: \(error.localizedDescription)"]); exit(1) }
@@ -28,15 +33,10 @@ enum Dictate {
         Thread.detachNewThread {
           while let line = readLine(), line.trimmingCharacters(in: .whitespaces) != "stop" {}
           Task { @MainActor in
-            if let only, let turns {
-              // Its last words in, and what you said after the last pause judged too.
-              listen.stop()
-              try? await Task.sleep(for: .milliseconds(400))
-              await turns.last()
-              emit(["text": await only.final(), "final": true])
-            } else {
-              emit(["text": await listen.finish(wait: true), "final": true])
-            }
+            // Hands-free has sent what it wanted by now and takes nothing more: gone at once, as its next listening
+            // waits for this one to quit (#2057: working out a last text nobody reads held that up, 20 s and more).
+            if turns != nil { listen.stop(); exit(0) }
+            emit(["text": await listen.finish(wait: true), "final": true])
             exit(0)
           }
         }
@@ -61,6 +61,7 @@ final class Turns: @unchecked Sendable {
   /// Your last turn's verdict (`only`): what a pause after someone else's talking says.
   private var mine: Any = NSNull()
   private let queue = DispatchQueue(label: "cue-voice.turns")
+  private var loading: Task<Void, Never>?
   /// A stretch is going on (`only`; the audio thread's own).
   private var going = false
   /// The live words Cue was told last, and the order they're told in: the recognizer's and a judged stretch's lines
@@ -72,7 +73,8 @@ final class Turns: @unchecked Sendable {
     self.judge = judge
     self.only = only
     guard judge else { return }
-    Task.detached { [self] in
+    loading = Task.detached { [self] in
+      await only?.loaded()   // whose voice it is comes first: one model loads at a time
       do {
         try await TurnModel.fetch()
         let m = try TurnModel(at: TurnModel.model())
@@ -80,6 +82,9 @@ final class Turns: @unchecked Sendable {
       } catch { note("end-of-turn model: \(error)") }
     }
   }
+
+  /// Its model is loaded, or can't be.
+  func loaded() async { await loading?.value }
 
   /// The recognizer's text so far (`only`): the words of the talking going on shown as they come (#1986).
   func words(_ t: String) {
@@ -140,18 +145,6 @@ final class Turns: @unchecked Sendable {
         }
         mine = said["done"] ?? NSNull()
         emit(["turn": said])
-      }
-    }
-  }
-
-  /// The mic stopped: the talking since the last pause judged (`only`), after any pause still being judged.
-  func last() async {
-    guard let only, let w = lock.withLock({ watch }) else { return }
-    let rate = w.rate
-    await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
-      queue.async {
-        _ = only.judge(w.takeTalking(), rate: rate)
-        c.resume()
       }
     }
   }

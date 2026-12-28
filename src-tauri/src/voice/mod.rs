@@ -3,6 +3,7 @@
 
 pub(crate) mod print;
 pub(crate) mod talk;
+pub(crate) mod turn_log;
 
 /// Hands-free's send phrase (Settings → Voice, #1890) when none is set.
 pub const SEND_PHRASE_DEFAULT: &str = "send it";

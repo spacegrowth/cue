@@ -18,8 +18,9 @@ public final class YourWords: @unchecked Sendable {
   /// time hands-free listens, and a TV's first stretch got in while the model loaded).
   private let loading = DispatchGroup()
   private var waiting = false
-  /// The longest a stretch waits for the model.
-  public static let loadWait = 20.0
+  /// The longest a stretch waits for the model. On a Mac that's busy, or that hasn't loaded it since Cue was installed,
+  /// 20 s wasn't enough, and what you said was dropped (#2057).
+  public static let loadWait = 90.0
 
   /// The words of a kept stretch from its own sound (#1925; cue-voice's StretchWords): "" for none, nil when it can't
   /// be had (the recognizer's words that came since the last stretch are used then). Without it, those words always.

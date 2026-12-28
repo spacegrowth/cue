@@ -30,6 +30,7 @@ final class Listen {
 
   /// Ask for the microphone and speech recognition, once; nil when allowed, else why not.
   func allowed() async -> String? {
+    if Recorded.file != nil { return nil }
     let speech = await withCheckedContinuation { c in SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0) } }
     // Without Apple's recognizer it still works (Parakeet alone), only without the words as you go.
     _ = speech
@@ -38,6 +39,7 @@ final class Listen {
   }
 
   func start() throws {
+    if let file = Recorded.file { return try play(file) }
     let engine = AVAudioEngine()
     let input = engine.inputNode
     let format = input.outputFormat(forBus: 0)
@@ -88,6 +90,14 @@ final class Listen {
     engine.prepare()
     try engine.start()
     self.engine = engine
+  }
+
+  /// A recording heard instead of the microphone (Recorded, the tests'), at the pace it was spoken, then quiet.
+  private func play(_ file: String) throws {
+    let sound = try Recorded.load(file)
+    (rate, mic) = (sound.rate, "a recording")
+    let kept = kept, heard = onSound
+    Thread.detachNewThread { Recorded.play(sound) { s in kept.add(s); heard?(s, sound.rate) } }
   }
 
   private static func name(of device: AudioObjectID) -> String {
