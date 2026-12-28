@@ -20,6 +20,19 @@ pub fn enrolled() -> bool {
     print_file().exists()
 }
 
+/// Whether the voice learned was checked for being one voice alone (#1988). One learned before that check may be partly a
+/// TV's, and drops what you say (#2059): Settings says to learn it again.
+fn checked() -> bool {
+    let saved = std::fs::read(print_file()).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+    saved.is_some_and(|v| v["checked"] == true)
+}
+
+/// Settings' read-only facts about it, put in its `voice` part.
+pub fn facts(voice: &mut Value) {
+    voice["enrolled"] = enrolled().into();
+    voice["voice_checked"] = checked().into();
+}
+
 /// Your voice print gone: hands-free writes down whoever it hears again. Not there already is fine.
 pub fn forget() -> Result<(), String> {
     match std::fs::remove_file(print_file()) {
@@ -43,7 +56,7 @@ fn command() -> Option<Command> {
 }
 
 /// Learns your voice: runs `cue-voice enroll`, each JSON line of it handed to `line` ({"status": "loading"},
-/// {"status": "room"} while it checks nobody's talking already, {"listening": true, "seconds": 8}, {"level"}, then {"enrolled": true} or {"error"}), until it exits. True once
+/// {"status": "room"} while it checks nobody's talking already, {"status": "talking"} while it waits for quiet, {"listening": true, "seconds": 8}, {"level"}, then {"enrolled": true} or {"error"}), until it exits. True once
 /// it learned it, false when it was cancelled (`cancel`); its error when it couldn't. One started while another
 /// runs cancels that one.
 pub fn enroll(mut line: impl FnMut(Value)) -> Result<bool, String> {

@@ -272,7 +272,9 @@ fn only_my_voice_is_on_by_default_and_enrolled_once_the_print_is_there() {
     let voice = || crate::config::effective()["voice"].clone();
     assert_eq!((voice()["only_me"].clone(), voice()["enrolled"].clone()), (json!(true), json!(false)));
     std::fs::write(crate::voice::print::print_file(), "{}").unwrap();
-    assert_eq!(voice()["enrolled"], json!(true));
+    assert_eq!((voice()["enrolled"].clone(), voice()["voice_checked"].clone()), (json!(true), json!(false)), "learned before the one-voice check (#2059)");
+    std::fs::write(crate::voice::print::print_file(), r#"{"print":[1],"checked":true}"#).unwrap();
+    assert_eq!(voice()["voice_checked"], json!(true));
     assert!(crate::config::set("voice.enrolled", json!(true)).is_err(), "read only");
     crate::voice::print::forget().unwrap();
     assert_eq!(voice()["enrolled"], json!(false));

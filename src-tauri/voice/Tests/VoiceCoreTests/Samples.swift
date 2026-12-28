@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 
 /// The recorded samples the tests hear (Samples/, 16-bit PCM WAV, mono, 16 kHz), and a room's quiet around them.
@@ -42,5 +43,27 @@ extension XCTestCase {
   func hush(_ secs: Double) -> [Float] {
     var g = SystemRandomNumberGenerator()
     return (0..<Int(secs * 16000)).map { _ in Float.random(in: -0.0015...0.0015, using: &g) }
+  }
+
+  /// Sound `s` at another rate, converted as Core Audio does for a mic (44.1 kHz while a Bluetooth speaker is on).
+  func at(_ rate: Double, _ s: [Float]) throws -> [Float] {
+    let from = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1))
+    let to = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1))
+    let i = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: from, frameCapacity: AVAudioFrameCount(s.count)))
+    i.frameLength = i.frameCapacity
+    for k in s.indices { i.floatChannelData![0][k] = s[k] }
+    let o = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: to, frameCapacity: AVAudioFrameCount(Double(s.count) * rate / 16000) + 100))
+    var given = false
+    try XCTUnwrap(AVAudioConverter(from: from, to: to)).convert(to: o, error: nil) { _, status in
+      status.pointee = given ? .endOfStream : .haveData
+      defer { given = true }
+      return given ? nil : i
+    }
+    return Array(UnsafeBufferPointer(start: o.floatChannelData![0], count: Int(o.frameLength)))
+  }
+
+  /// A click of the trackpad beside the mic: 20 ms, loud.
+  func click(_ db: Float = -12) -> [Float] {
+    (0..<320).map { i in Float.random(in: -1...1) * pow(10, db / 20) * exp(-Float(i) / 80) }
   }
 }

@@ -46,6 +46,7 @@ function onDictation(p) {
   // A pause judged finished or not, or talking again (hands-free's end of a turn, chat/handsfree_turns.js).
   // Only my voice: words heard and not yet judged yours (chat/handsfree_voice.js, #1986): shown, never the box's.
   if (p.live != null && typeof hfvLive === "function") hfvLive(p.live);
+  if (p.unheard && typeof hfvUnheard === "function") hfvUnheard();   // one voice keeps being left out (#2059)
   if (p.turn) { if (dictating?.hf && !dictating.ask && typeof handsFreeTurn === "function") handsFreeTurn(p.turn); return; }
   if (p.text == null || !dictating) return;
   // Hands-free waiting for "allow" or "deny" (chat/handsfree_asks.js, #1918): the words are its answer, not the box's.

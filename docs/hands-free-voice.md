@@ -396,3 +396,50 @@ you say can be in it. Before, only Only my voice's helper wrote there, so a turn
 desk-handsfree-recorded.spec.mjs: ten turns of recorded speech through the real cue-voice (CUE_VOICE_SOUND in place of
 the mic, its own home folder); it needs cue-voice built and the models here, so it runs only when asked, as its head
 says.
+
+### Your own voice left out, and learning it stopped in a quiet room (#2059)
+
+**What was seen.** With Only my voice on, long stretches were dropped at 0.16 to 0.21, then minutes later short ones were
+kept at 0.54 and 0.64, where the same voice print had given 0.86 to 0.91 three days before. Learn my voice stopped three
+times with "someone was talking" and no TV on.
+
+**Not the cause.** macOS's own audio log for those minutes: the same built-in microphone and the same 44.1 kHz in both
+runs, and nothing coming out of the Mac while the long stretches were heard (so not Cue reading aloud). The scoring was
+the same code before and after the new helper was installed.
+
+**Three faults found, the first two in hearing you, the third in learning:**
+
+- **The voice print was never checked.** It was learned before #1988's check that only one voice is in the reading. One
+  learned with someone else in it scores its owner low from then on (0.36 to 0.53 on the recordings). Its 0.86
+  to 0.91 were in the first minute after learning, and that is what such a print does: learned with an unlike voice
+  talking too, it gave 0.82 while they went on and 0.55 for its owner alone. (With a voice more like the owner's it lost
+  nothing.) Whether this print was learned so isn't known, but 0.54 and 0.64 fit it. A print now says it was checked;
+  for one that doesn't, Settings → Voice says to learn it again.
+- **The mic's rate changed the score.** With a Bluetooth speaker on, macOS gives the mic at 44.1 kHz, not 48. Turned into
+  the model's 16 kHz by whole samples, that came out uneven: learned at 48 and heard at 44.1, the recorded voice fell from
+  0.90 to 0.86, and other people rose from 0.31 to as much as 0.46. Each sample's part is now counted, and both rates
+  score within 0.01 of each other.
+- **Two clicks counted as talking.** The room check before you read counted a stretch with the gaps in it, so two trackpad
+  clicks 0.3 s apart passed for 0.5 s of talking, and the click that starts the learning is right there. It now counts how
+  long it's really loud. That also catches a TV the old count missed when it went quiet at the end.
+
+The line to read was also on screen during that check, so it was easily read too early. It now shows only when it's
+time, and talking heard before then doesn't stop the learning: it waits up to 12 s for 2.5 s of quiet. A TV never gives
+that, so it's still refused. The limits for a stretch, for one clear voice and for talking in the room are unchanged.
+
+**What this can't say.** The log has scores, not sound, so whose voice the 0.16 to 0.21 was isn't known from it. None of
+the causes above, tried on recordings, takes a clean print of the same voice down that far.
+
+**Never without a reason.** Once 6 s of one steady voice has been left out, with none of yours between, a line under the
+box says so, with a button to learn your voice again. voice.log now says why each stretch was kept or dropped (not your
+voice, too short, the check not ready), its score, the score it needed, its level and the mic's rate, and why a learning
+waited or stopped. Numbers only, never a word said.
+
+**Seen in the real helper,** on recorded sound with a home folder of its own: with clicks in a quiet room, and with the
+line read too early, the helper from before stopped with "someone was talking before the line was read"; the new one
+learned both times. A TV all along is refused by both. The 28 Dec log can't tell which of the two it was: macOS noted
+a loud sound in the first second of the third try, and nothing playing on the Mac.
+
+**Tests.** HeardTests (clicks, reading early, a TV checked every 0.6 s, both rates, a bad print told, learned again you're
+kept and others aren't, the log's reasons),
+desk-handsfree-voice.spec.mjs for the window.

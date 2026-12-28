@@ -6,7 +6,7 @@
 
 /** The line you read aloud to Learn my voice: long enough for the 8 s cue-voice records, words you'd say to Cue. */
 const HFV_LINE = "Cue, read me what's left on the board today, then run the tests again and tell me when they pass.";
-let hfvLearn = null;   // learning under way: { phase: "loading" | "room" | "listening" | "error", level (0-1), until (ms), error }
+let hfvLearn = null;   // learning under way: { phase: "loading" | "room" | "talking" | "listening" | "error", level (0-1), until (ms), error }
 let hfvTick = 0;       // its countdown, while it listens
 const hfvEnrolled = () => state.settings?.voice?.enrolled === true;
 /** Hands-free's mic for your voice alone: learned, and Only my voice not turned off. */
@@ -18,15 +18,20 @@ function hfVoiceSettingsHtml() {
     return setRow("Only my voice", "Read a short line once, so hands-free writes down only you, not a TV or someone nearby. Your voice print stays on this Mac.",
       `<button class="btn" data-hfv-learn>Learn my voice</button>`);
   }
-  const subHtml = `Hands-free writes down only you; a TV or someone else talking isn't sent. <span class="hfv-acts"><button class="vp-link" data-hfv-learn>Learn again</button> · <button class="vp-link" data-hfv-forget>Forget my voice</button></span>`;
+  // Learned before Cue checked that it heard one voice alone: it may be partly a TV's (#2059).
+  const old = state.settings?.voice?.voice_checked === false;
+  const whatHtml = old ? "Your voice was learned before Cue checked that nothing else was talking, so it may miss you. Learn it again." : "Hands-free writes down only you; a TV or someone else talking isn't sent.";
+  const subHtml = `${whatHtml} <span class="hfv-acts"><button class="vp-link" data-hfv-learn>Learn again</button> · <button class="vp-link" data-hfv-forget>Forget my voice</button></span>`;
   return setRow("Only my voice", subHtml, toggle("voice.only_me", hfOnlyMe()));
 }
 /** What the row says while it learns: where it is, then the line to read. */
 function hfvLearnHtml(l) {
   const sayHtml = `<div class="hfv-say">“${esc(HFV_LINE)}”</div>`;
-  if (l.phase === "error") return `<span class="hfv-err">${esc(l.error)}</span>${sayHtml}`;
-  if (l.phase === "room") return `<span data-hfv-state>Checking that nothing else is talking…</span>${sayHtml}`;
-  if (l.phase !== "listening") return `<span data-hfv-state>Getting ready…</span>${sayHtml}`;
+  if (l.phase === "error") return `<span class="hfv-err">${esc(l.error)}</span>`;
+  // The line isn't shown yet: read as soon as it was, it was taken for someone else talking (#2059).
+  if (l.phase === "room") return `<span data-hfv-state>Checking that nothing else is talking… Stay quiet; the line to read comes next.</span>`;
+  if (l.phase === "talking") return `<span data-hfv-state>Heard talking. Stay quiet for a moment; the line to read comes next.</span>`;
+  if (l.phase !== "listening") return `<span data-hfv-state>Getting ready… The line to read comes next.</span>`;
   return `<span data-hfv-state>Read the line aloud now</span> <span class="kk-bar hfv-meter"><span class="kk-fill" data-hfv-level style="width:${Math.round(hfvPct(l.level))}%"></span></span> <span class="hfv-left" data-hfv-left>${Math.round(hfvLeft(l))} s</span>${sayHtml}`;
 }
 const hfvPct = (level) => Math.round(Math.min(1, Math.max(0, +level || 0)) * 100);
@@ -56,7 +61,7 @@ function hfvLearnStart() {
     hfvDone();
     if (!learned) return renderMain();
     // Cue redraws with voice.enrolled as it is now; the window's copy flips at once, so the row doesn't go back first.
-    (state.settings.voice ||= {}).enrolled = true;
+    Object.assign((state.settings.voice ||= {}), { enrolled: true, voice_checked: true });
     toast("Learned your voice");
     renderMain();
   }, (e) => {
@@ -86,7 +91,7 @@ function hfvForget() {
   }, (e) => toast(`Couldn't forget your voice: ${e}`));
 }
 
-/** A line from cue-voice enroll (the "voice-enroll" event): {"status": "loading"}, {"status": "room"}, {"listening": true, "seconds"},
+/** A line from cue-voice enroll (the "voice-enroll" event): {"status": "loading"}, {"status": "room"}, {"status": "talking"}, {"listening": true, "seconds"},
  *  {"level"}, {"enrolled": true}, {"error"}. Its level moves the meter in place (many a second: no redraw). */
 function onVoiceEnroll(p) {
   const l = hfvLearn;
@@ -105,12 +110,32 @@ function onVoiceEnroll(p) {
     hfvTick = setInterval(hfvCountdown, 250);
     return renderMain();
   }
-  if ((p.status === "loading" || p.status === "room") && l.phase !== "listening") { l.phase = p.status; renderMain(); }
+  if (["loading", "room", "talking"].includes(p.status) && l.phase !== "listening") { l.phase = p.status; renderMain(); }
 }
 function hfvCountdown() {
   const l = hfvLearn, left = document.querySelector("[data-hfv-left]");
   if (!l || l.phase !== "listening") return clearInterval(hfvTick);
   if (left) left.textContent = `${hfvLeft(l)} s`;
+}
+
+// ---- One voice left out again and again (#2059): cue-voice says {"unheard": true} once it has dropped several seconds of
+// one steady voice with none of yours between. It may be you, so a line under the box says so instead of the words just
+// going. It stays until words of yours are kept or hands-free ends.
+function hfvUnheard() {
+  if (!handsFree || handsFree.ro || handsFree.unheard) return;
+  handsFree.unheard = true;
+  renderMain();
+}
+/** The line, for box `key`: "" with nothing to say. */
+function hfvUnheardHtml(key) {
+  if (handsFree?.key !== key || !handsFree.unheard) return "";
+  return `<div class="slash-hint hfv-unheard" role="status">Leaving out a voice that doesn't sound like yours. If it's you, <button data-hfv-relearn>learn your voice again</button>.</div>`;
+}
+/** Its button: Settings → Voice, learning. */
+function hfvRelearn() {
+  setTab = "voice";
+  sheet = "settings";
+  hfvLearnStart();
 }
 
 // ---- The words you're saying now (#1986). With Only my voice on, words go in the box only once the stretch of talking

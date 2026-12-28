@@ -89,7 +89,7 @@ pub fn effective() -> Value {
     all["login"] = json!({ "open": mac.login });
     // + New session runs it in Cue (tmux underneath; off: a terminal tab). Offered only when tmux is installed.
     all["sessions"] = json!({ "tmux_installed": mac.tmux, "terminal": mac.terminal });
-    all["voice"]["enrolled"] = json!(crate::voice::print::enrolled());   // Only my voice (#1923): your voice print is there
+    crate::voice::print::facts(&mut all["voice"]);   // Only my voice (#1923): `enrolled`, your voice print is there; `voice_checked` (#2059)
     all
 }
 

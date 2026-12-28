@@ -55,18 +55,20 @@ public final class SpeakerModel {
     }
   }
 
-  /// Sound at `rate` as 16 kHz: each new sample the average of the stretch it stands for.
+  /// Sound at `rate` as 16 kHz: each new sample the average of the stretch it stands for, its edges counted by the part
+  /// they cover. Whole samples only, as it was, made 44.1 kHz sound (a Mac's mic while a Bluetooth speaker is on) uneven,
+  /// and the same voice scored lower on it than at 48 kHz (#2059).
   public static func resample(_ s: [Float], rate: Double) -> [Float] {
     let r = rate / Self.rate
     guard r != 1 else { return s }
-    let n = Int(Double(s.count) / r)
-    let half = max(0, Int(r / 2))
-    return (0..<n).map { i in
-      let c = Int(Double(i) * r)
-      let lo = max(0, c - half), hi = min(s.count - 1, c + half)
-      var sum: Float = 0
-      for k in lo...hi { sum += s[k] }
-      return sum / Float(hi - lo + 1)
+    return (0..<Int(Double(s.count) / r)).map { i in
+      let from = Double(i) * r, to = min(from + r, Double(s.count))
+      var sum = 0.0, k = Int(from)
+      while Double(k) < to, k < s.count {
+        sum += Double(s[k]) * (min(to, Double(k + 1)) - max(from, Double(k)))
+        k += 1
+      }
+      return Float(sum / (to - from))
     }
   }
 
@@ -109,6 +111,9 @@ public struct Voiceprint: Codable, Equatable {
   public var print: [Float]
   /// The model it came from: a print from another one doesn't compare.
   public var model = "campplus-v2"
+  /// Learned with the check that only one voice was in it (Learning, #1988). Nil in one saved before: it may be partly
+  /// someone else's, and Settings says to learn it again (#2059).
+  public var checked: Bool?
 
   /// How close (cosine) a stretch `seconds` long must be to count as you. Talking of 4 s or more is told apart well
   /// (on 20 LibriSpeech speakers: the same voice 0.86–0.95, another at most 0.63), so it must reach 0.65. A short
@@ -172,6 +177,10 @@ public final class OnlyYou {
   public enum Verdict: Equatable { case kept(Float?), dropped(Float) }
   private let you: Voiceprint?
   private let print: ([Float], Double) throws -> [Float]?
+  /// The voices dropped since your last kept stretch (#2059).
+  private let others = SteadyVoice()
+  /// One steady voice has been dropped for a while: worth telling you, as it may be you.
+  public var oneVoiceDropped: Bool { others.steady }
 
   /// `print`: a stretch's voice print (SpeakerModel.print), nil when too short.
   public init(_ you: Voiceprint?, print: @escaping ([Float], Double) throws -> [Float]?) {
@@ -184,7 +193,51 @@ public final class OnlyYou {
     let p: [Float]?
     do { p = try print(stretch, rate) } catch { return .kept(nil) }   // a model that fails keeps what you said rather than lose it
     guard let p else { return .dropped(0) }
-    let s = you.score(p)
-    return s >= Voiceprint.threshold(seconds: Double(stretch.count) / rate) ? .kept(s) : .dropped(s)
+    let s = you.score(p), seconds = Double(stretch.count) / rate
+    guard s >= Voiceprint.threshold(seconds: seconds) else {
+      others.dropped(p, seconds: seconds)
+      return .dropped(s)
+    }
+    others.reset()
+    return .kept(s)
+  }
+
+  /// A verdict for the voice log (#2059): why a stretch `seconds` long was kept or dropped, in numbers only. `ready`:
+  /// the voice check had loaded.
+  public static func why(_ v: Verdict, seconds: Double, ready: Bool) -> String {
+    let bar = String(format: "%.2f", Voiceprint.threshold(seconds: seconds))
+    switch v {
+    case .kept(let s?): return "kept, your voice (\(String(format: "%.2f", s)), needs \(bar))"
+    case .kept(nil): return "kept unchecked, the voice check couldn't run"
+    case .dropped where !ready: return "dropped, the voice check wasn't ready in time"
+    case .dropped where seconds * SpeakerModel.rate < Double(SpeakerModel.shortest): return "dropped, too short to tell"
+    case .dropped(let s): return "dropped, not your voice (\(String(format: "%.2f", s)), needs \(bar))"
+    }
   }
 }
+
+/// Whether the stretches dropped lately are one voice (#2059): someone talking on and on, unheard, who may be you with a
+/// voice print that no longer fits. A TV's changing voices don't add up; one person on it can.
+public final class SteadyVoice {
+  /// How much talking by one voice, in seconds, and how short a stretch is left out (too short to tell a voice by).
+  static let enough = 6.0, shortest = 1.0
+  private let lock = NSLock()
+  private var voice: Voiceprint?
+  private var heard = 0.0
+
+  public init() {}
+  public var steady: Bool { lock.withLock { heard >= Self.enough } }
+  public func reset() { lock.withLock { voice = nil; heard = 0 } }
+
+  /// A stretch `seconds` long, with print `p`, was dropped.
+  public func dropped(_ p: [Float], seconds: Double) {
+    guard seconds >= Self.shortest else { return }
+    lock.withLock {
+      if let voice, voice.score(p) >= Voiceprint.threshold(seconds: seconds) { heard += seconds } else { heard = seconds }
+      voice = Voiceprint(print: p)
+    }
+  }
+}
+
+/// `n` to one decimal, for the voice log.
+public func tenth(_ n: Double) -> Double { (n * 10).rounded() / 10 }

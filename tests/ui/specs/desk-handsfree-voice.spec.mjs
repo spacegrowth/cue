@@ -25,13 +25,18 @@ test("not learned yet: Learn my voice, then getting ready, the line to read with
   await row(page).locator("[data-hfv-learn]").click();
   await cue.called("voice_enroll");
   await expect(row(page)).toContainText("Getting ready…");
-  await expect(row(page)).toContainText(LINE);
+  await expect(row(page)).not.toContainText(LINE);   // shown before it's time, it was read too early (#2059)
   await expect(row(page).locator("[data-hfv-cancel]")).toBeVisible();
   await cue.emit("voice-enroll", { status: "loading" });
   await expect(row(page)).toContainText("Getting ready…");
   // The room listened to before you read (#1988).
   await cue.emit("voice-enroll", { status: "room" });
   await expect(row(page)).toContainText("Checking that nothing else is talking…");
+  await expect(row(page)).not.toContainText(LINE);
+  // Talking heard: it waits for quiet rather than stop.
+  await cue.emit("voice-enroll", { status: "talking" });
+  await expect(row(page)).toContainText("Heard talking. Stay quiet for a moment; the line to read comes next.");
+  await expect(row(page)).not.toContainText(LINE);
   await cue.emit("voice-enroll", { listening: true, seconds: 8 });
   await expect(row(page)).toContainText("Read the line aloud now");
   await expect(row(page)).toContainText(LINE);
@@ -196,4 +201,41 @@ test("the box grows for words as you say them, and shrinks when they go; ending 
   await page.locator(".field-lead [data-hf][aria-pressed=true]").click();
   await expect(live(page)).toHaveCount(0);
   await expect(box(page)).toHaveValue("");
+});
+
+const unheard = (page) => page.locator(".composer.to-lead .hfv-unheard");
+
+test("one voice left out again and again: a line says so, till your words are kept (#2059)", async ({ page, cue }) => {
+  await micStart(page, cue, { enrolled: true });
+  await hear(page, { listening: true });
+  await hear(page, { live: "side by side and that doesn't fit" });
+  await hear(page, { live: "" });
+  await expect(unheard(page)).toHaveCount(0);
+  await hear(page, { unheard: true });
+  await hear(page, { turn: { done: null, other: true } });
+  await expect(unheard(page)).toHaveText("Leaving out a voice that doesn't sound like yours. If it's you, learn your voice again.");
+  await expect(box(page)).toHaveValue("");
+  await hear(page, { text: "Run the tests", live: "" });
+  await expect(unheard(page)).toHaveCount(0);
+  await expect(box(page)).toHaveValue("Run the tests");
+});
+
+test("its button opens Settings, Voice and learns your voice again; hands-free ends (#2059)", async ({ page, cue }) => {
+  await micStart(page, cue, { enrolled: true });
+  await enrollByHand(cue);
+  await hear(page, { listening: true });
+  await hear(page, { unheard: true });
+  await unheard(page).locator("button").click();
+  await cue.called("voice_enroll");
+  await expect(row(page)).toContainText("Getting ready…");
+  await expect(unheard(page)).toHaveCount(0);
+});
+
+test("a voice learned before the one-voice check: its row says to learn it again (#2059)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await cue.change((s) => { Object.assign((s.settings.voice ||= {}), { enrolled: true, voice_checked: false }); });
+  await voiceTab(page);
+  await expect(row(page)).toContainText("it may miss you. Learn it again.");
+  await expect(row(page).locator("[data-hfv-learn]")).toHaveText("Learn again");
 });

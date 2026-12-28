@@ -114,6 +114,7 @@ const LISTEN_CLICKS = [
   rule("[data-kokoro-remove]", () => kokoroTell({ remove: true })),
   // Settings → Voice → Hands-free → Only my voice (chat/handsfree_voice.js, #1923).
   rule("[data-hfv-learn]", () => hfvLearnStart()),
+  rule("[data-hfv-relearn]", () => hfvRelearn()),
   rule("[data-hfv-cancel]", () => hfvLearnCancel()),
   rule("[data-hfv-forget]", () => hfvForget()),
   // The Reading bar's session name: that session in the view you're in (#1938): on the Desk, its chat in the Desk's

@@ -183,6 +183,7 @@ function handsFreeHeard() {
   if (!h || h.phase !== "listen") return;
   if (!h.said) hfLog("words");
   h.said = true;
+  if (h.unheard) { h.unheard = false; renderMain(); }   // you're heard again (chat/handsfree_voice.js, #2059)
   clearTimeout(h.pauseT);
   if (hfSaysSend(draft(h.key).text)) h.pauseT = setTimeout(hfSaidSend, HF_SETTLE_MS);
   hfHeardLate(h);   // words a moment behind the pause they came before (chat/handsfree_turns.js)

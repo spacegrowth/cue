@@ -5,7 +5,8 @@
 // `cue-voice listen --turns` (hands-free, #1921) also says when you pause whether you've finished (Turns).
 // `--only-me` (hands-free, #1923): with a voice print saved, only what you say is sent (OnlyMe): your words come as
 // {"text"} at each pause, once it's judged yours. What's heard meanwhile comes as {"live": words} (#1986), only to show:
-// "" once it's judged, and someone else's never comes as {"text"}.
+// "" once it's judged, and someone else's never comes as {"text"}. {"unheard": true}: one steady voice keeps being
+// dropped, which may be you (#2059).
 import Foundation
 import VoiceCore
 
@@ -28,7 +29,7 @@ enum Dictate {
       Task {
         if let why = await listen.allowed() { emit(["error": why]); exit(1) }
         do { try listen.start() } catch { emit(["error": "Couldn't start the microphone: \(error.localizedDescription)"]); exit(1) }
-        if only != nil { note("only me: listening on \(listen.mic)") }
+        if only != nil { note("only me: listening on \(listen.mic) at \(Int(listen.rate)) Hz") }
         emit(["listening": true])
         Thread.detachNewThread {
           while let line = readLine(), line.trimmingCharacters(in: .whitespaces) != "stop" {}
@@ -130,6 +131,11 @@ final class Turns: @unchecked Sendable {
           Thread.sleep(forTimeInterval: 0.25)
           guard only.judge(stretch, rate: rate) else {
             tellLive()
+            // What was said goes without a word otherwise (#2059); each time, so the window shows it whenever it began.
+            if only.heard.oneVoiceDropped {
+              note("only me: one steady voice dropped for a while, told Cue")
+              emit(["unheard": true])
+            }
             if judge { emit(["turn": ["done": mine, "other": true]]) }
             return
           }

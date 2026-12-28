@@ -44,6 +44,10 @@ public final class YourWords: @unchecked Sendable {
     if was { loading.leave() }
   }
 
+  /// The voice check has loaded (or can't be had); one steady voice is being dropped (OnlyYou.oneVoiceDropped).
+  public var ready: Bool { lock.withLock { !waiting } }
+  public var oneVoiceDropped: Bool { lock.withLock { gate }?.oneVoiceDropped ?? false }
+
   /// The recognizer's text so far.
   public func words(_ t: String) {
     lock.withLock {

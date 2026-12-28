@@ -39,9 +39,10 @@ final class OnlyMe: @unchecked Sendable {
     let v = heard.judge(stretch, rate: rate)
     // The mic stopped with nobody talking: no stretch, so no words kept, and no line that reads as one let in (#1988).
     if stretch.isEmpty { return true }
-    // Each one in the voice log, kept or dropped, with its length and score (never its words): what to look at when
-    // something got through.
-    note("only me: \((Double(stretch.count) / rate * 10).rounded() / 10)s \(v)")
+    // Each one in the voice log, kept or dropped and why, with its length, score and level (never its words): what to
+    // look at when something got through, or didn't.
+    let secs = Double(stretch.count) / rate
+    note("only me: \(tenth(secs))s \(OnlyYou.why(v, seconds: secs, ready: heard.ready)), \(Int(TurnWatch.level(stretch))) dB at \(Int(rate)) Hz")
     if case .dropped = v { return false }
     return true
   }

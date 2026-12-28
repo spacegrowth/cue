@@ -43,7 +43,7 @@ function boxHtml(o) {
     ${mic}
     ${attach}
     ${o.clock || ""}
-    ${o.extra || ""}<button class="btn primary send" ${send.attrs || ""} ${send.disabled ? "disabled" : ""}>${send.label ?? "Send"}</button></div>${o.below || ""}</div></div>`;
+    ${o.extra || ""}<button class="btn primary send" ${send.attrs || ""} ${send.disabled ? "disabled" : ""}>${send.label ?? "Send"}</button></div>${typeof hfvUnheardHtml === "function" ? hfvUnheardHtml(key) : ""}${o.below || ""}</div></div>`;
   }
   const placeholder = esc(sug ? " " : o.placeholder || "");
   if (o.look === "btw") return `<div class="btw-ask"><textarea data-text="${k}" rows="${o.rows || 1}" placeholder="${placeholder}" spellcheck="false">${esc(text)}</textarea></div>`;
