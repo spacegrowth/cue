@@ -65,7 +65,7 @@ impl Hub {
     /// and unchanged now (its holder committed its work itself), and whether every file of it is one git ignores (a
     /// scratch script: nothing of it was ever for the repository).
     fn own_uncommitted(&self, it: &DeskItem) -> (Vec<String>, bool, bool) {
-        let Ok((_, machine, sources)) = self.desk_change_sources(&it.id) else { return (Vec::new(), false, false) };
+        let Ok((_, machine, sources)) = self.desk_own_sources(&it.id) else { return (Vec::new(), false, false) };
         if !machine.is_empty() {
             return (Vec::new(), false, false);
         }

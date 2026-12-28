@@ -63,8 +63,9 @@ impl Hub {
 
     /// Item `id` (ready to check, or finishing), and where its files were changed: its machine and each folder's files: its crew's
     /// (desk/hub/core/desk.rs `item_sources`) and, held by a session itself, what that session changed while it held it.
+    /// Never a helper's own copy (helper_files.rs).
     pub(crate) fn desk_commit_sources(&self, id: &str) -> Result<(DeskItem, String, Vec<(String, Vec<String>)>), String> {
-        let found = self.desk_change_sources(id)?;
+        let found = self.desk_own_sources(id)?;
         if !matches!(found.0.state.as_str(), "to_check" | "finishing") {
             return Err("It isn't ready to check".into());
         }
@@ -117,7 +118,8 @@ impl Hub {
             return Ok(json!({ "commit": it.commit, "files": 0, "waiting": [], "landing": true }));
         }
         let (it, machine, sources) = self.desk_commit_sources(id)?;
-        if it.finish.is_some() && (machine.is_empty() || !it.commit_in.is_empty()) {
+        // One that only reports has nothing committed, on another machine either (#2037).
+        if crate::desk::hub::landing::helper_files::only_reports(&it) || it.finish.is_some() && (machine.is_empty() || !it.commit_in.is_empty()) {
             if it.state != "to_check" {
                 return Err("It isn't ready to check".into());
             }

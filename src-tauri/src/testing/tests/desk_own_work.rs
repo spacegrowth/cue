@@ -56,7 +56,7 @@ fn a_branch_its_holder_named_itself_in_a_folder_it_made_is_landed_at_its_done() 
     commits(&w, &h, &own, "b.txt");
     ends(&w, &h, &format!("Built.\nDONE: #{id}"));
     assert_eq!(std::fs::read_to_string(dir.join("b.txt")).ok().as_deref(), Some("fixed\n"), "its branch is merged into main");
-    assert_eq!(git(&dir, &["log", "-1", "--format=%s"]).trim(), "Merge fix-grip: Header jumps");
+    assert_eq!(git(&dir, &["log", "-1", "--format=%s"]).trim(), format!("Merge fix-grip: Header jumps (#{id})"));
     let it = item(&w, &project, "Header jumps");
     assert_eq!(it["state"], "to_check", "{it}");
 }

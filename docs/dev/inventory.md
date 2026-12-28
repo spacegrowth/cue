@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 413 |
 | Lock-graph edges | 88 |
 | Spawn sites | 117 |
-| External calls: fs / db / process / notify / login / socket | 795 / 593 / 92 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 798 / 593 / 92 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -660,7 +660,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (795)
+### fs (798)
 
 | In | Call | Times |
 |---|---|---|
@@ -768,6 +768,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/full_run_script.rs::run` | File::create | 2 |
 | `desk/hub/landing/full_run_script.rs::there` | read_to_string | 1 |
 | `desk/hub/landing/full_run_script.rs::work_dir` | create_dir_all | 1 |
+| `desk/hub/landing/helper_files.rs::Hub::helpers_untaken` | read | 2 |
+| `desk/hub/landing/helper_files.rs::loose_in` | Path::exists | 1 |
 | `desk/hub/landing/in_place.rs::maybe_recorded` | Path::is_dir | 1 |
 | `desk/hub/landing/in_place.rs::maybe_recorded` | canonicalize | 1 |
 | `desk/hub/landing/in_place.rs::maybe_recorded` | read_to_string | 1 |

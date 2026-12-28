@@ -440,6 +440,9 @@ pub struct DeskItem {
     /// Of those, the ones its lead was told it landed without: each said once, however often it lands again (#770).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub main_left_told: Vec<String>,
+    /// Files its helpers left uncommitted in their own copies, each named to its holder once (landing/helper_files.rs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub helpers_left: Vec<String>,
     /// Where each of its commits is: (folder, short hash), for its Files changed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub commit_in: Vec<(String, String)>,
