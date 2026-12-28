@@ -179,10 +179,9 @@ fn unbuilt(res: &FullRunResult) -> bool {
 }
 
 /// Whether item `it` has landed with commit `commit` and isn't at work again: checked or to check, or finishing with
-/// that very commit, or a merge of this landing before its last (waiting for its install). At work, or landing
-/// something newer, it isn't.
+/// that very commit (waiting for its install). At work, or landing something newer, it isn't.
 fn landed_with(it: &DeskItem, commit: &str) -> bool {
-    matches!(it.state.as_str(), "to_check" | "done") || (it.state == "finishing" && it.finish.as_ref().is_some_and(|f| f.commit == commit || f.merges.iter().any(|(_, m)| m == commit)))
+    matches!(it.state.as_str(), "to_check" | "done") || (it.state == "finishing" && it.finish.as_ref().is_some_and(|f| f.commit == commit))
 }
 
 /// One commit run `r` failed on (`Traced`: what it broke), the item it is if any, and whether it changed only
@@ -229,11 +228,7 @@ fn failed_on_items(s: &mut FullRunState, r: &Running, res: &FullRunResult, found
         }
         let did = if twice {
             format!("#{id} was already sent back for that commit: not reopened again")
-        } else if told.reopen.iter().any(|(i, ..)| i == id) {
-            format!("#{id} is open again for that too")
         } else if landed_with(it, &c.commit) {
-            // Several commits of it (its helpers' merges, #2037): opened once, for all they broke.
-            let failed = kit::failed_words(&broke_by(id, res, found, &s.blamed, &c.commit));
             told.reopen.push((id.clone(), format!("the full run of main failed after it landed ({failed})"), format!("{}{}", tail_words(res), back.words_for(id))));
             format!("#{id} is open again with its holder; the other items stay landed")
         } else {
@@ -248,19 +243,6 @@ fn failed_on_items(s: &mut FullRunState, r: &Running, res: &FullRunResult, found
     let app = if back.all() { "" } else { " The app stays on the last version that passed, for 4 hours at most." };
     told.words = format!("Full run failed on main: {}. {}.{app}{}{}{shut}{}", kit::failed_words(&res.failed), said.join("; "), back.lead_words(), instead_words(r), traced_words(res, found));
     told
-}
-
-/// What item `id`'s commits among `found` broke in run `res`: `first`, and those not `blamed` before it.
-fn broke_by(id: &str, res: &FullRunResult, found: &[Found], blamed: &[String], first: &str) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for (c, ..) in found.iter().filter(|(c, it, _)| it.as_ref().is_some_and(|i| i.id == id) && (c.commit == first || !blamed.contains(&c.commit))) {
-        for f in if c.failed.is_empty() { &res.failed } else { &c.failed } {
-            if !out.contains(f) {
-                out.push(f.clone());
-            }
-        }
-    }
-    out
 }
 
 /// Install: Right away (#1731): the item commits a failed run was traced to (`found`) taken back off `repo`'s main
@@ -508,20 +490,13 @@ impl Hub {
     }
 
     /// The item of Desk `desk` that commit `c` is: the one its subject names, when that item's own landed commit is
-    /// `c` (its finishing's commit, or one of those Cue made for it, a helper's merge too); else, its subject naming
-    /// none, the one Cue made `c` for (#2037). Any other naming is no item's doing.
+    /// `c` (its finishing's commit, or one of those Cue made for it). Any other naming is no item's doing.
     fn full_run_blamed(&self, desk: &str, c: &Culprit) -> Option<DeskItem> {
+        let id = kit::ids_in([c.subject.as_str()]).into_iter().next()?;
+        let it = self.read(|st| st.desk.item(&id).cloned())?;
         let is = |short: &str| !short.is_empty() && c.commit.starts_with(short);
-        let made = |i: &DeskItem| i.commit_in.iter().any(|(_, sha)| is(sha)) || i.commit.split_whitespace().any(is) || i.finish.as_ref().is_some_and(|f| f.merges.iter().any(|(_, sha)| *sha == c.commit));
-        let named = kit::ids_in([c.subject.as_str()]).into_iter().next();
-        self.read(|st| {
-            let mut on_desk = st.desk.items.iter().filter(|i| i.project == desk);
-            match &named {
-                Some(id) => on_desk.find(|i| i.id == *id && (made(i) || i.finish.as_ref().is_some_and(|f| f.commit == c.commit))),
-                None => on_desk.find(|i| made(i)),
-            }
-            .cloned()
-        })
+        let own = it.finish.as_ref().is_some_and(|f| f.commit == c.commit) || it.commit_in.iter().any(|(_, sha)| is(sha)) || it.commit.split_whitespace().any(is);
+        (it.project == desk && own).then_some(it)
     }
 
     /// Run `r`, cut short when Cue quit, asked for again with the same commits on the same machine: the script makes

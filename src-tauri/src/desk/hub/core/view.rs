@@ -383,20 +383,6 @@ pub(crate) fn item_sources(st: &Store, it: &DeskItem) -> (String, Vec<(String, V
     (s.origin.machine.clone(), out)
 }
 
-/// The copies of their own item `it`'s helpers work in, and the machine they're on: teammates its holder started for
-/// it, never the one that holds the item, or that its holder gave it to (that copy is where the item's own work is).
-pub(crate) fn helper_copies(st: &Store, it: &DeskItem) -> (String, Vec<String>) {
-    let holder = it.holder.as_ref().filter(|h| crew_parts(h).is_none() && it.crew.is_empty());
-    let Some(s) = holder.and_then(|h| st.sessions.get(&h.sid)) else { return Default::default() };
-    let mut out: Vec<String> = Vec::new();
-    for t in session_mates(st, s, it).into_iter().filter(|t| !t.worktree.is_empty()) {
-        if !out.contains(&t.worktree) {
-            out.push(t.worktree.clone());
-        }
-    }
-    (s.origin.machine.clone(), out)
-}
-
 impl Hub {
     /// Item `id` as the window shows it, with when its holder last wrote looked at first (off the store's lock).
     pub(crate) fn item_shown(&self, id: &str) -> Option<DeskItem> {

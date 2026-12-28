@@ -499,7 +499,6 @@ impl Hub {
     /// on that branch (#557): committed there, never on a main line. In a plain copy (made before #1687, or by a path
     /// that missed it): never onto the main line either; held, saying why, for the lead to settle.
     fn land_named(&self, id: &str, it: &DeskItem, t: &ItemTree) -> bool {
-        if self.desk_report_done(id) { return true; }
         if t.keep {
             self.land_on_branch(id, t);
             return true;
@@ -816,7 +815,8 @@ impl Hub {
         Landed::Done
     }
 
-    /// Item `id`'s holder and its Desk's lead told `words`: where changes made after it landed in place are kept.
+    /// Item `id`'s holder and its Desk's lead told `words`: where the changes its sessions made after it landed in
+    /// place are kept.
     pub(crate) fn in_place_told(&self, id: &str, words: &str) {
         let to: Vec<String> = self.read(|st| {
             let it = st.desk.item(id);

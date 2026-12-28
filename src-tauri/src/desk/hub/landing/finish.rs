@@ -315,11 +315,6 @@ impl Hub {
         if self.read(|st| st.desk.item(id).is_some_and(crate::desk::hub::away::pause::landing_held)) {
             return;
         }
-        // It only reports (#2037): to check, nothing committed or landed. Its session still at work in its copy: the
-        // landing line waits for that turn, then does the same.
-        if !self.desk_copy_in_use(id) && self.desk_report_done(id) {
-            return;
-        }
         // Worked on another machine: its branch pushed from there and fetched here first.
         self.remote_adopt(id);
         if self.desk_remote_done(id) {
@@ -335,7 +330,7 @@ impl Hub {
     /// Item `id`, worked on in its holder's own folder (no copy of its own): its files there committed (those
     /// another session is editing or changed too left out, in the folder for that session), its crew's branch merged.
     pub(crate) fn desk_finish_shared(&self, id: &str) {
-        let Ok((it, machine, sources)) = self.desk_own_sources(id) else { return };
+        let Ok((it, machine, sources)) = self.desk_change_sources(id) else { return };
         let Some(_fin) = it.finish.clone().filter(|f| it.state == "finishing" && f.step == "commit") else { return };
         // A session on another machine: nothing to install here, and its work never closes uncommitted: to check with
         // no `finish`, so Looks right commits it there and Undo takes that back, as before. A project whose work you
@@ -356,10 +351,6 @@ impl Hub {
                 self.desk_done(fx);
             }
             self.desk_close_on_check(id);
-            return;
-        }
-        // Files its helpers left uncommitted in their own copies are its holder's to take in (#2037).
-        if self.helpers_asked(&it) {
             return;
         }
         let (todo, parts, left) = self.to_commit(&it, &sources);
@@ -486,8 +477,19 @@ impl Hub {
         // Branches holding its holder's commits that no worktree has (#481), merged as a worktree's are.
         let refs: Vec<Merge> = self.holder_work(it).refs.into_iter().map(|(main, branch, sha)| Merge::Ref { main, branch, sha }).collect();
         for m in crew.iter().map(|f| Merge::Folder(f.clone())).chain(refs) {
-            match self.finish_merge(it, &project, &m) {
-                Ok(Some(main)) => merged.push(main),
+            let tried = match &m {
+                Merge::Folder(folder) => merge_to_main(&project, folder, &it.title),
+                Merge::Ref { main, branch, sha } => merge_ref(&project, main, branch, sha, &it.title),
+            };
+            match tried {
+                Ok(Some(main)) => {
+                    // Its main line's tip, not the folder's HEAD (on another item's branch there, in_place.rs).
+                    if let Some(sha) = crate::desk::hub::landing::in_place::main_head(&main) {
+                        let m = main.clone();
+                        self.finish_fin(&it.id, |f| f.merges.push((m, sha)));
+                    }
+                    merged.push(main)
+                }
                 Ok(None) => {}
                 // A clash in its work: back to the session that did it (#371); git refusing or a word: waits on you.
                 Err(("clash", question)) => {
@@ -508,23 +510,6 @@ impl Hub {
             }
         }
         Some(tops)
-    }
-
-    /// `m` merged into its main line for item `it`, its number in the merge's message; the merge is kept as one of its
-    /// commits (#2037), so a full run that fails on it is traced to the item and takes it back as any other.
-    fn finish_merge(&self, it: &DeskItem, project: &str, m: &Merge) -> Result<Option<String>, (&'static str, String)> {
-        let title = format!("{} (#{})", it.title, it.id);
-        let main = match m {
-            Merge::Folder(folder) => merge_to_main(project, folder, &title),
-            Merge::Ref { main, branch, sha } => merge_ref(project, main, branch, sha, &title),
-        }?;
-        // Its main line's tip, not the folder's HEAD (on another item's branch there, in_place.rs).
-        if let Some((main, sha)) = main.as_ref().and_then(|m| Some((m.clone(), crate::desk::hub::landing::in_place::main_head(m)?))) {
-            let short = git("", &main, &[], &["rev-parse", "--short", &sha]).map(|s| s.trim().to_string()).unwrap_or_else(|| sha.clone());
-            self.save_made(&it.id, &[(main.clone(), short)]);
-            self.finish_fin(&it.id, |f| f.merges.push((main, sha)));
-        }
-        Ok(main)
     }
 
     /// Item `it`'s merge `m` refused at `step` (git refusing, or a word): it waits on you with `question`, and when
@@ -769,7 +754,7 @@ impl Hub {
             let named = git("", top, &[], &["log", "-E", "--format=%H", &grep, &main, "--"]).unwrap_or_default();
             shas.extend(named.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()));
             // Its files committed by its holder itself, its number unsaid: the latest commits on main that changed them.
-            if let Ok((_, machine, sources)) = self.desk_own_sources(id) {
+            if let Ok((_, machine, sources)) = self.desk_change_sources(id) {
                 for (folder, paths) in sources.iter().filter(|(folder, p)| machine.is_empty() && here(folder) && !p.is_empty()) {
                     let mut args = vec!["log", "-n", "20", "--format=%H", main.as_str(), "--"];
                     args.extend(paths.iter().map(String::as_str));

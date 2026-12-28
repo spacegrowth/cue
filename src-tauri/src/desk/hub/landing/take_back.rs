@@ -110,8 +110,6 @@ pub(crate) struct Back {
     pub tried: bool,
     /// Each item taken back: (its id, its commit, the commit that took it back).
     pub done: Vec<(String, String, String)>,
-    /// Those of its commits that are merges (a helper's branch, #2037).
-    pub merges: Vec<String>,
     /// Why one couldn't be taken back ("": all were): main then closes as before.
     pub failed: String,
 }
@@ -124,9 +122,7 @@ impl Back {
 
     /// What the holder of item `id` reads more of, when its change was taken back.
     pub(crate) fn words_for(&self, id: &str) -> String {
-        // Taken back newest first: put back oldest first.
-        let mine: Vec<(&str, &str)> = self.done.iter().rev().filter(|(i, ..)| i == id).map(|(_, c, b)| (c.as_str(), b.as_str())).collect();
-        if mine.is_empty() { String::new() } else { holder_words(&mine, mine.iter().any(|(c, _)| self.merges.iter().any(|m| m == c))) }
+        self.done.iter().find(|(i, ..)| i == id).map(|(_, c, b)| holder_words(c, b)).unwrap_or_default()
     }
 
     /// The sentence the lead's line on the failed run carries of it.
@@ -134,8 +130,7 @@ impl Back {
         if !self.tried {
             return String::new();
         }
-        let mut ids: Vec<String> = self.done.iter().map(|(i, ..)| format!("#{i}")).collect();
-        ids.dedup();
+        let ids: Vec<String> = self.done.iter().map(|(i, ..)| format!("#{i}")).collect();
         match (self.all(), ids.is_empty()) {
             (true, _) => format!(" Its change ({}) was taken back off main, so main stays open; the app goes back to the last version that passed.", ids.join(", ")),
             (false, true) => format!(" It couldn't be taken back off main: {}.", self.failed),
@@ -150,12 +145,7 @@ pub(crate) fn take_back_all(repo: &str, on: &str, items: &[(String, String, Stri
     let mut back = Back { tried: true, ..Default::default() };
     for (id, commit, subject) in items.iter().rev() {
         match take_back(repo, on, commit, subject) {
-            Ok(b) => {
-                if rev(repo, &format!("{commit}^2")).is_some() {
-                    back.merges.push(commit.clone());
-                }
-                back.done.push((id.clone(), commit.clone(), b))
-            }
+            Ok(b) => back.done.push((id.clone(), commit.clone(), b)),
             Err(why) => {
                 back.failed = format!("#{id}: {why}");
                 break;
@@ -165,15 +155,11 @@ pub(crate) fn take_back_all(repo: &str, on: &str, items: &[(String, String, Stri
     back
 }
 
-/// What the holder of an item whose change was taken back reads when it's opened again (`mine`: its commits, oldest
-/// first, each with the commit that took it back): its copy starts from main without the change, so it puts it back
-/// first. `merges`: one of them is a merge, put back as what it brought onto main.
-pub(crate) fn holder_words(mine: &[(&str, &str)], merges: bool) -> String {
-    let short = |s: &str| s.get(..10).unwrap_or(s).to_string();
-    let commits: Vec<String> = mine.iter().map(|(c, _)| short(c)).collect();
-    let backs: Vec<String> = mine.iter().map(|(_, b)| short(b)).collect();
-    let how = if merges { "-m 1 " } else { "" };
-    format!("\nIts change was taken back off main ({}) so main and the app keep working. Start by putting it back in your copy (git cherry-pick {how}{}), then fix what failed and say DONE again.", backs.join(", "), commits.join(" "))
+/// What the holder of an item whose change was taken back (`back`, its own commit `commit`) reads when it's opened
+/// again: its copy starts from main without the change, so it puts it back first.
+pub(crate) fn holder_words(commit: &str, back: &str) -> String {
+    let (c, b) = (commit.get(..10).unwrap_or(commit), back.get(..10).unwrap_or(back));
+    format!("\nIts change was taken back off main ({b}) so main and the app keep working. Start by putting it back in your copy (git cherry-pick {c}), then fix what failed and say DONE again.")
 }
 
 impl Hub {

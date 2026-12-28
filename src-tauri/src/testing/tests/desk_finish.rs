@@ -136,16 +136,8 @@ pub(super) fn step(w: &World, project: &str) -> String {
 }
 
 /// The World's repository with a crew teammate in a worktree of its own (branch worktree-agent-agentW), which writes
-/// `file` there and commits it: the worktree.
+/// `file` there: the lead, the worktree.
 pub(super) fn crew_in_worktree(w: &World, h: &str, dir: &std::path::Path, file: &str) -> std::path::PathBuf {
-    let wt = crew_leaves_in_worktree(w, h, dir, file);
-    git(&wt, &["add", file]);
-    git(&wt, &["commit", "-q", "-m", "the part it was given"]);
-    wt
-}
-
-/// The same, its `file` left uncommitted there (#2037).
-pub(super) fn crew_leaves_in_worktree(w: &World, h: &str, dir: &std::path::Path, file: &str) -> std::path::PathBuf {
     let wt = dir.join(".claude/worktrees/agent-agentW");
     git(dir, &["worktree", "add", "-q", "-b", "worktree-agent-agentW", &wt.to_string_lossy()]);
     starts(w, h, "toolu_W", "agentW", "builder", true);

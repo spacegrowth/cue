@@ -173,10 +173,7 @@ fn a_run_that_failed_on_no_item_doesnt_hold_the_install() {
 fn a_commit_that_doesnt_build_is_never_installed_and_the_later_one_that_builds_is() {
     let w = World::new();
     let s = footer_passed(&w);
-    // A commit Cue made for no item: Rail's own, its number unsaid, is traced to Rail now (#2037).
-    let dir = std::path::PathBuf::from(&s.runner.asks()[0].repo);
-    let nobodys = super::team::git(&dir, &["commit-tree", &format!("{}^{{tree}}", s.rail), "-p", &s.footer, "-m", "A session sometimes takes 3 seconds to close"]).trim().to_string();
-    let culprit = crate::desk::hub::landing::full_run_kit::Culprit { commit: nobodys, subject: "A session sometimes takes 3 seconds to close".into() };
+    let culprit = crate::desk::hub::landing::full_run_kit::Culprit { commit: s.rail.clone(), subject: "A session sometimes takes 3 seconds to close".into() };
     s.runner.ends_with(crate::desk::hub::landing::full_run_kit::FullRunEnd::Result(crate::desk::hub::landing::full_run_kit::FullRunResult { passed: false, failed: vec!["build".into()], culprit: Some(culprit), ..Default::default() }));
     looks(&w);
     assert_eq!(said(&w, &s.project, "doesn't build, so the app isn't updated to it"), 1);

@@ -349,7 +349,7 @@ fn an_item_reopened_by_a_failed_run_gets_a_copy_even_when_its_own_went_to_anothe
 }
 
 /// A failed run whose tests were each traced to their own commit (#1381): `traced` is (commit, subject, what it broke).
-pub(super) fn failed_each(traced: &[(&str, &str, &[&str])]) -> FullRunEnd {
+fn failed_each(traced: &[(&str, &str, &[&str])]) -> FullRunEnd {
     let culprits: Vec<Traced> = traced.iter().map(|(c, s, f)| Traced { commit: c.to_string(), subject: s.to_string(), failed: f.iter().map(|n| n.to_string()).collect() }).collect();
     let failed = culprits.iter().flat_map(|t| t.failed.clone()).collect();
     let culprit = culprits.last().map(Traced::culprit);

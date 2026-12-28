@@ -190,7 +190,7 @@ tests/ui/baseline/**                 window screens
 
 # ---- the Desk's Rust, by what it does (src-tauri/src/testing/tests/desk_*.rs)
 # desk_combos: one item's story across the supported setting combinations (docs/dev/desk-settings.md); with every landing change
-set land    = desk_helper_files desk_land desk_land_moved desk_lands desk_finish desk_commit desk_spec_landing desk_clear_land desk_on_main desk_main_left desk_full_run desk_combos desk_push_passed desk_check_first desk_try_matrix desk_try_preview
+set land    = desk_land desk_land_moved desk_lands desk_finish desk_commit desk_spec_landing desk_clear_land desk_on_main desk_main_left desk_full_run desk_combos desk_push_passed desk_check_first desk_try_matrix desk_try_preview
 set install = desk_install desk_install_passed desk_served desk_combos desk_take_back desk_install_line desk_addon_install
 set copies  = desk_put_back desk_copies desk_copy_guard desk_copy_wait desk_spec_copies desk_branch desk_main_left desk_cleanup desk_left_over_copy desk_take_copy_land
 set routing = desk_routing desk_routes desk_spec_routing desk_pick desk_session_names
@@ -211,13 +211,13 @@ src-tauri/src/desk/hub/landing/git.rs          rust @land @install @copies
 src-tauri/src/desk/hub/landing/finish.rs       rust @land
 src-tauri/src/desk/hub/answer.rs               rust @land @install @copies desk_lands_on desk_named_copy desk_steps_queue desk_reopen
 src-tauri/src/desk/model/landing.rs            rust @land @install
-src-tauri/src/desk/hub/landing/full_run.rs     rust desk_full_run desk_install_passed desk_helper_files
+src-tauri/src/desk/hub/landing/full_run.rs     rust desk_full_run desk_install_passed
 src-tauri/src/desk/hub/landing/window_served.rs rust desk_served desk_no_install_said desk_install_nothing_new
 src-tauri/src/desk/hub/landing/documents.rs    rust desk_full_run desk_land_steps desk_no_code desk_served
 src-tauri/src/desk/hub/landing/full_run_kit.rs rust desk_full_run desk_install_passed
 src-tauri/src/desk/hub/landing/full_run_script.rs rust
 src-tauri/src/desk/hub/landing/main_closed.rs  rust desk_full_run desk_install_passed desk_main_closed
-src-tauri/src/desk/hub/landing/take_back.rs    rust desk_full_run desk_install_passed desk_take_back desk_helper_files
+src-tauri/src/desk/hub/landing/take_back.rs    rust desk_full_run desk_install_passed desk_take_back
 src-tauri/src/desk/hub/landing/retry.rs        rust @install desk_stops desk_take_back
 src-tauri/src/desk/model/finish.rs             rust @land @install
 src-tauri/src/desk/preview.rs                  rust desk_preview desk_remote desk_try_preview
@@ -271,7 +271,6 @@ src-tauri/src/desk/hub/landing/steps_queue.rs  rust desk_steps_queue desk_combos
 src-tauri/src/desk/hub/landing/other_repo.rs   rust desk_other_repo other_repo::tests
 src-tauri/src/desk/hub/landing/other_repo_tests.rs rust other_repo::tests
 src-tauri/src/desk/hub/landing/own_work.rs     rust desk_own_work desk_put_back
-src-tauri/src/desk/hub/landing/helper_files.rs rust desk_helper_files helper_files::tests desk_copies desk_finish desk_no_code
 src-tauri/src/desk/hub/landing/put_back.rs     rust desk_put_back put_back::tests desk_lead_lines
 src-tauri/src/desk/hub/landing/pr.rs           rust desk_pr desk_landed_before_pr desk_push_passed desk_pr_queue desk_pr_trouble desk_remote_pr desk_main_same desk_pr_auto
 src-tauri/src/desk/hub/landing/pr_auto.rs      rust desk_pr_auto pr_auto::tests desk_pr desk_remote_pr

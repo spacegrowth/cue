@@ -189,8 +189,6 @@ impl Hub {
                 Err(e) => eprintln!("cue: desk: #{id}'s helper copy stays at {path}: {e}"),
             }
         }
-        // Those kept with files that didn't land: its holder told which (#2037).
-        self.helpers_told(id);
     }
 
     /// Once a launch, a minute in: each Desk's repository looked at for copies whose work is already on its main

@@ -132,10 +132,9 @@ fn counts(line: &str) -> bool {
     t.chars().count() >= 4 && t.chars().any(char::is_alphanumeric)
 }
 
-/// Commit `sha`'s added ('+') or removed ('-') lines, by file (its path after the change), trimmed; a merge's are what it
-/// brought onto the line.
+/// Commit `sha`'s added ('+') or removed ('-') lines, by file (its path after the change), trimmed.
 fn lines_of(top: &str, sha: &str, sign: char) -> Vec<(String, String)> {
-    let diff = git("", top, &[], &["show", "-m", "--first-parent", "-U0", "--format=", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", sha]).unwrap_or_default();
+    let diff = git("", top, &[], &["show", "-U0", "--format=", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", sha]).unwrap_or_default();
     let mut file = String::new();
     let mut out: Vec<(String, String)> = Vec::new();
     for l in diff.lines() {
@@ -354,7 +353,7 @@ impl Hub {
         if !own.iter().all(|sha| crate::install::live_ui::changed_in(top, sha).is_some_and(|paths| paths.iter().all(|p| crate::install::live_ui::outside_app(p)))) {
             return false;
         }
-        let Ok((_, machine, sources)) = self.desk_own_sources(id) else { return false };
+        let Ok((_, machine, sources)) = self.desk_change_sources(id) else { return false };
         let files: Vec<(String, String)> = sources.into_iter().filter(|(folder, _)| machine.is_empty() && here(folder)).flat_map(|(folder, paths)| paths.into_iter().map(move |p| (folder.clone(), p))).collect();
         (!own.is_empty() || !files.is_empty()) && files.iter().all(|(folder, p)| crate::install::live_ui::outside_app(p) || never_in(folder, p))
     }
