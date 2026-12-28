@@ -4,15 +4,22 @@
 use super::{content_blocks, cut, lines, read_from, stamp};
 use serde_json::Value;
 
+/// Its whole reply is written and its turn's end hasn't come yet (its Stop hooks run, or the end was missed).
+pub const REPLY_WRITTEN: &str = "Reply written, its turn is closing";
+
 /// What a working Claude Code session is doing right now, from the newest entry of this turn in its
 /// transcript, and since when: a tool running ("Running: cargo test", "Editing app.js"), "Thinking…"
-/// (a tool just finished, or it's reasoning) or "Writing…" (its reply). Never the words themselves:
-/// a line it wrote ("It works live") reads like a status, not an activity. A Pi log is read the same, its entries put
-/// in Claude Code's shape.
+/// (a tool or a piece of its text just finished, or it's reasoning), or REPLY_WRITTEN. Never "Writing": a line is
+/// logged once it's whole, so its text there is already written (#2038; what it's writing now is said by a hosted
+/// session's live stream, hub/doing.rs). "" when nothing of this turn follows your message or a compaction: what it
+/// did before then is over. Never the words themselves: a line it wrote ("It works live") reads like a status, not an
+/// activity. A Pi log is read the same, its entries put in Claude Code's shape.
 pub fn activity(path: &str) -> Option<(String, u64)> {
     let len = std::fs::metadata(path).ok()?.len();
     let text = read_from(path, len.saturating_sub(256 * 1024))?;
     let entries = crate::logs::steps::shaped_lines(path, &text);
+    // A note Claude Code gave it since (a Stop hook sending it back to work): its reply before it wasn't its last.
+    let mut sent_on = false;
     for e in entries.iter().rev() {
         let kind = e.get("type").and_then(Value::as_str);
         // A subagent's own lines (inline, in older logs): not this session's, and its prompt isn't yours.
@@ -21,9 +28,11 @@ pub fn activity(path: &str) -> Option<(String, u64)> {
         }
         // Only this turn: stop at your prompt (not at a tool's result or a meta note).
         let tool_result = content_blocks(e).iter().any(|b| b.get("type").and_then(Value::as_str) == Some("tool_result"));
-        if kind == Some("user") && !tool_result && e.get("isMeta").and_then(Value::as_bool) != Some(true) {
-            return None;
+        let compacted = e.get("subtype").and_then(Value::as_str) == Some("compact_boundary");
+        if compacted || kind == Some("user") && !tool_result && e.get("isMeta").and_then(Value::as_bool) != Some(true) {
+            return Some((String::new(), stamp(e)));
         }
+        sent_on |= kind == Some("user") && !tool_result;
         if kind == Some("user") && tool_result {
             return Some(("Thinking…".into(), stamp(e))); // a step just finished: it's working out the next
         }
@@ -35,7 +44,8 @@ pub fn activity(path: &str) -> Option<(String, u64)> {
             return Some((describe_tool(b), stamp(e)));
         }
         match blocks.last().and_then(|b| b.get("type")).and_then(Value::as_str) {
-            Some("text") => return Some(("Writing…".into(), stamp(e))),
+            Some("text") if !sent_on && e.pointer("/message/stop_reason").and_then(Value::as_str) == Some("end_turn") => return Some((REPLY_WRITTEN.into(), stamp(e))),
+            Some("text") => return Some(("Thinking…".into(), stamp(e))),
             Some("thinking" | "redacted_thinking") => return Some(("Thinking…".into(), stamp(e))),
             _ => {}
         }
@@ -172,7 +182,8 @@ fn codex_activity(path: &str) -> Option<(String, u64)> {
         let ptype = p.get("type").and_then(Value::as_str).unwrap_or("");
         match e.get("type").and_then(Value::as_str) {
             // This turn only: it starts at your message.
-            Some("event_msg") if ptype == "user_message" || ptype == "task_started" => return None,
+            Some("event_msg") if ptype == "user_message" || ptype == "task_started" => return Some((String::new(), stamp(e))),
+            Some("event_msg") if ptype == "task_complete" => return Some((REPLY_WRITTEN.into(), stamp(e))),
             Some("response_item") => match ptype {
                 "function_call" => {
                     let args = p.get("arguments").and_then(Value::as_str).and_then(|a| serde_json::from_str::<Value>(a).ok()).unwrap_or(Value::Null);
@@ -182,7 +193,8 @@ fn codex_activity(path: &str) -> Option<(String, u64)> {
                     return Some((describe_codex(p.get("name").and_then(Value::as_str).unwrap_or(""), &Value::Null, p.get("input").and_then(Value::as_str).unwrap_or("")), stamp(e)));
                 }
                 "function_call_output" | "custom_tool_call_output" | "reasoning" => return Some(("Thinking…".into(), stamp(e))),
-                "message" if p.get("role").and_then(Value::as_str) == Some("assistant") => return Some(("Writing…".into(), stamp(e))),
+                // Logged once whole: written, not being written.
+                "message" if p.get("role").and_then(Value::as_str) == Some("assistant") => return Some(("Thinking…".into(), stamp(e))),
                 _ => {}
             },
             _ => {}
@@ -217,6 +229,20 @@ fn describe_codex(name: &str, args: &Value, raw: &str) -> String {
     }
 }
 
+/// The tool call it's writing just now, in plain words: `file` as its input names it ("" until it has).
+pub fn describe_writing(tool: &str, file: &str) -> String {
+    let name = file.rsplit('/').next().unwrap_or("");
+    match (tool, name) {
+        ("Write", "") => "Writing a file…".into(),
+        ("Write", n) => format!("Writing {n}"),
+        ("Edit" | "MultiEdit" | "NotebookEdit", "") => "Editing a file…".into(),
+        ("Edit" | "MultiEdit" | "NotebookEdit", n) => format!("Editing {n}"),
+        ("Bash", _) => "Writing a command…".into(),
+        ("Agent" | "Task", _) => "Writing a brief for an agent…".into(),
+        _ => "Preparing its next step…".into(),
+    }
+}
+
 /// A tool call in plain words: what it's doing and to what.
 pub fn describe_tool(b: &Value) -> String {
     let name = b.get("name").and_then(Value::as_str).unwrap_or("a tool");
@@ -225,7 +251,8 @@ pub fn describe_tool(b: &Value) -> String {
     let first = |t: String| t.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("").to_string();
     match name {
         "Bash" => format!("Running: {}", cut(&first(arg("command")), 90)),
-        "Edit" | "MultiEdit" | "Write" => format!("Editing {}", file("file_path")),
+        "Write" => format!("Writing {}", file("file_path")),
+        "Edit" | "MultiEdit" => format!("Editing {}", file("file_path")),
         "NotebookEdit" => format!("Editing {}", file("notebook_path")),
         "Read" => format!("Reading {}", file("file_path")),
         "Grep" => format!("Searching: {}", cut(&arg("pattern"), 60)),

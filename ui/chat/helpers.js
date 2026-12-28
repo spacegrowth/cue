@@ -664,3 +664,33 @@ function replyFoldHtml(key, full, html) {
   return `<div class="rf${open ? " open" : ""}"><button class="rf-btn" data-ask-open="${esc(key)}" aria-expanded="${open ? "true" : "false"}">${REPLY_FOLD_CHEVRON}Full reply<span class="rf-n">· ${esc(lines)}</span></button>`
     + `<div class="msg mg-text cv-text rf-full"${open ? "" : " hidden"}>${html}</div></div>`;
 }
+/** What session `s` is doing now, in its line under the chat: Cue's words for its latest step ("Editing desk.js"),
+ *  but a command it runs by what it said the command does (the step's description: "Run the node tests"), never the
+ *  raw shell text, when its step feed has it (#985). Cue's own word stays "Running: <command>" (the Desk reads it). */
+function doingWords(s) {
+  const d = String(s?.doing || "");
+  if (!d.startsWith("Running: ")) return d;
+  // The command still running in its latest turn (the feed sends a step's description, not its command).
+  const x = (stepFeeds.get(s.session_id)?.turns?.at(-1)?.items || []).findLast((y) => y.t === "step" && y.kind === "run" && !y.done);
+  return x?.desc ? x.desc.replace(/^./, (c) => c.toUpperCase()) : d;
+}
+/** How long it has been at that (since `at`), after its words; quiet for a while (Cue says when, hub/doing.rs), how
+ *  long nothing has come from it (#2038). */
+function doingForHtml(s, at) {
+  const from = s.quiet_ms || at;
+  return `<span class="dim"> · ${s.quiet_ms ? "nothing new for " : ""}<span data-ago="${esc(from)}">${ago(from)}</span></span>`;
+}
+/** At work as far as Cue knows, but it can't hear it: the connection to its machine is lost, or its log's copy stopped
+ *  (#2038). What it was last seen doing is said as that. */
+function unheardLine(s) {
+  const atHtml = `<span data-ago="${s.unheard_ms}">${ago(s.unheard_ms)}</span> ago`, mach = esc(machName(s.machine));
+  const whatHtml = s.unheard === "log" ? `The copy of its log from ${mach} stopped ${atHtml}.` : `Lost the connection to ${mach} ${atHtml}.`;
+  return `<div class="mg-status cv-status stuck"><span class="lim-dot"></span><span><b>${whatHtml}</b> It may still be working. Last seen: ${esc((doingWords(s) || "Thinking").replace(/…$/, ""))}.</span></div>`;
+}
+/** Working, but nothing new from it in a while: a command waiting for input in its terminal, or hung. One Cue runs in
+ *  the background has no terminal to look in: Stop ends the turn (messages kept for it go then). */
+function stuckLine(s) {
+  const headHtml = `<span class="lim-dot"></span><span><b>No new output for <span data-ago="${s.stuck_ms}">${ago(s.stuck_ms)}</span>.</b> ${esc((doingWords(s) || "Thinking").replace(/…$/, ""))}.`;
+  if (!s.hosted) return `<div class="mg-status cv-status stuck">${headHtml} If it's waiting for input, it's in its terminal.</span></div>`;
+  return `<div class="mg-status cv-status stuck">${headHtml} If it stays quiet, Stop ends its turn.</span><button class="btn small deny" data-act="interrupt" data-sid="${esc(s.session_id)}">Stop</button></div>`;
+}

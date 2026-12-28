@@ -61,6 +61,8 @@ pub struct Translator {
     /// The closing lines went on to do something more (a step of its own): a turn after all, said to have started,
     /// and its result ends it.
     closing_turn: bool,
+    /// What it's writing, and its model's window.
+    live: super::live_blocks::LiveBlocks,
 }
 
 impl Translator {
@@ -75,6 +77,7 @@ impl Translator {
                 // Claude says it's starting a turn (it repeats this line every turn) as soon as it reads a
                 // message while idle: never mid-turn, where a message is folded into the turn going on.
                 let mut es = self.started(v);
+                es.extend(self.live.on_model(&text(v, "model")));
                 if !std::mem::replace(&mut self.in_turn, true) && !self.closing {
                     es.push(HostedEvent::TurnStarted);
                 }
@@ -102,14 +105,17 @@ impl Translator {
             // The compaction's own result: done now, and no turn ended (#1389), unless its closing lines did more.
             Inbound::Result(v) if std::mem::take(&mut self.closing) => {
                 if std::mem::take(&mut self.closing_turn) {
-                    return vec![self.turn_ended(v), HostedEvent::Compacting { done: true }];
+                    return self.live.window(v).into_iter().chain([self.turn_ended(v), HostedEvent::Compacting { done: true }]).collect();
                 }
                 self.in_turn = false;
                 self.prompted = false;
                 vec![HostedEvent::Compacting { done: true }]
             }
-            Inbound::Result(v) => vec![self.turn_ended(v)],
+            // Its window first: the turn's end works out how full its context is.
+            Inbound::Result(v) => self.live.window(v).into_iter().chain([self.turn_ended(v)]).collect(),
             Inbound::Request { id, request } => self.a_turn_after_all().into_iter().chain([ask(id, request)]).collect(),
+            // What it writes as a compaction closes isn't a turn's.
+            Inbound::Other(v) if v.get("type").and_then(Value::as_str) == Some("stream_event") => self.live.step(v).filter(|_| !self.closing).into_iter().collect(),
             Inbound::Other(v) => rates(v).or_else(|| suggested(v)).into_iter().collect(),
             Inbound::Response(_) | Inbound::Text(_) => vec![],
         }

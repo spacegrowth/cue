@@ -685,8 +685,11 @@ pub(crate) fn act_words(step: &str, at: u64, helped: bool) -> crate::desk::Act {
         (step.to_string(), format!("last used {rest}"))
     } else if step.starts_with("Thinking") {
         ("Thinking".to_string(), "thinking".to_string())
-    } else if step.starts_with("Writing") {
+    } else if step.starts_with("Writing its reply") || step == "Writing…" {
         ("Writing its reply".to_string(), "writing its reply".to_string())
+    } else if let Some(rest) = step.strip_prefix("Writing ") {
+        let rest = rest.trim_end_matches('…');
+        (format!("Writing {rest}"), format!("last wrote {rest}"))
     } else if step.is_empty() {
         ("Starting".to_string(), "nothing done yet".to_string())
     } else {
@@ -714,6 +717,9 @@ mod tests {
         assert_eq!(words("Running: cargo test"), ("Running cargo test".into(), "last ran cargo test".into()));
         assert_eq!(words("Searching: fn shown"), ("Searching for fn shown".into(), "last searched for fn shown".into()));
         assert_eq!(words("Thinking…"), ("Thinking".into(), "thinking".into()));
+        assert_eq!(words("Writing notes.md"), ("Writing notes.md".into(), "last wrote notes.md".into()));
+        assert_eq!(words("Writing a file…"), ("Writing a file".into(), "last wrote a file".into()));
+        assert_eq!(words("Writing its reply…"), ("Writing its reply".into(), "writing its reply".into()));
         assert_eq!(words("Writing…"), ("Writing its reply".into(), "writing its reply".into()));
     }
 

@@ -4,6 +4,9 @@
 use super::{helpers_words, Sessions};
 use crate::model::{now_ms, Origin};
 
+/// How long Cue can't hear a session before it says so.
+const UNHEARD_AFTER_MS: u64 = 5_000;
+
 impl Sessions {
     /// Working sessions whose log Cue reads for their latest step: (id, harness, log). Claude Code's
     /// transcript or Codex's rollout log; Pi reports its steps itself.
@@ -86,6 +89,11 @@ impl Sessions {
             s.compacting_ms = 0;
             s.compacted_ms = at_ms;
             s.context_pct = 0; // its context is a summary now: known again at its next turn's end
+            // Mid-turn, it goes on from the summary: what it did before it is over (#2038).
+            if !s.doing.is_empty() {
+                (s.doing, s.doing_ms) = ("Thinking…".into(), at_ms);
+            }
+            s.heard_ms = at_ms;
         }
     }
 
@@ -125,6 +133,63 @@ impl Sessions {
             }
             _ => false,
         }
+    }
+
+    /// `set_doing` from its log's newest line, written at `at_ms`; "": nothing of this turn since your message or a
+    /// compaction, so it's thinking about that. Not while its live stream says what it does, which is ahead of the log.
+    pub fn read_doing(&mut self, session_id: &str, doing: &str, at_ms: u64) -> bool {
+        let Some(s) = self.0.get_mut(session_id).filter(|s| s.state == "working" && at_ms + 1500 >= s.since_ms) else {
+            // A line with no time of its own is taken as now.
+            let live = self.0.get(session_id).is_some_and(|s| s.doing_live);
+            return at_ms == 0 && !live && !doing.is_empty() && self.set_doing(session_id, doing, 0);
+        };
+        if s.line_ms != at_ms {
+            s.line_ms = at_ms;
+            // A machine's line by when it got here: its clock isn't this Mac's.
+            s.heard_ms = s.heard_ms.max(if s.origin.machine.is_empty() { at_ms } else { now_ms() });
+        }
+        if s.doing_live || doing.is_empty() && s.doing.is_empty() {
+            return false;
+        }
+        self.set_doing(session_id, if doing.is_empty() { "Thinking…" } else { doing }, at_ms)
+    }
+
+    /// What its live stream says it does now (None: more of the same). True when the label changed.
+    pub fn live_doing(&mut self, session_id: &str, doing: Option<&str>, now: u64) -> bool {
+        let Some(s) = self.0.get_mut(session_id).filter(|s| s.state == "working") else { return false };
+        s.heard_ms = now;
+        let Some(doing) = doing else { return false };
+        s.doing_live = true;
+        self.set_doing(session_id, doing, now)
+    }
+
+    /// Quiet since `at_ms` (0: it isn't). True when it changed.
+    pub fn set_quiet(&mut self, session_id: &str, at_ms: u64) -> bool {
+        match self.0.get_mut(session_id) {
+            Some(s) if s.quiet_ms != at_ms => {
+                s.quiet_ms = at_ms;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// What Cue can't hear it through now ("": it hears it), said once it's been so for UNHEARD_AFTER_MS. True when
+    /// what's said changed.
+    pub fn set_unheard(&mut self, session_id: &str, what: &str, now: u64) -> bool {
+        let Some(s) = self.0.get_mut(session_id) else { return false };
+        if what.is_empty() {
+            s.unheard_seen_ms = 0;
+        } else if s.unheard_seen_ms == 0 {
+            s.unheard_seen_ms = now;
+        }
+        let say = !what.is_empty() && now.saturating_sub(s.unheard_seen_ms) >= UNHEARD_AFTER_MS;
+        let (what, since) = if say { (what, s.unheard_seen_ms) } else { ("", 0) };
+        if s.unheard == what && s.unheard_ms == since {
+            return false;
+        }
+        (s.unheard, s.unheard_ms) = (what.to_string(), since);
+        true
     }
 
     /// Session `session_id` changed a file at `at_ms` (#1756); true when that's later than the last one known.

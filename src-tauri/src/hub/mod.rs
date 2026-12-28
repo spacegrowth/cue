@@ -56,6 +56,7 @@ pub(crate) use crate::desk::hub::stall::stuck::{PROMPT_MS, SILENT_MS};
 #[cfg(test)]
 pub(crate) use crate::desk::hub::away::away_holds::HELD_WORDS;
 pub(crate) use crate::desk::hub::landing::trees::tree_line;
+mod doing;
 mod events;
 mod guard;
 mod hand_off;
@@ -66,6 +67,7 @@ pub(crate) mod inbox;
 mod inbox_files;
 mod inbox_screen;
 pub(crate) mod hosted;
+mod hosted_compact;
 mod hosted_fork;
 mod hosted_start;
 mod hosted_again;

@@ -459,9 +459,18 @@ fn says_what_a_working_session_is_doing() {
     assert_eq!(activity(&t.0).map(|a| a.0).as_deref(), Some("Running: cd src-tauri && cargo test"));
     let t = write_transcript(&[tool("Edit", json!({"file_path":"/x/ui/app.js"}))]);
     assert_eq!(activity(&t.0).map(|a| a.0).as_deref(), Some("Editing app.js"));
-    // Its words aren't shown ("It works live" isn't what it's doing): just that it's writing.
-    let t = write_transcript(&[json!({"type":"assistant","message":{"content":[{"type":"text","text":"It works live."}]}})]);
-    assert_eq!(activity(&t.0).map(|a| a.0).as_deref(), Some("Writing…"));
+    // Its words aren't shown ("It works live" isn't what it's doing). Nor is it said to be writing: a line is logged
+    // once it's whole, so it has gone on to the next thing (#2038).
+    let said = |stop: Value| json!({"type":"assistant","message":{"stop_reason":stop,"content":[{"type":"text","text":"It works live."}]}});
+    let t = write_transcript(&[said(Value::Null)]);
+    assert_eq!(activity(&t.0).map(|a| a.0).as_deref(), Some("Thinking…"));
+    // The last of its reply: only its turn's end is to come. Unless a Stop hook sent it back to work.
+    let t = write_transcript(&[said(json!("end_turn"))]);
+    assert_eq!(activity(&t.0).map(|a| a.0).as_deref(), Some(super::REPLY_WRITTEN));
+    let t = write_transcript(&[said(json!("end_turn")), json!({"type":"user","isMeta":true,"message":{"content":"Stop hook feedback: run the tests"}})]);
+    assert_eq!(activity(&t.0).map(|a| a.0).as_deref(), Some("Thinking…"));
+    let t = write_transcript(&[tool("Write", json!({"file_path":"/x/notes.md"}))]);
+    assert_eq!(activity(&t.0).map(|a| a.0).as_deref(), Some("Writing notes.md"));
     // A step that finished: it's thinking about the next one, not still running the last.
     let t = write_transcript(&[tool("Bash", json!({"command":"cargo test"})), json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t","content":"ok"}]}})]);
     assert_eq!(activity(&t.0).map(|a| a.0).as_deref(), Some("Thinking…"));
@@ -469,7 +478,12 @@ fn says_what_a_working_session_is_doing() {
     assert_eq!(describe_tool(&json!({"name":"mcp__claude-in-chrome__navigate"})), "Using claude-in-chrome: navigate");
     // Just after a new prompt: nothing from the last turn.
     let t = write_transcript(&[tool("Bash", json!({"command":"old"})), json!({"type":"user","message":{"content":"next task"}})]);
-    assert_eq!(activity(&t.0), None);
+    assert_eq!(activity(&t.0).map(|a| a.0).as_deref(), Some(""));
+    // Nor from before a compaction, whose summary comes as a line of yours.
+    let t = write_transcript(&[tool("Bash", json!({"command":"old"})), json!({"type":"system","subtype":"compact_boundary"}), json!({"type":"user","isCompactSummary":true,"message":{"content":"This session is being continued"}})]);
+    assert_eq!(activity(&t.0).map(|a| a.0).as_deref(), Some(""));
+    let t = write_transcript(&[]);
+    assert_eq!(activity(&t.0), None, "nothing in it says nothing");
 }
 
 #[test]
@@ -514,7 +528,9 @@ fn says_what_a_codex_session_is_doing() {
     assert_eq!(activity_of("codex", &t.0).map(|a| a.0).as_deref(), Some("Thinking…"));
     // A new turn: nothing from the last one.
     let t = write_transcript(&[call("exec_command", json!({"cmd":"old"})), json!({"type":"event_msg","payload":{"type":"task_started"}})]);
-    assert_eq!(activity_of("codex", &t.0), None);
+    assert_eq!(activity_of("codex", &t.0).map(|a| a.0).as_deref(), Some(""));
+    let t = write_transcript(&[json!({"type":"response_item","payload":{"type":"message","role":"assistant","content":[]}}), json!({"type":"event_msg","payload":{"type":"task_complete"}})]);
+    assert_eq!(activity_of("codex", &t.0).map(|a| a.0).as_deref(), Some(super::REPLY_WRITTEN));
 }
 
 #[test]

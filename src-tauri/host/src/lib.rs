@@ -1,9 +1,10 @@
 //! cue-host: keeps Cue's hosted agents running whether or not Cue is, and keeps everything they say until Cue
-//! reads it (docs/dev/cue-agent-host.md). It knows nothing of Claude Code, Pi or Codex: it starts a command,
+//! reads it (docs/dev/cue-agent-host.md). It knows nothing of Claude Code, Pi or Codex (but for `partial`): it starts a command,
 //! writes lines to it, and keeps the lines it writes back, numbered. What they mean is Cue's.
 //!
 //! - `proto`: what Cue and the host say to each other.
 //! - `log`: a session's numbered records, on disk.
+//! - `partial`: the pieces Claude Code sends as it writes, thinned before they're kept.
 //! - `child`: a session's process.
 //! - `server`: the sessions, and the clients attached to them.
 //! - `daemon`: reaching the host, starting it if it isn't running.
@@ -12,6 +13,7 @@
 pub mod child;
 pub mod daemon;
 pub mod log;
+pub mod partial;
 pub mod proto;
 pub mod server;
 pub mod tail;

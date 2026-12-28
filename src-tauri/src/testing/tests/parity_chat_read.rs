@@ -205,7 +205,7 @@ fn the_activity_line_reads_a_pi_log() {
     log.entry(json!({ "type": "message", "message": { "role": "toolResult", "toolCallId": "c1", "toolName": "bash", "content": [{ "type": "text", "text": "ok" }], "isError": false } }));
     assert_eq!(doing().as_deref(), Some("Thinking…"), "a step finished");
     log.entry(yours("pi", "next task", false));
-    assert_eq!(doing(), None, "nothing from the last turn");
+    assert_eq!(doing().as_deref(), Some(""), "nothing from the last turn");
 }
 
 /// "Load earlier" reads the session's file: your messages and each turn's last reply.

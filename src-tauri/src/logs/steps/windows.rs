@@ -6,16 +6,15 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-/// Each Claude session's context window as its status line last said (by session id), and each model's
-/// as a session on it last said. Its transcript doesn't say, and the model's name doesn't always either
-/// (a 1M window without "[1m]"). Kept on disk: a status line only runs when its session does something,
+/// Each Claude session's context window as it last said itself (its status line, or a hosted one's stream), by
+/// session id. Never another session's, on the same model name or not (#2038): the same name runs with different
+/// windows. Its transcript doesn't say, and the model's name doesn't always either (a 1M window without "[1m]").
+/// Kept on disk: a status line only runs when its session does something,
 /// so after Cue restarts an idle session would otherwise read as on the 200k guess (196k → 98%).
 #[derive(Default, Serialize, serde::Deserialize)]
 pub(super) struct Windows {
     #[serde(default)]
     pub(super) sessions: HashMap<String, u64>,
-    #[serde(default)]
-    pub(super) models: HashMap<String, u64>,
 }
 static WINDOWS: Mutex<Option<Windows>> = Mutex::new(None);
 
@@ -38,21 +37,19 @@ fn with_windows<R>(f: impl FnOnce(&mut Windows) -> R) -> R {
     f(crate::locking::lock(&WINDOWS, "WINDOWS").get_or_insert_with(Windows::default))
 }
 
-/// What a status line said a session's window is (and its model's, `model` when it stands for it), kept on
-/// disk when it's news. The file is written with WINDOWS let go, newest first: an older copy never lands
+/// What a session said its window is (0: not known any more, it's on another model), kept on disk when it's news. The file is written with WINDOWS let go, newest first: an older copy never lands
 /// over a newer one.
-pub(super) fn remember_window(session_id: &str, window: u64, model: Option<&str>) {
+pub(super) fn remember_window(session_id: &str, window: u64) {
     static SAVED: Mutex<u64> = Mutex::new(0);
     static COPIES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let copy = with_windows(|w| {
-        // Old sessions' entries go now and then; the models' stay.
+        // Old sessions' entries go now and then.
         if w.sessions.len() > 2000 {
             w.sessions.clear();
         }
-        let new_session = w.sessions.insert(session_id.to_string(), window) != Some(window);
-        let new_model = model.filter(|m| !m.is_empty()).is_some_and(|m| w.models.insert(m.to_string(), window) != Some(window));
+        let news = if window == 0 { w.sessions.remove(session_id).is_some() } else { w.sessions.insert(session_id.to_string(), window) != Some(window) };
         let n = COPIES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-        (new_session || new_model).then(|| serde_json::to_vec(&*w).ok().map(|b| (n, b))).flatten()
+        news.then(|| serde_json::to_vec(&*w).ok().map(|b| (n, b))).flatten()
     });
     let Some((n, bytes)) = copy.filter(|_| !cfg!(test)) else { return };
     // Only the file's own writers wait here (nothing reading a session does).
@@ -65,12 +62,12 @@ pub(super) fn remember_window(session_id: &str, window: u64, model: Option<&str>
     }
 }
 
-/// A session's window: what its status line said, else what one on the same model said.
-pub(super) fn known_window(path: &str, model: &str) -> Option<u64> {
+/// A session's window as it said it itself.
+pub(super) fn known_window(path: &str) -> Option<u64> {
     let sid = std::path::Path::new(path).file_stem()?.to_str()?;
     // Only what's loaded (`load_windows`): this runs under a feed's lock, where no file is read.
     let windows = crate::locking::lock(&WINDOWS, "WINDOWS");
-    windows.as_ref().and_then(|w| w.sessions.get(sid).or_else(|| w.models.get(model)).copied())
+    windows.as_ref().and_then(|w| w.sessions.get(sid).copied())
 }
 
 /// What a waiting card's insights need from a session's log.
@@ -78,8 +75,8 @@ pub(super) fn known_window(path: &str, model: &str) -> Option<u64> {
 pub struct InsightState {
     /// When its cached context runs out (0 when its log doesn't say it caches).
     pub until_ms: u64,
-    /// Its context now, the context it started with, and its model's window (0 when its status line
-    /// hasn't said; insights.js takes 200k then).
+    /// Its context now, the context it started with, and its window (0 when it hasn't
+    /// said: no share is shown then).
     pub tokens: u64,
     pub start: u64,
     pub window: u64,

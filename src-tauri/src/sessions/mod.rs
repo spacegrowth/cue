@@ -166,6 +166,31 @@ pub struct Session {
     pub doing: String,
     #[serde(default)]
     pub doing_ms: u64,
+    /// `doing` comes from its live stream this turn (hub/doing.rs), which is ahead of its log: the log's isn't taken.
+    #[serde(skip)]
+    pub doing_live: bool,
+    /// What it was doing as it asked you something mid-turn.
+    #[serde(skip)]
+    pub asked_on: String,
+    /// When Cue last heard anything of its work (a line of its log, a piece of its live stream).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub heard_ms: u64,
+    /// The time of its log's newest line as last read, for a log copied from a machine (`heard_ms` by this Mac's clock).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub line_ms: u64,
+    /// It's thinking or writing and nothing has come from it since then, for QUIET_AFTER_MS or more (hub/doing.rs); 0:
+    /// it isn't quiet.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub quiet_ms: u64,
+    /// What Cue can't hear it through just now: "connection" (to its machine) or "log" (its log's copy stopped), and
+    /// since when. "" and 0: Cue hears it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub unheard: String,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub unheard_ms: u64,
+    /// Since when it's been so, before it's said (a connection made again at once isn't worth a word).
+    #[serde(skip)]
+    pub unheard_seen_ms: u64,
     /// When it last changed a file (an Edit or Write in its transcript, #1756): an edit is over in under the second
     /// between two reads of `doing`, so "Editing …" is rarely seen there. Kept across turns.
     #[serde(default)]
@@ -320,6 +345,7 @@ impl Parked {
         s.retry = None;
         s.doing.clear();
         s.doing_ms = 0;
+        s.nothing_heard();
         s.gist.clear();
         s.spinner.clear();
         s.compacting_ms = 0;
@@ -371,6 +397,13 @@ impl Session {
         self.running.clear();
     }
 
+    /// What was heard of its last turn, and through what, is over.
+    fn nothing_heard(&mut self) {
+        self.doing_live = false;
+        (self.heard_ms, self.quiet_ms, self.unheard_ms, self.unheard_seen_ms) = (0, 0, 0, 0);
+        self.unheard.clear();
+    }
+
     /// It entered `state` at `now`: a new state drops what only held for the old one.
     fn enter_state(&mut self, state: &str, now: u64) {
         self.cut_by_restart = false;
@@ -386,8 +419,18 @@ impl Session {
             self.task_failed_line.clear();
         }
         if self.state != state {
+            // Asking you mid-turn, then answered: the step it asked about is what it goes on with (#2038).
+            let asked_on = std::mem::take(&mut self.asked_on);
+            let goes_on = (self.state == "deciding" && state == "working" && !asked_on.is_empty()).then_some(asked_on);
+            if state == "deciding" {
+                self.asked_on = std::mem::take(&mut self.doing);
+            }
             self.state = state.to_string();
             self.doing.clear();
+            if let Some(doing) = goes_on {
+                (self.doing, self.doing_ms) = (doing, now);
+            }
+            self.nothing_heard();
             self.gist.clear();
             self.spinner.clear();
             self.retry = None;

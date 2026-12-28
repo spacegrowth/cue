@@ -185,6 +185,22 @@ fn a_childs_lines_come_numbered_then_its_exit_and_read_back_from_any_point() {
     assert_eq!((info.running, info.code, info.first_seq, info.last_seq, info.meta["agent"].as_str()), (false, Some(3), 1, rs.len() as u64, Some("test")));
 }
 
+/// Claude Code's pieces of a block are thinned before they're numbered and kept (partial.rs); whole lines all stay.
+#[test]
+fn the_pieces_of_what_an_agent_writes_are_thinned_and_its_lines_arent() {
+    let h = home("pieces");
+    serve(&h, Duration::from_secs(600));
+    let mut c = Client::new(&h);
+    let start_line = r#"{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"text"}}}"#;
+    let piece = r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"a"}}}"#;
+    let script = format!("echo '{start_line}'; for i in 1 2 3 4 5 6 7 8 9; do echo '{piece}'; done; echo '{{\"type\":\"assistant\"}}'");
+    start(&mut c, "s1", &script).unwrap();
+    c.ask(json!({ "op": "attach", "session": "s1", "after": 0 })).unwrap();
+    let rs = c.records_until("s1", exited);
+    assert_eq!(outs(&rs), [start_line, r#"{"type":"assistant"}"#]);
+    assert_eq!(rs.iter().map(|r| r.seq).collect::<Vec<_>>(), (1..=rs.len() as u64).collect::<Vec<_>>(), "numbered with no holes");
+}
+
 #[test]
 fn a_running_session_isnt_started_twice_and_one_that_ended_starts_again_numbering_on() {
     let h = home("twice");

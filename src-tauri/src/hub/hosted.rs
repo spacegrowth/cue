@@ -94,6 +94,11 @@ impl Hub {
         crate::desk::lead_skills::mark(&origin.session_id, desk_skills.is_some());
         crate::desk::lead_skills::mark(&started.session_id, desk_skills.is_some());
         let transcript_path = started_transcript(origin, started.transcript);
+        if agent == Agent::Claude {
+            let (sid, log) = (started.session_id.clone(), transcript_path.clone());
+            // Later: a file is written for it, and a send may be holding its session's typing gate.
+            self.later(0, move |_| super::doing::window_at_launch(&sid, &spec, &log));
+        }
         // A hosted Codex renamed while it rested gets the name now its conversation is open (renames.rs).
         if agent == Agent::Codex {
             let sid = started.session_id.clone();
@@ -442,6 +447,10 @@ impl Hub {
     /// One thing a hosted session said, handled. `o`: its origin as it was started (the store's is used once
     /// there is one: it has the process it runs as).
     pub(crate) fn on_hosted(&self, o: &Origin, base: f64, e: HostedEvent) {
+        // Many a second while it writes, and nothing but its label's.
+        if let HostedEvent::Live(live) = &e {
+            return self.hosted_live(&o.session_id, live);
+        }
         let origin = self.hosted_origin(&o.session_id).unwrap_or_else(|| o.clone());
         if self.renaming_turn(&origin.session_id, &e) {
             return;
@@ -471,6 +480,8 @@ impl Hub {
             // Its own lines only: a teammate's (`agent`) and its tasks' news come while its turn has ended too.
             e @ (HostedEvent::Said { agent: None, .. } | HostedEvent::ToolCall { agent: None, .. } | HostedEvent::ToolResult { agent: None, .. }) => self.hosted_own_step(origin, &e),
             HostedEvent::Said { .. } | HostedEvent::ToolCall { .. } | HostedEvent::ToolResult { .. } | HostedEvent::Task { .. } => {}
+            HostedEvent::Live(_) => {}
+            HostedEvent::Window { tokens } => crate::logs::steps::set_window(&origin.session_id, tokens),
             HostedEvent::Rates(rl) => self.set_rates(&rl),
             e @ (HostedEvent::Compacting { .. } | HostedEvent::CompactFailed | HostedEvent::CompactStopped) => self.hosted_compacted(&origin.session_id, &e),
             HostedEvent::CommandRan { text } => self.hosted_command_ran(&origin.session_id, &text),
@@ -580,32 +591,6 @@ impl Hub {
         self.desk_turn_ended(&origin.session_id, &all, &turn);
     }
 
-    /// It started compacting, or finished, or couldn't (CompactFailed: the Desk then hands it off, cache_tick.rs).
-    /// Stopped (CompactStopped): its compacting is over, and nothing was compacted (no hand-off either).
-    fn hosted_compacted(&self, sid: &str, e: &HostedEvent) {
-        let (done, failed, stopped) = match e {
-            HostedEvent::Compacting { done } => (*done, false, false),
-            HostedEvent::CompactStopped => (true, false, true),
-            _ => (true, true, false),
-        };
-        if stopped {
-            // The stop ended the compaction, no turn of its own: the next turn to end isn't the stopped one.
-            self.write(|st| st.hosted_stopped.remove(sid));
-        }
-        if failed {
-            self.write(|st| st.desk.run.compact_failed.insert(sid.to_string(), now_ms()));
-        } else if done && !stopped {
-            self.write(|st| st.desk.run.compact_failed.remove(sid));
-        }
-        // A hosted Codex's compaction: `codex_compaction` follows the one Cue asked for (codex_commands.rs).
-        self.codex_compaction(sid, e);
-        if self.hosted_compacting(sid, done, !stopped) && !failed && !stopped {
-            // A Desk's lead compacted between turns: its Desk's summary goes now, while nobody waits (#1362).
-            let sid = sid.to_string();
-            self.later(0, move |h| h.desk_lead_compacted(&sid));
-        }
-    }
-
     /// It ran one of its own commands between turns (`/compact`, #1389): a "/compact" you sent is taken, and that's
     /// all. No turn started or ended, so no reply: the one read at its end was the reply from before the compaction.
     fn hosted_command_ran(&self, sid: &str, text: &str) {
@@ -628,32 +613,6 @@ impl Hub {
 
     /// Claude's guess at what you'd type next. Only for a session back at its prompt: a turn already under way has
     /// moved past it.
-    /// Compacting: not waiting on you meanwhile, and what you send is kept for when it's done. Done: noted, and
-    /// a message kept for it goes now (unless a turn has started). True when it was compacting and is done now.
-    /// `compacted`: false when it was stopped before its summary: its compacting is over, its context as it was.
-    fn hosted_compacting(&self, sid: &str, done: bool, compacted: bool) -> bool {
-        if !done {
-            self.on_compacting(sid);
-            return false;
-        }
-        let ended = self.write(|st| {
-            if st.sessions.compacting_since(sid) == 0 {
-                return None;
-            }
-            if compacted {
-                st.sessions.set_compacted(sid, now_ms());
-            } else {
-                st.sessions.set_compacting(sid, 0);
-            }
-            Some(st.sessions.held(sid).is_some() && st.sessions.state(sid).as_deref() != Some("working"))
-        });
-        self.changed();
-        if ended == Some(true) {
-            self.send_held_soon(sid, 0);
-        }
-        ended.is_some()
-    }
-
     fn hosted_suggested(&self, origin: &Origin, text: &str) {
         if self.write(|st| st.sessions.set_suggestion(&origin.session_id, text)) {
             self.changed();

@@ -123,8 +123,9 @@ pub enum Program {
 }
 
 /// The flags every hosted Claude runs with: JSON lines in and out, Cue answering every permission and
-/// question (`stdio`: on those same lines), your messages echoed back as Claude takes them.
-const HEADLESS: [&str; 11] = [
+/// question (`stdio`: on those same lines), your messages echoed back as Claude takes them, and each block it writes
+/// said as it begins (live_blocks.rs), not only once it's whole.
+const HEADLESS: [&str; 12] = [
     "-p",
     "--input-format",
     "stream-json",
@@ -132,6 +133,7 @@ const HEADLESS: [&str; 11] = [
     "stream-json",
     "--verbose",
     "--replay-user-messages",
+    "--include-partial-messages",
     "--permission-prompts",
     "host",
     "--permission-prompt-tool",

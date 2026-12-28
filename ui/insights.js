@@ -8,13 +8,13 @@
 // SHORTCUT: fixed thresholds below, the same for everyone. Upgrade path: each person's own baseline
 // from their turns history (the turns table), tuned by what they act on and dismiss.
 
-// When to offer a fresh session: its context has used this share of its model's window (the window as its
-// status line said it; a log that doesn't say is taken as 200k) and grown this many times from its start, and
+// When to offer a fresh session: its context has used this share of its model's window (the window as it
+// said it itself; not offered until it has) and grown this many times from its start, and
 // it's at a break (handoffPick: its work landed, nothing edited since) or well into the window (`late`).
 // Its cache doesn't lower the bar: a hand-off into a cold session pays the same cold write as any reply, so
 // being away is no reason. The case for a fresh session is quality on a filling window, not what each reply
 // re-reads: all models get less reliable as their input grows.
-const HANDOFF = { share: 0.6, late: 0.8, growth: 3, window: 200000 };
+const HANDOFF = { share: 0.6, late: 0.8, growth: 3 };
 const HANDOFF_CONTEXT = 150000;   // the least context at which a cold resume is worth a look first (insColdResume)
 const CACHE_WARN_MS = 10 * 60000;   // the countdown shows in an hour's cache's last 10 minutes; a 5-minute one has
                                     // none (it runs out while you read; the Mac's heads-up goes by the same: hub cache_tick)
@@ -173,7 +173,8 @@ function handoffDue(sid, s) {
   if (!insNudge("handoff")) return null;
   const f = stepFeeds.get(sid), m = f?.meta;
   if (!m || insStale(s, sid)) return null;
-  const window = m.window || HANDOFF.window, share = (m.context || 0) / window;
+  if (!m.window) return null;   // its window isn't known yet: no share of a guessed one (#2038)
+  const window = m.window, share = (m.context || 0) / window;
   if (share < HANDOFF.share || insLaterOf(sid) > m.context) return null;
   // Grown from what the session started at (its first reply, read from the top of its log), not from the
   // first turns read here: a long session's log is only read from near its end, often just a few turns.
@@ -258,7 +259,7 @@ function handoffPlan(sid, s, f) {
   };
   const compact = (cost, tag) => canCompact(sid) ? row(`Compact <span class="mono">/compact</span>`, `Keeps this session, sums up its chat in place${cost}`, `data-act="ins-compact"`, "Compact", tag) : "";
   const meter = (share, left, right) => `<div class="ins-meter"><i style="width:${Math.min(100, Math.round(share * 100))}%"></i></div><div class="ins-axis"><span>${left}</span><span>${right}</span></div>`;
-  const m = stepFeeds.get(sid)?.meta, share = m?.context ? m.context / (m.window || HANDOFF.window) : 0;
+  const m = stepFeeds.get(sid)?.meta, share = m?.context && m.window ? m.context / m.window : 0;
   let head, ways;
   if (f.kind === "note") {
     const c = cacheOf(sid), left = c ? c.until_ms - now() : 0;
@@ -429,8 +430,8 @@ function handoffLine(sid) {
   if (s && pending && !pending.next) return `<div class="ins-line">${BULB}<span><b>Continuing in a fresh session</b>${s.state === "working" ? ": writing its note." : "."}</span></div>`;
   if (s && pending?.next) return `<div class="ins-line">${BULB}<span><b>Continued in ${esc(nameOf(pending.next, sessionOf(pending.next)?.project) || "a new session")}.</b> Close this one when you're done with it.</span></div>`;
   // A card can't see whether it's at a break: it says so only late in the window.
-  const ctx = m?.context || c?.tokens || 0, start = m?.start_context || c?.start || 0, win = m?.window || c?.window || HANDOFF.window;
-  if (!s || insSnoozed() || s.state === "working" || insStale(s, sid) || ctx / win < HANDOFF.late || !start || ctx / start < HANDOFF.growth || insLaterOf(sid) > ctx) return "";
+  const ctx = m?.context || c?.tokens || 0, start = m?.start_context || c?.start || 0, win = m?.window || c?.window || 0;
+  if (!s || !win || insSnoozed() || s.state === "working" || insStale(s, sid) || ctx / win < HANDOFF.late || !start || ctx / start < HANDOFF.growth || insLaterOf(sid) > ctx) return "";
   return `<div class="ins-line">${BULB}<span><b>${Math.round((ctx / win) * 100)}% of its window,</b> ${Math.round(ctx / start)}× its start. Open it for a fresh session.</span></div>`;
 }
 /** insight_state for any number of sessions: asked 50 at a time, the most the Mac answers in one ask

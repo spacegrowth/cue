@@ -65,8 +65,8 @@ pub fn apply(hub: &Hub, msg: ClientMsg, peer: Option<i32>) -> Outcome {
             }
             event_arm(hub, origin, &event, message, turn, &driven_by, prompt_id, voice)
         }
-        ClientMsg::Usage { rate_limits, session_id, cost, window, machine } => {
-            usage(hub, &rate_limits, &session_id, cost, window, &machine);
+        ClientMsg::Usage { rate_limits, session_id, cost, window, machine: _ } => {
+            usage(hub, &rate_limits, &session_id, cost, window);
             Outcome::Quiet
         }
         ClientMsg::List => Outcome::Say(hub.state()),
@@ -100,9 +100,9 @@ fn go_to(hub: &Hub, id: &str) -> Result<String, String> {
 }
 
 /// The status line's report: the session's context window, the plan's limits, the session's cost.
-fn usage(hub: &Hub, rate_limits: &Value, session_id: &str, cost: Option<f64>, window: Option<u64>, machine: &str) {
-    if let (false, Some(size)) = (session_id.is_empty(), window) {
-        crate::logs::steps::set_window(session_id, size, machine.is_empty());
+fn usage(hub: &Hub, rate_limits: &Value, session_id: &str, cost: Option<f64>, window: Option<u64>) {
+    if let (false, Some(size)) = (session_id.is_empty(), window.filter(|w| *w > 0)) {
+        crate::logs::steps::set_window(session_id, size);
     }
     // The plan's limits first: whether there are any decides if the session's cost is shown.
     if rate_limits.is_object() {

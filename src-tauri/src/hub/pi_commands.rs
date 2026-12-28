@@ -196,6 +196,7 @@ impl Hub {
     pub(super) fn hosted_own_step(&self, origin: Origin, e: &crate::hosted::HostedEvent) {
         self.hosted_at_work(origin.clone());
         self.pi_doing(&origin, e);
+        self.hosted_step_label(&origin, e);
     }
 
     /// What a hosted Pi on another machine is doing (#1714: its extension can't say it, with no Cue socket there), from

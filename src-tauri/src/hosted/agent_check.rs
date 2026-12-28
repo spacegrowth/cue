@@ -15,7 +15,7 @@ use std::sync::{Mutex, OnceLock};
 /// `pi_arguments`). Codex is started as `codex app-server`: that it has the command is what's asked.
 fn needs(agent: Agent) -> &'static [&'static str] {
     match agent {
-        Agent::Claude => &["--input-format", "--output-format", "--verbose", "--replay-user-messages", "--permission-prompts", "--permission-prompt-tool", "--session-id", "--resume"],
+        Agent::Claude => &["--input-format", "--output-format", "--verbose", "--replay-user-messages", "--include-partial-messages", "--permission-prompts", "--permission-prompt-tool", "--session-id", "--resume"],
         Agent::Pi => &["--mode", "--session-id"],
         Agent::Codex => &[],
     }
@@ -89,7 +89,7 @@ mod tests {
         format!("{version}\n---\n{help}\n")
     }
 
-    const CLAUDE_HELP: &str = "  --input-format <format>\n  --output-format <format>\n  --verbose\n  --replay-user-messages\n  --permission-prompts <mode>\n  --permission-prompt-tool <tool>\n  --session-id <uuid>\n  -r, --resume [value]\n";
+    const CLAUDE_HELP: &str = "  --input-format <format>\n  --output-format <format>\n  --verbose\n  --include-partial-messages\n  --replay-user-messages\n  --permission-prompts <mode>\n  --permission-prompt-tool <tool>\n  --session-id <uuid>\n  -r, --resume [value]\n";
 
     #[test]
     fn an_agent_with_every_option_cue_starts_it_with_passes_whatever_its_version() {

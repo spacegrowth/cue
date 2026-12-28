@@ -29,6 +29,7 @@ mod host_key;
 mod host_link;
 mod hosts;
 mod launch;
+mod live_blocks;
 mod machine_host;
 mod older_builds;
 mod on_machines;
@@ -104,7 +105,8 @@ pub use launch::{Agent, Program, Spec, Start};
 pub(crate) use launch::for_host;
 pub use hosts::Hosts;
 pub use running::{end_leftovers, Hosted, Reattached, Report, Running, Started};
-pub use tails::{tail_running, tail_start, tail_stop};
+pub use live_blocks::window_named;
+pub use tails::{link_down, tail_running, tail_start, tail_stop};
 pub use session::Session;
 pub use wire::cancel_queued;
 
@@ -237,6 +239,10 @@ pub enum HostedEvent {
     ExternalInput { text: String },
     /// A message of yours it turned down, and why (Pi with no key for its model, say): it won't read it.
     NotTaken { text: String, why: String },
+    /// What it's writing just now, as it begins it: its words and tool calls come only once they're whole.
+    Live(Live),
+    /// Its context window in tokens, as Claude itself said it (0: it's on another model now, and hasn't said yet).
+    Window { tokens: u64 },
     /// Its words. `agent`: the tool call that started the agent saying them; None for the session itself.
     Said { text: String, agent: Option<String> },
     /// A tool it called (`id` pairs it with its result).
@@ -275,6 +281,20 @@ pub enum HostedEvent {
     /// Claude is gone. `during_turn`: it was in the middle of one. `last_words`: the end of what it said on
     /// its error output, for saying why.
     Exited { code: Option<i32>, during_turn: bool, last_words: String },
+}
+
+/// What a session is writing just now, from its live stream.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Live {
+    Thinking,
+    /// Words of its reply.
+    Reply,
+    /// A tool call: which tool, and the file it names once it has ("" until then).
+    Tool { name: String, file: String },
+    /// More of the same.
+    More,
+    /// Its reply is whole; its turn's end comes next.
+    Done,
 }
 
 /// A picture sent with a message, for an agent that takes pictures in its messages (Pi, Codex): its type and its bytes in

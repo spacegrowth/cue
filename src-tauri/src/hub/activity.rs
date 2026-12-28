@@ -12,6 +12,8 @@ const HELPERS_SETTLE_SECS: u64 = 15;
 /// No new output for this long while running a command, or while only thinking: stuck.
 const STUCK_RUNNING_MS: u64 = 10 * 60_000;
 const STUCK_THINKING_MS: u64 = 5 * 60_000;
+/// Its whole reply is written and its turn's end hasn't come for this long: its Stop hooks hang, or the end was missed.
+const STUCK_CLOSING_MS: u64 = 90_000;
 /// A background command silent this long, its session at its prompt as long, no longer counts as running (#1732).
 pub(crate) const SCRIPT_QUIET_MS: u64 = 24 * 3600 * 1000;
 /// A turn you stopped mid-way, as its card says it.
@@ -46,6 +48,8 @@ struct Quiet {
     since: u64,
     doing: String,
     was: u64,
+    /// When Cue last heard anything of it: its live stream goes on while its log waits for a whole block.
+    heard: u64,
     name: String,
 }
 
@@ -67,6 +71,7 @@ impl Hub {
         self.watch_compacting(now);
         self.read_spinners(now);
         self.put_reads(reads, now);
+        self.note_silence(now);
         self.read_about();
     }
 
@@ -177,21 +182,22 @@ impl Hub {
     /// conversation file (#1678, #1683): it writes each message and tool result as it ends, as Claude Code does.
     pub(crate) fn catch_stuck(&self, now: u64) {
         let working: Vec<Quiet> = self.read(|st| {
-            st.sessions.all().into_iter().filter(|s| s.state == "working" && !s.origin.transcript_path.is_empty())
-                .map(|s| Quiet { sid: s.origin.session_id, machine: s.origin.machine, path: s.origin.transcript_path, since: s.since_ms, doing: s.doing, was: s.stuck_ms, name: if s.name.is_empty() { crate::model::folder_of(&s.origin.cwd) } else { s.name } })
+            // One Cue can't hear just now isn't silent: its line says that instead (doing.rs).
+            st.sessions.all().into_iter().filter(|s| s.state == "working" && !s.origin.transcript_path.is_empty() && s.unheard.is_empty())
+                .map(|s| Quiet { heard: s.heard_ms, sid: s.origin.session_id, machine: s.origin.machine, path: s.origin.transcript_path, since: s.since_ms, doing: s.doing, was: s.stuck_ms, name: if s.name.is_empty() { crate::model::folder_of(&s.origin.cwd) } else { s.name } })
                 .collect()
         });
         // When each log was last written: looked at with the store let go (a stat can be slow).
         for q in working {
             let Some(written) = written_ms(&q.path) else { continue };
-            self.quiet_since(&q, written.max(q.since), now);
+            self.quiet_since(&q, written.max(q.since).max(q.heard), now);
         }
     }
 
     /// A working session whose log was last written `at`: stuck once it's been quiet too long (said once per
     /// quiet spell), and no longer once it writes again.
     fn quiet_since(&self, q: &Quiet, at: u64, now: u64) {
-        let limit = if q.doing.starts_with("Delegating") { u64::MAX } else if q.doing.starts_with("Running") || q.doing.starts_with("Using") { STUCK_RUNNING_MS } else { STUCK_THINKING_MS };
+        let limit = if q.doing == transcript::REPLY_WRITTEN { STUCK_CLOSING_MS } else if q.doing.starts_with("Delegating") { u64::MAX } else if q.doing.starts_with("Running") || q.doing.starts_with("Using") { STUCK_RUNNING_MS } else { STUCK_THINKING_MS };
         // Only time its machine was awake is silence (slept.rs, #1984): what's shown as when it went quiet leaves out its sleep.
         let quiet = crate::slept::awake_ms(&q.machine, at, now);
         let stuck = quiet >= limit;
@@ -363,6 +369,7 @@ impl Hub {
             })
             .map(|(sid, _, _, _)| sid)
             .collect();
+        let mut labels: Vec<&(String, (String, u64))> = vec![];
         let changed = self.write(|st| {
             for sid in &taken {
                 st.sessions.set_queued(sid, None);
@@ -370,8 +377,12 @@ impl Hub {
             let any = reads.agents.iter().fold(!taken.is_empty(), |any, (sid, n)| st.sessions.set_agents(sid, *n) || any);
             let any = reads.gist.iter().fold(any, |any, (sid, g)| st.sessions.set_gist(sid, g) || any);
             let any = reads.edited.iter().fold(any, |any, (sid, at)| st.sessions.set_edited(sid, *at) || any);
-            reads.doing.iter().fold(any, |any, (sid, (a, at))| st.sessions.set_doing(sid, a, *at) || any)
+            labels.extend(reads.doing.iter().filter(|(sid, (a, at))| st.sessions.read_doing(sid, a, *at)));
+            any || !labels.is_empty()
         });
+        for (sid, (doing, at)) in labels {
+            super::doing::log_label(sid, "log", if doing.is_empty() { "Thinking…" } else { doing }, *at, now);
+        }
         if changed {
             self.changed();
         }

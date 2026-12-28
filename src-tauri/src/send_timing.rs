@@ -520,23 +520,28 @@ pub(crate) fn stamp(ms: u64) -> String {
 }
 
 #[cfg_attr(test, allow(dead_code))] // tests write nothing (see `write`)
-fn path() -> std::path::PathBuf {
+fn path(file: &str) -> std::path::PathBuf {
     match std::env::var_os("CUE_HOME") {
-        Some(_) => crate::server::cue_dir().join("sends.log"),
-        None => std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default()).join("Library/Logs/Cue/sends.log"),
+        Some(_) => crate::server::cue_dir().join(file),
+        None => std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default()).join("Library/Logs/Cue").join(file),
     }
 }
 
 /// Add `line` to sends.log, keeping it under CAP (plus the one before). By the way's asks go here too (btw.rs).
 pub(crate) fn write(line: &str) {
+    write_in("sends.log", line);
+}
+
+/// Add `line` to log `file` beside sends.log, kept to the same size.
+pub(crate) fn write_in(file: &str, line: &str) {
     #[cfg(test)]
     {
-        let _ = line;
+        let _ = (file, line);
     }
     #[cfg(not(test))]
     {
         use std::io::Write;
-        let p = path();
+        let p = path(file);
         if let Some(dir) = p.parent() {
             let _ = std::fs::create_dir_all(dir);
         }

@@ -61,10 +61,10 @@ impl Feed {
         if !model.is_empty() && !model.starts_with('<') {
             m.model = model.to_string();
         }
-        // The transcript doesn't say the window. Claude Code's status line does (for this
-        // session, or another on its model); until then 1M once the model's name says so or
+        // The transcript doesn't say the window. The session's own status line or stream
+        // does; until then 1M once the model's name says so or
         // it's past 200k, else unknown (0): the chat shows the tokens, not a guessed share.
-        m.window = match known_window(&self.path, &m.model) {
+        m.window = match known_window(&self.path) {
             Some(w) => w,
             None if m.model.contains("[1m]") || m.context > 200_000 || m.window == 1_000_000 => 1_000_000,
             None => 0,

@@ -417,6 +417,8 @@ impl Codex {
                 self.compacting = true;
                 vec![HostedEvent::Compacting { done: false }]
             }
+            Some("reasoning") => vec![HostedEvent::Live(super::Live::Thinking)],
+            Some("agentMessage") => vec![HostedEvent::Live(super::Live::Reply)],
             Some("commandExecution") => vec![HostedEvent::ToolCall { id, name: "Bash".into(), input: json!({ "command": shell_command(item) }), agent: None }],
             Some("fileChange") => {
                 let changes = item.get("changes").cloned().unwrap_or(Value::Null);

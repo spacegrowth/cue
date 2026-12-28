@@ -282,19 +282,14 @@ pub fn handoff_note(path: &str) -> Option<(String, u64)> {
     })
 }
 
-/// What Claude Code's status line says a session's window is. A feed that has it open takes it at
-/// once (and counts a new version, so the window redraws its context). `for_model`: it also stands for
-/// its model's window until a session says otherwise: this Mac's sessions, not a machine's (one there
-/// may run the same model with another window, through another provider).
-pub fn set_window(session_id: &str, window: u64, for_model: bool) {
-    if window == 0 {
-        return;
-    }
+/// What a session itself says its window is (Claude Code's status line, a hosted one's stream): that session's alone.
+/// 0: not known any more. A feed that has it open takes it at once (and counts a new version, so the window redraws
+/// its context).
+pub fn set_window(session_id: &str, window: u64) {
     // This session's feeds only (a log is named after its session): a feed being read elsewhere holds no one else
     // up. None is held while the window is kept on disk.
     let feeds: Vec<_> = all(|p| std::path::Path::new(p).file_stem().and_then(|s| s.to_str()) == Some(session_id)).into_iter().filter(|f| crate::locking::lock(f, "a session's feed").kind == Kind::Claude).collect();
-    let model = feeds.first().map(|f| crate::locking::lock(f, "a session's feed").meta.model.clone()).unwrap_or_default();
-    remember_window(session_id, window, for_model.then_some(model.as_str()));
+    remember_window(session_id, window);
     for f in feeds {
         let mut f = crate::locking::lock(&f, "a session's feed");
         if f.meta.window != window {

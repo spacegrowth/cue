@@ -91,28 +91,30 @@ fn the_window_claude_code_reports_sets_the_context_share() {
     let p = path.to_str().unwrap();
     assert_eq!(context_pct(p), None, "without word from Claude Code: no share (a 200k guess is 5x off on a 1M window)");
     let before = steps(p, 0)["version"].as_u64().unwrap();
-    set_window(&sid, 1_000_000, true);
+    set_window(&sid, 1_000_000);
     assert_eq!(context_pct(p), Some(17), "Claude Code's own window, as its status line shows");
     let after = steps(p, before);
     assert!(after["version"].as_u64().unwrap() > before && after["meta"]["window"] == 1_000_000, "the window redraws: {after}");
-    // Another session on that model, before its own status line has run: the model's window, not the guess.
-    let other = dir.join("win-other.jsonl");
-    std::fs::write(&other, std::fs::read_to_string(&path).unwrap().replace("claude-test-model-v", "claude-test-model-w")).unwrap();
-    let path2 = dir.join(format!("{sid}-2.jsonl"));
-    std::fs::write(&path2, std::fs::read_to_string(&path).unwrap().replace("claude-test-model-v", "claude-test-model-w")).unwrap();
-    assert_eq!(context_pct(path2.to_str().unwrap()), None, "a model nobody has reported yet: no share");
-    set_window(&format!("{sid}-2"), 1_000_000, true);
-    assert_eq!(context_pct(other.to_str().unwrap()), Some(17), "the window another session on its model reported");
-    // A session on another machine runs that model with 200k (another provider): that's its own window
-    // alone, and this Mac's sessions on the model keep the 1M theirs reported.
-    let remote = dir.join(format!("{sid}-3.jsonl"));
-    std::fs::write(&remote, std::fs::read_to_string(&path2).unwrap()).unwrap();
-    assert_eq!(context_pct(remote.to_str().unwrap()), Some(17), "before it says: the model's window, as before");
-    set_window(&format!("{sid}-3"), 200_000, false);
-    assert_eq!(context_pct(remote.to_str().unwrap()), Some(87), "its own window, once its status line says");
-    let mac = dir.join(format!("{sid}-4.jsonl"));
-    std::fs::write(&mac, std::fs::read_to_string(&path2).unwrap()).unwrap();
-    assert_eq!(context_pct(mac.to_str().unwrap()), Some(17), "this Mac's sessions on the model: still 1M");
+    // Another session on that model that hasn't said its own: no share. This test used to expect the first one's 17%
+    // here; the rule changed (#2038): the same model name runs with 200k and 1M windows, so one session's window says
+    // nothing of another's, and the chat shows the tokens until it has said.
+    let twin = |n: u32| {
+        let p = dir.join(format!("{sid}-{n}.jsonl"));
+        std::fs::copy(&path, &p).unwrap();
+        p.to_str().unwrap().to_string()
+    };
+    let other = twin(2);
+    assert_eq!(context_pct(&other), None, "never another session's window");
+    set_window(&format!("{sid}-2"), 200_000);
+    assert_eq!(context_pct(&other), Some(87), "its own, once it says");
+    assert_eq!(context_pct(p), Some(17), "and the first keeps its own");
+    // Whichever spoke last, a third that hasn't is still not known.
+    assert_eq!(context_pct(&twin(3)), None);
+    set_window(&sid, 1_000_000);
+    assert_eq!(context_pct(&twin(4)), None);
+    // On another model now, and it hasn't said that one's window: not known again.
+    set_window(&format!("{sid}-2"), 0);
+    assert_eq!(context_pct(&other), None);
     std::fs::remove_dir_all(&dir).ok();
 }
 

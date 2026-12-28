@@ -45,6 +45,12 @@ pub(super) fn known(name: &str, link: &Arc<HostLink>) {
     crate::locking::lock(links(), "machine tails: links").insert(name.to_string(), Arc::downgrade(link));
 }
 
+/// Whether Cue's connection to machine `name`'s host is down just now; None when it has none to it.
+pub fn link_down(name: &str) -> Option<bool> {
+    let link = crate::locking::lock(links(), "machine tails: links").get(name).and_then(Weak::upgrade)?;
+    Some(!link.connected())
+}
+
 /// `remote` on machine `machine` copied into `local` over the machine's cue-host connection, from where `local` ends
 /// (`local` emptied first unless `keep`). Cue's name for the copy; None when there's no connection to that machine's
 /// host (the caller copies another way). Never waits on the machine: the request goes on a thread of its own (callers

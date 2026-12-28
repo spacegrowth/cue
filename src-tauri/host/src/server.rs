@@ -302,8 +302,14 @@ impl Host {
         let after = st.next_seq - 1;
         drop(st);
         let (said_to, host) = (s.clone(), Arc::downgrade(self));
+        let thin = Mutex::new(crate::partial::Thin::default());
         let child = Child::start(argv, env, cwd, move |said| match said {
-            Said::Out(l) => said_to.append(What::Out(l)),
+            Said::Out(l) => {
+                let keep = lock(&thin).keep(&l, std::time::Instant::now());
+                if keep {
+                    said_to.append(What::Out(l));
+                }
+            }
             Said::Err(l) => said_to.append(What::Err(l)),
             Said::Slow { bytes } => {
                 crate::note!("cue-host: {}: a line of {bytes} bytes to its input isn't all in after {} ms", said_to.id, crate::child::WRITE_WAIT.as_millis());

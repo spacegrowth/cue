@@ -57,6 +57,13 @@ claude -p --input-format stream-json --output-format stream-json --verbose --rep
 | Your hooks | run | still run, and see `CUE_HOSTED=1` (so Cue's own hook can stay out of the way) |
 | Resume's transcript | n/a | `--resume` appends to the same `<session>.jsonl`; no second file |
 
+Since #2038 it also starts with `--include-partial-messages`: a `stream_event` line as each block begins, with the tool's
+name, and pieces of its input as they come. The session's label comes from those (`hosted/live_blocks.rs`,
+`hub/doing.rs`), and cue-host keeps only the few that say something (`host/src/partial.rs`): all of them are some twenty
+times the size of what is written. A turn's `result` names each model's `contextWindow` (`modelUsage`): that is the
+session's window, never another session's. Each label change is in `~/Library/Logs/Cue/labels.log`, with when it
+happened and how much later Cue read it.
+
 Also seen: the `init` event lists tools, slash commands, `terminal_slash_commands` (the ones that only work in
 a terminal), skills, MCP servers, model and permission mode. Claude still writes its transcript to
 `~/.claude/projects/<slug>/<session>.jsonl`, so Cue's transcript readers keep working unchanged.

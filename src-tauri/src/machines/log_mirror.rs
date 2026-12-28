@@ -85,6 +85,19 @@ pub fn local_copy(m: &Machine, remote: &str) -> String {
     key
 }
 
+/// Whether Cue was keeping log copy `copy` going and that has stopped by itself (its ssh ended, say).
+pub fn copy_stopped(copy: &str) -> bool {
+    crate::locking::lock(copies(), "copies").get_mut(copy).is_some_and(|c| !c.running())
+}
+
+/// Log `copy` as one Cue was copying whose ssh has ended.
+#[cfg(test)]
+pub fn a_stopped_copy(copy: &str) {
+    let mut ch = std::process::Command::new("true").spawn().unwrap();
+    let _ = ch.wait();
+    crate::locking::lock(copies(), "copies").insert(copy.to_string(), Copier::Ssh(ch));
+}
+
 /// A background agent's log (Claude Code writes it to `<session log, minus .jsonl>/subagents/agent-<id>.jsonl`,
 /// beside its meta file): for a session whose log is a copy (`copy`), copied the same way to the same place
 /// beside the copy, where the chat reads it. Its meta file (the agent's type) comes over once. Nothing to do

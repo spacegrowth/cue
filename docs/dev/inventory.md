@@ -17,7 +17,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 |---|---|
 | `#[tauri::command]` | 236 (3 sync) |
 | Lock declarations (static or field) | 169 |
-| Lock acquisitions | 412 |
+| Lock acquisitions | 413 |
 | Lock-graph edges | 88 |
 | Spawn sites | 117 |
 | External calls: fs / db / process / notify / login / socket | 794 / 593 / 92 / 4 / 1 / 5 |
@@ -327,7 +327,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `hosted/hosts.rs::Hosts.link` | `Mutex<Option<Arc<HostLink>>>` | "hosts: link" (5 sites) |
 | `hosted/hosts.rs::Hosts.failed_at` | `Mutex<Option<Instant>>` | "hosts: link tried" (3 sites) |
 | `hosted/machine_host.rs::P` | `OnceLock<Mutex<HashSet<String>>>` | — |
-| `hosted/on_machines.rs::OnMachines.links` | `Mutex<HashMap<String,Arc<HostLink>>>` | "machine hosts: links" (4 sites), "machine tails: links" (2 sites) |
+| `hosted/on_machines.rs::OnMachines.links` | `Mutex<HashMap<String,Arc<HostLink>>>` | "machine hosts: links" (4 sites), "machine tails: links" (3 sites) |
 | `hosted/on_machines.rs::OnMachines.looked` | `Mutex<HashSet<String>>` | "machine hosts: looked" (1 sites) |
 | `hosted/pi_models.rs::K` | `std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String,Vec<PiModel>>>>` | — |
 | `hosted/remote.rs::SENT` | `std::sync::Mutex<VecDeque<(String,String)>>` | "hosts: messages sent" (2 sites) |
@@ -395,7 +395,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `logs/repos.rs::FOLDERS` | `LazyLock<Folders>` | — |
 | `logs/steps/history.rs::HISTORY` | `Mutex<Option<HashMap<String,(Arc<Mutex<Feed>>,Instant)>>>` | "HISTORY" (2 sites) |
 | `logs/steps/pi.rs::STORE` | `std::sync::OnceLock<Value>` | — |
-| `logs/steps/queries.rs::Open.feed` | `Arc<Mutex<Feed>>` | "a session's feed" (10 sites) |
+| `logs/steps/queries.rs::Open.feed` | `Arc<Mutex<Feed>>` | "a session's feed" (9 sites) |
 | `logs/steps/queries.rs::FEEDS` | `Mutex<Option<HashMap<String,Open>>>` | "FEEDS" (3 sites) |
 | `logs/steps/windows.rs::WINDOWS` | `Mutex<Option<Windows>>` | "WINDOWS" (4 sites) |
 | `logs/steps/windows.rs::SAVED` | `Mutex<u64>` | "windows file" (1 sites) |
@@ -444,7 +444,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `voice/talk.rs::LAUNCH` | `Mutex<Option<Launch>>` | "talk launch" (2 sites) |
 | `voice/talk/colors.rs::OWN` | `std::sync::Mutex<(f64,f64)>` | "talk own hue" (2 sites) |
 
-Lock names not matched to a declaration: "FOUND" (4 sites), "agent checks passed" (2 sites), "asked saves" (1 sites), "caches" (5 sites), "codex models kept" (3 sites), "command list reader" (2 sites), "copies" (7 sites), "desk skills plugin" (2 sites), "desk: found after-landing steps" (2 sites), "desk: lands undos" (7 sites), "desk: new Desk hellos" (2 sites), "disk ok" (1 sites), "ended sessions read for their edits" (2 sites), "full disks" (2 sites), "full run items" (2 sites), "hosts: a session's queue" (2 sites), "hosts: older hosts" (8 sites), "hosts: sessions" (8 sites), "leads sweeping for Away" (4 sites), "logs read for their edits" (4 sites), "machine hosts placed" (2 sites), "machine tails" (6 sites), "machine tails: expect" (3 sites), "music: Listen's holds" (1 sites), "open_terms" (8 sites), "pi models kept" (2 sites), "remote poll schedule" (2 sites), "shell line: done" (2 sites), "shell line: timed out" (2 sites), "typing gate" (15 sites), "warm check folders" (2 sites), "watchers" (2 sites).
+Lock names not matched to a declaration: "FOUND" (4 sites), "agent checks passed" (2 sites), "asked saves" (1 sites), "caches" (5 sites), "codex models kept" (3 sites), "command list reader" (2 sites), "copies" (8 sites), "desk skills plugin" (2 sites), "desk: found after-landing steps" (2 sites), "desk: lands undos" (7 sites), "desk: new Desk hellos" (2 sites), "disk ok" (1 sites), "ended sessions read for their edits" (2 sites), "full disks" (2 sites), "full run items" (2 sites), "hosts: a session's queue" (2 sites), "hosts: older hosts" (8 sites), "hosts: sessions" (8 sites), "leads sweeping for Away" (4 sites), "logs read for their edits" (4 sites), "machine hosts placed" (2 sites), "machine tails" (6 sites), "machine tails: expect" (3 sites), "music: Listen's holds" (1 sites), "open_terms" (8 sites), "pi models kept" (2 sites), "remote poll schedule" (2 sites), "shell line: done" (2 sites), "shell line: timed out" (2 sites), "typing gate" (15 sites), "warm check folders" (2 sites), "watchers" (2 sites).
 
 ## Lock graph
 
@@ -1287,10 +1287,10 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `safe_git.rs::developer_git` | Path::is_file | 1 |
 | `safe_git.rs::git_bin` | Path::is_file | 1 |
 | `send_timing.rs::on` | Path::exists | 1 |
-| `send_timing.rs::write` | OpenOptions::new | 1 |
-| `send_timing.rs::write` | create_dir_all | 1 |
-| `send_timing.rs::write` | metadata | 1 |
-| `send_timing.rs::write` | rename | 1 |
+| `send_timing.rs::write_in` | OpenOptions::new | 1 |
+| `send_timing.rs::write_in` | create_dir_all | 1 |
+| `send_timing.rs::write_in` | metadata | 1 |
+| `send_timing.rs::write_in` | rename | 1 |
 | `server/mod.rs::move_from_old_folder` | Path::exists | 1 |
 | `server/mod.rs::move_from_old_folder` | Path::is_dir | 2 |
 | `server/mod.rs::move_from_old_folder` | create_dir_all | 1 |
