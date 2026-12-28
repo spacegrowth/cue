@@ -86,7 +86,7 @@ impl Hub {
         let many = made.len() > 1;
         let diff = made.iter().filter_map(|(folder, sha)| {
             let pre = prefixes(folder, many);
-            let args: Vec<&str> = [&["show", "--format=", "--no-color", "--no-ext-diff", "--no-textconv", "--relative"][..], &[pre[0].as_str(), pre[1].as_str()], &[sha.as_str()]].concat();
+            let args: Vec<&str> = [&["show", "-m", "--first-parent", "--format=", "--no-color", "--no-ext-diff", "--no-textconv", "--relative"][..], &[pre[0].as_str(), pre[1].as_str()], &[sha.as_str()]].concat();
             git(&machine, folder, &[], &args)
         }).collect::<Vec<_>>().join("");
         (machine, diff)

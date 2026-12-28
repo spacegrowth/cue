@@ -49,6 +49,7 @@ mod desk_to_user;
 mod desk_cleanup;
 mod desk_commit;
 mod desk_committed;
+mod desk_helper_files;
 mod desk_reopen;
 mod desk_copy_wait;
 mod desk_copy_wait_count;
