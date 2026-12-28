@@ -179,12 +179,21 @@ function chatFocusBox(key) {
   el.selectionStart = el.selectionEnd = el.value.length;
   return true;
 }
-/** Where one kept message ends and the next, from an item's page, starts (Cue joins them with a blank line). */
-const KEPT_NEXT = /\n\n+(?=(?:For your teammate [^:\n]+: )?(?:About|A question about Desk item) #[^\s(]+ \()/;
-/** Message `text` of yours as you typed it: not the Desk's summary Cue put before a message to its lead (#498, deskSaid),
- *  then not the "About #12 (…): " an item's page put before your words, nor the lines Cue put after them (#422, #605,
- *  deskYourWords); of each, when several were kept together (#2022). They'd go twice if sent again. */
-const typedWords = (text) => deskSaid(text).split(KEPT_NEXT).map((x) => (typeof deskYourWords === "function" && deskYourWords(x)?.words) ?? x).filter(Boolean).join("\n\n");
+/** Message `text` of yours without what Cue always adds the same way: the Desk's summary before a message to its lead
+ *  (#498), the Crew and hands-free notes after one (deskSaid). What an item's page or the Desk put around your words the
+ *  hub has taken off already: it stored which are yours (#2040, sessions/own_words.rs), so nothing is guessed here. */
+const typedWords = (text) => deskSaid(text);
+/** Your own words in message `e` of a chat: each part Cue put words around (`wrapped`: { sent, words }) as you wrote it, the
+ *  rest as it is (sessions/own_words.rs own_words does the same for what the hub hands back). */
+function ownWords(e) {
+  let out = "", rest = String(e?.text ?? "");
+  for (;;) {
+    const next = (e?.wrapped || []).map((w) => ({ w, at: rest.indexOf(w.sent) })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at || b.w.sent.length - a.w.sent.length)[0];
+    if (!next) return typedWords(out + rest);
+    out += rest.slice(0, next.at) + next.w.words;
+    rest = rest.slice(next.at + next.w.sent.length);
+  }
+}
 /** Words you sent session `sid` back in a box (`key`, else its chat's, chatBoxFor), pictures after the box's own, ready
  *  to change: yours only (typedWords). */
 function chatPutBack(sid, text, images = [], key = "") {
@@ -208,15 +217,30 @@ async function chatTakeBack(sid, what = "held", key = "") {
   if (s) delete s.held;
   chatPutBack(sid, h.text, await boxHeldImages(h.images), key);
 }
+/** Your messages being taken back now (chatTakeBackQueued, chat/send.js cancelSend), each by session and id: a second
+ *  press meanwhile does nothing (#2040: it found the message gone and said it had been read), and its buttons are off. */
+const takingBack = new Set();
+/** The attribute that turns off the buttons of message `id` of session `sid` while it's being taken back. */
+const takingOffHtml = (sid, id) => (takingBack.has(`${sid}|${id}`) ? " disabled" : "");
+/** `ask` (the hub's take-back of message `id` of session `sid`), once at a time: its answer, or null (being taken back
+ *  already, or it couldn't be: `late` when the session has it, else why, as a toast). */
+async function takeBackOnce(sid, id, ask, late) {
+  const k = `${sid}|${id}`;
+  if (takingBack.has(k)) return null;
+  takingBack.add(k);
+  renderMain();
+  try { return await ask(); }
+  catch (e) { toast(/^too late/.test(String(e)) ? late : `Couldn't take it back: ${e}`); return null; }
+  finally { takingBack.delete(k); renderMain(); }
+}
 /** Edit (`edit`) or Cancel on your message `id` queued in Claude Code session `sid` (#2023, hub/take_back.rs): Claude
  *  Code drops it from its queue and it leaves the chat; Edit puts your own words back in the box (chatPutBack, #2022)
  *  with their pictures and files, Cancel drops them. Read already: a toast says it's too late, and it stays as it is.
  *  The add-on calls this too. */
 async function chatTakeBackQueued(sid, id, edit = true, key = "") {
   if (!sid || !id) return;
-  let h;
-  try { h = await invoke("take_back_queued", { sessionId: sid, id }); }
-  catch (e) { toast(/^too late/.test(String(e)) ? "Too late: it had already read it" : `Couldn't take it back: ${e}`); return renderMain(); }
+  const h = await takeBackOnce(sid, id, () => invoke("take_back_queued", { sessionId: sid, id }), "Too late: it had already read it");
+  if (!h) return;
   const s = sessionOf(sid);
   if (s?.queued?.msg_id === id) delete s.queued;
   if (s?.thread) s.thread = s.thread.filter((x) => x.msg_id !== id);
@@ -237,7 +261,7 @@ function stoppedWords(s) {
   if (n < 0 || ex.slice(n + 1).some((e) => e.role === "agent")) return null;
   const t = ex[n].text || "";
   if (cueSaid(t) || (typeof cueMsgOf === "function" && cueMsgOf(t)) || (typeof cueBackOf === "function" && cueBackOf(t))) return null;
-  return typedWords(t).trim() || null;
+  return ownWords(ex[n]).trim() || null;
 }
 const box_ = (key, placeholder, label, attrs, alt = "", extra = "", quick = true) => box(key, placeholder, label, attrs, true, alt, extra, quick);
 
@@ -687,7 +711,7 @@ function sendAtKeep(key) {
   const when = sendAtWhen(sendAtTime);
   // A box of the window's own words it as its Send would (a Desk item's or crew member's: about whom, BOX_OWNERS sendAt).
   const text = boxOwner(key)?.sendAt?.(key, d.text) ?? d.text;
-  invoke("send_at", { sessionId: sid, text, atMs: when.ms }).then(() => {
+  invoke("send_at", { sessionId: sid, text, atMs: when.ms, ...(text !== d.text ? { own: d.text } : {}) }).then(() => {
     d.text = ""; sendAtFor = null; saveDrafts(); renderMain(); toast(`Cue sends it ${when.words}`);
   }, (e) => toast(`Couldn't keep it: ${e}`));
 }

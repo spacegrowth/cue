@@ -17,7 +17,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 |---|---|
 | `#[tauri::command]` | 236 (3 sync) |
 | Lock declarations (static or field) | 169 |
-| Lock acquisitions | 413 |
+| Lock acquisitions | 414 |
 | Lock-graph edges | 88 |
 | Spawn sites | 117 |
 | External calls: fs / db / process / notify / login / socket | 798 / 593 / 92 / 4 / 1 / 5 |
@@ -339,7 +339,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `hosted/session.rs::Shared.input` | `Mutex<Option<ChildStdin>>` | "hosted session: input" (2 sites) |
 | `hosted/tails.rs::L` | `OnceLock<Mutex<HashMap<String,Weak<HostLink>>>>` | — |
 | `hosted/tails.rs::T` | `OnceLock<Mutex<HashMap<String,Tail>>>` | — |
-| `hub/cancel_send.rs::Flights.list` | `Mutex<Vec<Flight>>` | "sends under way" (5 sites) |
+| `hub/cancel_send.rs::Flights.list` | `Mutex<Vec<Flight>>` | "sends under way" (6 sites) |
 | `hub/hand_off_note.rs::CONTINUING` | `Mutex<Option<HashSet<String>>>` | "CONTINUING" (2 sites) |
 | `hub/live_writes.rs::LiveWrites.queue` | `Mutex<Queue>` | "db writes" (4 sites) |
 | `hub/live_writes.rs::LiveWrites.written` | `Mutex<Written>` | "db writer's marks" (2 sites) |
@@ -474,10 +474,10 @@ An edge A → B: B is taken (here or in something called) while A is held. Also 
 | "desk saves" | "config in memory" |  | `desk/hub/core/project_folder.rs::Hub::desk_set_folder` in a closure desk::hub::core::desk::Hub::desk_saving runs holding the lock → `machines/mod.rs::display_name` → `machines/mod.rs::get` → `machines/mod.rs::list` → `config.rs::load` → `config/cache.rs::current`, takes it |
 | "desk saves" | "folder facts" |  | `desk/hub/core/desk.rs::Hub::desk_lead_to` → `db/desk.rs::desk_put_lead` → `db/mod.rs::with` → `db/mod.rs::attempt` → `db/schema.rs::open` → `db/schema.rs::set_up` → `db/schema.rs::migrate` → `db/schema.rs::regroup_projects` → `logs/repos.rs::first_look` → `logs/repos.rs::Folders::first_look`, takes it |
 | "desk saves" | "the hub's store" |  | `desk/hub/core/desk.rs::Hub::desk_lead_to` → `hub/store_access.rs::Hub::write`, takes it |
-| "hosts: a session's outbox" | "cue-host link: end" |  | `hosted/remote.rs::Remote::put` → `hosted/remote.rs::Remote::flush_locked` → `hosted/host_link.rs::HostLink::try_request` → `hosted/host_link.rs::HostLink::unanswered` → `hosted/host_link.rs::HostLink::end_connection`, takes it |
-| "hosts: a session's outbox" | "cue-host link: out" |  | `hosted/remote.rs::Remote::put` → `hosted/remote.rs::Remote::flush_locked` → `hosted/host_link.rs::HostLink::try_request`, takes it |
-| "hosts: a session's outbox" | "cue-host link: waiting" |  | `hosted/remote.rs::Remote::put` → `hosted/remote.rs::Remote::flush_locked` → `hosted/host_link.rs::HostLink::try_request`, takes it |
-| "hosts: a session's outbox" | "hosts: messages sent" |  | `hosted/remote.rs::Remote::put` → `hosted/remote.rs::Remote::flush_locked` → `hosted/remote.rs::sent_as`, takes it |
+| "hosts: a session's outbox" | "cue-host link: end" |  | `hosted/remote.rs::Remote::put_as` → `hosted/remote.rs::Remote::flush_locked` → `hosted/host_link.rs::HostLink::try_request` → `hosted/host_link.rs::HostLink::unanswered` → `hosted/host_link.rs::HostLink::end_connection`, takes it |
+| "hosts: a session's outbox" | "cue-host link: out" |  | `hosted/remote.rs::Remote::put_as` → `hosted/remote.rs::Remote::flush_locked` → `hosted/host_link.rs::HostLink::try_request`, takes it |
+| "hosts: a session's outbox" | "cue-host link: waiting" |  | `hosted/remote.rs::Remote::put_as` → `hosted/remote.rs::Remote::flush_locked` → `hosted/host_link.rs::HostLink::try_request`, takes it |
+| "hosts: a session's outbox" | "hosts: messages sent" |  | `hosted/remote.rs::Remote::put_as` → `hosted/remote.rs::Remote::flush_locked` → `hosted/remote.rs::sent_as`, takes it |
 | "loop run writes" | "DB" |  | `db/loop_runs.rs::save_run` → `db/loop_runs.rs::run` → `db/mod.rs::with` → `db/mod.rs::attempt`, takes it |
 | "loop run writes" | "folder facts" |  | `db/loop_runs.rs::save_run` → `db/loop_runs.rs::run` → `db/mod.rs::with` → `db/mod.rs::attempt` → `db/schema.rs::open` → `db/schema.rs::set_up` → `db/schema.rs::migrate` → `db/schema.rs::regroup_projects` → `logs/repos.rs::first_look` → `logs/repos.rs::Folders::first_look`, takes it |
 | "open_terms" | "pty master" |  | `terminal/term.rs::foreground`, takes it |
@@ -530,7 +530,7 @@ An edge A → B: B is taken (here or in something called) while A is held. Also 
 | "typing gate" | "quiet sessions" |  | `hub/send.rs::Hub::reply_gated` → `hub/send.rs::Hub::type_reply` → `hub/send.rs::Hub::deliver` → `hub/typed_watch.rs::Hub::settle_typed` → `hub/asks.rs::Hub::terminal_ask_with` → `hub/mod.rs::Hub::notify` → `hub/mod.rs::Hub::notify_card` → `notify/mod.rs::is_quiet`, takes it |
 | "typing gate" | "redraw wanted" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/quiet.rs::Hub::start_slot` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Redraws::mark`, takes it |
 | "typing gate" | "send timing" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/quiet.rs::Hub::start_slot` → `send_timing.rs::step` → `send_timing.rs::with_open`, takes it |
-| "typing gate" | "sends under way" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/cancel_send.rs::Hub::not_cancelled` → `hub/cancel_send.rs::Flights::is_cancelled`, takes it |
+| "typing gate" | "sends under way" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/cancel_send.rs::Hub::not_cancelled` → `hub/cancel_send.rs::Flights::goes`, takes it |
 | "typing gate" | "shown snapshot" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/quiet.rs::Hub::start_slot` → `hub/redraw.rs::Hub::changed` → `hub/mod.rs::Hub::unshown` → `hub/shown.rs::Shown::forget`, takes it |
 | "typing gate" | "slept" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/quiet.rs::Hub::start_slot` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Hub::start_drawing` → `hub/redraw.rs::Hub::draw` → `hub/mod.rs::Hub::snapshot` → `hub/mod.rs::Hub::build_snapshot` → `hub/mod.rs::Hub::store_parts` → `desk/hub/core/view.rs::Hub::desk_view` → `desk/hub/core/view.rs::with_pieces` → `desk/hub/core/view.rs::shown` → `desk/hub/core/view.rs::stops_view` → `desk/hub/stall/stall.rs::act_of` → `slept.rs::awake_ms` → `slept.rs::with`, takes it |
 | "typing gate" | "state drawn" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/quiet.rs::Hub::start_slot` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Hub::start_drawing` → `hub/redraw.rs::Hub::draw` → `hub/redraw.rs::Redraws::sending`, takes it |

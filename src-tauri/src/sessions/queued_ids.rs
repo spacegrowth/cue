@@ -33,11 +33,30 @@ impl Sessions {
         s.thread.iter().rev().find(|e| e.role == "you" && e.pending && e.step == "queued" && !id.is_empty() && e.msg_id == id).cloned()
     }
 
-    /// Whether a message of yours still on its way went before the one under id `id` (it's in the agent's queue ahead
-    /// of it).
-    pub fn pending_before_id(&self, session_id: &str, id: &str) -> bool {
-        let Some(s) = self.0.get(session_id) else { return false };
-        s.thread.iter().take_while(|e| e.msg_id != id).any(|e| e.role == "you" && e.pending)
+    /// Your message under id `id` is handed over again, under id `new`: a host skips an id it has written.
+    pub fn new_id(&mut self, session_id: &str, id: &str, new: &str) {
+        for e in self.0.get_mut(session_id).into_iter().flat_map(|s| s.thread.iter_mut()).filter(|e| !id.is_empty() && e.msg_id == id) {
+            e.msg_id = new.to_string();
+        }
+    }
+
+    /// Your message under id `id` still on its way, wherever it is.
+    pub fn pending_by_id(&self, session_id: &str, id: &str) -> Option<Exchange> {
+        self.0.get(session_id)?.thread.iter().rev().find(|e| e.role == "you" && e.pending && !id.is_empty() && e.msg_id == id).cloned()
+    }
+
+    /// Your message under id `id`, still on its way, didn't go (`why`): its bubble says so, with Send again, and it's off
+    /// the queued slot. True when it was on its way.
+    pub fn unsend_by_id(&mut self, session_id: &str, id: &str, why: &str) -> bool {
+        let Some(s) = self.0.get_mut(session_id) else { return false };
+        if s.queued.as_ref().is_some_and(|q| q.msg_id == id) {
+            s.queued = None;
+        }
+        let Some(e) = s.thread.iter_mut().rev().find(|e| e.role == "you" && e.pending && e.msg_id == id) else { return false };
+        (e.unsent, e.pending) = (true, false);
+        e.step.clear();
+        super::delivery::record(e, format!("not taken: {why}"));
+        true
     }
 
     /// Your message under id `id`, taken back from its agent: out of the chat, and off the queued slot when it's there.

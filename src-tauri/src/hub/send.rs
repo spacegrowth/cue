@@ -423,7 +423,7 @@ impl Hub {
         let flight = matches!(said, Said::You).then(|| self.flights.start(session_id, typed));
         // Yours goes ahead of Cue's waiting (#1344).
         let sent = wait_turn(&gate, matches!(said, Said::You)).and_then(|_typing| {
-            if flight.as_ref().is_some_and(|f| f.cancelled()) {
+            if flight.as_ref().is_some_and(|f| if self.hosted_origin(session_id).is_some() { f.cancelled() } else { f.goes() }) {
                 return Err(super::cancel_send::CANCELLED.to_string());
             }
             crate::send_timing::step(session_id, "gate");
@@ -730,9 +730,11 @@ impl Hub {
             Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
             Err(std::sync::TryLockError::WouldBlock) => return None,
         };
-        let h = self.write(|st| crate::desk::hub::lead::take_back_yours(st, session_id));
-        if let Some(h) = &h {
+        let mut h = self.write(|st| crate::desk::hub::lead::take_back_yours(st, session_id));
+        if let Some(h) = &mut h {
             self.team_kept_left(session_id, &h.text, false);
+            // Your own words, without what Cue put around them (#2040).
+            (h.text, h.wrapped) = (h.own_words(), vec![]);
             self.changed();
         }
         h

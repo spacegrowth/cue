@@ -11,13 +11,18 @@ const PROBE_MS: u64 = 15 * 60 * 1000;
 impl Hub {
     /// Keep `text` for `session_id`, sent by Cue at `at_ms` (it replaces one kept already).
     pub fn send_at(&self, session_id: &str, text: &str, at_ms: u64) -> Result<String, String> {
+        self.send_at_own(session_id, text, "", at_ms)
+    }
+
+    /// The same, `own` your words in it when the window put some around them (#2040).
+    pub fn send_at_own(&self, session_id: &str, text: &str, own: &str, at_ms: u64) -> Result<String, String> {
         if text.trim().is_empty() {
             return Err("nothing to send".into());
         }
         if at_ms <= now_ms() {
             return Err("that time has passed".into());
         }
-        let later = SendAt { text: text.to_string(), at_ms, failed: String::new() };
+        let later = SendAt { text: text.to_string(), own: own.to_string(), at_ms, failed: String::new() };
         if !self.write(|st| st.sessions.set_send_at(session_id, Some(later))) {
             return Err("that session is gone".into());
         }
@@ -65,6 +70,7 @@ impl Hub {
     fn send_one_later(&self, session_id: &str, l: SendAt) -> Result<String, String> {
         // Cue's carry on (at 0) is Cue's words, not yours (#836); a message you set for later is yours.
         let said = if l.at_ms == 0 { crate::sessions::Said::Cue(crate::sessions::Kind::Nudge) } else { crate::sessions::Said::You };
+        self.you_wrapped(&l.text, &l.own);
         let sent = self.send_saved(session_id, &l.text, vec![], false, said);
         if let Err(e) = &sent {
             eprintln!("cue: couldn't send the message for later to {session_id}: {e}");

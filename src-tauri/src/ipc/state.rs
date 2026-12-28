@@ -91,14 +91,14 @@ pub(crate) async fn send_held_now(hub: State<'_, Arc<Hub>>, session_id: String) 
 
 /// "Send at…": `text` kept for the session, sent by Cue at `at_ms` (ms since the epoch).
 #[tauri::command]
-pub(crate) async fn send_at(hub: State<'_, Arc<Hub>>, session_id: String, text: String, at_ms: u64) -> Result<String, String> {
-    with_hub(&hub, move |h| h.send_at(&session_id, &text, at_ms)).await?
+pub(crate) async fn send_at(hub: State<'_, Arc<Hub>>, session_id: String, text: String, at_ms: u64, own: Option<String>) -> Result<String, String> {
+    with_hub(&hub, move |h| h.send_at_own(&session_id, &text, own.as_deref().unwrap_or(""), at_ms)).await?
 }
 
 /// The message for later dropped (Cancel), or taken back to change (Edit): its text, if there was one.
 #[tauri::command]
 pub(crate) async fn send_at_drop(hub: State<'_, Arc<Hub>>, session_id: String) -> Result<Option<String>, String> {
-    with_hub(&hub, move |h| h.drop_send_at(&session_id).map(|l| l.text)).await
+    with_hub(&hub, move |h| h.drop_send_at(&session_id).map(|l| l.own_words())).await
 }
 
 /// The message for later, sent now.

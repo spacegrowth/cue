@@ -36,12 +36,21 @@ pub struct Asked {
     answer: Receiver<Result<Value, String>>,
 }
 
+/// How a request that went and wasn't answered says so (`Asked::answer`): in time, or before its process ended.
+const NO_ANSWER: &str = "no answer";
+const ENDED: &str = "it ended before answering";
+
+/// Whether `why` says a request went and was never answered: what became of it isn't known.
+pub fn unanswered(why: &str) -> bool {
+    why.starts_with(NO_ANSWER) || why == ENDED
+}
+
 impl Asked {
     /// Its answer, waited for up to `limit`.
     pub fn answer(self, limit: Duration) -> Result<Value, String> {
         self.answer.recv_timeout(limit).map_err(|e| match e {
-            std::sync::mpsc::RecvTimeoutError::Timeout => format!("no answer in {} s", limit.as_secs()),
-            std::sync::mpsc::RecvTimeoutError::Disconnected => "it ended before answering".to_string(),
+            std::sync::mpsc::RecvTimeoutError::Timeout => format!("{NO_ANSWER} in {} s", limit.as_secs()),
+            std::sync::mpsc::RecvTimeoutError::Disconnected => ENDED.to_string(),
         })?
     }
 }

@@ -60,7 +60,7 @@ async function deskSendBox(key, sendNow = false) {
   if (to.sid) {
     // To a crew member: through its lead, named (the guards, "It's restarting" and the rest, look at the lead).
     if (!to.mate) await sendTo(to.sid, sendNow, key);
-    else await deliver(to.sid, key, (typed, images) => boxToSession(to.sid, { now: sendNow })(`About ${to.mate}: ${typed}`, images), true);
+    else await deliver(to.sid, key, (typed, images) => boxToSession(to.sid, { now: sendNow, own: typed })(`About ${to.mate}: ${typed}`, images), true);
     return;
   }
   // A "/" command or a "!" line in the lead's own box (the Board's composer, #688): sent as a session's box sends it,
@@ -138,7 +138,7 @@ async function deskSendLead(to, key, text, sendNow = false) {
   await boxSend({}, key, {
     save: true,
     pending: (t, images) => {
-      const mine = { text: it ? `About #${it.id} (${it.title}): ${t}` : t, images, at: now(), sent: 0, project };
+      const mine = { ...(it ? { own: t } : {}), text: it ? `About #${it.id} (${it.title}): ${t}` : t, images, at: now(), sent: 0, project };
       const list = deskSent.get(project) || [];
       list.push(mine);
       deskSent.set(project, list);
@@ -151,7 +151,7 @@ async function deskSendLead(to, key, text, sendNow = false) {
       return mine;
     },
     // `t`, not mine.text: as sent, with hands-free's note when it sent it (box/send.js); the chat shows mine.text.
-    call: (t, images, mine) => invoke("desk_send", { project, text: mine.hf ? `${it ? `About #${it.id} (${it.title}): ` : ""}${t}` : mine.text, images, ...(sendNow ? { now: true } : {}) }),
+    call: (t, images, mine) => invoke("desk_send", { project, text: mine.hf ? `${it ? `About #${it.id} (${it.title}): ` : ""}${t}` : mine.text, images, ...(it ? { own: t } : {}), ...(sendNow ? { now: true } : {}) }),
     sent: (r, mine) => {
       mine.sent = now();
       if (it) { toast(`Sent to ${deskLeadName(deskOf(project)) || "the lead"}`); if (text) deskWrote(it.id, "wrote_lead", text); }
@@ -276,7 +276,7 @@ async function deskLeadRetry(m) {
   // Its own words as they first went (the box isn't touched).
   await boxSend({}, null, {
     text: m.text, images: m.images || [],
-    call: () => invoke("desk_send", { project: m.project, text: m.hf ? `${m.text}\n\n${HF_NOTE}` : m.text, images: m.images || [] }),
+    call: () => invoke("desk_send", { project: m.project, text: m.hf ? `${m.text}\n\n${HF_NOTE}` : m.text, images: m.images || [], ...(m.own ? { own: m.own } : {}) }),
     sent: () => { m.sent = now(); if (pend) deskWrote(pend[0], "wrote_lead", pend[1].text); renderMain(); },
     failed: (e) => { m.failed = e; if (pend) pend[1].failed = e; renderMain(); return true; },
   });

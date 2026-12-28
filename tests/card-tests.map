@@ -344,6 +344,12 @@ src-tauri/src/sessions/thread.rs               rust sessions lead_chat_whole idl
 src-tauri/src/logs/transcript/conversation.rs  rust lead_chat_whole parity_chat_read logs::transcript::
 src-tauri/src/sessions/answers.rs              rust sessions desk_checking_reply desk_yours_asked
 src-tauri/src/sessions/cue_said.rs             rust sessions desk_checking_reply send_rules
+# Taking a message back, and which words in one are yours (#2040)
+src-tauri/src/hub/take_back.rs                 rust send_take_back send_cancel hosted_wake
+src-tauri/src/hub/cancel_send.rs               rust send_cancel send_take_back
+src-tauri/src/hub/own_words.rs                 rust send_take_back desk_notes desk_comments desk_asked
+src-tauri/src/sessions/own_words.rs            rust send_take_back send_rules sessions::own_words::
+src-tauri/src/sessions/queued_ids.rs           rust send_take_back
 src-tauri/src/terminal/**                    rust typing typing_edges typing_failures redraw
 # the window's calls for the terminal, the mic and reading aloud: thin, each into terminal/ (its own tests run)
 src-tauri/src/ipc/terminal.rs                rust terminal::dictation:: typing

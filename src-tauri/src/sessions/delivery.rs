@@ -59,14 +59,30 @@ impl Sessions {
         false
     }
 
-    /// Your message `text` to it, still on its way, cancelled (#1790): out of its chat, so nothing hands it again or
-    /// waits for it (a restart for not reading, a wake, Send again all go by what's still on its way). The newest one
-    /// on its way with those words. True when there was one.
-    pub fn cancel_pending(&mut self, session_id: &str, text: &str) -> bool {
+    /// Your message to it still on its way: the one under id `id`, or, with none, the newest saying `text`.
+    pub fn on_its_way(&self, session_id: &str, text: &str, id: &str) -> Option<Exchange> {
+        let s = self.0.get(session_id)?;
+        s.thread.iter().rev().find(|e| e.role == "you" && e.pending && named(e, text, id)).cloned()
+    }
+
+    /// Your message `e` (`on_its_way`) to it cancelled (#1790): out of its chat and off the queued slot, so nothing hands
+    /// it again or waits for it (a restart for not reading, a wake, Send again all go by what's still on its way). True
+    /// when it was there.
+    pub fn cancel_pending(&mut self, session_id: &str, e: &Exchange) -> bool {
         let Some(s) = self.0.get_mut(session_id) else { return false };
-        let Some(i) = s.thread.iter().rposition(|e| e.role == "you" && e.pending && is_yours(e, text)) else { return false };
+        if s.queued.as_ref().is_some_and(|q| named(q, &e.text, &e.msg_id)) {
+            s.queued = None;
+        }
+        let Some(i) = s.thread.iter().rposition(|x| x.role == "you" && x.pending && named(x, &e.text, &e.msg_id)) else { return false };
         s.thread.remove(i);
         true
+    }
+
+    /// Your newest message to it, the one under id `id` or saying `text`, when it says it didn't go: out of its chat.
+    pub fn take_unsent(&mut self, session_id: &str, text: &str, id: &str) -> Option<Exchange> {
+        let s = self.0.get_mut(session_id)?;
+        let i = s.thread.iter().rposition(|e| e.role == "you" && named(e, text, id)).filter(|i| s.thread[*i].unsent)?;
+        Some(s.thread.remove(i))
     }
 
     /// Every message of yours it hadn't taken yet, marked not sent (`why`): its agent is gone (a hosted session's
@@ -305,6 +321,11 @@ pub(super) fn taken(s: &mut Session, received: &str, witness: &str) -> bool {
 fn is_yours(e: &Exchange, text: &str) -> bool {
     // A message to a Desk's lead: its words follow the Desk's block (#617, said by voice to the lead).
     e.text.trim() == text.trim() || crate::desk::without_block(&e.text).trim() == text.trim() || (is_long(text) && (crate::logs::transcript::is_message(&e.text, text) || crate::logs::transcript::is_message(text, &e.text)))
+}
+
+/// Whether `e` is your message under id `id`, or, with none given, the one saying `text`.
+fn named(e: &Exchange, text: &str, id: &str) -> bool {
+    if id.is_empty() { is_yours(e, text) } else { e.msg_id == id }
 }
 
 /// Your message `text` in the thread: one Cue is still unsure about, however many came since; else among the last

@@ -272,7 +272,7 @@ assert.strictEqual(c._pinTop, 1000);
   const r = await pressedAt(() => ctx.boxSend({ sid: "S" }, "s:S", { call: (t, im) => { seen = ctx.drafts["s:S"]; return ctx.boxToSession("S", { about: "About #7 (x): ", now: true })(t, im); } }));
   eq(r, { ok: true, result: "sent via tmux" });
   assert.strictEqual(seen, undefined, "the box is empty while it goes");
-  eq(calls, [["send_to_session", { sessionId: "S", text: "About #7 (x): look", images: [{ name: PIC.name, mime: PIC.mime, data: PIC.data }], now: true, pressedMs: PRESSED }]]);
+  eq(calls, [["send_to_session", { sessionId: "S", text: "About #7 (x): look", images: [{ name: PIC.name, mime: PIC.mime, data: PIC.data }], now: true, pressedMs: PRESSED, own: "look" }]]);
   assert.strictEqual(draws, 1, "drawn once before it goes");
 
   // Didn't go: back in the box, ahead of what was typed since; a toast says why.
@@ -380,25 +380,16 @@ assert.strictEqual(c._pinTop, 1000);
     // As desk/mod.rs not_done_words and landing/trees.rs wait_words write them.
     const MORE = "\nIf there's more to do on it after all (the user wants more, or you found something left), say NOT DONE: #12 | <what's left> on a line of its own: Cue puts it back in progress (in line for a copy when none is free). Else it stays with the user to check.";
     const WAIT = "\nIt waits for a free copy of cue: every copy is in use. Don't change any files until Cue sends you where its copy is; reading, planning and answering now are fine.";
-    const ALIKE = "ok\nIf there's more to do on it after all, tell me\nIf there's more to do on it after all (I doubt it), say so";
+    // What the hub hands back is your words alone (sessions/own_words.rs), but for what always reads the same: the Desk's
+    // block. Nothing of yours is guessed away (#2040): a paragraph or line that starts as one of Cue's does is yours.
     for (const [why, sent, words] of [
-      ["a block and a head", `${BLOCK}${HEAD}still off`, "still off"],
-      ["a head alone", `${HEAD}still off`, "still off"],
-      ["the line for an item to check", `${HEAD}still off${MORE}`, "still off"],
-      ["a block, a head and that line", `${BLOCK}${HEAD}still off${MORE}`, "still off"],
-      ["both of Cue's lines", `${HEAD}still off${MORE}${WAIT}`, "still off"],
-      ["a title with its own closing", `${BLOCK}About #13 (Odd (one): here): still off`, "still off"],
       ["a plain message", "still off\n\nand the footer", "still off\n\nand the footer"],
       ["a block and a plain message", `${BLOCK}still off`, "still off"],
-      ["words of yours that look alike", `${HEAD}${ALIKE}`, ALIKE],
-      ["the same, in a plain message", ALIKE, ALIKE],
-      // Messages kept together reach it as one, a blank line between (sessions/kept_message.rs).
-      ["two kept together", `${HEAD}one${MORE}\n\n${BLOCK}${HEAD}two`, "one\n\ntwo"],
-      ["two, the first waiting for a copy", `${HEAD}one${WAIT}\n\n${HEAD}two`, "one\n\ntwo"],
-      ["a question, for a teammate", `${BLOCK}For your teammate Ann: A question about Desk item #12 (Header), which is with the user to check: why?\nAnswer it. If you change code for it, say DONE: #12 once that's done.${MORE}\nWith your DONE, a line.\n\nand this`, "why?\n\nand this"],
-      // A picture sent on its own, then words: its block has nothing after it but the next one.
-      ["two blocks back to back", `${BLOCK}\n\n${BLOCK}${HEAD}still off`, "still off"],
-      ["one, then a plain one", `${HEAD}one${WAIT}\n\nand this`, "one\n\nand this"],
+      ["two blocks back to back", `${BLOCK}\n\n${BLOCK}still off`, "still off"],
+      ["a second paragraph that starts as Cue's head does", `Two things.\n\n${HEAD}it is still off`, `Two things.\n\n${HEAD}it is still off`],
+      ["a message that starts so", `${HEAD}it is still off`, `${HEAD}it is still off`],
+      ["a paragraph that starts as a question on an item", "Two things.\n\nA question about Desk item #12 (Header), which is odd: why?", "Two things.\n\nA question about Desk item #12 (Header), which is odd: why?"],
+      ["lines that start as Cue's do", `do this${WAIT}\nPictures you attached: none yet\nthanks`, `do this${WAIT}\nPictures you attached: none yet\nthanks`],
     ]) {
       reset(); D("s:S", ""); answer = async () => ({ text: sent, images: [] });
       await ctx.chatTakeBack("S", "held");
@@ -408,15 +399,59 @@ assert.strictEqual(c._pinTop, 1000);
       await ctx.deskAct(12, "held_edit", { dataset: { sid: "S" } });
       assert.strictEqual(ctx.drafts.page.text, words, `Edit on an item's page: ${why}`);
       // Cancel on one still on its way (chat/send.js cancelSend), and one kept for later.
-      D("s:S", ""); ctx.cancelSend("S", sent);
+      D("s:S", ""); await ctx.cancelSend("S", sent);
       assert.strictEqual(ctx.drafts["s:S"].text, words, `Cancel: ${why}`);
       D("s:S", ""); answer = async () => sent;
       await ctx.chatTakeBack("S", "later");
       assert.strictEqual(ctx.drafts["s:S"].text, words, `Edit, kept for later: ${why}`);
       assert.strictEqual(ctx.stoppedWords({ hosted: true, thread: [{ role: "you", text: sent }] }), words, `Stop: ${why}`);
     }
+    // Stop gives back a message of the chat's: what's yours in it is what the hub said as it went (`wrapped`).
+    const stop = (text, wrapped) => ctx.stoppedWords({ hosted: true, thread: [{ role: "you", text, wrapped }] });
+    const w1 = { sent: `${HEAD}one\n\n${HEAD}mine${MORE}`, words: `one\n\n${HEAD}mine` }, w2 = { sent: `About #13 (Odd (one): here): two${WAIT}`, words: "two" };
+    for (const [why, sent, wrapped, words] of [
+      ["a block, a head and Cue's line", `${BLOCK}${w1.sent}`, [w1], w1.words],
+      ["two kept together, then a plain one", `${w1.sent}\n\n${BLOCK}${w2.sent}\n\n${HEAD}typed`, [w2, w1], `${w1.words}\n\ntwo\n\n${HEAD}typed`],
+      ["words with a $& in them", `${HEAD}costs $& more`, [{ sent: `${HEAD}costs $& more`, words: "costs $& more" }], "costs $& more"],
+    ]) assert.strictEqual(stop(sent, wrapped), words, `Stop: ${why}`);
     Object.assign(ctx, { deskSaid: was.deskSaid, cueSaid: was.cueSaid, deskIdIs: was.deskIdIs, deskItemBox: was.deskItemBox });
     ctx.state.desk = was.desk;
+  }
+  // Cancel and Edit say what's true (#2040). The hub's answer first: the box gets words only once the message is out.
+  {
+    const wait = () => new Promise((r) => setTimeout(r, 5));
+    const chat = (o) => { reset(); D("s:S", ""); ctx.outbox.length = 0; ctx.sessions.S.thread = [{ role: "you", text: "look at this", at_ms: 1, pending: true, msg_id: "q1", images: ["/x/b.png"], ...o }]; };
+    const hub = (cmd, f) => { answer = async (c, a) => (c === cmd ? f(a) : c === "image_data" ? (/gone/.test(a.path) ? Promise.reject("no") : "data:image/png;base64,BB") : null); };
+    // Delivered, and dropped: its words and its picture, though the window's own copy of the send is long gone.
+    chat({ step: "delivered" }); hub("cancel_send", () => ({ text: "look at this", images: ["/x/b.png"] }));
+    await ctx.cancelSend("S", "look at this", "q1");
+    eq([calls[0], ctx.drafts["s:S"].text, ctx.drafts["s:S"].images.map((i) => i.name), ctx.sessions.S.thread.length, toasts], [["cancel_send", { sessionId: "S", text: "look at this", id: "q1" }], "look at this", ["b.png"], 0, []], "Cancel on a delivered message");
+    // The session has it: it stays, a toast says so, and nothing is back in the box to go a second time.
+    chat({ step: "delivered" }); hub("cancel_send", () => { throw "too late: it already has it"; });
+    await ctx.cancelSend("S", "look at this", "q1");
+    eq([ctx.drafts["s:S"].text, ctx.sessions.S.thread.length, toasts], ["", 1, ["Too late to cancel: it already has this message"]], "Cancel on one it has");
+    // Still being sent (only the window has it): the send says it was cancelled before Cancel's own answer is back, and
+    // its words and picture come back once.
+    chat({}); ctx.sessions.S.thread = []; D("s:S", "hold on", [PIC]);
+    let cancelled = null;
+    answer = async (c) => { if (c === "send_to_session") return new Promise((_, no) => { cancelled = no; }); if (c === "cancel_send") { cancelled("you cancelled it"); await wait(); return { text: "hold on", images: [] }; } return null; };
+    const going = ctx.sendTo("S"); await wait();
+    await ctx.cancelSend("S", "hold on"); await going;
+    eq([ctx.drafts["s:S"].text, ctx.drafts["s:S"].images.length, ctx.outbox.length, toasts], ["hold on", 1, 0, []], "Cancel on a send under way");
+    // Pressed twice: taken back once, and never called read.
+    chat({ step: "queued" }); let taken = false;
+    hub("take_back_queued", async () => { if (taken) throw "too late: it has already read it"; taken = true; await wait(); return { text: "look at this", images: [] }; });
+    await Promise.all([ctx.chatTakeBackQueued("S", "q1", true), ctx.chatTakeBackQueued("S", "q1", true)]);
+    eq([ctx.drafts["s:S"].text, toasts, calls.length], ["look at this", [], 1], "Edit pressed twice");
+    // Not known yet: it stays, with why.
+    chat({ step: "queued" }); hub("take_back_queued", () => { throw "Claude Code hasn't answered yet, so Cue keeps checking"; });
+    await ctx.chatTakeBackQueued("S", "q1", false);
+    eq([ctx.sessions.S.thread.length, toasts], [1, ["Couldn't take it back: Claude Code hasn't answered yet, so Cue keeps checking"]]);
+    // A file that can't be read back is named, not dropped without a word.
+    chat({}); hub("unhold_message", () => ({ text: "kept", images: ["/x/b.png", "/x/gone.csv"] }));
+    await ctx.chatTakeBack("S", "held");
+    eq([ctx.drafts["s:S"].images.length, toasts], [1, ["Couldn't bring back gone.csv: attach it again"]]);
+    delete ctx.sessions.S.thread; reset(); D("s:S", ""); ctx.outbox.length = 0;
   }
   // Gone already: nothing comes back, and a toast says so.
   reset(); answer = async () => null; D("s:S", "mine");
@@ -472,7 +507,7 @@ assert.strictEqual(c._pinTop, 1000);
   answer = async () => "";
   await ctx.deskSendBox(k21);
   const mine = ctx.deskSent.get("P").at(-1);
-  eq([calls[0], mine.text, mine.sent, pends.map((p) => [p.why, p.text]), saves, toasts, calls[1]], [["desk_send", { project: "P", text: "About #21 (New): do it", images: [] }], "About #21 (New): do it", 1000, [["lead", "do it"]], 1, ["Sent to lead-1"], ["desk_item_act", { id: 21, act: "wrote_lead", text: "do it" }]], "to the lead about an item");
+  eq([calls[0], mine.text, mine.sent, pends.map((p) => [p.why, p.text]), saves, toasts, calls[1]], [["desk_send", { project: "P", text: "About #21 (New): do it", images: [], own: "do it" }], "About #21 (New): do it", 1000, [["lead", "do it"]], 1, ["Sent to lead-1"], ["desk_item_act", { id: 21, act: "wrote_lead", text: "do it" }]], "to the lead about an item");
   // To the lead, failed: red in its chat and on the item's Thread; then Retry sends it as it was.
   reset(); pends.length = 0;
   D(k21, "again"); answer = async () => { throw "no lead"; };
@@ -481,7 +516,7 @@ assert.strictEqual(c._pinTop, 1000);
   eq([m2.failed, pends[0].failed, ctx.drafts[k21], toasts], ["no lead", "no lead", undefined, []], "to the lead, didn't go");
   reset(); answer = async () => "";
   await ctx.deskLeadRetry(m2);
-  eq([calls[0], m2.failed, m2.sent, pends[0].failed], [["desk_send", { project: "P", text: "About #21 (New): again", images: [] }], null, 1000, null], "Retry to the lead");
+  eq([calls[0], m2.failed, m2.sent, pends[0].failed], [["desk_send", { project: "P", text: "About #21 (New): again", images: [], own: "again" }], null, 1000, null], "Retry to the lead");
   // Ready to check: sent back with your words; the box emptied only once it went.
   reset(); pends.length = 0;
   ctx.items[20].state = "to_check";
@@ -510,7 +545,7 @@ assert.strictEqual(c._pinTop, 1000);
   ctx.sessions.H.state = "working";
   D(itemKey, "mine");
   await pressedAt(() => ctx.deskMsgRetry(20, 5));
-  eq([hp.failed, calls[0], ctx.drafts[itemKey].text, ctx.drafts["retry:20:5"]], [null, ["send_to_session", { sessionId: "H", text: "About #20 (Tidy): hi", images: [], now: false, pressedMs: PRESSED }], "mine", undefined], "a holder retry");
+  eq([hp.failed, calls[0], ctx.drafts[itemKey].text, ctx.drafts["retry:20:5"]], [null, ["send_to_session", { sessionId: "H", text: "About #20 (Tidy): hi", images: [], now: false, pressedMs: PRESSED, own: "hi" }], "mine", undefined], "a holder retry");
 
   // ---- btw and a forward (chat/send.js askBtw, sheets.js sendForward, on boxSend since step 3d) ----
   // btw: asked at once in its panel (the box emptied), then its answer; no guards, the session is never written to.

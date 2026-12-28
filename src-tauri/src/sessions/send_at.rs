@@ -17,12 +17,22 @@ pub const CARRY_ON_TRIES: u8 = 3;
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct SendAt {
     pub text: String,
+    /// Your own words in it, when the window put some around them ("About #12 (…): …"); "" when it's all yours.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub own: String,
     /// When it goes (ms since the epoch); 0 = when the usage limit it stopped on resets (Cue's carry-on).
     #[serde(default)]
     pub at_ms: u64,
     /// Why it couldn't go when it was due ("" = it hasn't failed): it waits for you then (Send now, Cancel).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub failed: String,
+}
+
+impl SendAt {
+    /// Your own words in it, for Edit and Cancel.
+    pub fn own_words(self) -> String {
+        if self.own.is_empty() { self.text } else { self.own }
+    }
 }
 
 impl Sessions {
@@ -76,7 +86,7 @@ impl Sessions {
             } else {
                 String::new()
             };
-            s.send_at = Some(SendAt { text: CARRY_ON.into(), at_ms: 0, failed });
+            s.send_at = Some(SendAt { text: CARRY_ON.into(), own: String::new(), at_ms: 0, failed });
         }
     }
 

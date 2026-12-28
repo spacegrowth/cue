@@ -44,6 +44,17 @@ pub struct Started {
     pub in_turn: bool,
 }
 
+/// What became of a message taken out of its session's inbox by its id (`Hosted::drop_message`, #2040).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dropped {
+    /// Out of it: no later start is handed it. `handed`: a process runs that has been given it already.
+    Out { handed: bool },
+    /// It wasn't there (read, or let go before).
+    NotThere,
+    /// Its host can't drop one by its id (it's from before that), or can't be reached.
+    Cant,
+}
+
 /// Starting, talking to and closing hosted sessions.
 pub trait Hosted: Send + Sync {
     /// Start (or resume, by `spec.start`) a session reporting to `report`: its process id. One already
@@ -96,6 +107,11 @@ pub trait Hosted: Send + Sync {
     /// Messages sent to it have been read: the one Claude took as `text` (and any before it), or, None, every one
     /// waiting (Cue said they didn't go). Nothing for a session with no inbox.
     fn took(&self, _session_id: &str, _text: Option<&str>) {}
+    /// Your message under id `id` (`send_marked`) taken back: out of the inbox beside it, so no later start is handed it
+    /// (#2040). NotThere for a session with no inbox.
+    fn drop_message(&self, _session_id: &str, _id: &str) -> Dropped {
+        Dropped::NotThere
+    }
     /// Whether its agent says it's in the middle of a turn (its own lines say so, whatever Cue shows): a message
     /// handed to it now is queued, read at its next step.
     fn in_turn(&self, _session_id: &str) -> bool {
@@ -106,9 +122,9 @@ pub trait Hosted: Send + Sync {
     fn holding(&self, _session_id: &str) -> bool {
         false
     }
-    /// Your message `text` to it, held for the connection, taken out: it's never sent (#1790, Cancel). True when it was
-    /// held. Nothing for a session nothing is held for.
-    fn cancel_held(&self, _session_id: &str, _text: &str) -> bool {
+    /// Your message `text` to it (under id `id`, "" for none), held for the connection, taken out: it's never sent
+    /// (#1790, Cancel). True when it was held. Nothing for a session nothing is held for.
+    fn cancel_held(&self, _session_id: &str, _text: &str, _id: &str) -> bool {
         false
     }
     /// Close every one (Cue quitting).

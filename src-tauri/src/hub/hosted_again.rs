@@ -32,6 +32,7 @@ impl Hub {
     /// here, which the caller sends again or says didn't go) says it didn't go, with Send again. That covers one Cue
     /// took for read too early and one from before Cue last started, which it no longer counts as on its way.
     pub(crate) fn close_agent(&self, sid: &str) {
+        self.settle_take_backs(sid);
         let dropped = self.hosted_for(sid).close_dropping(sid);
         self.stop_log_copy(sid);
         let lost: Vec<String> = self.read(|st| dropped.into_iter().filter(|t| !st.sessions.is_pending(sid, t)).collect());
@@ -150,7 +151,8 @@ impl Hub {
     /// again on its conversation, it gets those messages again from the host, in order, once each. Under its typing
     /// gate, so a message of yours sent meanwhile goes after them. Read meanwhile, or started already (a message of
     /// yours did that, and it has them): nothing to do. Its agent ending again before reading them says it didn't wake.
-    pub(crate) fn restart_for_kept(&self, sid: &str) {
+    /// `unread`: what Cue hands it itself, its host's inbox let go (take_back.rs `unread_without_host`).
+    pub(crate) fn restart_for_kept(&self, sid: &str, unread: &[Exchange]) {
         let gate = self.typing_gate(sid);
         let Ok(_typing) = super::send::wait_turn(&gate, true) else { return };
         let Some(origin) = self.hosted_origin(sid) else { return };
@@ -163,8 +165,9 @@ impl Hub {
             self.cue_restart_begin(sid, "Claude Code closed before it read your message, so Cue is starting it again on the same conversation.");
             self.restart_step(sid, "start");
         }
-        match self.wake_hosted(&Origin { agent_pid: None, ..origin }) {
+        match self.wake_hosted(&Origin { agent_pid: None, ..origin.clone() }) {
             Ok(woke) => {
+                self.hand_unread(&origin, unread);
                 if let Some(pid) = woke {
                     self.write(|st| {
                         st.hosted_waking.insert(sid.to_string(), pid);

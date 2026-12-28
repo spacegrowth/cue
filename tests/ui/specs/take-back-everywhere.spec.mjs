@@ -4,11 +4,12 @@
 // crew lead's page.
 import { test, expect, openDesk } from "./cue.mjs";
 
-const hold = (cue, sid, text) => cue.change((st, [sid, text]) => {
+// `head`: what an item's page put before your words; the hub keeps which are yours (sessions/own_words.rs).
+const hold = (cue, sid, words, head) => cue.change((st, [sid, words, head]) => {
   const s = st.sessions.find((x) => x.session_id === sid);
   s.state = "working";
-  s.held = { role: "you", text, images: [], at_ms: Date.now() };
-}, [sid, text]);
+  s.held = { role: "you", text: head + words, images: [], at_ms: Date.now(), ...(head ? { wrapped: [{ sent: head + words, words }] } : {}) };
+}, [sid, words, head]);
 
 const CHATS = {
   "a session's chat on the Board": { box: (sid) => `.active-pane textarea[data-text="s:${sid}"]`, chat: ".active-pane", async open(page, cue) {
@@ -53,8 +54,8 @@ for (const [name, c] of Object.entries(CHATS)) {
       const box = page.locator(c.box(sid)).first();
       await expect(box).toBeVisible();
       // On an item's page what you wrote goes to its holder under the item's head; only your words come back.
-      const text = c.item ? `About #${c.item} (${await page.evaluate((id) => deskItem("cue", id).title, c.item)}): try the other port` : "try the other port";
-      await hold(cue, sid, text);
+      const head = c.item ? `About #${c.item} (${await page.evaluate((id) => deskItem("cue", id).title, c.item)}): ` : "";
+      await hold(cue, sid, "try the other port", head);
       const held = page.locator(`${c.chat} .cv-you.held`).first();
       await expect(held).toContainText("try the other port");
       if (how === "Cancel") await held.locator('[data-act="held-x"]').click();

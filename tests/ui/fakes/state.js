@@ -96,7 +96,8 @@ CueBridge.area("state", (w) => {
       const s = w.session(sessionId), held = s?.held || null;
       if (s) delete s.held;
       w.changed(0);
-      return held;
+      // Your own words, without what Cue put around them (hub/send.rs, sessions/own_words.rs).
+      return held && { ...held, text: (held.wrapped || []).reduce((t, x) => t.replace(x.sent, () => x.words), held.text), wrapped: [] };
     },
     send_held_now: ({ sessionId }) => {
       const s = w.session(sessionId);

@@ -8,6 +8,13 @@ pub struct Ctx {
     pub text: String,
 }
 
+/// Part of a message of yours Cue put words of its own around: that part as it was sent, and your own words in it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Wrapped {
+    pub sent: String,
+    pub words: String,
+}
+
 /// One step of a session's back-and-forth: what the agent said or asked, what you said or decided.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Exchange {
@@ -83,6 +90,10 @@ pub struct Exchange {
     /// back by it (Claude Code's own cancel request). Empty for any other message.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub msg_id: String,
+    /// Yours, sent or kept with words of Cue's around them ("About #12 (its title): …"): each such part, and your own
+    /// words in it (sessions/own_words.rs), so Edit and Cancel give back just yours. Empty: all of it is yours.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wrapped: Vec<Wrapped>,
     /// How this message of yours got to the agent, step by step: typed where, Enter pressed again, who
     /// said it was taken (its prompt hook, its log, a dialog it opened), or why Cue said it didn't go.
     /// The last few steps only; a line each, so the question "which path flagged it" has an answer.

@@ -168,7 +168,9 @@ instead of `Keys` (sent at once even mid-turn, since Claude reads them at its ne
 unless `hub/send.rs` `keep_why` says so: compacting, a permission prompt, a message kept before it, Cue's own words,
 or Settings' "when its turn ends"). Each message to Claude Code carries a `uuid` of Cue's (#2023): while it's queued,
 Edit and Cancel take it back with Claude Code's `cancel_async_message` (`hub/take_back.rs`), and only its
-`cancelled: true` takes it out of the chat;
+`cancelled: true` takes it out of the chat, and out of its host's inbox by the same id (cue-host's `drop`; an older
+host can't, so Cue hands over what's unread itself at the next start, #2040). No answer in time is asked again until
+it's known. Cancel on a delivered one asks the same way, and one Claude Code has already stays in the chat;
 Go to tab, the terminal strip and Move to Cue aren't offered (the reply box's corner says Paused when it is, and
 offers Move to terminal); Claude Code's own list of running sessions (which only has terminal ones) never ends
 it. None of today's terminal code changes for terminal sessions.

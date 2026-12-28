@@ -248,6 +248,7 @@ impl Sessions {
         if e.cue || e.decision {
             return;
         }
+        self.2.mark(e);
         if let Some(k) = self.1.kind_of(&e.text) {
             e.cue = true;
             e.kind = k.as_str().to_string();

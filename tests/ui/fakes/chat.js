@@ -85,14 +85,16 @@ CueBridge.area("chat", (w) => {
       w.changed();
       return now ? "stopped via tmux pane %1" : "via tmux pane %1";
     },
-    // Cancel on a message still on its way (#1790, hub/cancel_send.rs): out of its chat.
-    cancel_send: ({ sessionId, text }) => {
+    // Cancel on a message still on its way (#1790, hub/cancel_send.rs): out of its chat, its words and pictures back.
+    cancel_send: ({ sessionId, text, id }) => {
       const s = w.session(sessionId), th = s?.thread || [];
-      const i = th.findLastIndex((e) => e.role === "you" && e.pending && e.text.trim() === String(text).trim());
-      if (i < 0) return "nothing was on its way";
-      th.splice(i, 1);
+      const i = th.findLastIndex((e) => e.role === "you" && e.pending && (id ? e.msg_id === id : e.text.trim() === String(text).trim()));
+      // Not in the chat yet: it waits its turn to go (the hub's flights), and never does. There, but read: too late.
+      if (i < 0 && !th.some((e) => e.role === "you" && e.text.trim() === String(text).trim())) return { text, images: [] };
+      if (i < 0) throw "too late: it has already read it";
+      const [e] = th.splice(i, 1);
       w.changed();
-      return "cancelled: it won't be sent";
+      return { text: e.text, images: e.images || [] };
     },
     // Edit or Cancel on a message queued in a Claude Code session Cue runs (#2023, hub/take_back.rs): Claude Code drops
     // it, so it leaves the chat; one no longer on its way is too late.

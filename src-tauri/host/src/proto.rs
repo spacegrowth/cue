@@ -55,6 +55,11 @@ pub enum Request {
     /// it (a child reads its input in order), or, when none has it, the oldest delivered. None: the whole inbox
     /// dropped (Cue said those messages didn't go).
     Took { session: String, text: Option<String> },
+    /// The message `msg` (Cue's id for it) out of the session's inbox (#2040): you took it back, so no later start is
+    /// handed it. Only that one, wherever it stands. Answered with `dropped` (whether it was there) and `handed`
+    /// (whether a child runs, which has been given it: only its agent can drop it there). A host from before this
+    /// refuses it, and Cue keeps the inbox right itself.
+    Drop { session: String, msg: String },
     /// Everything the session's log has after `after`, then each new record as it comes, until `detach` or this
     /// connection ends.
     Attach { session: String, after: u64 },
@@ -86,6 +91,7 @@ impl Request {
             Request::Start { session, .. }
             | Request::Write { session, .. }
             | Request::Took { session, .. }
+            | Request::Drop { session, .. }
             | Request::Attach { session, .. }
             | Request::Read { session, .. }
             | Request::Detach { session }

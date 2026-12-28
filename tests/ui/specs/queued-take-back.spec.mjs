@@ -62,3 +62,21 @@ test("of several queued at once, each has its own Edit and Cancel", async ({ cue
   await expect(page.locator(".active-pane .cv-you", { hasText: "first one" })).toHaveCount(1);
   await expect(page.locator(".active-pane .cv-you", { hasText: "third one" })).toHaveCount(1);
 });
+
+test("a queued message as the hub records it, a file alone too, shows once with one Edit and one Cancel", async ({ cue, page }) => {
+  await cue.open("board-waiting");
+  await openCard(page, "n1");
+  // hub/hosted.rs note_handing: the chat's copy, and the queued one under the same id, at the same moment.
+  for (const [id, text, images] of [["q-7", "", ["/x/q3.csv"]], ["q-8", "and this", []]]) {
+    await cue.change((st, [id, text, images]) => {
+      const s = st.sessions.find((x) => x.session_id === "relay"), at = Date.now() - 1000;
+      s.state = "working";
+      s.hosted = true;
+      s.thread = s.thread.filter((e) => !e.pending);
+      s.thread.push({ role: "you", text, at_ms: at, images, pending: true, step: "queued", msg_id: id });
+      s.queued = { role: "you", text, at_ms: at, images, msg_id: id };
+    }, [id, text, images]);
+    await expect(page.locator(`.active-pane [data-act=queued-edit][data-id="${id}"]`)).toHaveCount(1);
+    await expect(page.locator(`.active-pane [data-act=queued-x][data-id="${id}"]`)).toHaveCount(1);
+  }
+});

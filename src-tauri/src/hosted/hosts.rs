@@ -553,6 +553,10 @@ impl Hosted for Hosts {
         }
     }
 
+    fn drop_message(&self, session_id: &str, id: &str) -> super::Dropped {
+        self.remote(session_id).map_or(super::Dropped::NotThere, |r| r.drop_message(id))
+    }
+
     fn in_turn(&self, session_id: &str) -> bool {
         match self.remote(session_id) {
             Some(r) => r.running.load(Ordering::SeqCst) && r.driver.in_turn(),
@@ -564,8 +568,8 @@ impl Hosted for Hosts {
         self.remote(session_id).is_some_and(|r| r.holding())
     }
 
-    fn cancel_held(&self, session_id: &str, text: &str) -> bool {
-        self.remote(session_id).is_some_and(|r| r.cancel(text))
+    fn cancel_held(&self, session_id: &str, text: &str, id: &str) -> bool {
+        self.remote(session_id).is_some_and(|r| r.cancel(text, id))
     }
 
     /// Whether its agent runs. While the host can't be reached that isn't known: it's taken as running, so

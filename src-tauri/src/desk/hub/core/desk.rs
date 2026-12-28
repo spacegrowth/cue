@@ -4,7 +4,7 @@
 //! message) is desk/hub/lead/run.rs.
 //! A change is made under the store's lock and leaves `Effects`: its saves and messages, done once it's let go.
 
-use crate::sessions::{Kind, Said};
+use crate::sessions::Kind;
 use crate::desk::hub::prelude::*;
 use crate::desk::{DeskDecision, DeskItem, Holder};
 use crate::sessions::Session;
@@ -840,7 +840,7 @@ impl Hub {
     /// question, your Send back, a Retry of one) or one of your Send backs (`backs`).
     fn desk_send_out(&self, sends: Vec<DeskSend>, went_with: Vec<Vec<String>>, restarts: &[(String, String, String)], now_ones: &[String], backs: &[String]) {
         for ((sid, text, kind), steps) in sends.into_iter().zip(went_with) {
-            let yours = backs.contains(&text) || self.read(|st| st.desk.decisions.iter().any(|d| d.by == "You" && steps.contains(&d.id)));
+            let yours = self.desk_yours_in(&steps, backs.contains(&text), kind);
             // A Resume's send says how it went, on its item (#291).
             let restart = restarts.iter().find(|(_, to, _)| *to == sid).map(|(id, _, name)| (id.clone(), name.clone()));
             let now = now_ones.contains(&sid);
@@ -854,7 +854,7 @@ impl Hub {
                 };
                 // Your pictures from an item's page go as pictures, as a session's own chat sends them (#541).
                 let (text, pictures) = crate::desk::as_sent(&text);
-                let said = if yours { Said::You } else { Said::Cue(kind) };
+                let said = h.desk_said_by(&text, yours, kind);
                 let sent = h.send_saved(&sid, &text, pictures, now, said);
                 if let Err(e) = &sent {
                     eprintln!("cue: desk: couldn't send {sid} its item: {e}");

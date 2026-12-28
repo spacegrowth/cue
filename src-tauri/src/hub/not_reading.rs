@@ -57,7 +57,8 @@ impl Hub {
         if !self.unread_by_running(sid) {
             return;
         }
-        if self.at_work(sid) || busy_before {
+        // One it was asked to drop and hasn't said (#2040): known first, so a restart never hands it over again.
+        if self.at_work(sid) || busy_before || self.taking_back(sid) {
             let busy = self.at_work(sid);
             let sid = sid.to_string();
             self.later(IDLE_MS, move |h| h.restart_if_not_reading(&sid, busy, false));
@@ -120,7 +121,7 @@ impl Hub {
 
     /// Whether session `sid` is doing something: a turn (as Cue shows it, or as its agent says), waiting on your answer,
     /// or compacting.
-    fn at_work(&self, sid: &str) -> bool {
+    pub(super) fn at_work(&self, sid: &str) -> bool {
         self.read(|st| matches!(st.sessions.state(sid).as_deref(), Some("working" | "deciding")) || st.sessions.compacting_since(sid) > 0)
             || self.hosted_for(sid).in_turn(sid)
     }

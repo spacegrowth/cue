@@ -5,7 +5,7 @@
 
 use super::driver::{Driver, Logged, Sink};
 use super::host_link::{Failed, HostLink};
-use super::running::Report;
+use super::running::{Dropped, Report};
 use cue_host::proto::{Event, What};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -148,10 +148,11 @@ impl Remote {
         self.put(&self.driver.message(text), Some(text))
     }
 
-    /// Your message under id `id` (#2023), and whether it carries it.
+    /// Your message under id `id` (#2023), and whether it carries it. The host knows it by the same id (#2040), so
+    /// taking it back lets go that one message there too (`drop_message`).
     pub(super) fn send_marked(&self, text: &str, id: &str) -> Result<bool, String> {
         let (lines, marked) = self.driver.message_marked(text, id);
-        self.put(&lines, Some(text)).map(|()| marked)
+        self.put_as(&lines, Some(text), Some(id)).map(|()| marked)
     }
 
     /// What Codex held for an overdue Compact, each with its words, so one the host refuses is said not taken.
@@ -170,10 +171,17 @@ impl Remote {
     /// `lines` after any still waiting, then as many sent as can be. Err when the host refused them (or can't be
     /// reached and won't be again): what was waiting before them is said not taken, and these are the caller's to say.
     fn put(&self, lines: &[String], text: Option<&str>) -> Result<(), String> {
+        self.put_as(lines, text, None)
+    }
+
+    /// The same, the first line under id `id` when given (the rest, if any, under ids of their own: the host skips an
+    /// id it has written).
+    fn put_as(&self, lines: &[String], text: Option<&str>, id: Option<&str>) -> Result<(), String> {
         let mut got = Vec::new();
         let sent = {
             let mut out = crate::locking::lock(&self.outbox, "hosts: a session's outbox");
-            out.extend(lines.iter().map(|l| Pending { msg: next_msg(), line: l.clone(), text: text.map(str::to_string) }));
+            let msg = |n: usize| id.filter(|_| n == 0).map_or_else(next_msg, str::to_string);
+            out.extend(lines.iter().enumerate().map(|(n, l)| Pending { msg: msg(n), line: l.clone(), text: text.map(str::to_string) }));
             self.flush_locked(&mut out, &mut got)
         };
         // Earlier messages held for the connection went with these: each is with the host now. This one's hand-over
@@ -201,13 +209,13 @@ impl Remote {
         !crate::locking::lock(&self.outbox, "hosts: a session's outbox").is_empty()
     }
 
-    /// Your message `text`, held for the connection, taken out so it's never sent again (#1790: you cancelled it).
+    /// Your message `text` (under id `id`, "" for none), held for the connection, taken out so it's never sent again (#1790: you cancelled it).
     /// True when it was held. One whose write got no answer may have reached the host after all: that one Cue can't
     /// take back, only stop sending.
-    pub(super) fn cancel(&self, text: &str) -> bool {
+    pub(super) fn cancel(&self, text: &str, id: &str) -> bool {
         // As the hub handed it: its pictures' paths after the words.
         let (text, after) = (text.trim(), format!("{} /", text.trim()));
-        let is_it = |p: &Pending| p.text.as_deref().map(str::trim).is_some_and(|t| t == text || t.starts_with(&after));
+        let is_it = |p: &Pending| if !id.is_empty() && p.msg == id { true } else { !text.is_empty() && p.text.as_deref().map(str::trim).is_some_and(|t| t == text || t.starts_with(&after)) };
         let mut out = crate::locking::lock(&self.outbox, "hosts: a session's outbox");
         let n = out.len();
         out.retain(|p| !is_it(p));
@@ -266,6 +274,18 @@ impl Remote {
     pub(super) fn took(&self, text: Option<&str>) {
         if let Err(e) = self.link.try_request(json!({ "op": "took", "session": self.host_id, "text": text })) {
             eprintln!("cue: couldn't tell cue-host {} read a message: {e}", self.host_id);
+        }
+    }
+
+    /// Your message under id `id` out of the host's inbox (`Hosted::drop_message`).
+    pub(super) fn drop_message(&self, id: &str) -> Dropped {
+        match self.link.try_request(json!({ "op": "drop", "session": self.host_id, "msg": id })) {
+            Ok(v) if v["dropped"] == true => Dropped::Out { handed: v["handed"] != false },
+            Ok(_) => Dropped::NotThere,
+            Err(e) => {
+                eprintln!("cue: cue-host couldn't drop a message taken back from {}: {e}", self.host_id);
+                Dropped::Cant
+            }
         }
     }
 

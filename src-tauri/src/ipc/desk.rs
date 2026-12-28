@@ -14,10 +14,14 @@ use tauri::State;
 
 /// Write to `project`'s lead: each message sent after the Desk's summary; resumed with it when parked. An error
 /// ("no lead", "lead ended") when there's none to write to. `now` (⌘↵): sent to a lead at work at once, not kept in
-/// Cue until its turn ends. Returns { sid }.
+/// Cue until its turn ends. `own`: the words you typed, when the window put some around them (#2040). Returns { sid }.
 #[tauri::command]
-pub(crate) async fn desk_send(hub: State<'_, Arc<Hub>>, project: String, text: String, images: Option<Vec<crate::model::Upload>>, now: Option<bool>) -> Result<serde_json::Value, String> {
-    with_hub(&hub, move |h| desk_send_now(h, &project, &text, &images.unwrap_or_default(), now.unwrap_or(false))).await?
+pub(crate) async fn desk_send(hub: State<'_, Arc<Hub>>, project: String, text: String, images: Option<Vec<crate::model::Upload>>, now: Option<bool>, own: Option<String>) -> Result<serde_json::Value, String> {
+    with_hub(&hub, move |h| {
+        own.iter().for_each(|w| h.you_wrapped(&text, w));
+        desk_send_now(h, &project, &text, &images.unwrap_or_default(), now.unwrap_or(false))
+    })
+    .await?
 }
 
 /// Pick `project`'s lead: session `sid` (of the project: live, parked or ended), or, without one, a new hosted

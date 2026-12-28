@@ -819,6 +819,7 @@ impl Hub {
     fn hosted_exited(&self, origin: Origin, code: Option<i32>, during_turn: bool, last_words: &str) {
         let sid = origin.session_id.clone();
         self.exited_forget(&sid);
+        self.settle_take_backs(&sid);
         let paused = Origin { agent_pid: None, ..origin };
         // What it hadn't read waits in its host's inbox (#1345): started again with it, unless just started for it.
         let keeps = self.ports.hosted.keeps_inbox(&sid);
@@ -855,8 +856,8 @@ impl Hub {
             crate::send_timing::ended(&sid, &format!("not sent: Claude Code exited ({code_said}) first"));
         }
         if again {
-            let sid = sid.clone();
-            self.later(0, move |h| h.restart_for_kept(&sid));
+            let (sid, unread) = (sid.clone(), self.unread_without_host(&sid));
+            self.later(0, move |h| h.restart_for_kept(&sid, &unread));
         } else {
             // Said not sent: nothing of it waits in its host's inbox to go to a later start as well.
             self.ports.hosted.took(&sid, None);

@@ -498,7 +498,7 @@ function chatYouHtml(c, e, n) {
   // Cue started it again for this, and it ended or never took it (#857): said plainly, the message kept. (`m`: queuedActs, #2023.)
   const m0 = e.unsent && e.no_wake ? { st: "failed", head: `${esc(msgTo(s) || "It")} didn't wake`, why: [noWakeWhy(e), "your message is kept here"].filter(Boolean).map(esc).join(" · "), acts: noWakeActs(sid, original[n].text) }
     : e.unsent ? { st: "failed", why: esc(unsentWhy(e)), acts: resend }
-    : e.pending ? withCancel(busyElsewhereLine(s, e, ex, chat, chatLeadWho(page) || msgTo(s)) || typedQueued(s) || slowSending(sid, e) || { st: "sending", note: Date.now() - e.at_ms > 30_000 ? "Sending… · Cue hasn't seen it take this yet" : "" }, sid, original[n].text, e.at_ms)
+    : e.pending ? withCancel(busyElsewhereLine(s, e, ex, chat, chatLeadWho(page) || msgTo(s)) || typedQueued(s) || slowSending(sid, e) || { st: "sending", note: Date.now() - e.at_ms > 30_000 ? "Sending… · Cue hasn't seen it take this yet" : "" }, sid, original[n].text, e.at_ms, e.msg_id)
     // Queued by how it went out, until Cue has seen it taken (mid-turn too, #990): then sent, while the turn goes on.
     : { st: queued && !(e.delivery || []).some((d) => /^taken: /.test(d.what || "")) && typedQueued(s) ? "queued" : "delivered", at: msgTaken(e) };
   const m = m0.st === "queued" && !m0.acts && e.msg_id ? { ...m0, acts: queuedActs(sid, e) } : m0;

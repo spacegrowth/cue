@@ -201,11 +201,11 @@ pub(crate) async fn choose_option(hub: State<'_, Arc<Hub>>, id: String, n: usize
     with_hub(&hub, move |h| crate::terminal::choose::choose(h, &id, n)).await?
 }
 
-/// Cancel on your message still on its way to session `session_id` (#1790): Cue stops trying and it leaves the chat;
-/// the window has put its words back in the box.
+/// Cancel on your message (under id `id`, else saying `text`) still on its way to session `session_id` (#1790): never
+/// sent, it leaves the chat, and its words and pictures come back for the box. "too late: …" when the session has it.
 #[tauri::command]
-pub(crate) async fn cancel_send(hub: State<'_, Arc<Hub>>, session_id: String, text: String) -> Result<String, String> {
-    with_hub(&hub, move |h| h.cancel_send(&session_id, &text)).await?
+pub(crate) async fn cancel_send(hub: State<'_, Arc<Hub>>, session_id: String, text: String, id: Option<String>) -> Result<crate::hub::TakenBack, String> {
+    with_hub(&hub, move |h| h.cancel_send(&session_id, &text, id.as_deref().unwrap_or(""))).await?
 }
 
 /// Edit or Cancel on your message `id` queued in Claude Code session `session_id` (#2023): Claude Code drops it, and its
@@ -216,7 +216,7 @@ pub(crate) async fn take_back_queued(hub: State<'_, Arc<Hub>>, session_id: Strin
 }
 
 #[tauri::command]
-pub(crate) async fn send_to_session(hub: State<'_, Arc<Hub>>, session_id: String, text: String, images: Option<Vec<model::Upload>>, now: Option<bool>, kind: Option<String>, pressed_ms: Option<u64>) -> Result<String, String> {
+pub(crate) async fn send_to_session(hub: State<'_, Arc<Hub>>, session_id: String, text: String, images: Option<Vec<model::Upload>>, now: Option<bool>, kind: Option<String>, pressed_ms: Option<u64>, own: Option<String>) -> Result<String, String> {
     // When Send was pressed, for timing sends on a Mac that turned it on (send_timing.rs).
     if let Some(ms) = pressed_ms {
         crate::send_timing::pressed(&session_id, ms);
@@ -230,7 +230,12 @@ pub(crate) async fn send_to_session(hub: State<'_, Arc<Hub>>, session_id: String
         return with_hub(&hub, move |h| h.tell_now(&session_id, &text, now, kind)).await?;
     }
     // Yours from a box: a hosted lead's Team switch says its piece (hub/team/out.rs).
-    with_hub(&hub, move |h| h.send_yours(&session_id, &text, &images, now)).await?
+    with_hub(&hub, move |h| {
+        // The words you typed, when the window put some around them ("About #12 (…): …"): Edit gives back just those (#2040).
+        own.iter().for_each(|w| h.you_wrapped(&text, w));
+        h.send_yours(&session_id, &text, &images, now)
+    })
+    .await?
 }
 
 /// "Send now" on a queued message: stop the current turn so the agent reads it straight away.

@@ -215,6 +215,31 @@ fn a_message_is_said_delivered_then_taken_and_one_its_agent_died_before_reading_
     until_logged(&p, &sid, r#""delivered""#);
 }
 
+/// Taken back by the id it was sent under (#2040), a message is out of its host's inbox: the agent started again after one
+/// that never read is handed only what's left.
+#[test]
+fn a_message_taken_back_by_its_id_is_gone_from_its_host() {
+    let p = host("dropid");
+    let start = Start::fresh();
+    let sid = start.session_id().to_string();
+    let hosts = cue(&p);
+    let deaf = FakeClaude::new().say(init(&sid)).pause_ms(600).exit(1);
+    let (r, rx) = report();
+    hosts.start(&spec(&deaf, start), r).unwrap();
+    assert!(hosts.send_marked(&sid, "keep this", "id-1").unwrap());
+    assert!(hosts.send_marked(&sid, "never mind", "id-2").unwrap());
+    assert_eq!(hosts.drop_message(&sid, "id-2"), crate::hosted::Dropped::Out { handed: true });
+    assert_eq!(hosts.drop_message(&sid, "id-2"), crate::hosted::Dropped::NotThere);
+    until_event(&rx, |e| matches!(e, HostedEvent::Exited { .. }));
+    let reads = FakeClaude::new().wait_for("keep this").say(init(&sid)).say(echo("keep this")).pause_ms(300).say(result("ok"));
+    let (r2, rx2) = report();
+    hosts.start(&spec(&reads, Start::Resume(sid.clone())), r2).unwrap();
+    let seen = until_event(&rx2, |e| matches!(e, HostedEvent::TurnEnded { .. }));
+    let handed: Vec<_> = seen.iter().filter_map(|e| if let HostedEvent::Delivered { text } = e { Some(text.as_str()) } else { None }).collect();
+    assert_eq!(handed, ["keep this"], "{seen:?}");
+    hosts.close(&sid);
+}
+
 #[test]
 fn what_it_said_while_no_cue_was_there_comes_in_once_cue_is_back_and_an_answered_ask_isnt_asked_again() {
     let p = host("away");

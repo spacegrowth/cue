@@ -54,3 +54,15 @@ test("a send that never answers, before Cue's thread shows it: Cancel there too 
   await expect(row).toHaveCount(0);
   await expect(box).toHaveValue("are you there");
 });
+
+test("Cancel on a Delivered message the session has says so, and the message stays", async ({ cue, page }) => {
+  await cue.open("board-waiting");
+  await openCard(page, "n1");
+  await onItsWay(cue, "relay", "delivered words", 12_000, "delivered");
+  await cue.override("cancel_send", () => Promise.reject("too late: it already has it"));
+  const row = page.locator(".active-pane .cv-you", { hasText: "delivered words" });
+  await row.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.locator(".toast")).toContainText("Too late to cancel: it already has this message");
+  await expect(row).toHaveCount(1);
+  await expect(page.locator('textarea[data-text="s:relay"]')).toHaveValue("");
+});

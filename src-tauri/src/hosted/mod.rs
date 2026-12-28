@@ -104,11 +104,12 @@ pub use launch::{Agent, Program, Spec, Start};
 #[cfg(test)]
 pub(crate) use launch::for_host;
 pub use hosts::Hosts;
-pub use running::{end_leftovers, Hosted, Reattached, Report, Running, Started};
+pub use running::{end_leftovers, Dropped, Hosted, Reattached, Report, Running, Started};
 pub use live_blocks::window_named;
 pub use tails::{link_down, tail_running, tail_start, tail_stop};
 pub use session::Session;
 pub use wire::cancel_queued;
+pub use driver::unanswered;
 
 use serde_json::Value;
 

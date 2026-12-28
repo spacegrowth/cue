@@ -165,7 +165,9 @@ function conversation(it, s) {
   // same time; Claude Code's own report of it may come first, or carry the same words with more around them).
   // Only the same words, or a long enough message inside more: a short one ("ok") or none at all (just an image)
   // would hide every message of yours that minute.
-  const isQueued = (e) => { const q = s.queued.text.trim(); return !!q && e.role === "you" && Math.abs(e.at_ms - s.queued.at_ms) < 60000 && (e.text.trim() === q || (q.length >= 20 && e.text.includes(q))); };
+  // Under the same id, or with no words of its own sent at the same moment (queue_typed), it's that one (#2040).
+  const sameOne = (e) => (e.msg_id && s.queued.msg_id ? e.msg_id === s.queued.msg_id : !s.queued.text.trim() && !e.text.trim() && e.at_ms === s.queued.at_ms);
+  const isQueued = (e) => { const q = s.queued.text.trim(); return e.role === "you" && sameOne(e) || !!q && e.role === "you" && Math.abs(e.at_ms - s.queued.at_ms) < 60000 && (e.text.trim() === q || (q.length >= 20 && e.text.includes(q))); };
   if (s?.queued) ex = ex.filter((e) => !isQueued(e));
   // Sent later than you wrote it (kept in Cue while it worked, or queued): drawn where it went (its at_ms), after the
   // steps and reply it waited under, not where you wrote it.
@@ -251,10 +253,10 @@ function msgLine(m) {
 const CANCEL_AFTER_MS = 5000;
 const cancelTimers = new Set();   // the sends a redraw is due for, when their Cancel shows
 /** Line `m` (msgLine's) of your message on its way to session `sid` (`text`, sent at `at`), with Cancel once it has
- *  said Sending… for CANCEL_AFTER_MS (#1790): Cue stops trying, the message leaves the chat, and its words go back in
- *  the box (chat/send.js cancelSend). Not on Queued: handed to it mid-turn, it reads it at its next step. Before then,
+ *  said Sending… for CANCEL_AFTER_MS (#1790): never sent, it leaves the chat and its words go back in the box; one the
+ *  session already has (`id`: Claude Code is asked to drop it) says so and stays (chat/send.js cancelSend). Not on Queued: handed to it mid-turn, it reads it at its next step. Before then,
  *  a redraw is set for when it shows. */
-function withCancel(m, sid, text, at) {
+function withCancel(m, sid, text, at, id = "") {
   if (!sid || m.st !== "sending" || m.acts) return m;
   const wait = at + CANCEL_AFTER_MS - Date.now();
   if (wait > 0) {
@@ -262,7 +264,8 @@ function withCancel(m, sid, text, at) {
     if (!cancelTimers.has(k)) { cancelTimers.add(k); setTimeout(() => { cancelTimers.delete(k); renderMain(); }, wait + 50); }
     return m;
   }
-  return { ...m, acts: `<button class="q-now" data-act="cancel-send" data-sid="${esc(sid)}" data-text="${esc(text)}" title="Stop sending it, and put it back in the box">Cancel</button>` };
+  const offHtml = takingOffHtml(sid, id || text);
+  return { ...m, acts: `<button class="q-now" data-act="cancel-send" data-sid="${esc(sid)}" data-text="${esc(text)}" data-id="${esc(id)}"${offHtml} title="Stop sending it, and put it back in the box">Cancel</button>` };
 }
 /** Your message typed into session `s`'s box while it's mid-turn (#531): its agent takes it in when it's free, so it
  *  says Queued, not Sending (that's for one still on its way to the box). Its line, as msgLine takes it; null when
@@ -281,7 +284,8 @@ function queuedSay(s, to = "") {
  *  copy in the chat says it's queued there (before then Claude Code has nothing to drop). */
 function queuedActs(sid, e) {
   if (!sid || !e?.msg_id || !(sessionOf(sid)?.thread || []).some((x) => x.msg_id === e.msg_id && x.pending && x.step === "queued")) return "";
-  const attrsHtml = `data-sid="${esc(sid)}" data-id="${esc(e.msg_id)}"`;
+  const offHtml = takingOffHtml(sid, e.msg_id);
+  const attrsHtml = `data-sid="${esc(sid)}" data-id="${esc(e.msg_id)}"${offHtml}`;
   return `<button class="q-now" data-act="queued-edit" ${attrsHtml}>Edit</button> · <button class="q-now" data-act="send-now" data-sid="${esc(sid)}">Send now</button> · <button class="q-now" data-act="queued-x" ${attrsHtml}>Cancel</button>`;
 }
 /** What a message Cue keeps for busy session `s` waits for (#1868, hub/send.rs keep_why): it compacting, your answer

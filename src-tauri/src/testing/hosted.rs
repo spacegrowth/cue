@@ -2,7 +2,7 @@
 //! session (started or resumed with what, sent, answered, stopped, closed) and fails a start when a test says
 //! so. What a session reports, a test hands the hub itself (`World::hosted_says`).
 
-use crate::hosted::{Agent, Answer, Hosted, Report, Spec, Start, Started};
+use crate::hosted::{Agent, Answer, Dropped, Hosted, Report, Spec, Start, Started};
 use std::collections::HashSet;
 use std::sync::Mutex;
 
@@ -76,6 +76,13 @@ pub struct FakeHosted {
     held: std::sync::atomic::AtomicBool,
     /// Messages sent under an id (#2023): (session, text, id).
     marked: Mutex<Vec<(String, String, String)>>,
+    /// With `keep_inbox`: what waits in each session's inbox, as cue-host keeps it (host/src/server.rs): (session, id,
+    /// words). Read (`took`), it goes; what's left is handed to the session's next start (`handed_at_start`).
+    waiting: Mutex<Vec<(String, String, String)>>,
+    /// The sessions' host is from before it could drop a message by its id (`old_host`).
+    old_host: std::sync::atomic::AtomicBool,
+    /// What a start handed its new process from the inbox: (session, words).
+    handed_at_start: Mutex<Vec<(String, String)>>,
 }
 
 /// The process ids the stand-in hands out: none a real process has (they're past the system's largest).
@@ -112,6 +119,23 @@ impl FakeHosted {
     /// (`HostedEvent::Received`), as the real one does.
     pub fn connection_down(&self, down: bool) {
         self.held.store(down, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// The sessions' host is an older one, which can't drop a message by its id (#2040).
+    pub fn old_host(&self) {
+        self.old_host.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// What session `id`'s starts handed their new process from its host's inbox, in order (#2040).
+    pub fn handed_at_start(&self, id: &str) -> Vec<String> {
+        crate::locking::lock(&self.handed_at_start, "fake hosted handed at start").iter().filter(|(s, _)| s == id).map(|(_, t)| t.clone()).collect()
+    }
+
+    /// A message waits in its session's inbox, as its host keeps it, under id `id`.
+    fn wait_in_inbox(&self, session_id: &str, id: &str, text: &str) {
+        if self.keeps_inbox(session_id) {
+            crate::locking::lock(&self.waiting, "fake hosted inbox").push((session_id.into(), id.into(), text.into()));
+        }
     }
 
     /// What Cue said each session read: (session, the words, or None for everything waiting).
@@ -218,6 +242,11 @@ impl FakeHosted {
         crate::locking::lock(&self.closed, "fake hosted closes").clone()
     }
 
+    /// Its process is gone, with nothing said and its inbox kept, as its host keeps one of a process that ended.
+    pub fn close_quietly(&self, session_id: &str) {
+        self.exits(session_id);
+    }
+
     /// Its process exited (Claude died, or Cue quit): no longer running.
     pub fn exits(&self, session_id: &str) {
         crate::locking::lock(&self.running, "fake hosted running").remove(session_id);
@@ -256,6 +285,36 @@ impl FakeHosted {
     fn live(&self, session_id: &str) -> Result<(), String> {
         if self.running(session_id) { Ok(()) } else { Err("it isn't running".into()) }
     }
+
+    /// A message handed to its agent, or held up or refused as a test said.
+    fn put_in(&self, session_id: &str, text: &str) -> Result<(), String> {
+        self.live(session_id)?;
+        let refused = {
+            let mut g = crate::locking::lock(&self.send_refusal, "fake hosted send refusal");
+            if g.as_ref().is_some_and(|(with, _)| text.contains(with.as_str())) { g.take() } else { None }
+        };
+        if let Some((_, why)) = refused {
+            return Err(why);
+        }
+        let hang = {
+            let mut g = crate::locking::lock(&self.hang, "fake hosted hang");
+            g.take()
+        };
+        if let Some(release) = hang {
+            self.hung.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let t0 = std::time::Instant::now();
+            while !release.load(std::sync::atomic::Ordering::SeqCst) {
+                assert!(t0.elapsed().as_secs() < 20, "a held-up send was never released");
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            self.hung.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        if crate::locking::lock(&self.reattaching, "fake hosted pickups").contains(session_id) {
+            crate::locking::lock(&self.sent_mid_pickup, "fake hosted sends mid pickup").push((session_id.into(), text.into()));
+        }
+        crate::locking::lock(&self.sent, "fake hosted sends").push((session_id.into(), text.into()));
+        Ok(())
+    }
 }
 
 impl Hosted for FakeHosted {
@@ -268,7 +327,7 @@ impl Hosted for FakeHosted {
     }
 
     /// Held while the connection is down: taken back out of what was sent, as `Hosts` takes it out of what it holds.
-    fn cancel_held(&self, session_id: &str, text: &str) -> bool {
+    fn cancel_held(&self, session_id: &str, text: &str, _id: &str) -> bool {
         if !self.held.load(std::sync::atomic::Ordering::SeqCst) {
             return false;
         }
@@ -279,6 +338,27 @@ impl Hosted for FakeHosted {
 
     fn took(&self, session_id: &str, text: Option<&str>) {
         crate::locking::lock(&self.took, "fake hosted took").push((session_id.into(), text.map(str::to_string)));
+        // As the host does: the first with those words and all before it, else the oldest; None: all of it.
+        let mut waiting = crate::locking::lock(&self.waiting, "fake hosted inbox");
+        let mine: Vec<usize> = waiting.iter().enumerate().filter(|(_, (s, _, _))| s == session_id).map(|(i, _)| i).collect();
+        let upto = match text {
+            None => mine.len(),
+            Some(t) => mine.iter().position(|i| waiting[*i].2.trim() == t.trim()).map_or(1, |n| n + 1),
+        };
+        for i in mine.into_iter().take(upto).rev() {
+            waiting.remove(i);
+        }
+    }
+
+    /// By its id alone, as the host does; a host from before it could (`old_host`) says no.
+    fn drop_message(&self, session_id: &str, id: &str) -> Dropped {
+        if self.old_host.load(std::sync::atomic::Ordering::SeqCst) {
+            return Dropped::Cant;
+        }
+        let mut waiting = crate::locking::lock(&self.waiting, "fake hosted inbox");
+        let n = waiting.len();
+        waiting.retain(|(s, i, _)| s != session_id || i != id);
+        if waiting.len() < n { Dropped::Out { handed: self.running(session_id) } } else { Dropped::NotThere }
     }
 
     fn in_turn(&self, session_id: &str) -> bool {
@@ -316,45 +396,24 @@ impl Hosted for FakeHosted {
             _ => (spec.start.session_id().to_string(), None),
         };
         crate::locking::lock(&self.running, "fake hosted running").insert(session_id.clone());
+        let left: Vec<(String, String)> = crate::locking::lock(&self.waiting, "fake hosted inbox").iter().filter(|(s, _, _)| *s == session_id).map(|(s, _, t)| (s.clone(), t.clone())).collect();
+        crate::locking::lock(&self.handed_at_start, "fake hosted handed at start").extend(left);
         Ok(Started { pid: FIRST_PID + n, session_id, transcript, in_turn: false })
     }
 
     fn send(&self, session_id: &str, text: &str) -> Result<(), String> {
-        self.live(session_id)?;
-        let refused = {
-            let mut g = crate::locking::lock(&self.send_refusal, "fake hosted send refusal");
-            if g.as_ref().is_some_and(|(with, _)| text.contains(with.as_str())) { g.take() } else { None }
-        };
-        if let Some((_, why)) = refused {
-            return Err(why);
-        }
-        let hang = {
-            let mut g = crate::locking::lock(&self.hang, "fake hosted hang");
-            g.take()
-        };
-        if let Some(release) = hang {
-            self.hung.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            let t0 = std::time::Instant::now();
-            while !release.load(std::sync::atomic::Ordering::SeqCst) {
-                assert!(t0.elapsed().as_secs() < 20, "a held-up send was never released");
-                std::thread::sleep(std::time::Duration::from_millis(5));
-            }
-            self.hung.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
-        }
-        if crate::locking::lock(&self.reattaching, "fake hosted pickups").contains(session_id) {
-            crate::locking::lock(&self.sent_mid_pickup, "fake hosted sends mid pickup").push((session_id.into(), text.into()));
-        }
-        crate::locking::lock(&self.sent, "fake hosted sends").push((session_id.into(), text.into()));
+        self.put_in(session_id, text)?;
+        self.wait_in_inbox(session_id, "", text);
         Ok(())
     }
 
     /// As Claude Code: it carries the id (the hub marks only a Claude Code session's messages).
     fn send_marked(&self, session_id: &str, text: &str, id: &str) -> Result<bool, String> {
-        self.send(session_id, text)?;
+        self.put_in(session_id, text)?;
+        self.wait_in_inbox(session_id, id, text);
         crate::locking::lock(&self.marked, "fake hosted marked sends").push((session_id.into(), text.into(), id.into()));
         Ok(true)
     }
-
     fn send_with_model(&self, session_id: &str, text: &str, model: &str) -> Result<(), String> {
         self.send(session_id, text)?;
         crate::locking::lock(&self.models, "fake hosted models").push((session_id.into(), model.into()));
@@ -397,6 +456,10 @@ impl Hosted for FakeHosted {
     }
 
     fn close(&self, session_id: &str) {
+        // Closed while it runs, what waited in its inbox goes with it.
+        if self.running(session_id) {
+            crate::locking::lock(&self.waiting, "fake hosted inbox").retain(|(s, _, _)| s != session_id);
+        }
         self.exits(session_id);
         crate::locking::lock(&self.closed, "fake hosted closes").push(session_id.into());
     }

@@ -290,6 +290,31 @@ fn a_message_waits_in_the_inbox_until_read_and_a_child_that_died_first_gets_it_a
     assert_eq!(c.ask(json!({ "op": "took", "session": "s1", "text": null })).unwrap()["read"], 1, "kept, then let go");
 }
 
+/// A message taken back goes from the inbox by its id alone (#2040): those before and after it stay for the next start.
+#[test]
+fn a_message_taken_back_by_its_id_is_never_handed_to_a_later_start() {
+    let h = home("takeback");
+    serve(&h, Duration::from_secs(600));
+    let mut c = Client::new(&h);
+    start(&mut c, "s1", "sleep 0.5; exit 0").unwrap();
+    c.ask(json!({ "op": "attach", "session": "s1", "after": 0 })).unwrap();
+    for (m, t) in [("m1", "same"), ("m2", "same"), ("m3", "last")] {
+        c.ask(json!({ "op": "write", "session": "s1", "line": format!("{m} {t}"), "msg": m, "text": t })).unwrap();
+    }
+    assert_eq!(c.ask(json!({ "op": "drop", "session": "s1", "msg": "m2" })).unwrap(), json!({ "dropped": true, "handed": true }), "its child has been given it");
+    assert_eq!(c.ask(json!({ "op": "drop", "session": "s1", "msg": "m2" })).unwrap()["dropped"], false, "gone already");
+    c.records_until("s1", exited);
+    // Not running: one waiting for the next start was never handed to anything.
+    c.ask(json!({ "op": "write", "session": "s1", "line": "m4 later", "msg": "m4", "text": "later" })).unwrap();
+    assert_eq!(c.ask(json!({ "op": "drop", "session": "s1", "msg": "m4" })).unwrap(), json!({ "dropped": true, "handed": false }));
+    let before = c.hello().sessions[0].last_seq;
+    start(&mut c, "s1", "while read x; do echo got $x; done").unwrap();
+    let rs: Vec<Record> = c.records_until("s1", |rs| outs(&rs.iter().filter(|r| r.seq > before).cloned().collect::<Vec<_>>()).len() == 2).into_iter().filter(|r| r.seq > before).collect();
+    assert_eq!(outs(&rs), ["got m1 same", "got m3 last"], "{rs:?}");
+    // Only Cue may take one out.
+    Client::without_key(&h).ask(json!({ "op": "drop", "session": "s1", "msg": "m1" })).expect_err("refused without the key");
+}
+
 /// Closed while it runs, what it held that wasn't all in yet comes back to Cue (#1373): a line bigger than its input
 /// holds, written to a child that never reads, and a short one waiting behind it. One all in already isn't returned.
 #[test]

@@ -3,7 +3,10 @@
 // (its holder's) and on a session's page. Desk panels still close first.
 import { test, expect, openDesk, deskAllSessions, deskShowPanel } from "./cue.mjs";
 
-const hold = (cue, sid, text) => cue.change((st, [sid, text]) => { st.sessions.find((s) => s.session_id === sid).held = { text, images: [], at_ms: Date.now() }; }, [sid, text]);
+// `head`: what an item's page put before your words; the hub keeps which are yours (sessions/own_words.rs).
+const hold = (cue, sid, words, head = "") => cue.change((st, [sid, words, head]) => {
+  st.sessions.find((s) => s.session_id === sid).held = { text: head + words, images: [], at_ms: Date.now(), ...(head ? { wrapped: [{ sent: head + words, words }] } : {}) };
+}, [sid, words, head]);
 
 test("the lead's chat: Esc brings back a kept message into its box, then Esc twice stops the lead", async ({ page, cue }) => {
   await cue.open("desk");
@@ -27,7 +30,7 @@ test("an item's page: Esc brings back what Cue kept for its holder without the A
   await openDesk(page);
   await page.locator('.dk-items [data-desk-item="d5"]').click();
   const title = await page.evaluate(() => deskItem("cue", "d5").title);
-  await hold(cue, "host", `About #d5 (${title}): try the other port`);
+  await hold(cue, "host", "try the other port", `About #d5 (${title}): `);
   const box = page.locator(".dk-right .foot:not(.held) .composer textarea");
   await page.keyboard.press("Escape");
   await cue.called("unhold_message", { sessionId: "host" });
@@ -44,13 +47,13 @@ test("Esc twice right after a kept message came back stops its holder, before th
   await openDesk(page);
   await page.locator('.dk-items [data-desk-item="d5"]').click();
   const title = await page.evaluate(() => deskItem("cue", "d5").title);
-  await hold(cue, "host", `About #d5 (${title}): try the other port`);
+  await hold(cue, "host", "try the other port", `About #d5 (${title}): `);
   // The hub's update after it's taken back comes 3 s late, as on a busy Mac (a real wait: tests run w.changed's at 0).
   await cue.override("unhold_message", ({ sessionId }) => {
     const w = CueBridge.world, s = w.session(sessionId), held = s?.held || null;
     if (s) delete s.held;
     setTimeout(() => w.emit("state", w.snapshot()), 3000);
-    return held;
+    return held && { ...held, text: ownWords(held), wrapped: [] };
   });
   const box = page.locator(".dk-right .foot:not(.held) .composer textarea");
   await page.keyboard.press("Escape");

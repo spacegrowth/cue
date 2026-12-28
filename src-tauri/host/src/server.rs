@@ -194,7 +194,7 @@ impl Host {
 
     fn apply(self: &Arc<Self>, req: Request, client: u64, to: &Sender<String>, authed: &AtomicBool) -> Result<Value, String> {
         // Only Cue, which holds the key, may change what runs or what it's told.
-        let changes = matches!(req, Request::Start { .. } | Request::Write { .. } | Request::Took { .. } | Request::Close { .. } | Request::Forget { .. });
+        let changes = matches!(req, Request::Start { .. } | Request::Write { .. } | Request::Took { .. } | Request::Drop { .. } | Request::Close { .. } | Request::Forget { .. });
         if changes && !authed.load(Ordering::SeqCst) {
             return Err("refused: only Cue may start, write to, close or forget a session".into());
         }
@@ -210,6 +210,10 @@ impl Host {
             }
             Request::Write { session, line, msg, text } => self.session(&session)?.write(&line, msg, text).map(|wrote| json!({ "written": wrote })),
             Request::Took { session, text } => Ok(json!({ "read": self.session(&session)?.took(text.as_deref()) })),
+            Request::Drop { session, msg } => {
+                let (dropped, handed) = self.session(&session)?.drop_msg(&msg);
+                Ok(json!({ "dropped": dropped, "handed": handed }))
+            }
             Request::Attach { session, after } => {
                 self.session(&session)?.attach(after, client, to.clone());
                 Ok(Value::Null)
@@ -609,6 +613,15 @@ impl Session {
             end += 1;
         }
         st.inbox.drain(..=end).count()
+    }
+
+    /// Message `msg` out of the inbox (`Request::Drop`): whether it was there, and whether a child runs (it was handed
+    /// it as it started, or as it was written).
+    fn drop_msg(&self, msg: &str) -> (bool, bool) {
+        let mut st = lock(&self.state);
+        let n = st.inbox.len();
+        st.inbox.retain(|k| k.msg != msg);
+        (st.inbox.len() < n, st.running)
     }
 
     /// Everything after `after`, then what comes: under the state's lock, so nothing is missed or sent twice.

@@ -8,6 +8,7 @@ impl Sessions {
     /// Keep a message for when its turn ends; one already kept gets this one added after it.
     pub fn hold(&mut self, session_id: &str, text: &str, images: Vec<String>) {
         self.hold_unmarked(session_id, text, images);
+        self.mark_held_own(session_id);
         self.held_part(session_id, text);
     }
 
@@ -30,6 +31,7 @@ impl Sessions {
                 h.text = [text, h.text.as_str()].iter().filter(|t| !t.trim().is_empty()).cloned().collect::<Vec<_>>().join("\n\n");
                 h.images = images.into_iter().chain(std::mem::take(&mut h.images)).collect();
                 self.held_part(session_id, text);
+                self.mark_held_own(session_id);
             }
             None => self.hold(session_id, text, images),
         }
@@ -57,6 +59,11 @@ impl Sessions {
     /// or moved (#422).
     pub fn kept_went(&mut self, session_id: &str, since: u64, h: &Exchange) {
         self.sent_written(session_id, since, h.at_ms);
+        // Which words in it are yours goes with it (#2040), however long it was kept.
+        if let Some(e) = self.0.get_mut(session_id).and_then(|s| s.thread.iter_mut().rev().find(|e| e.role == "you" && e.at_ms >= since)) {
+            let more: Vec<_> = h.wrapped.iter().filter(|w| e.text.contains(&w.sent) && !e.wrapped.contains(w)).cloned().collect();
+            e.wrapped.extend(more);
+        }
         self.sent_held(session_id, h);
         if let Some(s) = self.0.get_mut(session_id) {
             s.kept_on_way = Some(h.text.clone());

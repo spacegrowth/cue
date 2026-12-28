@@ -71,6 +71,7 @@ mod hosted_compact;
 mod hosted_fork;
 mod hosted_start;
 mod hosted_again;
+mod own_words;
 mod cue_restart;
 mod message_step;
 mod not_reading;
@@ -184,6 +185,8 @@ pub(crate) struct Store {
     /// Hosted sessions whose turn started while the oldest message on its way wasn't all in its input yet (#1384):
     /// it's settled as that turn's once its host says it is, while the turn lasts.
     turn_start_unsettled: HashSet<String>,
+    /// Messages of yours being taken back from hosted sessions (take_back.rs).
+    take_backs: take_back::TakeBacks,
     /// When Cue last started a hosted session again by itself because it wasn't reading its input (#1361,
     /// not_reading.rs): once in a while at most, so one that won't read is never started over and over.
     not_reading_restarted: HashMap<String, u64>,

@@ -13,6 +13,7 @@ mod cue_said;
 pub use cue_said::{new_request, Kind, Said};
 mod delivery;
 mod kept_message;
+mod own_words;
 mod queued_ids;
 pub mod send_at;
 mod marks;
@@ -461,9 +462,10 @@ impl Session {
     }
 }
 
-/// Every session by id, and Cue's own words sent to them lately (`cue_said`, #836).
+/// Every session by id, Cue's own words sent to them lately (`cue_said`, #836), and which words are yours in a message
+/// Cue put its own around (`own_words`, #2040).
 #[derive(Default)]
-pub struct Sessions(HashMap<String, Session>, cue_said::CueSaid);
+pub struct Sessions(HashMap<String, Session>, cue_said::CueSaid, own_words::Wraps);
 
 /// How long before a turn starts a background task's failure counts as what woke that turn (ms).
 const FAILED_WOKE_MS: u64 = 30_000;

@@ -66,22 +66,25 @@ function boxPutBack(key, text, images = [], o = {}) {
   }
   return d;
 }
-/** The pictures of a message Cue kept (their paths), read back as a box's pictures; one that can't be read is left out. */
+/** The pictures and files of a message of yours (their paths), read back as a box's; one that can't be read is left out,
+ *  and a toast names it. */
 async function boxHeldImages(paths) {
-  const out = [];
+  const out = [], lost = [];
   for (const path of paths || []) {
     const data = await invoke("image_data", { path }).catch(() => null);
     if (data) out.push({ name: uploadName(path), mime: data.slice(5, data.indexOf(";")), data });
+    else lost.push(uploadName(path));
   }
+  if (lost.length) toast(`Couldn't bring back ${lost.join(", ")}: attach it again`);
   return out;
 }
 /** A send to session `sid` as a box's Send makes it (for boxSend's `call`): `about` goes before the words ("About
- *  #12 (…): "), `now` stops its turn first (Ctrl+Enter); the Insights count it. "(a picture)" stands in for no words
+ *  #12 (…): "; the hub is told which are yours, as with `own`, your words in ones already worded, #2040), `now` stops its turn first (Ctrl+Enter); the Insights count it. "(a picture)" stands in for no words
  *  when `about` is given (the Desk's holder retries). */
 const boxToSession = (sid, o = {}) => (typed, images) => {
   const said = o.about ? `${o.about}${typed || "(a picture)"}` : typed;
   insSent(sid, said, !!o.now);
-  return invoke("send_to_session", { sessionId: sid, text: said, images, now: !!o.now, pressedMs: Date.now() });
+  return invoke("send_to_session", { sessionId: sid, text: said, images, now: !!o.now, pressedMs: Date.now(), ...(o.about || o.own ? { own: o.own ?? typed } : {}) });
 };
 /**
  * Send what's in box `key` to `target` ({ sid } for a session, so the guards look at it; {} for the Desk's lead or an
