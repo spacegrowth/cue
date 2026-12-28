@@ -155,3 +155,46 @@ fn cancel_on_a_message_with_no_id_says_the_session_has_it() {
     assert!(cancel(&w, &sid, "hello?").unwrap_err().starts_with("too late"));
     assert_eq!(yours(&w, &sid, "hello?"), 1);
 }
+
+/// Cue starts it again with your message unread (Send again here; Restart session and one that stopped reading its
+/// input go the same way): the new process gets it under an id of its own, its picture with it, so Cancel drops it
+/// there and at its host and gives back its words and picture. Never handed over again after; with a host from before
+/// it could drop one by its id too (`old`) (#2053).
+fn restarted_with_it_unread_cancel_takes_it_back(old: bool) {
+    let w = World::new();
+    w.hosted.keep_inbox();
+    if old {
+        w.hosted.old_host();
+    }
+    let sid = idle(&w);
+    let png = crate::model::Upload { name: "shot.png".into(), mime: "image/png".into(), data: format!("data:image/png;base64,{}", base64::Engine::encode(&base64::engine::general_purpose::STANDARD, b"a png")) };
+    w.hub().send_to_session(&sid, "look at this", &[png], false).unwrap();
+    let before = w.snapshot().last_yours(&sid)["msg_id"].as_str().unwrap_or_default().to_string();
+    w.hub().send_slow_again(&sid).unwrap();
+    let id = w.snapshot().last_yours(&sid)["msg_id"].as_str().unwrap_or_default().to_string();
+    let (to, line, marked) = w.hosted.marked().pop().unwrap();
+    assert_eq!((to.as_str(), marked.as_str()), (sid.as_str(), id.as_str()), "handed to the new process under the id its bubble has: {line}");
+    assert!(line.starts_with("look at this ") && line.ends_with(".png"), "its picture with it: {line}");
+    assert!(!id.is_empty() && id != before, "a new id: its host skips one it has written");
+    claude_says(&w, Ok(true));
+    let back = w.hub().cancel_send(&sid, "look at this", &id).expect("taken back");
+    assert_eq!((back.text.as_str(), back.images.len()), ("look at this", 1), "{back:?}");
+    assert_eq!(yours(&w, &sid, "look at this"), 0, "out of the chat");
+    let handed = w.hosted.handed_at_start(&sid).len();
+    w.hosted.exits(&sid);
+    w.hosted_says(&sid, HostedEvent::Exited { code: Some(1), during_turn: false, last_words: String::new() });
+    w.settle();
+    w.send_to(&sid, "next");
+    assert!(w.hosted.handed_at_start(&sid)[handed..].iter().all(|t| !t.starts_with("look at this")), "never handed over again: {:?}", w.hosted.handed_at_start(&sid));
+    assert_eq!(w.hosted.sent().iter().filter(|(_, t)| t.starts_with("look at this")).count(), 2, "once to each process: {:?}", w.hosted.sent());
+}
+
+#[test]
+fn cancel_on_a_message_a_restarted_session_hasnt_read_takes_it_back() {
+    restarted_with_it_unread_cancel_takes_it_back(false);
+}
+
+#[test]
+fn cancel_on_a_message_a_restarted_session_hasnt_read_takes_it_back_with_an_older_host() {
+    restarted_with_it_unread_cancel_takes_it_back(true);
+}

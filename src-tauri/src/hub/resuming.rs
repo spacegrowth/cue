@@ -45,7 +45,7 @@ pub(crate) fn resume_record(h: &Hub, mut p: crate::sessions::Parked, message: &s
     h.desk_reopen_led_by(&p.session.origin.session_id);
     let o = &p.session.origin;
     // A hosted one's messages it hadn't read when it was ended: its host let them go with it, so they go again (#1361).
-    let unread: Vec<String> = if o.hosted { p.session.thread.iter().filter(|e| e.role == "you" && e.pending).map(|e| e.text.clone()).collect() } else { vec![] };
+    let unread: Vec<crate::model::Exchange> = if o.hosted { p.session.thread.iter().filter(|e| e.role == "you" && e.pending).cloned().collect() } else { vec![] };
     if !o.hosted {
         p.session.origin = Origin { session_id: o.session_id.clone(), harness: o.harness.clone(), cwd: o.cwd.clone(), transcript_path: o.transcript_path.clone(), machine: o.machine.clone(), hosted: true, ..Default::default() };
         let had_chat = !p.session.thread.is_empty();
@@ -143,7 +143,7 @@ pub(crate) fn close_hosted(h: &Hub, origin: Origin) -> Result<String, String> {
 /// selection, its record back. `unread`, the messages of yours it hadn't read when it was ended (⋯ → Restart session
 /// parks and resumes it), go to it first, in order, once each: ending it let its host's inbox go, so nothing else
 /// brings them, and the first turn it starts would be taken for theirs (#1361). Then `message` (Resume & send).
-pub(crate) fn resume_hosted(h: &Hub, p: crate::sessions::Parked, unread: &[String], message: &str) -> Result<String, String> {
+pub(crate) fn resume_hosted(h: &Hub, p: crate::sessions::Parked, unread: &[crate::model::Exchange], message: &str) -> Result<String, String> {
     let o = Origin { agent_pid: None, ..p.session.origin.clone() };
     let sid = o.session_id.clone();
     let woken = h.resume_hosted_as(&o)?;

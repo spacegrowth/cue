@@ -173,27 +173,39 @@ impl Hub {
             return vec![];
         }
         self.ports.hosted.took(sid, None);
-        self.read(|st| st.sessions.thread(sid)).into_iter().filter(|e| e.role == "you" && e.pending).collect()
+        self.unread_of(sid)
     }
 
-    /// `unread` (`unread_without_host`) handed to session `origin`, started again, in order: those still on their way.
-    pub(super) fn hand_unread(&self, origin: &Origin, unread: &[Exchange]) {
+    /// `unread` handed to session `origin`, started again, in order: those still on their way, each with its pictures. To
+    /// Claude Code each goes under a new id (#2053: Cancel and Edit take it back by it, there and at its host, which
+    /// skips an id it has written). `what`: its bubble's record once handed; `received`: its step says so too (else it
+    /// stays Starting till the new process is up). One that doesn't go says so, with Send again.
+    pub(super) fn hand_unread(&self, origin: &Origin, unread: &[Exchange], what: &str, received: bool) {
         let sid = origin.session_id.as_str();
         for e in unread {
-            if !self.read(|st| st.sessions.thread(sid).iter().any(|x| x.pending && x.at_ms == e.at_ms && x.text == e.text)) {
+            if !self.read(|st| st.sessions.thread(sid).iter().any(|x| x.role == "you" && x.pending && x.at_ms == e.at_ms && x.text == e.text)) {
                 continue;
             }
             let saved: Vec<crate::uploads::Saved> = e.images.iter().map(|p| crate::uploads::Saved { path: p.clone(), mime: crate::uploads::upload_mime(p).into() }).collect();
-            let mark = Some(crate::focus::new_session_id()).filter(|_| !e.msg_id.is_empty());
+            let mark = Some(crate::focus::new_session_id()).filter(|_| origin.harness == "claude");
             if let Some(new) = &mark {
-                self.write(|st| st.sessions.new_id(sid, &e.msg_id, new));
+                self.write(|st| if e.msg_id.is_empty() { st.sessions.mark_id(sid, &e.text, new) } else { st.sessions.new_id(sid, &e.msg_id, new) });
             }
             let sent = crate::uploads::on_machine(&origin.machine, &saved, &|_, _| {}).and_then(|there| self.hand_hosted(origin, &crate::uploads::with_paths(&e.text, &there), &saved, mark.as_deref()));
             self.write(|st| match &sent {
-                Ok(()) => st.sessions.note_delivery(sid, &e.text, "received: handed over, to read once it's started again"),
+                Ok(()) => {
+                    if !(received && st.sessions.step_to(sid, &e.text, "received", what)) {
+                        st.sessions.note_delivery(sid, &e.text, what);
+                    }
+                }
                 Err(why) => st.sessions.mark_unsent(sid, &e.text, why),
             });
         }
+    }
+
+    /// Your messages to session `sid` still on its way, oldest first, whole (their pictures and ids with them).
+    pub(super) fn unread_of(&self, sid: &str) -> Vec<Exchange> {
+        self.read(|st| st.sessions.thread(sid)).into_iter().filter(|e| e.role == "you" && e.pending).collect()
     }
 }
 

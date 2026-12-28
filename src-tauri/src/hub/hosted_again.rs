@@ -70,25 +70,19 @@ impl Hub {
 
     /// Messages of yours (`unread`, oldest first) session `sid` hadn't read when Cue ended its agent and started it
     /// again (⋯ → Restart session parks and resumes it, #1361): its host let them go with the agent, so each is handed
-    /// to the new one, in order, once, still on its way (the same bubbles). Under its typing gate, so a message sent
-    /// meanwhile goes after them. One its host refuses says it didn't go, with Send again.
-    pub(crate) fn send_unread_again(&self, sid: &str, unread: &[String]) {
+    /// to the new one, in order, once, still on its way (the same bubbles, with their pictures, under new ids: #2053).
+    /// Under its typing gate, so a message sent meanwhile goes after them. One its host refuses says it didn't go, with
+    /// Send again.
+    pub(crate) fn send_unread_again(&self, sid: &str, unread: &[Exchange]) {
         if unread.is_empty() {
             return;
         }
         let gate = self.typing_gate(sid);
         let Ok(_typing) = super::send::wait_turn(&gate, true) else { return };
+        let Some(origin) = self.hosted_origin(sid) else { return };
         eprintln!("cue: hosted session {sid}: started again with {} message(s) it hadn't read: sent again, in order", unread.len());
         self.write(|st| st.sessions.step_all(sid, "starting", "Cue started it again: what it hadn't read goes again"));
-        for t in unread {
-            let sent = self.hosted_for(sid).send(sid, t);
-            self.write(|st| match &sent {
-                Ok(()) => {
-                    st.sessions.step_to(sid, t, "received", "received: handed over again, once started again");
-                }
-                Err(e) => st.sessions.mark_unsent(sid, t, e),
-            });
-        }
+        self.hand_unread(&origin, unread, "received: handed over again, once started again", true);
         self.changed();
         self.look_for_not_reading(sid);
     }
@@ -105,17 +99,17 @@ impl Hub {
         // Cue sends them again itself: none left in its host's inbox to go a second time.
         self.ports.hosted.took(sid, None);
         self.settle_what_its_log_read(sid);
-        let pending = self.write(|st| {
+        self.write(|st| {
             st.hosted_waking.remove(sid);
             st.left_to_read.remove(sid);
             st.sessions.set_pid(sid, None);
             st.sessions.process_ended(sid, crate::clock::now_ms());
             st.sessions.step_all(sid, "starting", what);
-            st.sessions.all_pending(sid)
         });
+        let pending = self.unread_of(sid);
         crate::send_timing::step(sid, "starting");
         self.changed();
-        let woke = match self.wake_hosted(&Origin { agent_pid: None, ..origin }) {
+        let woke = match self.wake_hosted(&Origin { agent_pid: None, ..origin.clone() }) {
             Ok(w) => w,
             Err(e) => {
                 self.write(|st| {
@@ -130,14 +124,8 @@ impl Hub {
                 return Err(e);
             }
         };
-        for t in &pending {
-            let sent = self.hosted_for(sid).send(sid, t);
-            self.write(|st| match &sent {
-                // Still Starting it (#1468): its new process reads it once it's up.
-                Ok(()) => st.sessions.note_delivery(sid, t, "received: handed over, to read once it's started again"),
-                Err(e) => st.sessions.mark_unsent(sid, t, e),
-            });
-        }
+        // Still Starting it (#1468): its new process reads them once it's up.
+        self.hand_unread(&origin, &pending, "received: handed over, to read once it's started again", false);
         if let (Some(pid), false) = (woke, pending.is_empty()) {
             self.write(|st| {
                 st.hosted_waking.insert(sid.to_string(), pid);
@@ -169,7 +157,7 @@ impl Hub {
         }
         match self.wake_hosted(&Origin { agent_pid: None, ..origin.clone() }) {
             Ok(woke) => {
-                self.hand_unread(&origin, unread);
+                self.hand_unread(&origin, unread, "received: handed over, to read once it's started again", false);
                 if let Some(pid) = woke {
                     self.write(|st| {
                         st.hosted_waking.insert(sid.to_string(), pid);
