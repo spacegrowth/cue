@@ -380,9 +380,15 @@ impl Codex {
                 }
                 // A summary its full context started mid-turn ends with the turn, whatever it came to.
                 let mut said = if std::mem::replace(&mut self.compacting, false) { vec![HostedEvent::Compacting { done: true }] } else { vec![] };
+                // Out of usage (#2050): said as the usage limit it is, as Claude's API error says one.
+                if let Some(e) = turn.get("error").filter(|e| turn.get("status").and_then(Value::as_str) == Some("failed") && super::agent_retry::codex_out_of_usage(e)) {
+                    said.push(HostedEvent::ApiError { error: "rate_limit".into(), text: str_of(e, "message") });
+                }
                 said.push(self.turn_completed(turn));
                 said
             }
+            // A request that failed, tried again (#2050): which try, and what failed.
+            "error" => super::agent_retry::codex_retry(p).map(|r| vec![HostedEvent::Retrying(r)]).unwrap_or_default(),
             // Its name for the conversation, given in Cue (`thread/name/set`) or by another of Codex's apps.
             "thread/name/updated" => p.get("threadName").and_then(Value::as_str).map(|name| vec![HostedEvent::Named { name: name.to_string() }]).unwrap_or_default(),
             _ => vec![],

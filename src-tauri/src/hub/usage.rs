@@ -22,16 +22,24 @@ impl Hub {
         }
         let now = now_ms();
         let Some(mut limit) = crate::usage::parse(error_type, details, now) else {
+            // It gave up on a request it was retrying (#2050): said as its retry line was, not as an error's words.
+            let retry = self.read(|st| st.sessions.get(&sid).and_then(|s| s.retry.clone()));
             let what = if details.trim().is_empty() { error_type.replace('_', " ") } else { details.trim().to_string() };
-            self.event(origin, "stopped", format!("Stopped on an error: {what}"), vec![], "");
+            let said = retry.map(|r| r.gave_up()).unwrap_or_else(|| format!("Stopped on an error: {what}"));
+            self.event(origin, "stopped", said, vec![], "");
             return;
         };
+        // Codex's or Pi's own plan (#2050): out of usage as that agent, never as Claude Code.
+        let agent = agent_name(&origin.harness);
+        if let Some(a) = agent {
+            (limit.scope, limit.kind) = (a.to_string(), "agent".to_string());
+        }
         let announce = self.write(|st| {
             // Already marked by the hook or the transcript check: once is enough.
             if st.sessions.all().iter().any(|s| s.origin.session_id == sid && s.state == "limited") {
                 return None;
             }
-            if limit.resets_ms.is_none() {
+            if limit.resets_ms.is_none() && agent.is_none() {
                 limit.resets_ms = st.rates.as_ref().and_then(|r| r.models.iter().find(|m| m.name == limit.scope)).and_then(|m| m.resets_ms);
             }
             st.items.retain(|i| !(i.kind == "waiting" && i.origin.session_id == sid));
@@ -52,7 +60,9 @@ impl Hub {
     /// A usage limit was hit: once per scope and reset.
     fn tell_limit_hit(&self, limit: &crate::usage::Limit, now: u64) {
         let when = limit.resets_ms.map(|r| format!(" until {}", crate::usage::when(r, now))).unwrap_or_default();
-        let (title, body) = if limit.scope == "all" {
+        let (title, body) = if limit.kind == "agent" {
+            (format!("{} is out of usage{when}", limit.scope), format!("No {} session can run until then.", limit.scope))
+        } else if limit.scope == "all" {
             (format!("Claude Code is out of usage{when}"), "No Claude Code session can run until then.".to_string())
         } else {
             (format!("{} is used up{when}", limit.scope), "Other models still work: switch with /model.".to_string())
@@ -156,6 +166,7 @@ impl Hub {
             (stuck, limited)
         });
         self.note_retries();
+        self.catch_gave_up(now);   // #2050
         self.catch_dead_turns(stuck, now);
         self.cache_tick();
         // Sessions idle long enough have their agent ended; a message starts it again (rest.rs).
@@ -220,5 +231,14 @@ impl Hub {
             let paused = if n == 1 { "1 session didn't run: resend it from Cue.".to_string() } else { format!("{n} sessions didn't run: resend them from Cue.") };
             self.notify_about("usage", &format!("{who} is back"), &paused);
         }
+    }
+}
+
+/// Codex or Pi by the name a usage limit gives it (#2050); None for Claude Code, whose limits are its plan's.
+fn agent_name(harness: &str) -> Option<&'static str> {
+    match harness {
+        "codex" => Some("Codex"),
+        "pi" => Some("Pi"),
+        _ => None,
     }
 }

@@ -793,8 +793,9 @@ function whereNow(it, s, steps = true) {
     const l = s.limit, what = prompt ? `“${esc(prompt.length > 80 ? prompt.slice(0, 80) + "…" : prompt)}”` : "Your last message";
     if (lifted(l)) return `<div class="mg-status cv-status limit"><span class="lim-dot back"></span><span><b>${esc(scopeName(l))} is back.</b> ${what} didn't run.</span><button class="btn small" data-usage="resend-one" data-sid="${esc(s.session_id)}">Resend</button></div>`;
     const when = l.resets_ms ? ` · resets ${clockAt(l.resets_ms)}${l.resets_ms - now() < 20 * 3600000 ? `, in ${untilText(l.resets_ms - now())}` : ""}` : "";
-    const head = l.scope === "all" ? "Out of usage" : `${esc(l.scope)} used up`;
-    const tail = l.scope === "all" ? "Cue will tell you when it resets." : "Switch models with /model to keep going.";
+    // Codex's or Pi's own plan (#2050): out of usage as Claude Code's is, but Cue only knows when it resets if it said.
+    const agent = l.kind === "agent", head = l.scope === "all" || agent ? "Out of usage" : `${esc(l.scope)} used up`;
+    const tail = l.scope === "all" ? "Cue will tell you when it resets." : agent ? (l.resets_ms ? "Cue will tell you when it resets." : "Send it again once it resets.") : "Switch models with /model to keep going.";
     return `<div class="mg-status cv-status limit"><span class="lim-dot"></span><span><b>${head}</b>${when}. ${what} didn't run. ${tail}</span></div>`;
   }
   // Cue quit while a session it hosts was mid-turn: that turn ended, not by you. A Desk lead's is Activity's (#1909).

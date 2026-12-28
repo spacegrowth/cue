@@ -341,6 +341,24 @@ pub fn last_api_error(transcript: &str) -> Option<(String, String)> {
     None
 }
 
+/// A Codex turn whose rollout log ends on an `error` event (#2050): its kind, as `last_api_error` gives Claude's
+/// ("rate_limit" for a usage limit, else "error"), and its message. None once anything else of the turn comes after it.
+pub fn codex_turn_error(rollout: &str) -> Option<(String, String)> {
+    let mut f = std::fs::File::open(rollout).ok()?;
+    let len = f.metadata().ok()?.len();
+    f.seek(SeekFrom::Start(len.saturating_sub(64 * 1024))).ok()?;
+    let mut buf = Vec::new();
+    f.read_to_end(&mut buf).ok()?;
+    let text = String::from_utf8_lossy(&buf);
+    let e = text.lines().rev().filter_map(|l| serde_json::from_str::<Value>(l).ok()).find(|e| matches!(e.get("type").and_then(Value::as_str), Some("event_msg" | "response_item")))?;
+    if e.pointer("/payload/type").and_then(Value::as_str) != Some("error") {
+        return None;
+    }
+    let msg = e.pointer("/payload/message").and_then(Value::as_str).unwrap_or("Codex's turn failed").to_string();
+    let kind = if msg.to_lowercase().contains("usage limit") { "rate_limit" } else { "error" };
+    Some((kind.to_string(), msg))
+}
+
 /// Claude Code failing to reach the API and trying again: it writes a `system` / `api_error` line per
 /// try (the error, try n of max, the wait before the next), for minutes before it gives up with an
 /// API-error reply (last_api_error). Meanwhile its terminal only shows a spinner, so Cue says it.
@@ -372,6 +390,21 @@ impl Retry {
         Retry { error, attempt, max, next_ms, network, status, label, since_ms: 0 }
     }
 
+    /// The same retry, as agent `who` ("Codex", "Pi") is retrying it (#2050): "Codex is overloaded".
+    pub fn by(mut self, who: &str) -> Retry {
+        self.label = retry_label_by(who, self.network, self.status, &self.error);
+        self
+    }
+
+    /// Its line once the session gave up on it (#2050): "Stopped trying · No connection after 10 tries".
+    pub fn gave_up(&self) -> String {
+        if self.attempt > 1 {
+            format!("Stopped trying · {} after {} tries", self.label, self.attempt)
+        } else {
+            format!("Stopped trying · {}", self.label)
+        }
+    }
+
     /// Its line in place of "Thinking" (#2043): "No connection · try 4 of 10", or only its label when no try number is
     /// sent (the window adds for how long).
     pub fn line(&self) -> String {
@@ -385,12 +418,17 @@ impl Retry {
 
 /// What a retry is through, as short as "No connection" and as true: no connection at all, else what the API answered.
 pub fn retry_label(network: bool, status: u64, kind: &str) -> String {
+    retry_label_by("Claude", network, status, kind)
+}
+
+/// `retry_label` for agent `who`: an overloaded API is said as its ("Codex is overloaded").
+pub fn retry_label_by(who: &str, network: bool, status: u64, kind: &str) -> String {
     let k = kind.to_ascii_lowercase();
     let label = if network {
         "No connection"
     } else if status == 529 || k.contains("overloaded") {
-        "Claude is overloaded"
-    } else if status == 429 || k.contains("rate_limit") || k.contains("rate limit") {
+        return format!("{who} is overloaded");
+    } else if status == 429 || k.contains("rate_limit") || k.contains("rate limit") || k.contains("ratelimit") {
         "Rate limited"
     } else if status == 401 || status == 403 || k.contains("auth") {
         "Not signed in"

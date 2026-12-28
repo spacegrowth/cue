@@ -18,6 +18,7 @@
 //! started with, and that's all whoever starts it needs.
 
 mod agent_check;
+mod agent_retry;
 mod codex;
 mod codex_hooks;
 pub(crate) mod codex_mcp;
@@ -67,6 +68,8 @@ mod older_drop_tests;
 mod machine_tests;
 #[cfg(test)]
 mod pi_tests;
+#[cfg(test)]
+mod agent_retry_tests;
 #[cfg(test)]
 mod replay_tests;
 #[cfg(test)]

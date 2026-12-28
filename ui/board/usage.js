@@ -11,11 +11,13 @@ function clockAt(ms) {
 }
 const untilText = (ms) => { const m = Math.round(ms / 60000); return m < 1 ? "under a minute" : m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`; };
 const scopeName = (l) => l.scope === "all" ? "Claude Code" : l.scope;
+/** A model's limit ("Fable used up"), or Codex's or Pi's own plan's (#2050: "Codex out of usage"). */
+const usedUp = (l) => `${l.scope} ${l.kind === "agent" ? "out of usage" : "used up"}`;
 function limitNote(s) {
   const l = s.limit;
   if (!l) return "out of usage";
   if (lifted(l)) return "usage is back · resend";
-  if (l.scope !== "all") return `${l.scope} used up${l.resets_ms ? ` until ${clockAt(l.resets_ms)}` : ""}`;
+  if (l.scope !== "all") return `${usedUp(l)}${l.resets_ms ? ` until ${clockAt(l.resets_ms)}` : ""}`;
   return `out of usage${l.resets_ms ? ` · resets ${clockAt(l.resets_ms)}` : ""}`;
 }
 /** Resend what each paused session didn't get to run. */
@@ -92,7 +94,7 @@ function claudeUsageChip() {
   if (back.length) return `<span class="usage-wrap"><span class="usage-back"><span class="ub-dot"></span>${esc(scopeName(back[0].limit))} is back<button class="ub-btn" data-usage="resend">Resend ${back.length}</button></span></span>`;
   if (model.length) {
     const l = model[0].limit;
-    return `<span class="usage-wrap"><button class="usage-chip soft-warn" data-usage="model"><span class="uf-dot"></span>${esc(l.scope)} used up<span class="uo-sub">${l.resets_ms ? ` · ${clockAt(l.resets_ms)}` : ""} · ${paused(model.length)}</span></button>${usagePop()}</span>`;
+    return `<span class="usage-wrap"><button class="usage-chip soft-warn" data-usage="model"><span class="uf-dot"></span>${esc(usedUp(l))}<span class="uo-sub">${l.resets_ms ? ` · ${clockAt(l.resets_ms)}` : ""} · ${paused(model.length)}</span></button>${usagePop()}</span>`;
   }
   const u = state.usage;
   const uf = state.usage_file || {};

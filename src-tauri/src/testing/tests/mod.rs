@@ -1,5 +1,7 @@
 //! Integration cases over the World (stability plan §4), by area.
 
+mod agent_gave_up;
+mod agent_retrying;
 mod ask_before;
 mod asks;
 mod asks_closing;

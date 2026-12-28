@@ -97,12 +97,14 @@ impl Pi {
         text
     }
 
-    fn turn_ended(&mut self) -> HostedEvent {
+    fn turn_ended(&mut self) -> Vec<HostedEvent> {
         let unprompted = !std::mem::replace(&mut self.prompted, false);
         self.in_turn = false;
         let failure = self.failure.take().filter(|_| !std::mem::replace(&mut self.stopped, false));
         let said = std::mem::take(&mut self.last_said);
-        HostedEvent::TurnEnded { failed: failure.is_some(), text: failure.unwrap_or(said), cost_usd: self.cost, unprompted }
+        // Out of usage (#2050): said as the usage limit it is, as Claude's API error says one.
+        let limit = failure.as_ref().filter(|f| super::agent_retry::pi_out_of_usage(f)).map(|f| HostedEvent::ApiError { error: "rate_limit".into(), text: f.clone() });
+        limit.into_iter().chain([HostedEvent::TurnEnded { failed: failure.is_some(), text: failure.unwrap_or(said), cost_usd: self.cost, unprompted }]).collect()
     }
 
     /// A message it finished: yours (taken), or its reply (what it said and the tools it called).
@@ -210,13 +212,19 @@ impl Protocol for Pi {
                 failed: v.get("isError").and_then(Value::as_bool).unwrap_or(false),
                 agent: None,
             }],
-            "agent_settled" if self.in_turn => vec![self.turn_ended()],
+            "agent_settled" if self.in_turn => self.turn_ended(),
             // Summarizing the conversation (Compact, or its context filled up): done with a summary, or stopped, or
             // failed (no summary: the Desk hands it off).
             "compaction_start" => vec![HostedEvent::Compacting { done: false }],
             "compaction_end" if v.get("result").is_some_and(|r| !r.is_null()) || v.get("aborted").and_then(Value::as_bool) == Some(true) => vec![HostedEvent::Compacting { done: true }],
             "compaction_end" => vec![HostedEvent::CompactFailed],
             "response" => self.response(&v),
+            // Its provider's error, tried again (#2050): the error it got past isn't its turn's.
+            "auto_retry_start" => {
+                self.failure = None;
+                vec![HostedEvent::Retrying(super::agent_retry::pi_retry(&v))]
+            }
+            "auto_retry_end" if v.get("success").and_then(Value::as_bool) == Some(true) => vec![HostedEvent::Live(super::Live::Thinking)],
             _ => vec![],
         };
         (events, vec![])
