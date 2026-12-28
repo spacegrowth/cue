@@ -33,6 +33,8 @@ impl Hub {
     /// What a hosted session is writing just now, said by its live stream as it begins each block.
     pub(super) fn hosted_live(&self, sid: &str, live: &Live) {
         let now = now_ms();
+        // Words from the API: a request it was retrying got through (#2043).
+        self.retrying(sid, None);
         let doing = match live {
             Live::Thinking => "Thinking…".to_string(),
             Live::Reply => "Writing its reply…".to_string(),
@@ -64,6 +66,19 @@ impl Hub {
             _ => return,
         };
         self.live_label(&origin.session_id, &doing, now_ms());
+    }
+
+    /// Session `sid` retrying a request Claude couldn't get through (`r`), or not (None: it got through, from its live
+    /// stream or its log). While it retries its label is only that ("No connection · try 4 of 10", #2043).
+    pub(super) fn retrying(&self, sid: &str, r: Option<crate::logs::usage::Retry>) {
+        let line = r.as_ref().map(|r| r.line());
+        if !self.write(|st| st.sessions.set_retry(sid, r)) {
+            return;
+        }
+        if let Some(line) = line {
+            log_label(sid, "retry", &line, now_ms(), now_ms());
+        }
+        self.changed();
     }
 
     fn live_label(&self, sid: &str, doing: &str, now: u64) {

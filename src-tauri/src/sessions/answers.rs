@@ -124,6 +124,12 @@ impl Sessions {
         }
     }
 
+    /// What the turn of session `session_id` that's ending took in (#2043), as its reply will be stamped (`turn_took`).
+    pub fn turn_took_in(&self, session_id: &str) -> Vec<Exchange> {
+        let Some(s) = self.0.get(session_id) else { return Vec::new() };
+        turn_took(&s.thread, s.thread.len()).1.into_iter().map(|i| s.thread[i].clone()).collect()
+    }
+
     /// Session `session_id`'s turn ended with nothing written: see `drop_tags`.
     pub fn wordless_turn(&mut self, session_id: &str) {
         if let Some(s) = self.0.get_mut(session_id) {

@@ -354,6 +354,52 @@ pub struct Retry {
     pub next_ms: u64,
     /// It couldn't connect at all (no network, or nothing at that address), not an error the API sent.
     pub network: bool,
+    /// The HTTP status the API answered with (529 overloaded, 500…); 0: none (it couldn't connect).
+    #[serde(default)]
+    pub status: u64,
+    /// What it's trying through, in a couple of words (retry_label): the session's line while it retries (#2043).
+    #[serde(default)]
+    pub label: String,
+    /// Since when it has been retrying (its first try's failure, as Cue saw it): the line's time when no try number is sent.
+    #[serde(default)]
+    pub since_ms: u64,
+}
+
+impl Retry {
+    /// A retry, its label worked out. `kind`: Claude's word or message for what failed ("overloaded", "Overloaded").
+    pub fn new(error: String, attempt: u64, max: u64, next_ms: u64, network: bool, status: u64) -> Retry {
+        let label = retry_label(network, status, &error);
+        Retry { error, attempt, max, next_ms, network, status, label, since_ms: 0 }
+    }
+
+    /// Its line in place of "Thinking" (#2043): "No connection · try 4 of 10", or only its label when no try number is
+    /// sent (the window adds for how long).
+    pub fn line(&self) -> String {
+        if self.attempt > 0 && self.max > 0 {
+            format!("{} · try {} of {}", self.label, self.attempt, self.max)
+        } else {
+            self.label.clone()
+        }
+    }
+}
+
+/// What a retry is through, as short as "No connection" and as true: no connection at all, else what the API answered.
+pub fn retry_label(network: bool, status: u64, kind: &str) -> String {
+    let k = kind.to_ascii_lowercase();
+    let label = if network {
+        "No connection"
+    } else if status == 529 || k.contains("overloaded") {
+        "Claude is overloaded"
+    } else if status == 429 || k.contains("rate_limit") || k.contains("rate limit") {
+        "Rate limited"
+    } else if status == 401 || status == 403 || k.contains("auth") {
+        "Not signed in"
+    } else if status > 0 {
+        return format!("API error {status}");
+    } else {
+        "API error"
+    };
+    label.to_string()
 }
 
 /// The retry a Claude Code turn is in now: the last `api_error` line, when nothing since says the API
@@ -382,13 +428,9 @@ pub fn retrying(transcript: &str) -> Option<Retry> {
                 let err = e.get("error");
                 let error = err.and_then(|x| x.get("formatted").or_else(|| x.get("message"))).and_then(Value::as_str).unwrap_or("API error").to_string();
                 let at = e.get("timestamp").and_then(Value::as_str).and_then(super::transcript::iso_ms).unwrap_or(0);
-                return Some(Retry {
-                    error,
-                    attempt: n("retryAttempt"),
-                    max: n("maxRetries"),
-                    next_ms: at + n("retryInMs"),
-                    network: err.and_then(|x| x.get("isNetworkDown")).and_then(Value::as_bool) == Some(true) || err.and_then(|x| x.get("connection")).is_some_and(|c| !c.is_null()),
-                });
+                let network = err.and_then(|x| x.get("isNetworkDown")).and_then(Value::as_bool) == Some(true) || err.and_then(|x| x.get("connection")).is_some_and(|c| !c.is_null());
+                let status = err.and_then(|x| x.get("status")).and_then(Value::as_u64).unwrap_or(0);
+                return Some(Retry::new(error, n("retryAttempt"), n("maxRetries"), at + n("retryInMs"), network, status));
             }
             _ => {}
         }
@@ -487,9 +529,15 @@ mod tests {
         assert_eq!((r.attempt, r.max, r.network), (1, 10, true));
         assert!(r.error.contains("ECONNREFUSED"), "{}", r.error);
         assert_eq!(r.next_ms, crate::logs::transcript::iso_ms("2026-11-01T22:57:29.199Z").unwrap() + 502);
+        assert_eq!(r.line(), "No connection · try 1 of 10");
         write(&[user, try1, try5]);
         let r = retrying(path).unwrap();
         assert_eq!((r.attempt, r.network, r.error.as_str()), (5, false, "Overloaded"));
+        assert_eq!(r.line(), "Claude is overloaded · try 5 of 10");
+        // As Claude Code 2.1.337 writes an overloaded API's (#2043): its status beside the message.
+        let busy = r#"{"type":"system","subtype":"api_error","level":"error","isSidechain":false,"timestamp":"2026-12-28T06:19:16.428Z","error":{"message":"500 {\"type\":\"error\"}","status":500,"formatted":"500 Internal server error","connection":null,"isNetworkDown":false},"retryInMs":605,"retryAttempt":2,"maxRetries":3,"source":"request_retry"}"#;
+        write(&[user, busy]);
+        assert_eq!(retrying(path).unwrap().line(), "API error 500 · try 2 of 3");
         write(&[user, try1, reply]);
         assert!(retrying(path).is_none(), "the API answered");
         write(&[try1, user]);

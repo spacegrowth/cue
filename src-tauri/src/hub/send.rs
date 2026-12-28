@@ -309,9 +309,14 @@ impl Hub {
 
     /// `interrupt`, its chat noting `note` as who stopped it (the Desk lead's STOP:, #1912).
     pub(crate) fn interrupt_noted(&self, session_id: &str, note: &str) -> Result<String, String> {
+        // Stopped while Claude retries a request that never got through (#2043): it ends at once, your message kept.
+        let retrying = self.read(|st| st.sessions.get(session_id).and_then(|s| s.retry.as_ref().map(|r| r.label.clone())));
         let (origin, direct) = self.interrupt_direct(session_id);
         let via = if direct { "the session directly".to_string() } else { self.keys().press_escape(&origin.clone().ok_or("that session is gone")?)? };
         self.write(|st| {
+            if let Some(label) = &retrying {
+                st.sessions.keep_to_send_again(session_id, &format!("stopped before Claude answered · {label}"));
+            }
             if let Some(o) = origin {
                 st.sessions.mark(&o, "stopped", None);
             }

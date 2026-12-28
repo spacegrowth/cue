@@ -42,6 +42,21 @@ impl Sessions {
         true
     }
 
+    /// Its turn stopped while Claude was still retrying a request that never got through (#2043): your last message got
+    /// no answer, so it's kept, saying why (`why`), with Send again. True when there was one.
+    pub fn keep_to_send_again(&mut self, session_id: &str, why: &str) -> bool {
+        let Some(s) = self.0.get_mut(session_id) else { return false };
+        let Some(e) = s.thread.iter_mut().rev().find(|e| e.role == "you" && !e.cue && !e.decision) else { return false };
+        if e.unsent {
+            return false;
+        }
+        e.unsent = true;
+        e.pending = false;
+        e.step.clear();
+        record(e, format!("not taken: {why}"));
+        true
+    }
+
     /// A Desk message `text` sent at `since` whose step says it didn't go, about to be cancelled (#1657): did it go
     /// after all? Its copy in the session's chat taken or on its way, or kept in Cue for its turn's end: true, it went
     /// (Cue may have stopped after handing it over). Else false, and its copy there that says it didn't go is dropped

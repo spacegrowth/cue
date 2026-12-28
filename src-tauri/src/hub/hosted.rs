@@ -497,6 +497,7 @@ impl Hub {
             HostedEvent::ApiError { error, text } => {
                 self.write(|st| st.hosted_api_error.insert(origin.session_id.clone(), (error, text)));
             }
+            HostedEvent::Retrying(r) => self.retrying(&origin.session_id, Some(r)),
             HostedEvent::TurnEnded { text, failed, cost_usd, unprompted } => self.hosted_turn_ended(origin, base + cost_usd, text, failed, unprompted),
             HostedEvent::Exited { code, during_turn, last_words } => {
                 let sid = origin.session_id.clone();
@@ -531,7 +532,9 @@ impl Hub {
             let said = if said.trim().is_empty() { text } else { said };
             let sid = origin.session_id.clone();
             self.lead_lines_before_error(&origin, &said, unprompted);
+            let news = self.crew_news_taken(&sid);
             self.failed(origin, &error, &said);
+            self.crew_news_again(&sid, news);
             self.loops_turn_ended(&sid, super::loops::TurnEnd::Failed(said));
             return;
         }
@@ -547,7 +550,9 @@ impl Hub {
                 self.changed();
             }
             self.lead_lines_before_error(&origin, &text, unprompted);
+            let news = self.crew_news_taken(&sid);
             self.failed(origin, "error", &text);
+            self.crew_news_again(&sid, news);
         } else {
             let turn = turn_parts(&origin.transcript_path, &text);
             let lead_turn = super::team::review::LeadTurn::read(&origin.transcript_path, &turn, &text, unprompted);

@@ -111,10 +111,33 @@ impl Sessions {
     /// (0 = now): a step from before it started working is the last turn's, read before the new
     /// prompt reached the log, so it's ignored. True when it changed.
     /// A working session's retry (None: it isn't retrying). True if that changed anything.
+    /// While it retries its label is only the retry's line (#2043), timed from its first try; once it gets through, it's
+    /// thinking about its reply until its stream or log says more.
     pub fn set_retry(&mut self, session_id: &str, retry: Option<crate::logs::usage::Retry>) -> bool {
-        match self.0.get_mut(session_id) {
-            Some(s) if s.retry != retry && (retry.is_none() || s.state == "working") => {
-                s.retry = retry;
+        let Some(s) = self.0.get_mut(session_id) else { return false };
+        let was = s.retry.as_ref().map(|r| (r.line(), r.since_ms));
+        match retry {
+            None if was.is_some() => {
+                s.retry = None;
+                if was.is_some_and(|(line, _)| s.doing == line) {
+                    s.doing = "Thinking…".into();
+                    s.doing_ms = now_ms();
+                }
+                true
+            }
+            Some(mut r) if s.state == "working" => {
+                r.since_ms = was.as_ref().map(|w| w.1).filter(|at| *at > 0).unwrap_or_else(now_ms);
+                if s.retry.as_ref() == Some(&r) {
+                    return false;
+                }
+                let line = r.line();
+                s.retry = Some(r);
+                if s.doing != line {
+                    (s.doing, s.doing_ms) = (line.clone(), now_ms());
+                    let at = s.doing_ms;
+                    // A crew member that's a session of its own: its row in its lead's crew says so too.
+                    self.crew_member_doing(session_id, &line, at);
+                }
                 true
             }
             _ => false,
@@ -123,6 +146,8 @@ impl Sessions {
 
     pub fn set_doing(&mut self, session_id: &str, doing: &str, at_ms: u64) -> bool {
         match self.0.get_mut(session_id) {
+            // Retrying, it's doing nothing but that (#2043): its log's last step ("Thinking…") isn't what it does.
+            Some(s) if s.retry.is_some() => false,
             Some(s) if s.state == "working" && s.doing != doing && (at_ms == 0 || at_ms + 1500 >= s.since_ms) => {
                 s.doing = doing.to_string();
                 s.doing_ms = if at_ms == 0 { now_ms() } else { at_ms };

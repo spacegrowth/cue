@@ -687,6 +687,13 @@ function unheardLine(s) {
   const whatHtml = s.unheard === "log" ? `The copy of its log from ${mach} stopped ${atHtml}.` : `Lost the connection to ${mach} ${atHtml}.`;
   return `<div class="mg-status cv-status stuck"><span class="lim-dot"></span><span><b>${whatHtml}</b> It may still be working. Last seen: ${esc((doingWords(s) || "Thinking").replace(/…$/, ""))}.</span></div>`;
 }
+/** Claude retrying a request that doesn't get through (#2043): "No connection · try 4 of 10", or for how long when no
+ *  try number is sent, and Stop beside it. Nothing more: no hover, no longer words. */
+function retryLine(s) {
+  const r = s.retry, label = r.label || "No connection";
+  const whenHtml = r.attempt && r.max ? `try ${esc(r.attempt)} of ${esc(r.max)}` : `<span data-ago="${esc(r.since_ms || s.since_ms)}">${ago(r.since_ms || s.since_ms)}</span>`;
+  return `<div class="mg-status cv-status stuck cv-retry"><span class="lim-dot"></span><span class="cv-what">${esc(label)} · ${whenHtml}</span><button class="btn small deny" data-act="interrupt" data-sid="${esc(s.session_id)}">Stop</button></div>`;
+}
 /** Working, but nothing new from it in a while: a command waiting for input in its terminal, or hung. One Cue runs in
  *  the background has no terminal to look in: Stop ends the turn (messages kept for it go then). */
 function stuckLine(s) {

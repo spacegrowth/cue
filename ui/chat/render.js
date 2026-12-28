@@ -749,12 +749,9 @@ function waitingFor(it, s) {
 }
 /** One line under the chat: where the session is now. */
 function whereNow(it, s, steps = true) {
-  // Working, but Claude Code can't reach the API (or the proxy in front of it) and keeps trying: minutes of a
-  // spinner in its terminal otherwise. What failed, which try; Stop ends the turn instead of waiting it out.
-  if (s?.state === "working" && s.retry) {
-    const r = s.retry, head = r.network ? "Can't reach the API." : "The API returned an error.";
-    return `<div class="mg-status cv-status stuck"><span class="lim-dot"></span><span><b>${head}</b> ${esc(r.error)}. Claude Code is trying again${r.max ? ` (${r.attempt} of ${r.max})` : ""}; messages you send wait until it gets through or gives up.</span><button class="btn small deny" data-act="interrupt" data-sid="${esc(s.session_id)}">Stop</button></div>`;
-  }
+  // Working, but Claude can't reach the API (or it answers with an error) and keeps trying (#2043): one short line in
+  // place of Thinking, which try or for how long, and Stop beside it (it ends the turn at once, your message kept).
+  if (s?.state === "working" && s.retry) return retryLine(s);
   if (s?.state === "working" && s.unheard) return unheardLine(s);   // #2038
   if (s?.state === "working" && s.stuck_ms) return stuckLine(s);
   // Compact (⋯) typed /compact: it's summarizing, until Claude Code says it's done.

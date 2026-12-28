@@ -83,7 +83,7 @@ impl Translator {
                 }
                 es
             }
-            Inbound::System(v) => match task(v).or_else(|| compacting(v)) {
+            Inbound::System(v) => match task(v).or_else(|| compacting(v)).or_else(|| retrying(v)) {
                 // Done between turns: said with the result that closes it.
                 Some(HostedEvent::Compacting { done: true }) if !self.in_turn => {
                     self.closing = true;
@@ -215,6 +215,20 @@ fn api_error(v: &Value) -> Option<HostedEvent> {
     }
     let text = plain_text(v.pointer("/message/content").unwrap_or(&Value::Null));
     Some(HostedEvent::ApiError { error: error.to_string(), text })
+}
+
+/// A request that failed, tried again (`api_retry`: `attempt` of `max_retries`, the wait, the API's `error_status`, null
+/// when it couldn't connect, and Claude's word for what failed: "overloaded", "rate_limit", "unknown"…).
+fn retrying(v: &Value) -> Option<HostedEvent> {
+    if text(v, "subtype") != "api_retry" {
+        return None;
+    }
+    let n = |k: &str| v.get(k).and_then(Value::as_u64).unwrap_or(0);
+    let (status, kind) = (n("error_status"), text(v, "error"));
+    // No answer from the API at all is no connection; Claude names some failures without one (a rate limit it read).
+    let network = status == 0 && !matches!(kind.as_str(), "overloaded" | "rate_limit" | "authentication_failed" | "billing_error");
+    let now = crate::model::now_ms();
+    Some(HostedEvent::Retrying(crate::logs::usage::Retry::new(kind, n("attempt"), n("max_retries"), now + n("retry_delay_ms"), network, status)))
 }
 
 /// A background agent's or task's own event (`task_started`, `task_progress`, …), kept whole.

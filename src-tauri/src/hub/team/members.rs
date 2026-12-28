@@ -25,6 +25,9 @@ const DESK_LEAD_AT_ONCE: usize = 2;
 /// How long a Desk lead's member may work before Cue stops it.
 pub(crate) const DESK_CREW_MS: u64 = 10 * 60_000;
 
+/// What heads crew news told a Desk lead again after its turn ended on an API error before it answered (#2043).
+const CREW_AGAIN: &str = "Sent again: your turn ended on an error before you answered this.";
+
 /// The light model a Claude Desk lead's member runs on unless the lead asks for another.
 const DESK_CREW_MODEL: &str = "haiku";
 
@@ -242,6 +245,32 @@ impl Hub {
         }
         self.loops_cue_tells(lead, text);
         self.tell(lead, text, Kind::Crew)
+    }
+
+    /// Desk lead `lead`'s turn is ending on an API error (#2043): the crew news it took in (a member's report, its
+    /// stop), never answered, each with the requests of yours it carried. News already told again isn't, so an error
+    /// that keeps coming tells it once more, not on and on.
+    pub(crate) fn crew_news_taken(&self, lead: &str) -> Vec<(String, Vec<u64>)> {
+        if self.read(|st| st.desk.lead_of(lead).is_none()) {
+            return Vec::new();
+        }
+        let took = self.read(|st| st.sessions.turn_took_in(lead));
+        took.into_iter().filter(|e| e.cue && e.kind == Kind::Crew.as_str() && !e.text.contains(CREW_AGAIN)).map(|e| (e.text, e.reqs)).collect()
+    }
+
+    /// `crew_news_taken`'s news told lead `lead` again once its error is noted: still carrying your requests, so its
+    /// answer is your chat's. Not to a lead left limited: its turn carries on after the limit with that news in it.
+    pub(crate) fn crew_news_again(&self, lead: &str, news: Vec<(String, Vec<u64>)>) {
+        if news.is_empty() || self.read(|st| st.sessions.state(lead).as_deref() == Some("limited")) {
+            return;
+        }
+        for (text, reqs) in news {
+            let text = format!("(Cue) {CREW_AGAIN}\n\n{}", text.strip_prefix("(Cue) ").unwrap_or(&text));
+            self.write(|st| st.sessions.tag_words(&text, &reqs));
+            if let Err(e) = self.tell(lead, &text, Kind::Crew) {
+                eprintln!("cue: crew: couldn't tell {lead} its crew news again: {e}");
+            }
+        }
     }
 
     /// One crew line of lead `lead`'s carried out: what was done, or why not (said back to it).

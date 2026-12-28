@@ -310,3 +310,22 @@ fn a_compaction_mid_turn_is_done_at_once() {
     let done = t.step(&wire::parse(r#"{"type":"system","subtype":"status","status":null,"compact_result":"success","session_id":"d1"}"#));
     assert_eq!(done, vec![HostedEvent::Compacting { done: true }]);
 }
+
+/// #2043: what Claude Code 2.1.337 streams while it retries a request (recorded against a closed port and a fake API
+/// answering 529, trimmed): a try at a time, which, and what failed; giving up, an API-error reply and a failed result.
+#[test]
+fn each_retry_is_said_with_its_try_and_a_short_label_then_the_api_error() {
+    let mut t = Translator::default();
+    t.step(&wire::parse(r#"{"type":"user","isReplay":true,"message":{"role":"user","content":"say hi"}}"#));
+    let retries = |t: &mut Translator, line: &str| -> Vec<String> {
+        t.step(&wire::parse(line)).into_iter().filter_map(|e| if let HostedEvent::Retrying(r) = e { Some(r.line()) } else { None }).collect()
+    };
+    let refused = r#"{"type":"system","subtype":"api_retry","attempt":4,"max_retries":10,"retry_delay_ms":4518,"error_status":null,"error":"unknown","session_id":"p1"}"#;
+    assert_eq!(retries(&mut t, refused), ["No connection · try 4 of 10"]);
+    let busy = r#"{"type":"system","subtype":"api_retry","attempt":2,"max_retries":3,"retry_delay_ms":1237,"error_status":529,"error":"overloaded","session_id":"p2"}"#;
+    assert_eq!(retries(&mut t, busy), ["Claude is overloaded · try 2 of 3"]);
+    let gave_up = t.step(&wire::parse(r#"{"type":"assistant","message":{"model":"<synthetic>","role":"assistant","content":[{"type":"text","text":"API Error: Connection refused — a firewall or proxy may be blocking it (ECONNREFUSED)"}]},"parent_tool_use_id":null,"session_id":"p1","error":"server_error","is_api_error_message":true,"api_error":"connection_failed"}"#));
+    assert!(matches!(&gave_up[0], HostedEvent::ApiError { error, text } if error == "server_error" && text.contains("ECONNREFUSED")), "{gave_up:?}");
+    let end = t.step(&wire::parse(r#"{"type":"result","subtype":"success","is_error":true,"terminal_reason":"api_error","api_error":"connection_failed","result":"API Error: Connection refused (ECONNREFUSED)","total_cost_usd":0,"session_id":"p1"}"#));
+    assert!(matches!(end.last(), Some(HostedEvent::TurnEnded { failed: true, .. })), "{end:?}");
+}

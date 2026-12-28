@@ -170,7 +170,8 @@ impl Hub {
     /// Can't reach the API: Claude Code tries again for minutes before it gives up, its terminal only
     /// spinning, so the chat says what failed and when the next try is.
     fn note_retries(&self) {
-        let retrying: Vec<Origin> = self.read(|st| st.sessions.all().iter().filter(|s| s.origin.harness == "claude" && !s.origin.transcript_path.is_empty() && (s.state == "working" || s.retry.is_some())).map(|s| s.origin.clone()).collect());
+        // Not one Cue hosts: its live stream says each try as it happens (#2043), and its log may be on another machine.
+        let retrying: Vec<Origin> = self.read(|st| st.sessions.all().iter().filter(|s| s.origin.harness == "claude" && !s.origin.hosted && !s.origin.transcript_path.is_empty() && (s.state == "working" || s.retry.is_some())).map(|s| s.origin.clone()).collect());
         let mut retry_changed = false;
         for o in retrying {
             let r = crate::usage::retrying(&o.transcript_path);
