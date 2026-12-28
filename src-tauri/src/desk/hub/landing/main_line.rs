@@ -132,6 +132,39 @@ fn counts(line: &str) -> bool {
     t.chars().count() >= 4 && t.chars().any(char::is_alphanumeric)
 }
 
+/// `line` with each version number in it ("0.2.10": three or more dot-separated runs of digits) put as `#`, and the
+/// numbers found, in order.
+fn versions_in(line: &str) -> (String, Vec<Vec<u64>>) {
+    let (mut shape, mut found, mut run) = (String::new(), Vec::new(), String::new());
+    let flush = |run: &mut String, shape: &mut String, found: &mut Vec<Vec<u64>>| {
+        let parts: Vec<&str> = run.split('.').collect();
+        if parts.len() >= 3 && parts.iter().all(|p| !p.is_empty() && p.len() <= 18 && p.bytes().all(|b| b.is_ascii_digit())) {
+            found.push(parts.iter().map(|p| p.parse().unwrap_or(0)).collect());
+            shape.push('#');
+        } else {
+            shape.push_str(run);
+        }
+        run.clear();
+    };
+    for c in line.chars() {
+        if c.is_ascii_digit() || c == '.' {
+            run.push(c);
+        } else {
+            flush(&mut run, &mut shape, &mut found);
+            shape.push(c);
+        }
+    }
+    flush(&mut run, &mut shape, &mut found);
+    (shape, found)
+}
+
+/// Whether `new` is `old` with its version numbers moved forward (none back, one at least on): a later release's
+/// version line, as `"version": "0.2.9",` to `"version": "0.2.10",`. Putting an older version back is not.
+fn newer_version_of(old: &str, new: &str) -> bool {
+    let ((so, vo), (sn, vn)) = (versions_in(old), versions_in(new));
+    !vo.is_empty() && so == sn && vo.len() == vn.len() && vo.iter().zip(&vn).all(|(o, n)| n >= o) && vo != vn
+}
+
 /// Commit `sha`'s added ('+') or removed ('-') lines, by file (its path after the change), trimmed; a merge's are what it
 /// brought onto the line.
 fn lines_of(top: &str, sha: &str, sign: char) -> Vec<(String, String)> {
@@ -181,6 +214,10 @@ fn taken_out_by(top: &str, head: &str, it: &DeskItem, new: &[&str]) -> Option<St
         let mut gone = 0;
         for (file, line) in &added {
             if !removed.iter().any(|(f, l)| f == file && l == line) || put_back.iter().any(|(_, l)| l == line) {
+                continue;
+            }
+            // A version line it moves on to a newer version is a later release, not this work taken out (#2063).
+            if put_back.iter().any(|(f, l)| f == file && newer_version_of(line, l)) {
                 continue;
             }
             if !now_in.iter().any(|(f, _)| f == file) {
