@@ -160,7 +160,7 @@ if [ "$allowed" = yes ]; then echo no > "$DIR/asked"; else echo yes > "$DIR/aske
             steps = self.steps.join("\n"),
             // Asked what it is before a session starts on a machine (hosted/agent_check.rs): a version, and help
             // naming the options Cue starts Claude Code with.
-            asked = "case \"${1:-}\" in --version) echo '2.1.999 (Claude Code)'; exit 0 ;; --help) echo '  --input-format --output-format --verbose --replay-user-messages --permission-prompts --permission-prompt-tool --session-id -r, --resume --permission-mode --model --settings'; exit 0 ;; esac",
+            asked = "case \"${1:-}\" in --version) echo '2.1.999 (Claude Code)'; exit 0 ;; --help) echo '  --input-format --output-format --verbose --include-partial-messages --replay-user-messages --permission-prompts --permission-prompt-tool --session-id -r, --resume --permission-mode --model --settings'; exit 0 ;; esac",
         )
     }
 

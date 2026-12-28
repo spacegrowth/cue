@@ -100,6 +100,15 @@ mod tests {
         assert_eq!(judge(Agent::Pi, "box", &format!("---\n  --mode <mode>\n  --session-id <id>\n")), Ok(()), "a version that printed nothing");
     }
 
+    /// The tests' stand-in is asked the same before it starts on a machine: an option Cue newly needs that its help
+    /// doesn't list refuses every start in the Desk's end-to-end tests, which only the full run would show.
+    #[test]
+    fn the_tests_stand_in_for_claude_lists_every_option_cue_needs() {
+        let fake = crate::testing::FakeClaude::new();
+        let help = std::process::Command::new("/bin/sh").args(["-c", &fake.script(), "claude", "--help"]).output().unwrap();
+        assert_eq!(judge(Agent::Claude, "box", &said("2.1.999 (Claude Code)", &String::from_utf8_lossy(&help.stdout))), Ok(()));
+    }
+
     #[test]
     fn one_that_isnt_installed_says_so_and_where_cue_looked() {
         let why = judge(Agent::Pi, "box", "MISSING\n").unwrap_err();
