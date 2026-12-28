@@ -104,6 +104,7 @@ mod desk_notify;
 mod desk_machine_add;
 mod desk_land_steps;
 mod desk_branch;
+mod desk_git_lock;
 mod desk_pr;
 mod desk_main_same;
 mod desk_pr_auto;

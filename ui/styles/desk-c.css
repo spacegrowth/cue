@@ -620,6 +620,10 @@ body.dk-dragging .dkn-nx:not(.dk-drag):hover { background: none; }
 .dkh-acts { flex: none; display: flex; align-items: center; gap: 8px; }
 .dkh-acts:empty { display: none; }
 .dkh-acts .dk-acts { padding: 0; margin: 0; display: flex; align-items: center; gap: 8px; }
+/* What it waits on (a lock file left behind, #2055; Clear and land…) takes the whole row and wraps, never cut off. */
+.dkh-acts:has(.dk-wo) { flex: 1 1 100%; min-width: 0; }
+.dkh-acts .dk-wo { min-width: 0; overflow-wrap: anywhere; }
+.dkh-acts .dk-wo .dk-acts { margin-top: 8px; }
 /* An item's header: its title keeps the row less room for a short set of buttons (one or two, like Open the mocks ↗,
    which stays on the title's row, #928), never under 140px; more buttons than that go to their own line under the
    title, so a long title keeps its width (#327). */

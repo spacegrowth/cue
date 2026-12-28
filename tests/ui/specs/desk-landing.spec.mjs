@@ -149,6 +149,30 @@ test("a landing stopped on leftover edits already on its branch says so and offe
   await cue.called("desk_item_act", { id: "d5", act: "clear_land" });
 });
 
+test("a landing waiting on a git lock file left behind says so in a few words, with one Clear it (#2055)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  const at = Date.now(), made = at - 10 * 60000, since = await page.evaluate((t) => clockAt(t), at);
+  const madeAt = await page.evaluate((t) => clockAt(t), made);
+  await patchItem(cue, "d5", { state: "finishing", tree: tree("d5"), finish: { step: "line", wait: "a git lock file was left behind", lock: "/r/cue/.git/index.lock", lock_at: made, at } });
+  await expect(fullOf(page, "d5")).toHaveText(`In the landing line · waits: a git lock file was left behind · since ${since}. Next: it's yours to check`);
+  const pane = await openItem(page, "d5");
+  const box = pane.locator(".dk-wo");
+  await expect(box.locator(".dk-wo-t")).toHaveText("A git that stopped part-way left its lock file in the project's folder. Till it's gone, git can't change the folder, so nothing lands.");
+  await expect(box.locator(".dk-wo-s")).toHaveText(`/r/cue/.git/index.lock · made ${madeAt}, empty, and no program has it open`);
+  const btn = box.locator('[data-desk-act="clear_lock"]');
+  await expect(btn).toHaveText("Clear it");
+  await expect(btn).toHaveClass(/primary/);
+  await expect(box.locator("[title]")).toHaveCount(0);
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/cue-git-lock.png` });
+  await cue.override("desk_item_act", () => null);
+  await btn.click();
+  await cue.called("desk_item_act", { id: "d5", act: "clear_lock" });
+  // Its lock gone: in the line with nothing to clear.
+  await patchItem(cue, "d5", { finish: { step: "line", at } });
+  await expect(pane.locator('[data-desk-act="clear_lock"]')).toHaveCount(0);
+});
+
 test("a stopped landing is a bar at the foot of its chat: one line and one button, opening in place to its steps, the failed command and its error; all passed, a quiet Landed line (#1127, #1142)", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);

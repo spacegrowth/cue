@@ -880,6 +880,7 @@ impl Hub {
             // Landed, stopped after: to you to review as it is, not landed again (#1127).
             "to_review" => return self.desk_to_review(id),
             "clear_land" => return self.desk_clear_and_land(id),
+            "clear_lock" => return self.desk_clear_lock(id),
             "pickup_kept" => return self.desk_kept_pickup(id),
             "start_on" => return self.desk_start_on(id, text),
             // Tell me when it lands, on its page or ⋯ (#1761).

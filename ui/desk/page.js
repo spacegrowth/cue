@@ -734,6 +734,13 @@ const deskProjOf = (i) => (state.desk?.projects || []).find((p) => p.project ===
 const deskCircleOf = (i) => (deskProjOf(i)?.circles || []).find((c) => c.items.includes(i.id)) || null;
 const deskSince = (ms) => (ms ? `Since ${clockAt(ms)} · ${ago(ms)}` : "");
 const DESK_NTH = ["no", "one", "two", "three", "four", "five"];
+/** A landing waiting on a git lock file a git that's gone left behind (#2055), as deskWaitsOn's box takes it: what it
+ *  is, the file and when it was made, and `clearHtml` (Clear it), your one press for every item waiting on it. */
+function deskLockWait(f, clearHtml) {
+  const made = f.lock_at ? `made ${clockAt(f.lock_at)}, ` : "";
+  return ["A git that stopped part-way left its lock file in the project's folder. Till it's gone, git can't change the folder, so nothing lands.",
+    `${f.lock} · ${made}empty, and no program has it open`, `<div class="dk-acts">${clearHtml}</div>`];
+}
 /** What item `i` waits on, in a box, with the buttons that clear it (#250, the "How work lands" waits): a circle and
  *  its links to cut; or what stopped its landing, a failed check among them (Send back to fix, Show the output; Run the landing again only
  *  when Cue can name nothing in its way). "" when it waits on nothing. */
@@ -758,6 +765,7 @@ function deskWaitsOn(i) {
     return box(`${f.queue ? "Its pull request, through GitHub's merge queue" : "A review of its pull request"} · <a href="#" data-href="${esc(f.pr)}">${esc(f.pr.replace(/^https?:\/\//, ""))}</a>`, sub,
       `<div class="dk-acts"><a class="btn small primary" href="#" data-href="${esc(f.pr)}">Open the PR</a></div>`);
   }
+  if (f?.step === "line" && f.lock) return box(...deskLockWait(f, btn("clear_lock", "Clear it", "primary")));
   if (!f?.question) return "";
   const q = esc(f.question);
   // Its landing's steps (#1127): what passed (not run again on a retry) and the command that failed, its first error lines.

@@ -190,7 +190,7 @@ fn run_for(cwd: &str, cmd: &str, limit_ms: u64, seen: &dyn Fn(&[u8])) -> Checked
         match child.try_wait() {
             Ok(Some(st)) => break st.code(),
             Ok(None) if start.elapsed().as_millis() as u64 > limit_ms => {
-                end_group(&child);
+                end_group(&mut child);
                 let _ = child.wait();
                 ended_for_time = true;
                 break None;
@@ -207,7 +207,7 @@ fn run_for(cwd: &str, cmd: &str, limit_ms: u64, seen: &dyn Fn(&[u8])) -> Checked
     };
     // The check has ended: whatever it left running (a server, a watcher started with `&`) ends with it, or it would
     // hold the output open and the round would wait on it for ever. What's still on its way is read for a moment.
-    end_group(&child);
+    end_group(&mut child);
     take_last(&rx, &mut kept, seen);
     let (text, passed, failed) = kept.done();
     let mut tail = tail(&text);
@@ -261,10 +261,10 @@ pub fn failing(text: &str) -> Vec<String> {
 }
 
 /// Every process left in the check's group ended: its group is its own (spawned with `process_group(0)`), named by
-/// the check's own pid, which can't be handed to another process while the group still has one in it.
-fn end_group(child: &std::process::Child) {
-    // SAFETY: a signal to the check's own process group.
-    unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) };
+/// the check's own pid, which can't be handed to another process while the group still has one in it. Asked first,
+/// killed only past a moment's grace (#2055): a git the check ran then takes its lock file away.
+fn end_group(child: &mut std::process::Child) {
+    crate::terminal::focus::end_gently(child.id() as i32, true, Some(child));
 }
 
 /// What a check wrote, as it comes: its last KEEP_BYTES, and its test counts read line by line over all of it (cargo

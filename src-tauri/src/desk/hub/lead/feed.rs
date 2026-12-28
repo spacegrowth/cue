@@ -112,10 +112,11 @@ pub(crate) fn watch(st: &mut Store, now: u64) -> Vec<String> {
 /// and no step of it running: (its key "step:since", the row's words). Its clock, only time this Mac was awake (slept.rs), is from when it last moved (`moved`: its
 /// check began, it landed, a step began) or changed step, the later. Waiting its turn in the landing line (step "line"
 /// with no wait), queued for an install, or in review is not stuck; nor is a step of its check or after landing
-/// running (a long deploy), which its step caps stop.
+/// running (a long deploy), which its step caps stop; nor one waiting on a git lock file left behind (#2055): its
+/// Clear it is the owner's, one press however many items wait, and the lead isn't sent to remove it item by item.
 fn landing_stuck(it: &DeskItem, now: u64, stuck: u64) -> Option<(String, String)> {
     let f = it.finish.as_ref().filter(|_| it.state == "finishing")?;
-    let moving = matches!(f.step.as_str(), "commit" | "checking" | "landing" | "building" | "installing" | "starting") || (f.step == "line" && !f.wait.is_empty());
+    let moving = matches!(f.step.as_str(), "commit" | "checking" | "landing" | "building" | "installing" | "starting") || (f.step == "line" && !f.wait.is_empty() && f.lock.is_empty());
     let since = f.at.max(f.moved);
     let still = crate::slept::awake_ms("", since, now);
     if !moving || !f.question.is_empty() || still < stuck || crate::desk::hub::landing::now_line::live(&it.project, &it.id) {

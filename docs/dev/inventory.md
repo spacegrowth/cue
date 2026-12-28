@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 429 |
 | Lock-graph edges | 85 |
 | Spawn sites | 117 |
-| External calls: fs / db / process / notify / login / socket | 806 / 594 / 92 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 812 / 594 / 93 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -660,7 +660,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (806)
+### fs (812)
 
 | In | Call | Times |
 |---|---|---|
@@ -768,6 +768,12 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/full_run_script.rs::run` | File::create | 2 |
 | `desk/hub/landing/full_run_script.rs::there` | read_to_string | 1 |
 | `desk/hub/landing/full_run_script.rs::work_dir` | create_dir_all | 1 |
+| `desk/hub/landing/git_lock.rs::clear` | remove_file | 1 |
+| `desk/hub/landing/git_lock.rs::clear` | symlink_metadata | 1 |
+| `desk/hub/landing/git_lock.rs::index_lock` | Path::is_dir | 1 |
+| `desk/hub/landing/git_lock.rs::index_lock` | read_to_string | 1 |
+| `desk/hub/landing/git_lock.rs::seen_at` | Path::is_file | 1 |
+| `desk/hub/landing/git_lock.rs::seen_at` | symlink_metadata | 1 |
 | `desk/hub/landing/helper_files.rs::Hub::helpers_untaken` | read | 2 |
 | `desk/hub/landing/helper_files.rs::loose_in` | Path::exists | 1 |
 | `desk/hub/landing/in_place.rs::maybe_recorded` | Path::is_dir | 1 |
@@ -1907,7 +1913,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `uploads.rs::save` | db::private_dir | 1 |
 | `uploads.rs::save_kept` | db::private_dir | 1 |
 
-### process (92)
+### process (93)
 
 | In | Call | Times |
 |---|---|---|
@@ -1922,6 +1928,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/copies.rs::size_kb` | du | 1 |
 | `desk/hub/landing/fit.rs::remotes_here` | git | 1 |
 | `desk/hub/landing/full_run_script.rs::here` | (program computed) | 1 |
+| `desk/hub/landing/git_lock.rs::open_in_a_process` | /usr/sbin/lsof | 1 |
 | `desk/hub/landing/inventory.rs::blob` | git | 1 |
 | `desk/hub/landing/lands_on.rs::Hub::link_git` | (program computed) | 1 |
 | `desk/hub/landing/lands_on.rs::run_at` | /bin/sh | 1 |

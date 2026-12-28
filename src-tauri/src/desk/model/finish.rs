@@ -59,6 +59,12 @@ pub struct Finish {
     /// review, when its pull request was first seen merged but not on main (desk/hub/landing/pr.rs).
     #[serde(default, skip_serializing_if = "super::is_zero_u64")]
     pub wait_from: u64,
+    /// Waiting in the landing line on a git lock file a git that's gone left behind (#2055, desk/hub/landing/git_lock.rs):
+    /// its path, and when it was made (ms). The window offers Clear it; "" while it waits on nothing of the kind.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub lock: String,
+    #[serde(default, skip_serializing_if = "super::is_zero_u64")]
+    pub lock_at: u64,
     /// What stopped it, in one plain line (git's own words go in `log`): the window shows it as needing you, or as
     /// stopped while its Desk lead has it (`lead`).
     #[serde(default, skip_serializing_if = "String::is_empty")]

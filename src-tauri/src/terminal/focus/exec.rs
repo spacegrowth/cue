@@ -66,19 +66,37 @@ fn capped_in(cmd: &mut Command, cap: std::time::Duration, group: bool) -> std::i
             }
         }
         if std::time::Instant::now() >= until {
-            if group {
-                // SAFETY: killpg only sends a signal, to the group this command leads (its id is the group's).
-                unsafe {
-                    libc::killpg(child.id() as libc::pid_t, libc::SIGKILL);
-                }
-            }
-            let _ = child.kill();
+            end_gently(child.id() as libc::pid_t, group, Some(&mut child));
             let _ = child.wait();
             return Err(timed_out(cmd, cap));
         }
         std::thread::sleep(std::time::Duration::from_millis(20));
     };
     Ok(std::process::Output { status, stdout: out.join().unwrap_or_default(), stderr: err.join().unwrap_or_default() })
+}
+
+/// How long a command cut off is given to end once asked (SIGTERM) before it's killed (SIGKILL), #2055: a git it ran
+/// takes its lock file away when asked, never when killed, and a lock left behind stops every landing after it.
+const END_GRACE: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// Process `pid`, or the process group it leads (`group`), asked to end, then killed if still there after END_GRACE.
+/// `leader`, the process itself when it's Cue's child, is reaped as it ends; one process alone is never signalled
+/// again once it has been (its id may be another's by then).
+pub(crate) fn end_gently(pid: libc::pid_t, group: bool, mut leader: Option<&mut std::process::Child>) {
+    // SAFETY: plain signals to this one process or the group it leads; signal 0 only asks whether any is there.
+    let send = |sig: i32| unsafe { if group { libc::killpg(pid, sig) } else { libc::kill(pid, sig) } };
+    if send(libc::SIGTERM) != 0 {
+        return;
+    }
+    let until = std::time::Instant::now() + END_GRACE;
+    while std::time::Instant::now() < until {
+        let reaped = leader.as_deref_mut().is_some_and(|c| matches!(c.try_wait(), Ok(Some(_))));
+        if (reaped && !group) || send(0) != 0 {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    send(libc::SIGKILL);
 }
 
 /// "tmux didn't answer in 10s": what `capped` says of a command it cut off.
@@ -150,5 +168,27 @@ mod tests {
         assert_eq!(e.kind(), std::io::ErrorKind::TimedOut);
         let o = capped_group(Command::new("/bin/sh").args(["-c", "echo hi; exit 2"]), CAP).unwrap();
         assert_eq!((String::from_utf8_lossy(&o.stdout).trim(), o.status.code()), ("hi", Some(2)));
+    }
+
+    /// #2055: a command cut off is asked to end before it's killed, so one holding a lock file (as git does) takes it
+    /// away; one that won't end is still killed.
+    #[test]
+    fn a_command_cut_off_is_asked_first_and_can_take_its_lock_away() {
+        let dir = std::env::temp_dir().join(format!("cue-cut-off-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let lock = dir.join("index.lock");
+        let script = format!("trap 'rm -f \"{0}\"; exit 1' TERM; : > \"{0}\"; while :; do sleep 0.1; done", lock.display());
+        for group in [false, true] {
+            let mut cmd = Command::new("/bin/sh");
+            cmd.args(["-c", &script]);
+            let e = if group { capped_group(&mut cmd, std::time::Duration::from_secs(1)) } else { capped(&mut cmd, std::time::Duration::from_secs(1)) };
+            assert_eq!(e.unwrap_err().kind(), std::io::ErrorKind::TimedOut);
+            assert!(!lock.exists(), "group {group}: its lock is gone");
+        }
+        let t = std::time::Instant::now();
+        let stubborn = capped(Command::new("/bin/sh").args(["-c", "trap '' TERM; exec sleep 30"]), std::time::Duration::from_secs(1));
+        assert_eq!(stubborn.unwrap_err().kind(), std::io::ErrorKind::TimedOut);
+        assert!(t.elapsed() < std::time::Duration::from_secs(4), "still killed: {:?}", t.elapsed());
+        let _ = std::fs::remove_dir(&dir);
     }
 }

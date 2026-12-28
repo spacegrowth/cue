@@ -827,10 +827,10 @@ impl Hub {
 
     /// Item `id` waits in the landing line on `why` (said on it; nobody asked).
     pub(super) fn land_wait(&self, id: &str, why: &str) -> Landed {
-        let same = self.read(|st| st.desk.item(id).and_then(|i| i.finish.as_ref()).is_some_and(|f| f.step == "line" && f.wait == why));
+        let (why, lock, lock_at) = self.lock_said(id, why);
+        let same = self.read(|st| st.desk.item(id).and_then(|i| i.finish.as_ref()).is_some_and(|f| f.step == "line" && f.wait == why && f.lock == lock));
         if !same {
-            let why = why.to_string();
-            self.finish_fin(id, |f| (f.step, f.wait) = ("line".into(), why));
+            self.finish_fin(id, |f| (f.step, f.wait, f.lock, f.lock_at) = ("line".into(), why, lock, lock_at));
         }
         Landed::Wait
     }
@@ -860,7 +860,7 @@ impl Hub {
                 }
                 // Landed: the stuck alert's clock starts again for what follows (#1580).
                 if let Some(f) = i.finish.as_mut() {
-                    (f.wait, f.moved) = (String::new(), now);
+                    (f.wait, f.moved, f.lock, f.lock_at) = (String::new(), now, String::new(), 0);
                 }
             }
         });

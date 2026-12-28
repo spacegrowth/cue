@@ -356,6 +356,7 @@ async function deskAct(id, act, el = null) {
     // A plain retry that stopped once more: what stopped it this time, in git's own words when it said any.
     if (act === "rerun" && it?.finish?.question) toast(`Stopped again. ${it.finish.question}`, 8000);
     if (act === "clear_land" && it?.finish?.question) toast(`Cleared, and it stopped again. ${it.finish.question}`, 8000);
+    if (act === "clear_lock") toast("Lock file cleared: what waited on it lands now", 5000);
   }
   catch (e) { toast(String(e), 5000); }
   renderMain();
