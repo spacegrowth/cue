@@ -36,6 +36,8 @@ impl Sessions {
         t.step = doing.to_string();
         t.step_ms = at;
         t.last = "call".into();
+        // Doing something again: no longer out of usage or quiet (hub/team/crew_quiet.rs).
+        t.quiet.clear();
         true
     }
 }

@@ -137,6 +137,11 @@ impl Feed {
         Feed { helper: true, ..Feed::blank(path, Kind::Claude, 1, 0) }
     }
 
+    /// An agent's log read from `offset` on (its end), for its last line (#2049).
+    pub(super) fn helper_tail(path: &str, offset: u64) -> Feed {
+        Feed { helper: true, ..Feed::blank(path, Kind::Claude, 1, offset) }
+    }
+
     /// What follows from a catch-up that changed what's shown: the prices, the turns kept, and a new version.
     pub(super) fn changed(&mut self) {
         self.meta.cold_x = crate::logs::prices::cold_x(&self.meta.model, self.meta.cache_ttl_s);

@@ -11,6 +11,7 @@ use crate::sessions::team::{add_files, Teammate};
 use self::tidy::{settled, Settled};
 
 pub(crate) mod crew_close;
+mod crew_quiet;
 pub(crate) mod crew_set;
 pub(crate) mod members;
 pub(crate) mod out;
@@ -343,6 +344,7 @@ impl Hub {
         if changed {
             self.changed();
         }
+        self.crew_sessions_quiet(now);
     }
 
     /// Stuck teammate `t` of lead `origin`, once for its quiet stretch: a loop's to see to when it takes it, else

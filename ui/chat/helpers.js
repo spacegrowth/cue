@@ -694,9 +694,20 @@ function retryLine(s) {
   const whenHtml = r.attempt && r.max ? `try ${esc(r.attempt)} of ${esc(r.max)}` : `<span data-ago="${esc(r.since_ms || s.since_ms)}">${ago(r.since_ms || s.since_ms)}</span>`;
   return `<div class="mg-status cv-status stuck cv-retry"><span class="lim-dot"></span><span class="cv-what">${esc(label)} · ${whenHtml}</span><button class="btn small deny" data-act="interrupt" data-sid="${esc(s.session_id)}">Stop</button></div>`;
 }
+/** Its agents silent with nothing open (#2049): "Its agent looks stuck · 20m", in the stuck colour, no live dot.
+ *  Nothing more: no hover, no longer words. */
+function agentsStuckLine(s) {
+  const at = s.helpers_stuck_ms;
+  return `<div class="mg-status cv-status stuck"><span class="lim-dot"></span><span class="cv-what">${s.helpers > 1 ? "Its agents look stuck" : "Its agent looks stuck"} · <span data-ago="${esc(at)}">${ago(at)}</span></span></div>`;
+}
 /** Working, but nothing new from it in a while: a command waiting for input in its terminal, or hung. One Cue runs in
- *  the background has no terminal to look in: Stop ends the turn (messages kept for it go then). */
+ *  the background has no terminal to look in: Stop ends the turn (messages kept for it go then). Handed to an agent
+ *  that went silent (#2049): "Its agent looks stuck · 16m", and Stop. */
 function stuckLine(s) {
+  if (/^Delegating/.test(s.doing || "") && !s.stuck_no_log) {
+    const stopHtml = s.hosted ? `<button class="btn small deny" data-act="interrupt" data-sid="${esc(s.session_id)}">Stop</button>` : "";
+    return `<div class="mg-status cv-status stuck"><span class="lim-dot"></span><span class="cv-what">Its agent looks stuck · <span data-ago="${esc(s.stuck_ms)}">${ago(s.stuck_ms)}</span></span>${stopHtml}</div>`;
+  }
   // Its log was never written (a full disk, #2051): said, since that's likely why.
   const noLogHtml = s.stuck_no_log ? " No log written." : "";
   const headHtml = `<span class="lim-dot"></span><span><b>No new output for <span data-ago="${s.stuck_ms}">${ago(s.stuck_ms)}</span>.</b>${noLogHtml}${esc((doingWords(s) || "Thinking").replace(/…$/, ""))}.`;

@@ -237,7 +237,7 @@ impl Hub {
     /// Cue's crew news `text` to lead `lead`: when it leads a loop, the loop takes it as Cue's (its turn stays the
     /// round's, as a Claude lead's teammate's news is), never as you writing to it. News of member `about` (its report,
     /// its stop) carries what the lead asked it for you (#2027), so the lead's answer to it is your chat's.
-    fn tell_lead(&self, lead: &str, text: &str, about: Option<(&str, bool)>) -> Result<String, String> {
+    pub(super) fn tell_lead(&self, lead: &str, text: &str, about: Option<(&str, bool)>) -> Result<String, String> {
         if let Some((name, report)) = about {
             if self.write(|st| crate::desk::hub::turn::for_you::crew_answered(st, &crate::desk::hub::turn::for_you::crew_key(lead, name), text, report)) {
                 self.asked_save();

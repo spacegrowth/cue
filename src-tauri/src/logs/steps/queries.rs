@@ -148,6 +148,44 @@ pub fn running_helpers(path: &str) -> Vec<String> {
     })
 }
 
+/// `running_helpers`, less those started before `ended_ms`: they ran inside a process of its that has ended since, and
+/// ended with it though no notice came (#2049).
+pub fn running_helpers_since(path: &str, ended_ms: u64) -> Vec<String> {
+    caught_up(path, |feed, _| feed.helpers.iter().filter(|h| h.running() && !h.script && h.started_ms >= ended_ms).map(|h| h.desc.clone()).collect())
+}
+
+/// A session's background agents at work, every one of them quiet with nothing open as of `now` (sessions/quiet.rs):
+/// when the last of them was heard of, and what the first was asked. None while one is at work (lines still coming, a
+/// long tool call open), or one Cue has no log of: nothing says it stopped (#2049).
+pub fn helpers_stuck(path: &str, now: u64) -> Option<(u64, String)> {
+    caught_up(path, |feed, _| {
+        let at_work: Vec<&Helper> = feed.helpers.iter().filter(|h| h.running() && !h.script).collect();
+        let all = !at_work.is_empty() && at_work.iter().all(|h| h.logged() && h.stuck(now));
+        all.then(|| (at_work.iter().map(|h| h.heard_ms()).max().unwrap_or(0), at_work[0].desc.clone()))
+    })
+}
+
+/// The agent a session's turn waits on (an Agent call under way), from the newest written of the logs beside its
+/// session's (`<session>/subagents/agent-*.jsonl`): when it was last heard of, and its last line's kind. Written within
+/// the quiet threshold as of `now`, it's at work (its lines aren't read: a result, so it's judged by its time alone);
+/// quiet longer, its log's end is read for what it was on. None: no such log.
+pub fn delegate_last(path: &str, now: u64) -> Option<(u64, crate::sessions::quiet::Last)> {
+    use crate::sessions::quiet::{quiet_ms, Last};
+    let dir = std::path::Path::new(path.strip_suffix(".jsonl")?).join("subagents");
+    let (at, log) = std::fs::read_dir(dir).ok()?.flatten()
+        .filter(|e| e.file_name().to_str().is_some_and(|n| n.starts_with("agent-") && n.ends_with(".jsonl")))
+        .filter_map(|e| super::helper::mtime_ms(&e.path()).map(|at| (at, e.path())))
+        .max_by_key(|(at, _)| *at)?;
+    if now.saturating_sub(at) < quiet_ms() {
+        return Some((at, Last::Result));
+    }
+    // Its end only: what it last did is all that's asked.
+    let len = std::fs::metadata(&log).map_or(0, |m| m.len());
+    let mut feed = Feed::helper_tail(&log.to_string_lossy(), len.saturating_sub(64 * 1024));
+    feed.catch_up();
+    (feed.last_line.0 > 0).then_some(feed.last_line)
+}
+
 /// How many background tasks a Claude Code session has running right now: its agents and its shell
 /// commands in the background alike (the session's card counts them).
 pub fn running_background(path: &str) -> usize {

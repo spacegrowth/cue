@@ -640,8 +640,15 @@ fn last_act(st: &Store, h: &Holder) -> Option<crate::desk::Act> {
     let crew = s.team.iter().filter(|t| t.working()).map(|t| t.step_ms.max(t.started_ms)).max().unwrap_or(0);
     let at = s.since_ms.max(if doing.is_empty() { 0 } else { s.doing_ms }).max(said).max(crew);
     // Handed to agents that run on (an Agent call under way, or background agents Cue can't read): theirs is the
-    // work, as for being stuck (activity.rs). Its crew's steps are read, so a quiet crew stalls it.
-    let helped = crew == 0 && (doing.starts_with("Delegating") || s.state == "agent");
+    // work, as for being stuck (activity.rs). Its crew's steps are read, so a quiet crew stalls it. Unless they look
+    // stuck (#2049): silent with nothing open, they're no work, and it stalls from when they went quiet.
+    let delegating = doing.starts_with("Delegating");
+    let stuck_help = if s.state == "agent" { s.helpers_stuck_ms } else if delegating { s.stuck_ms } else { 0 };
+    if crew == 0 && stuck_help > 0 {
+        let at = at.min(stuck_help);
+        return Some(crate::desk::Act { at_ms: at, now: AGENT_STUCK.into(), was: AGENT_STUCK.to_lowercase(), stalls_at: stalls_at(at, false) });
+    }
+    let helped = crew == 0 && (delegating || s.state == "agent");
     // Its turn over while its tests, build, install or landing run on (#556): that's what it's doing, given a
     // helper's time before it reads as stalled (a long test run is quiet).
     if doing.is_empty() && crew == 0 && !s.running.is_empty() {
@@ -661,6 +668,9 @@ fn last_act(st: &Store, h: &Holder) -> Option<crate::desk::Act> {
     }
     Some(act_words(doing, at, helped))
 }
+
+/// What an item's row says while the agents its holder waits on look stuck (#2049).
+const AGENT_STUCK: &str = "Its agent looks stuck";
 
 /// A step ("Reading model.rs", "Running: cargo test", "Thinking…") as an item's row says it: now, and once stalled.
 pub(crate) fn act_words(step: &str, at: u64, helped: bool) -> crate::desk::Act {

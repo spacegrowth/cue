@@ -63,6 +63,10 @@ pub struct Session {
     /// prompt meanwhile, in "agent" state, and Claude Code wakes it when they report. 0 = none.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub helpers: u64,
+    /// Every one of those agents is quiet with nothing open (sessions/quiet.rs): when the last of them was heard of,
+    /// for "Its agent looks stuck · 20m" and its Desk item stalling (#2049). 0 = one of them is at work.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub helpers_stuck_ms: u64,
     /// Background tasks it has running: those agents and its shell commands in the background alike
     /// (the card counts them; `helpers` alone says what it waits on). 0 = none.
     #[serde(default)]
@@ -414,6 +418,7 @@ impl Session {
         self.cut_by_restart = false;
         if self.state != state {
             self.stuck_ms = 0;
+            self.helpers_stuck_ms = 0;
         }
         // A failed background task stays said while it waits, and goes when its next turn starts. Not the turn the
         // failure itself woke (Claude Code wakes a session as its background command ends): one that ended moments

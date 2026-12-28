@@ -268,6 +268,20 @@ impl Sessions {
             Some(s) if s.helpers != n => {
                 s.helpers = n;
                 s.driven_by = helpers_words(n);
+                if n == 0 {
+                    s.helpers_stuck_ms = 0;
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Its background agents all quiet with nothing open since `at_ms` (0: one is at work, #2049). Whether it changed.
+    pub fn set_helpers_stuck(&mut self, session_id: &str, at_ms: u64) -> bool {
+        match self.0.get_mut(session_id) {
+            Some(s) if s.helpers_stuck_ms != at_ms && (at_ms == 0 || s.state == "agent") => {
+                s.helpers_stuck_ms = at_ms;
                 true
             }
             _ => false,

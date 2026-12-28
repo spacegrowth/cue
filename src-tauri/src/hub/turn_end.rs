@@ -110,7 +110,11 @@ impl Hub {
         // them, not on you, and the chat shows them at work. (A message you send goes straight in.)
         let (helpers, background, scripts) = if driven_by.is_empty() && origin.harness == "claude" && !origin.transcript_path.is_empty() {
             let (background, scripts) = self.background_left(&origin);
-            (crate::steps::running_helpers(&origin.transcript_path).len() as u64, background, scripts)
+            // Its agents ran inside its process: one that has ended took them with it, notice or not (#2049).
+            let sid = origin.session_id.as_str();
+            let gone = origin.hosted && !self.hosted_for(sid).running(sid);
+            let ended = self.read(|st| st.sessions.agent_ended_ms(sid));
+            (if gone { 0 } else { crate::steps::running_helpers_since(&origin.transcript_path, ended).len() as u64 }, background, scripts)
         } else {
             (0, 0, Vec::new())
         };

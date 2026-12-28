@@ -269,6 +269,8 @@ mod typing_failures;
 mod typing_support;
 mod updater;
 mod uploads;
+mod helper_gone;
+mod crew_gone;
 mod desk_spec_routing;
 mod desk_spec_lead_lines;
 mod desk_spec_handoff;

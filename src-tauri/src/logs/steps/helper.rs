@@ -141,6 +141,11 @@ impl Helper {
         }
     }
 
+    /// Its log has lines Cue read: what it last did is known, not guessed.
+    pub(super) fn logged(&self) -> bool {
+        self.feed.as_ref().is_some_and(|f| f.last_line.0 > 0)
+    }
+
     /// Running and quiet as of `now`: "tool" (a step open: a long run, left to it) or "stuck"; "" otherwise. A script
     /// with nothing written for the threshold is stuck (it has no steps to tell by).
     pub(super) fn quiet(&self, now: u64) -> &'static str {

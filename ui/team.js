@@ -83,11 +83,20 @@ function crewWaitLine(sid) {
     const t = wait[0], more = wait.length > 1 ? ` and ${wait.length - 1} more` : "";
     return `<span class="cv-what">Waiting on you: <b>${esc(t.name)}</b> ${mateAsk(sid, t) ? "asks you something" : t.needs ? "needs you" : "is ready for review"}${more}</span>`;
   }
-  const working = mateList(sid).filter((t) => t.state === "working");
+  const all = mateList(sid).filter((t) => t.state === "working");
+  // None of them at work (#2049): the first one's few words, no live dot ("parser is out of usage", "parser looks stuck").
+  const working = all.filter((t) => !mateHalted(t));
+  if (!working.length && all.length) {
+    const t = all[0], more = all.length > 1 ? ` and ${all.length - 1} more` : "";
+    return `<span class="cv-what"><b>${esc(t.name)}</b>${esc(more)} ${t.quiet === "limited" ? (more ? "are out of usage" : "is out of usage") : (more ? "look stuck" : "looks stuck")}</span>`;
+  }
   // Named and timed like the chat's other lines: "Waiting on inbox-removal and 1 more · 12m".
   const first = working[0], since = Math.min(...working.map((t) => t.started_ms || Infinity));
   return working.length ? `<span class="dot-live"></span><span class="cv-what">Waiting on ${esc(first.name)}${working.length > 1 ? ` and ${working.length - 1} more` : ""}</span>${Number.isFinite(since) ? `<span class="dim"> · <span data-ago="${since}">${ago(since)}</span></span>` : ""}` : "";
 }
+
+/** At work by its state, but not working (#2049): out of usage until its reset, or quiet with nothing open. */
+const mateHalted = (t) => t.state === "working" && (t.quiet === "limited" || t.quiet === "stuck");
 
 /** How long: at work, since it started; finished, how long it took. In whole minutes ("<1m" before the first), so a
  *  row's words don't shift every second while you read them. */
@@ -279,7 +288,10 @@ function crewMark(sid, t) {
   let at = 0, look = "done", word = { aside: "set aside", stopped: "stopped", committed: "committed", reviewed: "reviewed", queued: "queued", reviewing: "reviewing" }[t.state] || "done";
   if (t.state === "working") {
     look = "now";
-    if (t.fix_rounds) { at = 3; word = "fixing"; }
+    // Out of usage or silent (#2049): said so, not "working".
+    if (t.quiet === "limited") word = "out of usage";
+    else if (t.quiet === "stuck") word = "looks stuck";
+    else if (t.fix_rounds) { at = 3; word = "fixing"; }
     else if (CREW_CHECKING.test(t.step || "")) { at = 1; word = "checking"; }
     else word = "working";
   } else if (["queued", "reviewing"].includes(t.state)) { at = 2; look = "now"; }

@@ -195,14 +195,17 @@ impl Hub {
             let written = if q.path.is_empty() { None } else { written_ms(&q.path) };
             let no_log = written.is_none();
             self.write(|st| st.sessions.set_stuck_no_log(&q.sid, no_log));
-            self.quiet_since(&q, written.unwrap_or(0).max(q.since).max(q.heard), now);
+            let at = written.unwrap_or(0).max(q.since).max(q.heard);
+            // Handed to an agent it waits on: judged by that agent's own log (#2049).
+            let (at, delegated) = if q.doing.starts_with("Delegating") && !no_log { super::helpers_gone::delegate_quiet(&q.path, at, now) } else { (at, None) };
+            self.quiet_since(&q, at, delegated, now);
         }
     }
 
-    /// A working session whose log was last written `at`: stuck once it's been quiet too long (said once per
-    /// quiet spell), and no longer once it writes again.
-    fn quiet_since(&self, q: &Quiet, at: u64, now: u64) {
-        let limit = if q.doing == transcript::REPLY_WRITTEN { STUCK_CLOSING_MS } else if q.doing.starts_with("Delegating") { u64::MAX } else if q.doing.starts_with("Running") || q.doing.starts_with("Using") { STUCK_RUNNING_MS } else { STUCK_THINKING_MS };
+    /// A working session whose log was last written `at`: stuck once it's been quiet too long (`limit`, else by what
+    /// it's doing; said once per quiet spell), and no longer once it writes again.
+    fn quiet_since(&self, q: &Quiet, at: u64, limit: Option<u64>, now: u64) {
+        let limit = limit.unwrap_or(if q.doing == transcript::REPLY_WRITTEN { STUCK_CLOSING_MS } else if q.doing.starts_with("Delegating") { u64::MAX } else if q.doing.starts_with("Running") || q.doing.starts_with("Using") { STUCK_RUNNING_MS } else { STUCK_THINKING_MS });
         // Only time its machine was awake is silence (slept.rs, #1984): what's shown as when it went quiet leaves out its sleep.
         let quiet = crate::slept::awake_ms(&q.machine, at, now);
         let stuck = quiet >= limit;
@@ -233,14 +236,23 @@ impl Hub {
     fn watch_helpers(&self) {
         let with_helpers = self.read(|st| st.sessions.with_helpers());
         for o in with_helpers {
-            let left = crate::steps::running_helpers(&o.transcript_path).len() as u64;
-            let (background, scripts) = self.background_left(&o);
             let sid = o.session_id.clone();
+            // Its process gone (one Cue runs), or agents an earlier process of its started: they ran inside it and
+            // went with it, notice or not (#2049).
+            let gone = o.hosted && !self.hosted_for(&sid).running(&sid);
+            let ended = self.read(|st| st.sessions.agent_ended_ms(&sid));
+            let left = if gone { 0 } else { crate::steps::running_helpers_since(&o.transcript_path, ended).len() as u64 };
+            let (background, scripts) = self.background_left(&o);
             let changed = self.write(|st| st.sessions.set_helpers(&sid, left) | st.sessions.set_background(&sid, background) | st.sessions.set_running(&sid, &scripts));
             if changed || left == 0 {
                 self.changed();
             }
             if left > 0 {
+                self.helpers_quiet(&o, now_ms());
+                continue;
+            }
+            if gone {
+                self.agents_ended_with(o);
                 continue;
             }
             self.later(HELPERS_SETTLE_SECS * 1000, move |me: &Arc<Hub>| {

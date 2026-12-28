@@ -782,6 +782,8 @@ function whereNow(it, s, steps = true) {
   // A lead whose teammates wait on you, or that waits on teammates at work: named, not "1 background agent".
   const crew = s?.state === "agent" && s.session_id ? crewWaitLine(s.session_id) : "";
   if (crew) return `<div class="mg-status cv-status">${/^<span class="cv-what">Waiting on you/.test(crew) ? `<i class="sw z live"></i>` : ""}${crew}${tipFor(it, s, "working")}</div>`;
+  // Its background agents all quiet with nothing open (#2049): no live dot, how long since they were heard of.
+  if (s?.state === "agent" && s.helpers && s.helpers_stuck_ms) return agentsStuckLine(s);
   // Waiting on its background agents: named and timed like any other line ("Waiting on inbox-removal and 1 more · 12m").
   if (s?.state === "agent" && s.helpers) {
     const run = helpersOf(s.session_id).filter(helperRunning), first = run[0];
