@@ -424,6 +424,8 @@ impl Hub {
         out.retain(|f| !crate::desk::hub::landing::own_work::in_copies(f, &others));
         // Nor a worktree on another item's branch (desk/<n>), its item done and its copy not yet handed on (#578).
         out.retain(|f| !crate::desk::hub::landing::own_work::on_others_branch(f, &it.id));
+        // Nor the copy of a helper that isn't its own (#2054).
+        out.retain(|f| !self.anothers_helper(it, f, ""));
         out
     }
 

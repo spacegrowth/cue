@@ -97,6 +97,17 @@ pub fn find_claude(session_id: &str) -> Option<String> {
     find_claude_in(&std::path::Path::new(&home).join(".claude/projects"), session_id)
 }
 
+/// The Claude Code session that started background agent `agent`, by where its log is kept:
+/// `<projects>/<any folder>/<session id>/subagents/agent-<agent>.jsonl`.
+pub fn session_of_agent(projects: &std::path::Path, agent: &str) -> Option<String> {
+    if agent.is_empty() || !agent.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return None;
+    }
+    let log = format!("subagents/agent-{agent}.jsonl");
+    let folders = std::fs::read_dir(projects).ok()?.flatten().filter_map(|d| std::fs::read_dir(d.path()).ok());
+    folders.flat_map(|sessions| sessions.flatten()).find(|s| s.path().join(&log).is_file()).map(|s| s.file_name().to_string_lossy().into_owned())
+}
+
 /// `<projects>/<any folder>/<session id>.jsonl`, the first there is.
 pub fn find_claude_in(projects: &std::path::Path, session_id: &str) -> Option<String> {
     if session_id.is_empty() || !session_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {

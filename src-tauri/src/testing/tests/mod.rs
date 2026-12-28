@@ -85,6 +85,7 @@ mod desk_machine_none;
 mod desk_model;
 mod desk_named_copy;
 mod desk_other_repo;
+mod desk_others_copies;
 mod desk_pi;
 mod desk_other_repo_landed;
 mod desk_other_repo_filed;

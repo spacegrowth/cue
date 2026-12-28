@@ -279,17 +279,60 @@ fn session_files(st: &Store, s: &Session, it: &DeskItem) -> Vec<String> {
 fn session_mates<'a>(st: &Store, s: &'a Session, it: &DeskItem) -> Vec<&'a crate::sessions::team::Teammate> {
     let sid = &s.origin.session_id;
     let Some((from, until)) = held_window(st, sid, it) else { return Vec::new() };
-    let holds = |t: &crate::sessions::team::Teammate| {
-        st.desk.items.iter().any(|o| {
-            // One named for an item not done (an old item's name may be given again).
-            let named = !o.crew.is_empty() && o.state != "done" && o.crew.eq_ignore_ascii_case(&t.name);
-            let is_t = |a: &str| !a.is_empty() && (a == t.agent_id || a == t.call);
-            // Given to it as a crew member once, though the item has since moved on (#302): still that item's.
-            o.id != it.id && o.held_before.iter().any(|(by, _, _)| is_t(by))
-                || o.holder.as_ref().is_some_and(|h| crew_parts(h).is_some_and(|(_, a)| is_t(a)) || (h.sid == *sid && named))
-        })
-    };
+    let holds = |t: &crate::sessions::team::Teammate| st.desk.items.iter().any(|o| holds_as_crew(o, sid, t, o.id != it.id));
     s.team.iter().filter(|t| t.started_ms >= from && t.started_ms < until && !holds(t)).collect()
+}
+
+/// Teammate `t` of session `sid` holds item `o` as a crew member, or (`once`) did before it moved on (#302): still that
+/// item's.
+fn holds_as_crew(o: &DeskItem, sid: &str, t: &crate::sessions::team::Teammate, once: bool) -> bool {
+    // One named for an item not done (an old item's name may be given again).
+    let named = !o.crew.is_empty() && o.state != "done" && o.crew.eq_ignore_ascii_case(&t.name);
+    let is_t = |a: &str| !a.is_empty() && (a == t.agent_id || a == t.call);
+    once && o.held_before.iter().any(|(by, _, _)| is_t(by)) || o.holder.as_ref().is_some_and(|h| crew_parts(h).is_some_and(|(_, a)| is_t(a)) || (h.sid == sid && named))
+}
+
+/// Whose helper `agent` is, for item `it` (#2054).
+pub(crate) enum HelperOf {
+    /// One of its holders', now or before.
+    Its,
+    /// Another item's, though one of its holders started it.
+    Another,
+    /// Session `.0`'s, which never held it.
+    Session(String),
+    /// No session Cue has started it.
+    Unknown,
+}
+
+/// The sessions that hold or held item `it`, a crew holder's lead among them.
+pub(crate) fn holders_of(it: &DeskItem) -> Vec<String> {
+    let now = it.holder.iter().flat_map(|h| [h.sid.clone(), h.lead_sid.clone()]);
+    let stamped = it.held_from.iter().map(|(by, _)| by.clone()).chain(it.held_before.iter().map(|(by, _, _)| by.clone()));
+    now.chain(stamped).filter(|s| !s.is_empty()).collect()
+}
+
+/// Whose helper `agent` (its agent id) is, by the teams of every session Cue has: live, parked or ended.
+pub(crate) fn helper_of(st: &Store, it: &DeskItem, agent: &str) -> HelperOf {
+    let all = st.sessions.iter().chain(st.parked.iter().map(|p| &p.session)).chain(st.ended.iter().map(|(_, s)| s));
+    let found: Vec<(&str, &crate::sessions::team::Teammate)> = all.flat_map(|s| s.team.iter().map(move |t| (s.origin.session_id.as_str(), t))).filter(|(_, t)| t.agent_id == agent).collect();
+    let others = || st.desk.items.iter().filter(|o| o.id != it.id);
+    if found.iter().any(|(sid, t)| holds_as_crew(it, sid, t, true)) {
+        return HelperOf::Its;
+    }
+    if found.iter().any(|(sid, t)| others().any(|o| holds_as_crew(o, sid, t, true))) {
+        return HelperOf::Another;
+    }
+    let holders = holders_of(it);
+    let Some((sid, t)) = found.iter().find(|(sid, _)| holders.iter().any(|h| h == sid)) else {
+        return found.first().map_or(HelperOf::Unknown, |(sid, _)| HelperOf::Session(sid.to_string()));
+    };
+    // Started before its session first had this item, while on another one: that one's.
+    let on = |o: &DeskItem| stints(st, o).into_iter().filter(|s| s.sid == *sid).collect::<Vec<_>>();
+    let before = on(it).iter().map(|s| s.from).min().is_some_and(|first| t.started_ms < first);
+    if before && others().any(|o| on(o).iter().any(|s| s.from <= t.started_ms && s.until.is_none_or(|u| t.started_ms < u))) {
+        return HelperOf::Another;
+    }
+    HelperOf::Its
 }
 
 /// When `it` was session `sid`'s to work on (ms): from when it went to it until its next item did (u64::MAX while

@@ -9,6 +9,11 @@
 //! holding a commit it made, and its own desk/<item> branch with no worktree are merged into the main line as its
 //! crew's are. And it never goes to check while one of its commits still isn't on main: it goes back to its session,
 //! saying which and where. A commit nothing holds any more (amended, rebased, its branch deleted) was let go by it.
+//!
+//! A folder it only stepped into isn't its work when that folder is another's (#2054): another item's copy (#551), or
+//! the copy a helper works in that another session started, or its own session for an earlier item
+//! (`anothers_helper`). #2040's holder searched a copy of #2036's helper; #2040's commit was on main, yet it waited 15
+//! minutes for that helper's commit to be too, and stopped.
 
 use crate::desk::hub::landing::commit::own_log;
 use crate::desk::hub::landing::git::git;
@@ -60,9 +65,10 @@ fn short(sha: &str) -> &str {
     &sha[..sha.len().min(8)]
 }
 
-/// What `holder_work` checks each place against: the item's own copy, other items' copies (#551), and repositories
-/// landing by pull request.
-struct Skip {
+/// What `holder_work` checks each place against: the item's own copy, other items' copies (#551) and their helpers'
+/// (#2054), and repositories landing by pull request.
+struct Skip<'a> {
+    hub: &'a Hub,
     copy: Option<(String, String)>,
     others: Vec<(String, String)>,
     /// The item, whose answer at DONE says how it lands (#1334).
@@ -71,11 +77,11 @@ struct Skip {
     lines: Vec<String>,
 }
 
-impl Skip {
-    /// In its own copy, or in another item's: never merged as its work.
+impl Skip<'_> {
+    /// In its own copy, or in another item's or its helper's: never merged as its work.
     fn in_copy(&self, path: &str, branch: &str) -> bool {
         let is = |(p, b): &(String, String)| (!path.is_empty() && same_dir(p, path)) || (!b.is_empty() && b == branch);
-        self.copy.as_ref().is_some_and(is) || self.others.iter().any(is)
+        self.copy.as_ref().is_some_and(is) || self.others.iter().any(is) || self.hub.anothers_helper(&self.item, path, branch)
     }
     fn by_pr(&self, main: &str) -> bool {
         crate::desk::lands::by_pr(crate::desk::hub::answer::lands_for(&self.item, main).how)
@@ -111,6 +117,13 @@ pub(crate) fn in_copies(f: &str, copies: &[(String, String)]) -> bool {
     })
 }
 
+/// The helper (its agent id) whose copy `path` is or is in, or whose branch `branch` is: Claude Code makes a teammate's
+/// copy at `<folder>/.claude/worktrees/agent-<id>`, on `worktree-agent-<id>`.
+fn helper_in<'a>(path: &'a str, branch: &'a str) -> Option<&'a str> {
+    let dir = path.rsplit_once("/.claude/worktrees/").and_then(|(_, rest)| rest.split('/').next()?.strip_prefix("agent-"));
+    dir.or_else(|| branch.strip_prefix("worktree-agent-")).filter(|a| !a.is_empty())
+}
+
 fn add_repo(m: &str, repos: &mut Vec<String>) {
     if !repos.iter().any(|r| same_dir(r, m)) {
         repos.push(m.to_string());
@@ -118,6 +131,38 @@ fn add_repo(m: &str, repos: &mut Vec<String>) {
 }
 
 impl Hub {
+    /// `path` (or `branch`) is the copy of a helper that isn't item `it`'s (#2054): another session started it, or its
+    /// holder did for an earlier item. A session that handed off to its holder isn't another. One whose session Cue no
+    /// longer has is told by where Claude Code keeps its log; with none of that either, it counts as before.
+    pub(crate) fn anothers_helper(&self, it: &DeskItem, path: &str, branch: &str) -> bool {
+        use crate::desk::hub::core::view::{helper_of, holders_of, HelperOf};
+        let Some(agent) = helper_in(path, branch) else { return false };
+        let holders = holders_of(it);
+        let (of, logs) = self.read(|st| (helper_of(st, it, agent), holders.iter().filter_map(|h| st.sessions.get(h)).map(|s| s.origin.transcript_path.clone()).collect::<Vec<_>>()));
+        let mut sid = match of {
+            HelperOf::Its => return false,
+            HelperOf::Another => return true,
+            HelperOf::Session(sid) => sid,
+            HelperOf::Unknown => {
+                // Every session's logs are in folders side by side: `<projects>/<folder>/<session>.jsonl`.
+                let projects = logs.iter().filter_map(|l| std::path::Path::new(l).parent()?.parent());
+                let Some(sid) = projects.filter_map(|p| crate::logs::transcript::session_of_agent(p, agent)).next() else { return false };
+                sid
+            }
+        };
+        // Handed off, maybe more than once: whoever carries on has its helpers' work.
+        for _ in 0..20 {
+            if holders.contains(&sid) {
+                return false;
+            }
+            match crate::db::handoff(&sid).map(|h| h.next).filter(|n| !n.is_empty()) {
+                Some(next) => sid = next,
+                None => break,
+            }
+        }
+        true
+    }
+
     /// Item `it`'s holder's own work outside its copy that main doesn't have yet (none for a crew's or a remote
     /// session's: those land as before; a repository landing by pull request left out, its branches being GitHub's).
     pub(crate) fn holder_work(&self, it: &DeskItem) -> OwnWork {
@@ -125,7 +170,7 @@ impl Hub {
         let Some(own) = self.read(|st| own_log(st, it)) else { return out };
         let worked = crate::logs::steps::worked_between(&own.log, own.from, own.until);
         let others = self.read(|st| other_copies(st, it));
-        let skip = Skip { copy: it.tree.as_ref().map(|t| (t.path.clone(), t.branch.clone())), others, item: it.clone(), lines: crate::desk::hub::landing::unlanded::item_lines(it) };
+        let skip = Skip { hub: self, copy: it.tree.as_ref().map(|t| (t.path.clone(), t.branch.clone())), others, item: it.clone(), lines: crate::desk::hub::landing::unlanded::item_lines(it) };
         let mut repos: Vec<String> = Vec::new();
         for f in worked.folders.iter().chain(std::iter::once(&own.folder)) {
             worked_in(f, &skip, &mut repos, &mut out);
@@ -143,7 +188,7 @@ impl Hub {
 }
 
 /// A folder it worked in: a worktree (not a main checkout) with work main lacks is merged.
-fn worked_in(f: &str, skip: &Skip, repos: &mut Vec<String>, out: &mut OwnWork) {
+fn worked_in(f: &str, skip: &Skip<'_>, repos: &mut Vec<String>, out: &mut OwnWork) {
     if !std::path::Path::new(f).is_dir() {
         return;
     }
@@ -160,7 +205,7 @@ fn worked_in(f: &str, skip: &Skip, repos: &mut Vec<String>, out: &mut OwnWork) {
 }
 
 /// A commit it made (in `at`), wherever it is now: in a worktree, merged as one; on a branch alone, merged as that.
-fn committed(at: &str, said_branch: &str, sha: &str, skip: &Skip, repos: &mut Vec<String>, out: &mut OwnWork) {
+fn committed(at: &str, said_branch: &str, sha: &str, skip: &Skip<'_>, repos: &mut Vec<String>, out: &mut OwnWork) {
     let Some((m, _)) = main_checkout(at) else { return };
     let Some(full) = git("", &m, &[], &["rev-parse", "-q", "--verify", &format!("{sha}^{{commit}}")]).map(|s| s.trim().to_string()) else { return };
     add_repo(&m, repos);
@@ -196,7 +241,7 @@ fn committed(at: &str, said_branch: &str, sha: &str, skip: &Skip, repos: &mut Ve
 
 /// Its own branch (desk/<item>) with work main lacks and no worktree on it (#448's round 3); a dropped copy's work
 /// you kept left out.
-fn own_branch_left(m: &str, id: &str, keep: &[String], skip: &Skip, out: &mut OwnWork) {
+fn own_branch_left(m: &str, id: &str, keep: &[String], skip: &Skip<'_>, out: &mut OwnWork) {
     let all = trees(m);
     for b in own_branches(id) {
         if keep.contains(&b) || skip.in_copy("", &b) || all.iter().any(|t| t.branch == b) || out.refs.iter().any(|(_, r, _)| *r == b) {
