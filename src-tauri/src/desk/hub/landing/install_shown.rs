@@ -260,11 +260,14 @@ impl Hub {
         let short = |c: &str| c.chars().take(7).collect::<String>();
         let running_addon = inst.addon_commit();
         let addon = running_addon.as_deref().and_then(|running| crate::desk::hub::landing::named_copy::addon_moved(&repo, running));
-        let has_tip = inst.has(&repo, &tip);
+        // In it by its window alone, reloaded in place (#2067): nothing to build or restart for either.
+        let window = !inst.has(&repo, &tip) && crate::desk::hub::landing::in_app::window_has(&repo, &tip);
+        let has_tip = window || inst.has(&repo, &tip);
         let newer = match (has_tip, &addon) {
             (true, None) => {
                 let with = if running_addon.is_some() { ", and its add-on's code" } else { "" };
-                return Err(format!("The running Cue already has {shown} ({}){with}: nothing to install.", short(&tip)));
+                let how = if window { ", as only the window's files changed since its build and the window reloaded with them" } else { "" };
+                return Err(format!("The running Cue already has {shown} ({}){with}{how}: nothing to install.", short(&tip)));
             }
             (false, None) => "Cue's own code is newer".to_string(),
             (true, Some(a)) => format!("only the add-on is newer, at {}", short(a)),

@@ -139,6 +139,13 @@ pub struct Finish {
     /// says "Mocks · open the canvas", not "In the app" (#436).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub mocks: bool,
+    /// How the running Cue has its work, set as it goes to check (#2067, desk/hub/landing/in_app.rs): "installed",
+    /// "window" (its window's files served in place, no install), "missing" (not yet: `app_why`), or "" when nothing
+    /// of it goes into the app.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub in_app: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub app_why: String,
     /// This round (since its DONE) made a commit of its work on a main line (#967): one that made none, nothing merged
     /// either, has nothing new to install.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

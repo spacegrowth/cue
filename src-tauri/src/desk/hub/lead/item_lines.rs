@@ -65,6 +65,7 @@ pub(super) fn item_lines(st: &Store, it: &DeskItem, full: bool, failed: &mut Vec
     out.push_str(&after_and_branch(it));
     out.push_str(&crate::desk::hub::turn::features::feature_words(st, it));
     out.push_str(&pause_park_words(it));
+    out.push_str(&crate::desk::hub::landing::in_app::lead_words(it));
     // Its Inbox notice (#1761): Cue sends it itself, so the lead needn't set or promise one again.
     if !it.inbox_when.is_empty() {
         out.push_str(" | the user hears in their Inbox when it lands (set)");

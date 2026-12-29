@@ -132,6 +132,8 @@ function deskWhereLine(i) {
 /** Where an item to check that's in the app is (#436): "In the app since 3:04 PM", from its install (or its window's
  *  files served in place); a project with nothing to install: "On main since …". */
 function deskInAppSince(i) {
+  // The hub knows it isn't (#2067): its install failed, or its Desk doesn't install Cue. Never "In the app" then.
+  if (i.finish?.in_app === "missing") return `Not in the app yet: ${i.finish.app_why}`;
   const app = deskLatestCheck(i)?.cue !== false;
   const at = i.finish?.step === "checked" && i.finish.at ? i.finish.at : app ? state.desk?.installed_ms || 0 : 0;
   return `${app ? "In the app" : "On main"}${at ? ` since ${clockAt(at)}` : ""}`;

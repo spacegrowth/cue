@@ -228,6 +228,10 @@ test("a stopped landing is a bar at the foot of its chat: one line and one butto
   // In plain words with what else happened (#1328): installed too.
   await patchItem(cue, "d5", { finish: { step: "", at, ran: [{ step: "commit", ok: true, at }, { step: "install", ok: true, at }] } });
   await expect(pane.locator(".dk-landok")).toHaveText(`Done: on main and installed · ${since}`);
+  // Its window's files alone changed: in the app with no install, and it says so (#2067).
+  await patchItem(cue, "d5", { finish: { step: "", at, in_app: "window", ran: [{ step: "commit", ok: true, at }, { step: "push", ok: true, at }] } });
+  await expect(pane.locator(".dk-landok")).toHaveText(`Done: on main, sent to GitHub and in the app, no install needed · ${since}`);
+  await patchItem(cue, "d5", { finish: { step: "", at, ran: [{ step: "commit", ok: true, at }, { step: "install", ok: true, at }] } });
   // It goes once you write to its session again...
   await cue.change((st, t) => { st.sessions.find((x) => x.session_id === "host").thread.push({ at_ms: t + 1000, role: "you", text: "One more thing" }); }, at);
   await expect(pane.locator(".dk-landok")).toHaveCount(0);

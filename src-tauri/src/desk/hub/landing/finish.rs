@@ -151,14 +151,18 @@ impl Hub {
     /// another repository or on another machine: false, nothing of it is installed.
     pub(crate) fn app_lacks(&self, id: &str) -> bool {
         let Some(it) = self.read(|st| st.desk.item(id).cloned()) else { return false };
-        let Some(f) = it.finish.as_ref() else { return false };
-        if f.mocks || it.mocks_only || f.repo.is_empty() || f.commit.is_empty() {
-            return false;
-        }
+        let Some(f) = it.finish.as_ref().filter(|f| self.goes_in_app(&it, f)) else { return false };
         let project = crate::desk::hub::landing::other_repo::lands_project(&it).to_string();
-        if !(crate::desk::hub::lead::checks::builds_this_cue(&f.repo) && self.item_updates_app(id, &project, &it.way)) {
-            return false;
-        }
+        self.item_updates_app(id, &project, &it.way) && self.app_without(f)
+    }
+
+    /// Whether item `it`'s work, landed as `f` says, is of this app's source: not mocks, nor an item with no commit.
+    pub(crate) fn goes_in_app(&self, it: &DeskItem, f: &Finish) -> bool {
+        !(f.mocks || it.mocks_only || f.repo.is_empty() || f.commit.is_empty()) && crate::desk::hub::lead::checks::builds_this_cue(&f.repo)
+    }
+
+    /// Whether the running app is without `f`'s commit of its own source, whatever its Desk does after landing.
+    pub(crate) fn app_without(&self, f: &Finish) -> bool {
         let inst = self.installer();
         if inst.has(&f.repo, &f.commit) && (f.addon.is_empty() || inst.has_addon(&f.addon_repo, &f.addon)) {
             return false;
@@ -195,16 +199,19 @@ impl Hub {
     /// Item `id` to check as it is: `finish_checked` past its rule, or To review without landing again, your word.
     pub(crate) fn finish_to_check(&self, id: &str) {
         let now = now_ms();
+        // Whether the app has it, said on it (#2067, in_app.rs): read before the store is held.
+        let (in_app, app_why) = self.in_app_now(id);
         let checked = self.finish_set(id, |i| {
             i.state = "to_check".into();
             i.updated = crate::desk::hub::core::desk::secs(now);
             if let Some(f) = i.finish.as_mut() {
                 // Installed on the way (#1127): its install step passed; then it's yours to review.
-                if !f.tag.is_empty() && !f.passed("install", "", "") {
+                if !f.tag.is_empty() && in_app != crate::desk::hub::landing::in_app::MISSING && !f.passed("install", "", "") {
                     f.record(crate::desk::Ran { step: "install".into(), ok: true, on: f.tag.clone(), at: now, ..Default::default() });
                 }
                 f.record(crate::desk::Ran { step: "review".into(), ok: true, at: now, ..Default::default() });
                 (f.step, f.at, f.question, f.wait) = ("checked".into(), now, String::new(), String::new());
+                (f.in_app, f.app_why) = (in_app, app_why);
                 // You looked before it landed (#1483): no second check, it's done as your Looks right closes it.
                 i.close_on_check |= f.approved;
             }
@@ -877,6 +884,7 @@ impl Hub {
         // Items to check a follow-up fix landed for since, not in the app yet: back to waiting for the install (#1160).
         self.follow_ups_tick();
         self.finish_tick();
+        self.missing_in_app_tick();
         // Items parked mid-landing (#1727): parked now if that landing is at a safe point.
         self.desk_park_due_tick();
         // Pull requests open for review: read once a minute (desk/hub/landing/pr.rs).

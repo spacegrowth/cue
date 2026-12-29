@@ -52,6 +52,16 @@ test("an item not in the installed app yet says Waiting for install, and turns t
   await expect(row.locator(".dk-ok")).toHaveCount(1);
 });
 
+test("an item to check that the app doesn't have says so and why, never In the app (#2067)", async ({ page, cue }) => {
+  const { at } = await openChecked(page, cue, {});
+  await expect(statusOf(page, "d2")).toHaveText(/^In the app since /);
+  await patchItem(cue, "d2", { finish: { step: "checked", at, commit: "c71e0b4", in_app: "missing", app_why: "its install failed" } });
+  await expect(statusOf(page, "d2")).toHaveText(/^Not in the app yet: its install failed · Try: /);
+  // A later install brings it in.
+  await patchItem(cue, "d2", { finish: { step: "checked", at, commit: "c71e0b4", in_app: "installed" } });
+  await expect(statusOf(page, "d2")).toHaveText(/^In the app since /);
+});
+
 test("a Try line from its session: on its bar, with Looks right and Send back (#526)", async ({ page, cue }) => {
   const { row } = await openChecked(page, cue, { check: { kind: "try", text: "open any item waiting on you; the top line says what to do" } });
   await row.click();

@@ -35,7 +35,7 @@ fn done_since_running_committing(w: &World, files: &'static [&'static str], chec
 }
 
 /// `done_since_running_committing`, `before` called with the repo and the running Cue's commit once that's set up.
-fn done_since_running_then(w: &World, files: &'static [&'static str], checked: bool, ahead: bool, words: &str, own: &'static [&'static str], before: impl Fn(&World, &std::path::Path, &str)) -> (Arc<Fake>, std::path::PathBuf, String, String) {
+pub(super) fn done_since_running_then(w: &World, files: &'static [&'static str], checked: bool, ahead: bool, words: &str, own: &'static [&'static str], before: impl Fn(&World, &std::path::Path, &str)) -> (Arc<Fake>, std::path::PathBuf, String, String) {
     let fake = Arc::new(Fake::default());
     w.hub().desk_set_installer(fake.clone());
     let (dir, project, id) = super::desk_commit::done_saying(

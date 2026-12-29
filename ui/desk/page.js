@@ -852,7 +852,7 @@ function deskLandedLine(i, s = null) {
   }
   if ((deskPending.get(i.id) || []).some((p) => (p.at || 0) > at)) return "";
   const steps = new Set(ran.map((r) => r.step));
-  const parts = ["on main", steps.has("push") && "sent to GitHub", steps.has("install") && "installed"].filter(Boolean);
+  const parts = ["on main", steps.has("push") && "sent to GitHub", i.finish.in_app === "window" ? "in the app, no install needed" : steps.has("install") && "installed"].filter(Boolean);
   const all = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
   return `<div class="dk-landok"><i aria-hidden="true"></i><b>Done:</b><span> ${esc(all)}${at ? ` · ${esc(clockAt(at))}` : ""}</span></div>`;
 }
