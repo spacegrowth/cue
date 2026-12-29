@@ -15,6 +15,8 @@
 .ny-t { flex: 1; min-width: 0; margin: 0; font-size: var(--type-body); color: var(--ink); overflow-wrap: anywhere; }
 .ny-t a.dk-inum { margin-right: 2px; color: var(--ink); }
 .ny-b { flex: none; display: flex; gap: 6px; }
+/* Dismiss (#2072): after a row's own buttons; under the lead's ask card, at its right. */
+.ny-dis { display: flex; justify-content: flex-end; padding-top: 4px; }
 /* A short window: the box under the strip gives it room, as the held box under an ask did (desk-lead.css): no quick
    phrases, two lines at most. */
 @media (max-height: 760px) {

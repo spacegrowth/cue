@@ -119,3 +119,23 @@ test("no line from its session: its You'll see to try, else that nothing said wh
   await expect(line(page).locator("b + span")).toHaveText("Send back to ask its session");
   await expect(btns(page)).toHaveText(["Looks right", "Send back"]);
 });
+
+test("Dismiss beside Fold hides the Ready to check box; the item stays to check on its row, and a new finish brings it back (#2072)", async ({ page, cue }) => {
+  const { row } = await openChecked(page, cue, { check: steps });
+  await row.click();
+  const dismiss = bar(page).getByRole("button", { name: "Dismiss", exact: true });
+  // Quiet, just before Fold, never one of the bar's primary buttons.
+  await expect(bar(page).locator(".dkn-hct > button")).toHaveText(["Dismiss", "Fold ▾"]);
+  expect(await bar(page).locator("[title]").count()).toBe(0);
+  await dismiss.focus();
+  await page.keyboard.press("Enter");
+  await cue.called("desk_item_act", { id: "d2", act: "dismiss_check" });
+  await expect(bar(page)).toHaveCount(0);
+  await expect(statusOf(page, "d2")).toHaveText(/^In the app since /);
+  await expect(row.locator(".dk-ok")).toHaveCount(1);
+  // Folded, it has Dismiss too.
+  await cue.change((st) => { delete st.desk.projects.find((x) => x.project === "cue").items.find((i) => i.id === "d2").dismissed; });
+  await expect(bar(page)).toHaveCount(1);
+  await bar(page).getByRole("button", { name: "Fold ▾" }).click();
+  await expect(bar(page).getByRole("button", { name: "Dismiss", exact: true })).toHaveCount(1);
+});

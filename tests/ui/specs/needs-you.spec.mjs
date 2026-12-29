@@ -145,3 +145,47 @@ test("with nothing waiting on you the strip isn't there and takes no space", asy
   await expect(page.locator(".dk-right .dk-pgf textarea").last()).toBeVisible();
   await expect(page.locator("[data-needs-you]")).toHaveCount(0);
 });
+
+// Dismiss (#2072): on every item's row, and on the lead's ask about an item; it only hides, kept by the hub on the item.
+
+test("Dismiss on an item's row hides it, the count drops, and the item stays in Items, from the keyboard too (#2072)", async ({ page, cue }) => {
+  await cue.open("needs-you");
+  await openDesk(page);
+  const strip = page.locator(".dk-right [data-needs-you]");
+  const row = strip.locator('.ny-r[data-ny="d1"]');
+  const dismiss = row.getByRole("button", { name: "Dismiss", exact: true });
+  await expect(dismiss).toBeVisible();
+  // After the row's own button.
+  await expect(row.locator(".ny-b button")).toHaveText(["Open", "Dismiss"]);
+  expect(await strip.locator("[title]").count()).toBe(0);
+  await dismiss.focus();
+  await page.keyboard.press("Enter");
+  await cue.called("desk_item_act", { id: "d1", act: "dismiss_ask" });
+  await expect(row).toHaveCount(0);
+  await expect(strip.locator(".ny-h")).toHaveText(/Needs you\s*1/);
+  await expect(page.locator('.dk-items [data-desk-item="d1"]')).toHaveCount(1);
+  // Something new on it (the hub drops the dismissal): its row is back.
+  await cue.change((st) => { delete st.desk.projects.find((p) => p.project === "cue").items.find((i) => i.id === "d1").dismissed; });
+  await expect(row).toHaveCount(1);
+});
+
+test("the lead's ask about an item has Dismiss, one about nothing on the Desk has none; dismissing the last row takes the strip away (#2072)", async ({ page, cue }) => {
+  await cue.open("needs-you");
+  await openDesk(page);
+  const strip = page.locator(".dk-right [data-needs-you]");
+  const ask = strip.locator('.ny-r[data-ny="n-focus-ask"]');
+  await expect(ask).toBeVisible();
+  await expect(ask.getByRole("button", { name: "Dismiss", exact: true })).toHaveCount(0);
+  await cue.change((st) => {
+    // An ASK line about #d1: a Desk ask, which doesn't hold the box.
+    Object.assign(st.items.find((i) => i.id === "n-focus-ask"), { desk: true });
+    st.items.find((i) => i.id === "n-focus-ask").tool_input.desk_item = "d1";
+    Object.assign(st.desk.projects.find((p) => p.project === "cue").items.find((i) => i.id === "d1"), { ask: { item_id: "n-focus-ask", sid: "lead", kind: "question", text: "Keep focus in the box, or move to the next item?" } });
+  });
+  // The item's own row is that ask's row now.
+  await expect(strip.locator(".ny-r")).toHaveCount(1);
+  await ask.getByRole("button", { name: "Dismiss", exact: true }).click();
+  await cue.called("desk_item_act", { id: "d1", act: "dismiss_ask" });
+  await expect(page.locator(".dk-right [data-needs-you]")).toHaveCount(0);
+  expect(await cue.calls("respond")).toHaveLength(0);
+});

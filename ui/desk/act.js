@@ -352,7 +352,8 @@ async function deskAct(id, act, el = null) {
   try {
     const it = await invoke("desk_item_act", { id, act, text: el?.dataset.on || el?.dataset.path || "" });
     if (act === "drop") deskOpen = null;
-    if (["pause", "resume", "park", "start_now", "notify_on", "notify_off"].includes(act) && it?.state) deskActDrawn(id, it);
+    // Dismiss (#2072) too: the row or box goes at once, not at the Desk's next update.
+    if (["pause", "resume", "park", "start_now", "notify_on", "notify_off", "dismiss_ask", "dismiss_check"].includes(act) && it?.state) deskActDrawn(id, it);
     // A plain retry that stopped once more: what stopped it this time, in git's own words when it said any.
     if (act === "rerun" && it?.finish?.question) toast(`Stopped again. ${it.finish.question}`, 8000);
     if (act === "clear_land" && it?.finish?.question) toast(`Cleared, and it stopped again. ${it.finish.question}`, 8000);
@@ -366,7 +367,7 @@ async function deskAct(id, act, el = null) {
 function deskActDrawn(id, it) {
   const had = (state.desk?.projects || []).flatMap((p) => p.items || []).find((x) => x.id === id);
   if (!had) return;
-  for (const k of ["paused", "park_due", "parked_from", "held", "inbox_when"]) if (!(k in it)) delete had[k];
+  for (const k of ["paused", "park_due", "parked_from", "held", "inbox_when", "dismissed"]) if (!(k in it)) delete had[k];
   Object.assign(had, it);
 }
 /** Start now's warning (#712): where the item waits already has as many of the Desk's items at work as its number

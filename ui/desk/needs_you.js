@@ -14,21 +14,35 @@ function deskNeedsYou(d, groups, asks) {
   if (!d || d.closed || deskLeadEnded(d)) return "";
   const sid = deskLead(d)?.sid;
   const own = new Set(asks.map((it) => it.id));
-  // An item whose ask is one of the lead's own is that ask's row already.
-  const items = groups.asks.filter((i) => !own.has(i.ask?.item_id));
-  const rows = [...asks.map((it) => nyAskRow(it, sid)), ...items.map(nyItemRow)];
+  // An item whose ask is one of the lead's own is that ask's row already. One you dismissed (#2072) isn't drawn: the
+  // hub keeps that only while it asks the same thing (desk/hub/core/dismiss.rs).
+  const items = groups.asks.filter((i) => !own.has(i.ask?.item_id) && !i.dismissed?.ask);
+  const shownAsks = asks.filter((it) => !nyAskDismissed(d, it));
+  const rows = [...shownAsks.map((it) => nyAskRow(it, sid, nyAskItem(d, it))), ...items.map(nyItemRow)];
   if (!rows.length) return "";
   const rowsHtml = rows.join("");
   return `<section class="ny" data-needs-you aria-label="Needs you"><div class="ny-h">Needs you <span class="ny-n">${rows.length}</span></div><div class="ny-rows">${rowsHtml}</div></section>`;
 }
 /** A row for the lead's ask `it`: its own card (askFoot), keyed apart from the Desk box under the strip, which is held
  *  while the question waits (desk/view.js deskRightChat), so the two never share a draft. */
-function nyAskRow(it, sid) {
+function nyAskRow(it, sid, item) {
   const cardHtml = askFoot(it, sid, it.harness || "claude", "ny:" + it.id);
   // An item number in the question's own words opens that item; the choices and the box are as the card draws them.
   const linkedHtml = cardHtml.replace(/(<div class="qtext">)([\s\S]*?)(<\/div>)/g, (_, a, words, z) => a + deskRefs(words, { names: false }) + z);
-  return `<div class="ny-r ny-ask dk-ask" data-ny="${esc(it.id)}">${linkedHtml}</div>`;
+  // Dismiss (#2072) only on an ask about an item, kept on that item. The lead's ask about nothing on the Desk has
+  // none: its turn waits on the answer, and hidden it would hold the box with nothing to say why.
+  const disHtml = item ? `<div class="ny-dis">${nyDismissHtml(item.id)}</div>` : "";
+  return `<div class="ny-r ny-ask dk-ask" data-ny="${esc(it.id)}">${linkedHtml}${disHtml}</div>`;
 }
+/** Dismiss on a row (#2072): hides it, nothing more (desk_item_act "dismiss_ask"). */
+const nyDismissHtml = (id) => `<button class="btn small ny-x" data-desk-act="dismiss_ask" data-id="${esc(id)}">Dismiss</button>`;
+/** The Desk item the lead's ask `it` is about (its ASK line's `#id`), or null. */
+const nyAskItem = (d, it) => {
+  const id = it.tool_input?.desk_item;
+  return (id && (d.items || []).find((i) => i.id === id)) || null;
+};
+/** You dismissed the lead's ask `it` (#2072): its item keeps the dismissal while that ask is the one it waits on. */
+const nyAskDismissed = (d, it) => nyAskItem(d, it)?.dismissed?.ask?.key === `ask:${it.id}`;
 /** A row for item `i` that waits on you: its number and what it asks, then its buttons. A permission its session waits
  *  on: that permission's own buttons (No, Always…, ↪, Allow). Anything else is answered on its page: Open. Its number,
  *  and any item's in its words, is a link to that item's page (lead_lines.js deskRefs, #1991); the rest of its words
@@ -39,6 +53,8 @@ function nyItemRow(i) {
   const saidHtml = deskRefs(deskVerbHtml(i) || (now?.you ? esc(now.line) : "") || esc(i.title || ""), { names: false });
   const btnsHtml = req?.kind === "permission" && !inTerminal(req) ? permBtns(req, "No", "small")
     : `<button class="btn small primary" data-desk-chk-item="${esc(i.id)}">Open</button>`;
+  // Dismiss after its own buttons (#2072).
+  const allHtml = btnsHtml + nyDismissHtml(i.id);
   const numHtml = `<a href="#" class="dk-ref dk-inum" data-desk-chk-item="${esc(i.id)}" data-desk-project="${esc(i.project || "")}">#${esc(i.id)}</a>`;
-  return `<div class="ny-r ny-item" data-ny="${esc(i.id)}"><p class="ny-t">${numHtml} ${saidHtml}</p><span class="row-btns ny-b">${btnsHtml}</span></div>`;
+  return `<div class="ny-r ny-item" data-ny="${esc(i.id)}"><p class="ny-t">${numHtml} ${saidHtml}</p><span class="row-btns ny-b">${allHtml}</span></div>`;
 }

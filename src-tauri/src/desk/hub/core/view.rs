@@ -16,6 +16,13 @@ pub(crate) fn with_pieces(st: &Store, it: &DeskItem) -> DeskItem {
 /// `it` as the window shows it: its holder as it is now (name, lead or not), waiting on you when its holder is,
 /// with its holder's latest and files.
 pub(crate) fn shown(st: &Store, it: &DeskItem) -> DeskItem {
+    let mut out = shown_now(st, it);
+    // Your Dismiss on it (#2072) only while it shows the same thing.
+    crate::desk::hub::core::dismiss::keep_current(st, it, &mut out);
+    out
+}
+
+fn shown_now(st: &Store, it: &DeskItem) -> DeskItem {
     let mut out = it.clone();
     out.stints = stints(st, it);
     // The way it landed by (desk/ways.rs), once it's landing or on main: "Landed · Quick, not checked".

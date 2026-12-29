@@ -16,3 +16,4 @@ pub(crate) mod project_folder;
 pub(crate) mod spaces;
 pub(crate) mod close;
 pub(crate) mod clear;
+pub(crate) mod dismiss;

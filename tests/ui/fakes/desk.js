@@ -308,6 +308,15 @@ CueBridge.area("desk", (w) => {
         w.changed();
         return it;
       }
+      // Dismiss on its Needs you row or its Ready to check box (#2072, desk/hub/core/dismiss.rs): kept on it, nothing
+      // else changes. The key stands in for the hub's; the window only reads that one is there (and an ask's own id).
+      if (act === "dismiss_ask" || act === "dismiss_check") {
+        const what = act.slice("dismiss_".length);
+        const key = what === "ask" ? (it.ask?.item_id ? `ask:${it.ask.item_id}` : `asks:${it.updated}`) : `check:${it.updated}`;
+        it.dismissed = { ...(it.dismissed || {}), [what]: { key, at: w.now() } };
+        w.changed();
+        return it;
+      }
       // A question on an item to check or done (#475): to its holder with Cue's words around it, as asked.rs sends it;
       // the item back at work while it answers.
       if (act === "note" && ["to_check", "done"].includes(it.state) && it.holder && /\?\s*$/.test(text || "")) {

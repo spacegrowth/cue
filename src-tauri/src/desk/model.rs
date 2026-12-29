@@ -568,6 +568,9 @@ pub struct DeskItem {
     /// it (not shown while it's at work on a newer turn; gone when a later turn ends asking you nothing). Saved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asks: Option<(String, u64)>,
+    /// Your Dismiss on its Needs you row ("ask") or its Ready to check box ("check"), #2072 (hub/core/dismiss.rs). Saved.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub dismissed: BTreeMap<String, crate::desk::hub::core::dismiss::Dismissed>,
 }
 
 /// Your yes kept for an item's step not tried yet (#2009, desk/hub/away/yes_by_lead.rs): the kinds it names, when, your words.

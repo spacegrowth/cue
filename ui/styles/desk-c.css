@@ -665,6 +665,9 @@ body.dk-dragging .dkn-nx:not(.dk-drag):hover { background: none; }
 /* Done · Undo in the buttons' place for Looks right's moment: a button's height, so the bar and the chat over it don't move (#791). */
 .dkn-hcb > .dk-soon { line-height: 28px; margin-left: 0; }
 .dkn-hct > .dkn-hcb + .dkn-hcf, .dkn-hc.fold > .dkn-hcb + .dkn-hcf { margin-left: 4px; }
+/* Dismiss (#2072): quiet, as Fold, just before it. */
+.dkn-hc .dkn-hdis + .dkn-hcf { margin-left: 4px; }
+.dkn-hc .dkn-hdis { font-weight: 500; }
 .dkn-hc .dkn-hok { background: var(--sel); color: var(--on-sel); border-color: transparent; box-shadow: none; }
 .dkn-hc .dkn-hsb { background: transparent; color: var(--on-bg); border-color: transparent; box-shadow: inset 0 0 0 1px var(--on-bg-muted); }
 .dkn-hc .dkn-hok:hover { filter: brightness(1.05); }
