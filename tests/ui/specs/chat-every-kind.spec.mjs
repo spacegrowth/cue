@@ -195,7 +195,7 @@ test("the lead's words after a look-up read on as one answer, with no second hea
   await expect(chat.locator(".cv-agent:not(.dk-goes-on)", { hasText: "Let me look." })).toHaveCount(1);
 });
 
-test("a question the lead asks a session for you: Checking with it under the reply, its answer marked About your question", async ({ page, cue }) => {
+test("a question the lead asks a session for you: Checking with it at the foot of the chat, its answer marked About your question", async ({ page, cue }) => {
   await cue.open("desk");
   await cue.change((st) => { st.desk.projects[0].items.find((i) => i.id === "d2").state = "working"; });
   await leadThread(cue, [
@@ -204,7 +204,8 @@ test("a question the lead asks a session for you: Checking with it under the rep
   ]);
   await openDesk(page);
   const chat = page.locator(".dk-chat");
-  await expect(chat.locator(".cv-agent", { hasText: "I'll ask its session." }).locator(".dk-checking")).toHaveText("Checking with web-lead…");
+  await expect(chat.locator(".dk-wait .cv-what")).toHaveText("Checking with web-lead…");
+  await expect(chat.locator(".cv-agent", { hasText: "I'll ask its session." }).locator(".dk-checking")).toHaveCount(0);
   // web-lead's answer comes back carrying your question (its tag: your message's moment).
   await cue.change((st) => {
     const t = st.sessions.find((x) => x.session_id === "lead").thread, q = t.find((e) => e.text === "Did #d2 change the footer too?").at_ms, now = Date.now();
@@ -215,6 +216,7 @@ test("a question the lead asks a session for you: Checking with it under the rep
   await expect(answer.locator(".dk-about")).toContainText("About your question");
   await expect(answer.locator(".dk-about")).toContainText("Did #d2 change the footer too?");
   await expect(chat.locator(".cv-agent", { hasText: "I'll ask its session." }).locator(".dk-checking")).toHaveText("web-lead answered");
+  await expect(chat.locator(".dk-wait")).toHaveCount(0);
   await expect(chat).not.toContainText("From web-lead on #d2");
 });
 

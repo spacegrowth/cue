@@ -54,7 +54,7 @@ Tests:
 - `tests/ui/specs/chat-rule.spec.mjs` · `a lead turn Cue started: a reply with words stays in the chat, one of only Desk lines goes to Activity; your turn stays`
 - `tests/ui/specs/chat-rule.spec.mjs` · `a lead reply to a Cue notice with a line for you stays in the chat, its line for you drawn, not raw`
 - `tests/ui/specs/chat-every-kind.spec.mjs` · `the lead's reply to a turn only Cue started: Activity's whole under the notice, its TO YOU line too`
-- `tests/ui/specs/chat-every-kind.spec.mjs` · `a question the lead asks a session for you: Checking with it under the reply, its answer marked About your question`
+- `tests/ui/specs/chat-every-kind.spec.mjs` · `a question the lead asks a session for you: Checking with it at the foot of the chat, its answer marked About your question`
 - `src-tauri/src/testing/tests/desk_your_chat.rs` · `a_sessions_answer_to_what_the_lead_asked_it_for_you_comes_back_to_your_chat`
 - `src-tauri/src/testing/tests/desk_answers_back.rs`, `desk_answers_crew.rs` (#2027) · every answer to what the lead asked for you, from a holder, its crew or another Desk, comes back to your chat
 - `tests/ui/specs/lead-answers-back.spec.mjs` · `the lead's answer to its crew member's report on your question is the chat's, marked with your question`

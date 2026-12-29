@@ -63,8 +63,12 @@ The lead's chat holds only your messages and the lead's replies to them. When a 
 notice, a question passed on, another Desk's band) and none of your words, the whole turn goes to Activity: the
 notice with the lead's reply under it, none of it in the chat (#1624: the lead's `TO YOU:` line is gone). A
 question the lead asks a session while answering you comes back with that session's answer: the reply under it is
-yours, marked "About your question", and the reply that asked shows "Checking with <session>…" under it. So does
-every answer to what the lead asked while answering you (#2027): a holder's after a NOTE or ROUTE (TO LEAD, DONE,
+yours, marked "About your question". While the lead waits for it, or looks something up (SHOW), one live line at the
+foot of its chat, with its working line, says so ("Checking with <session>…", "Checking #12…"): never a message, at
+most one, for your newest request still unanswered; it goes when the answer comes, when what it waited on ends, or
+when the lead's turn ends with nothing left to wait for (#2064, `ui/desk/lead_wait.js`). A reply of only Desk lines
+says once, in its place, what it did ("Started Bug #12"). Back to your chat the
+same way comes every answer to what the lead asked while answering you (#2027): a holder's after a NOTE or ROUTE (TO LEAD, DONE,
 words in its own chat, its session ending), a crew member's report or stop, another Desk's lead's answer to TELL
 DESK, however late and across a restart; one that never comes is said once, after a day. One answer per question:
 once the lead answers it in words, asking nothing more, it's closed, and later news on it is Activity's; work routed

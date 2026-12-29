@@ -542,19 +542,19 @@ function chatAgentHtml(c, e, n) {
   const body = talk ? talk.html : draw(null);
   const picsHtml = thumbs(e.images) + localImages(e.text);
   const bare = talk?.all && (!folded || fullTalk?.all) && !split?.after && !said.after && !e.images?.length;
-  // A reply to your request that was only Desk lines (#1534, the hub's stamp "you"): one quiet line here in its place,
-  // "Checking #1514…", never nothing; its lines are Activity's as before.
-  // The lead's reply to you (#1624): the sessions its NOTEs asked for you ("Checking with cue-1604…"), a session's answer
+  // A reply to your request that was only Desk lines (#1534, the hub's stamp "you"): what it did, said once in its place
+  // (#2064, desk/lead_wait.js); its lines are Activity's as before. What it's still checking is the live line at the foot.
+  // The lead's reply to you (#1624): how the sessions its NOTEs told took them, a session's answer
   // that brought your question back ("About your question"), and words that go on with its answer above (one answer).
-  const lead = page?.lines && e.answers === "you" && typeof dkCheckingWith === "function";
-  const checkingHtml = lead ? dkCheckingWith(ex, n, bare) : "";
-  if (bare && e.answers === "you") return checkingHtml ? `<div data-at="${e.at_ms}">${checkingHtml}</div>` : `<div class="cv-rv" data-at="${e.at_ms}"><span class="cv-rv-w">${esc(dkCheckingWords(said.text))}</span></div>`;
+  const lead = page?.lines && e.answers === "you" && typeof dkNotesSettled === "function";
+  if (bare && lead) return dkDidRow(s, ex, n);
+  const notesHtml = lead ? dkNotesSettled(ex, n) : "";
   const about = lead ? dkAboutYours(ex, n) : "", goesOn = lead && !about && dkGoesOn(ex, n);
   const out = bare || (notice && !notice.stays && (talk || notice.only));
   const acts = `${listen ? listenBtn(key) : ""}${listen && paged ? readBtn(key) : ""}`;
   const aboutHtml = about ? `<div class="dk-about"><span class="dk-about-k">About your question</span> “${esc(about)}”</div>` : "";
   return `<div class="cv-agent mg-agent ${n === lastAgent ? "last" : ""}${goesOn ? " dk-goes-on" : ""}"${out ? " data-dkr" : ""}${page?.noActs ? "" : fwdMark(key, e.text, project, sid)} data-at="${e.at_ms}" data-rkey="${esc(key)}"><div class="mg-h">${mgAgentHead(harness, it?.machine || s?.machine, e.at_ms, chatLeadWho(page))}${n === lastAgent ? toldMeta(s) : ""}</div>
-      ${aboutHtml}<div class="msg mg-text cv-text">${body}</div>${foldHtml}${checkingHtml}${split?.after || ""}${said.after}${picsHtml}
+      ${aboutHtml}<div class="msg mg-text cv-text">${body}</div>${foldHtml}${notesHtml}${split?.after || ""}${said.after}${picsHtml}
       ${acts ? `<div class="mg-f cv-acts">${acts}</div>` : ""}${follow}</div>`;
 }
 /** A reply's DECIDED lines that are in the chat already as their own row (the lead's crew log, team.js
@@ -724,7 +724,7 @@ function statusLine(it, s) {
   // A name the agent didn't take (board.js renameNotice), a hand-off on its way, a note written ahead, a cache gone
   // (insights.js): lines here, never a bar on the box. The one line every chat has under it (#1319): the Board's, the
   // mini window's, the Desk lead's, a session's and an item's.
-  return renameNotice(s) + (s?.session_id ? handoffStatus(s.session_id, s) : "") + whereNow(it, s);
+  return renameNotice(s) + (s?.session_id ? handoffStatus(s.session_id, s) : "") + (s && typeof dkWithWait === "function" ? dkWithWait(s, whereNow(it, s)) : whereNow(it, s));   // what the lead is checking for you, #2064
 }
 /** "Tell me" on the turn that just ended: on its reply's meta line (no line of its own under the chat), the
  *  tada and how long it took, until the next turn starts. While it runs, the tada in place of the title's dot

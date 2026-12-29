@@ -1,5 +1,5 @@
-// The wait on your request (#1534, design 5): a lead reply to you that was only Desk lines (SHOW: #N) leaves one quiet
-// line in its chat, "Checking #N…", not nothing; and while the lead works the turn Cue's tagged answer started, your
+// The wait on your request (#1534, design 5): a lead reply to you that was only Desk lines (SHOW: #N) has one live
+// line at the foot of its chat while it's looked up, "Checking #N…" (#2064), not nothing; and while the lead works the turn Cue's tagged answer started, your
 // next message reads as waiting on it, not "busy with something else". An untagged Cue notice still reads as busy
 // elsewhere.
 import { test, expect, openDesk } from "./cue.mjs";
@@ -21,12 +21,13 @@ const lay = (page, tagged) => page.evaluate((tagged) => {
   renderMain();
 }, tagged);
 
-test("a reply of only SHOW to your request: Checking #N… in the chat, and the lead works on your request", async ({ page, cue }) => {
+test("a reply of only SHOW to your request: Checking #N… at the foot of the chat, and the lead works on your request", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   await lay(page, true);
   const chat = page.locator(".dk-chat");
-  await expect(chat.locator(".cv-rv", { hasText: "Checking #d2…" })).toHaveCount(1);
+  await expect(chat.locator(".dk-wait .cv-what")).toHaveText("Checking #d2…");
+  await expect(chat.locator(".cv-rv")).toHaveCount(0);
   const row = chat.locator(".cv-you", { hasText: "and the next one after that?" });
   await expect(row).toContainText("goes in at its next step");
   await expect(row).not.toContainText("busy with something else");
