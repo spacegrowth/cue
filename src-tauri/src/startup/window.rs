@@ -176,6 +176,8 @@ pub(crate) fn on_run_event(handle: &tauri::AppHandle, event: RunEvent) {
         RunEvent::Exit => {
             // What changed since the last draw is saved before Cue goes.
             if let Some(hub) = handle.try_state::<Arc<hub::Hub>>() {
+                // The lines an agent just wrote are carried out first (#2073).
+                hub.carried_before_quit();
                 hub.save_live_and_wait();
                 // Hosted sessions cue-host runs go on (the next Cue picks them up); any run as Cue's own children end
                 // with it (their conversations stay: each comes back paused).

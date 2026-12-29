@@ -178,7 +178,8 @@ impl Hosts {
         // its own, so a mark read there is no measure here (#1383): an older host's ended run under the same id, read
         // from another host's place, had every old turn after it (its NOTE and TO LEAD lines) sent again.
         let cursor = match Cursor::find(&self.seen, &sid).filter(|m| m.host_id == host_id && self.fits(m, link, &info)) {
-            Some(m) => m.seq,
+            // Never past what the host has (an older Cue's place, counted on another host): what comes next still does.
+            Some(m) => m.seq.min(info.last_seq),
             // None for this host: an ended run is nothing to pick up; a running one is taken as read up to now, so
             // nothing from before comes again (what it says from here on is reported).
             None if info.running => info.last_seq,

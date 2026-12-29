@@ -145,6 +145,7 @@ impl Hub {
         let from = desk.as_ref().map_or_else(|| format!("msg:{sid}"), |d| format!("desk:{d}"));
         self.inbox_done_said(&from, sid, texts);
         let lines: Vec<Said> = texts.iter().filter(|t| t.contains("INBOX:")).flat_map(|t| inbox_lines(t)).collect();
+        let lines = self.fresh_lines(sid, "inbox", lines, |l| format!("{l:?}"));
         if lines.is_empty() {
             return;
         }

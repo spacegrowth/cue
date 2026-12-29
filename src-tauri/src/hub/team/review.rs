@@ -51,7 +51,7 @@ impl<'a> LeadTurn<'a> {
         }
         let (asks, said) = crate::hook::said_to(transcript);
         let background = if unprompted && !transcript.is_empty() { background_of(&crate::hook::read_tail(transcript)) } else { None };
-        LeadTurn { answer, all: texts.join("\n"), asks, said, unprompted, texts, background }
+        LeadTurn { answer, all: texts.join(crate::desk::hub::turn::once::REPLY_ENDS), asks, said, unprompted, texts, background }
     }
 }
 

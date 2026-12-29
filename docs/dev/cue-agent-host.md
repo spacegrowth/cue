@@ -247,6 +247,15 @@ it never saw answered is resent on reconnect with the same `msg`; the host refus
   read on (its folder, `host`): each host numbers a session's records on its own, so a session is picked up on that
   host, or on one where it runs (then read up to now, silently); an older host's ended run under the same id is never
   read from another host's place (#1383: every old turn after it was sent again).
+  The place is kept twice, in `<host id>.place` too: a Cue from before #1383 knows only the `.json`, writes it without
+  its host and moves it back, and one opened by mistake for a few seconds made the next Cue read a Desk lead's whole
+  run again (#2073). A `.json` that names no host beside a `.place` is such a Cue's: the `.place`'s host holds, and the
+  further of the two numbers.
+- **A turn's end is carried out once** (#2073). Behind the place kept, each turn's end carries its record's name
+  (`HostedEvent::Ending`, host, number and checksum), kept in the database once carried out (`turn_ends`); read again,
+  it does nothing (`hub/turn_once.rs`). An end cut off by a quit isn't noted and is read again: what its turn had sent,
+  and which of its lines were carried out, is kept per turn (`turns_said`), a turn named by the prompt that began it
+  (`desk/hub/turn/once.rs`). The same line in a new turn is a new line. Quitting waits up to 2 s for lines on their way.
 - **Reattach in two steps** (`Hosted::reattach` → `Reattached { started, go }`): the catch-up is silent, the hub notes
   the process (and "working" if mid-turn), then `go` raises the waiting asks and attaches for what came after, so
   nothing reported finds the session without its process.

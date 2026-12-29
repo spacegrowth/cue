@@ -190,6 +190,8 @@ impl Hub {
             return;
         }
         let lines: Vec<CrewLine> = texts.iter().filter(|t| t.contains("CREW")).flat_map(|t| crew_lines(t)).collect();
+        // One this turn had carried out already, read again (#2073), starts nobody again.
+        let lines = self.fresh_lines(&origin.session_id, "crew", lines, |l| format!("{l:?}"));
         if lines.is_empty() {
             return;
         }

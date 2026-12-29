@@ -298,6 +298,8 @@ pub enum HostedEvent {
     /// Its request to the API failed and Claude tries again (its `api_retry` line, #2043): which try, and what failed.
     /// Its reply, when one gets through, or its turn's end says it's over.
     Retrying(crate::logs::usage::Retry),
+    /// The turn's end that comes next is its host's record `record`: the same name each time it's read (#2073).
+    Ending { record: String },
     /// A turn is over. `unprompted`: nothing of yours started it (a background task that finished did).
     TurnEnded { text: String, failed: bool, cost_usd: f64, unprompted: bool },
     /// A request of a kind this code doesn't know, refused at once so the session isn't left waiting on it.

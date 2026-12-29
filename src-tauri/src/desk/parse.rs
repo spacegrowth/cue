@@ -207,15 +207,15 @@ fn words_of(line: &mut Line) -> Option<&mut String> {
 }
 
 /// The lines of `all` from `from` on that belong to the message above them (#1172): each one up to a blank line or the
-/// next Desk line (DONE:, CHECK:, TO LEAD:…). A message that ends on ":" ("TO LEAD: three things:") may have blank
-/// lines before what it introduces. What it took, and where reading goes on.
+/// next Desk line (DONE:, CHECK:, TO LEAD:…). One that ends on ":" ("TO LEAD: three things:") may have one blank line
+/// before what it introduces, never two (its reply ended: turn/once.rs `REPLY_ENDS`). And where reading goes on.
 fn more_lines<'a>(all: &[&'a str], from: usize, opens: bool) -> (Vec<&'a str>, usize) {
     let mut more = Vec::new();
     let mut i = from;
     while i < all.len() {
         let l = all[i];
         if l.is_empty() {
-            if opens && more.is_empty() {
+            if opens && more.is_empty() && i == from {
                 i += 1;
                 continue;
             }

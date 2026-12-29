@@ -401,6 +401,8 @@ fn set_up(c: &Connection) -> rusqlite::Result<()> {
     c.execute_batch(SCHEMA)?;
     // Loops' tables (loops.rs).
     c.execute_batch(super::loops::SCHEMA)?;
+    // What's carried out once (said_once.rs).
+    c.execute_batch(super::said_once::SCHEMA)?;
     // The Inbox's table (inbox.rs).
     c.execute_batch(super::inbox::SCHEMA)?;
     import_old_files(c);

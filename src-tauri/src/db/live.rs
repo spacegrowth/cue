@@ -247,6 +247,7 @@ pub fn delete_session(id: &str) {
         tx.execute("DELETE FROM parked WHERE id = ?1", params![id])?;
         tx.execute("DELETE FROM drafts WHERE key = ?1", params![format!("s:{id}")])?;
         tx.execute("DELETE FROM review_queue WHERE exec = ?1", params![id])?;
+        tx.execute("DELETE FROM turns_said WHERE session_id = ?1", params![id])?;
         tx.commit()
     });
 }

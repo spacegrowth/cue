@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 430 |
 | Lock-graph edges | 85 |
 | Spawn sites | 117 |
-| External calls: fs / db / process / notify / login / socket | 816 / 594 / 93 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 817 / 602 / 93 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -661,7 +661,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (816)
+### fs (817)
 
 | In | Call | Times |
 |---|---|---|
@@ -992,9 +992,9 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hosted/older_builds.rs::find` | read_dir | 1 |
 | `hosted/pi_models.rs::from_log` | read_to_string | 1 |
 | `hosted/remote.rs::Cursor::claiming` | Path::metadata | 1 |
-| `hosted/remote.rs::Cursor::claiming` | read | 1 |
 | `hosted/remote.rs::Cursor::claiming` | read_dir | 1 |
 | `hosted/remote.rs::Cursor::forget_others` | remove_file | 1 |
+| `hosted/remote.rs::Cursor::mark` | read | 2 |
 | `hosted/remote.rs::Cursor::prune` | Path::metadata | 1 |
 | `hosted/remote.rs::Cursor::prune` | read_dir | 1 |
 | `hosted/remote.rs::Cursor::prune` | remove_file | 1 |
@@ -1376,7 +1376,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::set` | write | 1 |
 | `voice/turn_log.rs::append` | OpenOptions::new | 1 |
 
-### db (594)
+### db (602)
 
 | In | Call | Times |
 |---|---|---|
@@ -1581,6 +1581,10 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `db/modes.rs::tighten_tree` | db::tighten | 2 |
 | `db/modes.rs::tighten_tree` | db::tighten_tree | 1 |
 | `db/modes.rs::write_private` | db::private_file | 1 |
+| `db/said_once.rs::put_turn_end` | db::with | 1 |
+| `db/said_once.rs::put_turns_said` | db::with | 1 |
+| `db/said_once.rs::turn_end_done` | db::with | 1 |
+| `db/said_once.rs::turns_said` | db::with | 1 |
 | `db/schema.rs::first_read` | db::private_file | 1 |
 | `db/schema.rs::import_old_files` | db::put_exchange | 1 |
 | `db/schema.rs::import_old_files` | db::put_item | 2 |
@@ -1632,6 +1636,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/core/desk.rs::Hub::desk_restore` | db::desk_worked | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_restore` | db::session_harness | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_restore` | db::session_names | 1 |
+| `desk/hub/core/desk.rs::Hub::desk_restore` | db::turns_said | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_save` | db::desk_put_decision | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_save` | db::desk_put_member | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_save` | db::desk_save | 1 |
@@ -1861,6 +1866,9 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/sessions.rs::Hub::closed_ids` | db::closed_ids | 1 |
 | `hub/sessions.rs::Hub::setting_changed` | db::history | 1 |
 | `hub/turn_end.rs::Hub::tell_turn_ended` | db::handoff | 1 |
+| `hub/turn_once.rs::Hub::turn_end_known` | db::turn_end_done | 1 |
+| `hub/turn_once.rs::Hub::turn_end_once` | db::put_turn_end | 1 |
+| `hub/turn_once.rs::Hub::turns_said_save` | db::put_turns_said | 1 |
 | `ipc/chat.rs::search_all` | db::known_session_ids | 1 |
 | `ipc/chat.rs::search_all` | db::search | 1 |
 | `ipc/chat.rs::session_log` | db::session_log | 1 |

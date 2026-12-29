@@ -34,7 +34,7 @@ pub(crate) fn when_said(st: &mut Store, project: &str, lsid: &str, text: &str, n
         // What follows the "when" part: its title, then its message.
         let (title, body) = s.body.split_once('|').unwrap_or((&s.body, ""));
         let (title, body) = (cut(title, TITLE_MAX), cut(body, BODY_MAX));
-        if !crate::desk::hub::turn::heard::sent_once(st, lsid, &format!("inbox|{id}|{title}|{body}")) {
+        if !crate::desk::hub::turn::once::sent_once(st, lsid, &format!("inbox|{id}|{title}|{body}")) {
             continue;
         }
         let Some(it) = st.desk.item_mut(&id).filter(|it| it.project == project) else {

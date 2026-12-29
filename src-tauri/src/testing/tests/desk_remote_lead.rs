@@ -14,7 +14,7 @@ use std::path::PathBuf;
 
 /// A Desk for the World's repository, its lead on "box" in its clone there, at its prompt: (repo, clone on box, Desk,
 /// lead), and the machine (kept for the test). Box answers with plenty of room.
-fn desk_led_from_box(w: &World) -> ((PathBuf, PathBuf, String, String), crate::testing::FakeSsh) {
+pub(super) fn desk_led_from_box(w: &World) -> ((PathBuf, PathBuf, String, String), crate::testing::FakeSsh) {
     let ssh = crate::testing::FakeSsh::new();
     ssh.host("box", &set_disk());
     free_on_box(&ssh, 50 * 1024 * 1024);

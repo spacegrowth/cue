@@ -107,6 +107,12 @@ impl Driver {
 
     /// One line of its output: its events reported, and the lines to write back at once.
     pub fn read(&self, line: &str) -> Vec<String> {
+        self.read_as(line, "")
+    }
+
+    /// `read`, the line kept by its host as record `record` ("" for none): a turn's end in it is said under that name
+    /// first (`HostedEvent::Ending`), so the same end read again after a restart is known for it (#2073).
+    pub fn read_as(&self, line: &str, record: &str) -> Vec<String> {
         if line.contains("\"serverRequest/resolved\"") {
             if let Ok(value) = serde_json::from_str::<Value>(line) {
                 if value["method"] == "serverRequest/resolved" {
@@ -142,6 +148,9 @@ impl Driver {
         }
         let id = self.session_id();
         for e in events {
+            if !record.is_empty() && matches!(e, HostedEvent::TurnEnded { .. }) {
+                (self.sink)(&id, HostedEvent::Ending { record: record.to_string() });
+            }
             (self.sink)(&id, e);
         }
         replies

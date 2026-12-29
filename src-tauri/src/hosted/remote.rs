@@ -17,6 +17,9 @@ use std::sync::{Arc, Mutex};
 /// How long a session's place is kept with nothing read: as long as the host keeps its log.
 const FORGOTTEN: std::time::Duration = std::time::Duration::from_secs(30 * 24 * 3600);
 
+/// The extension of this build's own copy of a session's place (`Cursor`).
+const PLACE: &str = "place";
+
 /// `report` as a driver's sink.
 pub(super) fn sink(report: Report) -> Sink {
     let report: Arc<Report> = Arc::new(report);
@@ -461,16 +464,16 @@ impl Remote {
             return;
         }
         let seq = record.seq;
-        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.take_record(record.what))).is_err() {
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.take_record(seq, record.what))).is_err() {
             eprintln!("cue: record {seq} of {} couldn't be handled (it panicked): passed over", self.host_id);
         }
         self.set_cursor(seq);
     }
 
-    fn take_record(&self, what: What) {
+    fn take_record(&self, seq: u64, what: What) {
         match what {
             What::Out(line) => {
-                let replies = self.driver.read(&line);
+                let replies = self.driver.read_as(&line, &record_id(&host_key(&self.link), seq, &line));
                 if let Err(e) = self.write_lines(&replies) {
                     eprintln!("cue: couldn't reply to {}: {e}", self.host_id);
                 }
@@ -496,6 +499,14 @@ impl Remote {
             }
         }
     }
+}
+
+/// What names record `seq` of the host at `host`, its line `line`, for good: the same each time it's read, by any build
+/// (FNV-1a, whose sums don't change from one Rust to the next). With the line, since a host set up afresh in the same
+/// place counts from 1 again.
+fn record_id(host: &str, seq: u64, line: &str) -> String {
+    let sum = line.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
+    format!("{host}|{seq}|{sum:016x}")
 }
 
 /// Whether a host's note says the agent isn't reading its input (cue-host's server.rs, `Said::Slow`): hosts from
@@ -546,7 +557,10 @@ impl Mark {
 
 /// The last record Cue handled of a session the host runs, kept on disk with the conversation's id and the host it
 /// was read on, so a Cue that starts again knows where it was, and on which host. Written as each record is handled
-/// (a small file, rewritten whole).
+/// (a small file, rewritten whole). Twice: `<id>.json`, which every build of Cue reads, and `<id>.place`, which only
+/// builds from #2073 on know. An older build opened by mistake writes its own place over the first, with no host in it
+/// and maybe from another host's count: taken for this host's, it had the lead's whole run carried out a second time.
+/// The second says where this host was really read to (`Cursor::mark`).
 pub(super) struct Cursor {
     path: PathBuf,
     /// The conversation's id (what Cue knows it by).
@@ -568,9 +582,29 @@ impl Cursor {
         if let Some(dir) = self.path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        if std::fs::write(&tmp, body).and_then(|()| std::fs::rename(&tmp, &self.path)).is_err() {
-            eprintln!("cue: couldn't keep where {} was read to", self.session);
+        for path in [&self.path.with_extension(PLACE), &self.path] {
+            if std::fs::write(&tmp, &body).and_then(|()| std::fs::rename(&tmp, path)).is_err() {
+                eprintln!("cue: couldn't keep where {} was read to", self.session);
+            }
         }
+    }
+
+    /// What's kept in `path` (a `.json` file of `dir`), as (conversation, mark). One with no host in it, beside a place
+    /// of this build's own, was written by an older Cue since: the host is the one the place says, and it was read at
+    /// least to there. Never less: an old turn is never carried out twice.
+    fn mark(path: &Path) -> Option<(String, Mark)> {
+        let host_id = path.file_stem()?.to_string_lossy().into_owned();
+        let read = |p: &Path| -> Option<(String, Mark)> {
+            let v: Value = serde_json::from_slice(&std::fs::read(p).ok()?).ok()?;
+            Some((v["session"].as_str()?.to_string(), Mark { host_id: host_id.clone(), seq: v["seq"].as_u64().unwrap_or(0), host: v["host"].as_str().map(str::to_string) }))
+        };
+        let (session, mut m) = read(path)?;
+        if m.host.is_none() {
+            if let Some((_, own)) = read(&path.with_extension(PLACE)).filter(|(s, _)| *s == session) {
+                m = Mark { seq: own.seq.max(m.seq), ..own };
+            }
+        }
+        Some((session, m))
     }
 
     /// Those in `dir` not written for a month (as the host drops a session's log: host/server.rs FORGOTTEN).
@@ -602,11 +636,8 @@ impl Cursor {
             .flatten()
             .filter(|f| f.path().extension().is_some_and(|e| e == "json"))
             .filter_map(|f| {
-                let v: Value = serde_json::from_slice(&std::fs::read(f.path()).ok()?).ok()?;
-                let host_id = f.path().file_stem()?.to_string_lossy().into_owned();
                 let written = f.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
-                let host = v["host"].as_str().map(str::to_string);
-                (v["session"].as_str() == Some(session)).then(|| (Mark { host_id, seq: v["seq"].as_u64().unwrap_or(0), host }, written))
+                Self::mark(&f.path()).filter(|(s, _)| s == session).map(|(_, m)| (m, written))
             })
             .collect()
     }
@@ -617,7 +648,9 @@ impl Cursor {
         let (Some(dir), Some(own)) = (self.path.parent(), self.path.file_stem()) else { return };
         let own = own.to_string_lossy();
         for (m, _) in Self::claiming(dir, &self.session).into_iter().filter(|(m, _)| m.host_id != own) {
-            let _ = std::fs::remove_file(dir.join(format!("{}.json", m.host_id)));
+            for ext in ["json", PLACE] {
+                let _ = std::fs::remove_file(dir.join(format!("{}.{ext}", m.host_id)));
+            }
         }
     }
 }

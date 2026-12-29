@@ -6,6 +6,7 @@ use crate::desk::parse::{self, Line};
 use crate::desk::DeskItem;
 use crate::desk::hub::core::desk::{Effects, resolve, secs, shown_name};
 use crate::desk::hub::turn::route::{By, decide, decide_call, note, route, waits_on};
+use crate::desk::hub::turn::once;
 use crate::desk::hub::turn::heard::{desk_line_start, holder_said, kind_of, new_item, replied, session_items};
 
 use crate::desk::one_cause;
@@ -104,7 +105,7 @@ fn lead_said(st: &mut Store, project: &str, lsid: &str, text: &str, read: Read<'
         && crate::desk::hub::stall::unstick::yours_answered(st, lsid).is_none()
         && !crate::desk::hub::turn::for_you::wrote_lately(st, lsid, now);
     let mut r = Reading { project, lsid, name: &name, last_new: None, answers: Vec::new(), away, back: Vec::new(), items: Vec::new(), now };
-    for line in parse::lines(text) {
+    for line in once::lead_lines(st, lsid, text) {
         // "#new" means the reply's last ITEM in every line (#1397): resolved here, once, before any line is read.
         let line = match with_new(line, r.last_new.as_deref()) {
             Ok(line) => line,
@@ -168,7 +169,7 @@ fn item_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, loops: &[(Str
         // Sent once from a turn (#1172): the same turn read again doesn't send it again.
         Line::Note { id, text } => {
             let id = st.desk.canon(&id);
-            if crate::desk::hub::turn::heard::sent_once(st, r.lsid, &format!("note|{id}|{}", text.trim())) {
+            if crate::desk::hub::turn::once::sent_once(st, r.lsid, &format!("note|{id}|{}", text.trim())) {
                 allow_on_your_word(st, project, &by, &id, (&text, false), now, fx);
                 // A note written while answering you: its holder's answer comes back to your chat (#1624).
                 match note(st, project, &by, &id, &text, now, fx) {
@@ -273,7 +274,7 @@ fn work_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, (repos, loops
         }
         // Sent once from a turn (#1172), as a NOTE is.
         Line::Tell { to, item, text } => {
-            if crate::desk::hub::turn::heard::sent_once(st, lsid, &format!("tell|{}|{}", to.as_deref().unwrap_or("*"), text.trim())) {
+            if crate::desk::hub::turn::once::sent_once(st, lsid, &format!("tell|{}|{}", to.as_deref().unwrap_or("*"), text.trim())) {
                 r.answers.push(crate::desk::tell::tell_said(st, project, name, lsid, to, item, &text, now, fx));
             }
         }
@@ -329,15 +330,15 @@ fn started_after_queued(st: &Store, answers: &mut [String], fx: &Effects) {
 /// What the lead is told once its lines are read: `answers` to them, any route it wrote that couldn't be read, and
 /// the questions sent `back` while you're away; then its calls on the Desk's list.
 fn lead_said_end(st: &mut Store, project: &str, by: &By, text: &str, (mut answers, back): (Vec<String>, Vec<(String, Option<String>)>), now: u64, fx: &mut Effects) {
-    for line in parse::unread_routes(text) {
+    for line in once::untold(st, by.sid, "route", parse::unread_routes(text)) {
         answers.push(format!("Couldn't read this line as a route: {line}\nWrite it as ROUTE: #<id> -> <session> | why: <reason> ({}).", parse::route_fix(&line)));
     }
     // Any other Desk line Cue couldn't read (#1397): did nothing, and the lead is told so.
-    for line in parse::unread_lines(text) {
+    for line in once::untold(st, by.sid, "unread", parse::unread_lines(text)) {
         answers.push(format!("Couldn't read this line, so it did nothing: {line}\nWrite it in the form your Desk rules give (SHOW: rules <name> shows them)."));
     }
     // One written out in full in a code block or a > quote (#1597): skipped, and the lead is told so.
-    for line in parse::blocked_lines(text) {
+    for line in once::untold(st, by.sid, "blocked", parse::blocked_lines(text)) {
         answers.push(format!("Skipped this line, so it did nothing: {line}\nIt's inside a code block or a > quote, which Cue reads as an example. To act on it, write it again on a line of its own, outside any block or quote."));
     }
     if !back.is_empty() {
@@ -375,17 +376,19 @@ struct Heard {
     loops: Vec<(String, Option<String>)>,
     changes: crate::desk::hold_check::Changes,
     model_names: routing::ModelNames,
+    /// The prompt that began the turn (hub/turn_once.rs `turn_key`).
+    key: String,
     now: u64,
 }
 
 /// Session `sid`'s turn, saying `text`, acted on under the store's lock with what was `heard` before it was taken:
 /// a held DONE goes ahead, its reply goes to its items, its lines are read, and an item it ended on is asked about.
 fn turn_said(st: &mut Store, sid: &str, text: &str, turn: &[crate::model::TurnPart], said: bool, heard: Heard) -> Effects {
-    let Heard { loose, from_disk, repos, routed, loops, changes, model_names, now } = heard;
+    let Heard { loose, from_disk, repos, routed, loops, changes, model_names, key, now } = heard;
     crate::desk::hub::turn::features::bring_back(st, from_disk);
     let mut fx = Effects::default();
     // The turn its messages go from (#1172): read again, it sends none of them twice.
-    crate::desk::hub::turn::heard::turn_read(st, sid, text);
+    once::turn_read(st, sid, text, &key);
     // A DONE it said while its crew or agents worked: they're done now, so it goes ahead (#393).
     crate::desk::hub::turn::heard::held_done(st, sid, now, &mut fx);
     for (id, files) in &loose {
@@ -491,7 +494,7 @@ fn ask_said(st: &Store, project: &str, lsid: &str, (question, choices, item): As
 /// turn are marked with them; this turn's ASKs sent back (`back`, #471) wait for its next calls.
 fn lead_calls(st: &mut Store, project: &str, by: &By, text: &str, back: Vec<(String, Option<String>)>, now: u64, fx: &mut Effects) {
     let first = st.desk.decisions.len();
-    for (what, why, minor) in crate::sessions::crew_log::calls_marked(text) {
+    for (what, why, minor) in once::calls(st, by.sid, text) {
         let item = item_named(st, project, &what).or_else(|| item_named(st, project, &why));
         decide_call(st, project, item, by.name, by.sid, (&what, &why, minor), true, now, fx);
     }
@@ -899,6 +902,8 @@ impl Hub {
         self.desk_wake_for_lines(sid, text);
         let heard = self.turn_heard(sid, text, said, &held, &asked);
         let fx = self.write(|st| turn_said(st, sid, text, turn, said, heard));
+        // Before anything of it goes: cut off here, Cue never sends it twice (#2073).
+        self.turns_said_save(sid);
         self.desk_done(fx);
     }
 
@@ -961,7 +966,7 @@ impl Hub {
             routing::ModelNames { lead, codex }
         };
         let now = now_ms();
-        Heard { loose, from_disk, repos, routed, loops, changes, model_names, now }
+        Heard { loose, from_disk, repos, routed, loops, changes, model_names, key: self.turn_key(sid), now }
     }
 
     /// Session `sid`'s background agents have finished and it's at its prompt: a DONE it said while they worked goes

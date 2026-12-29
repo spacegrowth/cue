@@ -304,7 +304,7 @@ fn entry_kind(e: &Value) -> &str {
 }
 
 /// Where the turn starts: after your last real prompt (not a tool result, a meta note or a subagent's).
-fn turn_start(entries: &[Value]) -> usize {
+pub(crate) fn turn_start(entries: &[Value]) -> usize {
     let mut start = 0;
     for (i, e) in entries.iter().enumerate() {
         if entry_kind(e) == "user" {

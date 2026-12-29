@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::desk::hub::core::desk::{kinded, shown_name, Effects};
 use crate::desk::hub::prelude::*;
-use crate::desk::hub::turn::heard::sent_once;
+use crate::desk::hub::turn::once::sent_once;
 use crate::desk::hub::turn::route::decide_call;
 use crate::desk::parse::{self, Line};
 use crate::desk::tell::Band;

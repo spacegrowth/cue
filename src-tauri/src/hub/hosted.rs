@@ -459,6 +459,10 @@ impl Hub {
             return self.hosted_live(&o.session_id, live);
         }
         let origin = self.hosted_origin(&o.session_id).unwrap_or_else(|| o.clone());
+        // A turn's end read again after a restart (#2073) is nobody's: not its crew's, nor its loop's.
+        if self.turn_end_known(&origin, &e) {
+            return;
+        }
         if self.renaming_turn(&origin.session_id, &e) {
             return;
         }
@@ -473,16 +477,7 @@ impl Hub {
             HostedEvent::Received { text } => self.message_step(&origin.session_id, &text, "received"),
             HostedEvent::Delivered { text } => self.hosted_delivered(origin, &text),
             HostedEvent::NotReading => self.not_reading(&origin.session_id),
-            HostedEvent::ExternalInput { text } => {
-                if !text.trim().is_empty() {
-                    self.hosted_at_work(origin.clone());
-                    self.write(|st| {
-                        st.sessions.note_yours(&origin.session_id, &text, &[], crate::config::context_keep());
-                        st.sessions.set_prompt(&origin.session_id, &text);
-                    });
-                    self.changed();
-                }
-            }
+            HostedEvent::ExternalInput { text } => self.hosted_typed_in_it(origin, &text),
             HostedEvent::NotTaken { text, why } => self.hosted_not_taken(&origin, &text, &why),
             // Its own lines only: a teammate's (`agent`) and its tasks' news come while its turn has ended too.
             e @ (HostedEvent::Said { agent: None, .. } | HostedEvent::ToolCall { agent: None, .. } | HostedEvent::ToolResult { agent: None, .. }) => self.hosted_own_step(origin, &e),
@@ -499,18 +494,40 @@ impl Hub {
                 self.write(|st| st.hosted_api_error.insert(origin.session_id.clone(), (error, text)));
             }
             HostedEvent::Retrying(r) => self.retrying(&origin.session_id, Some(r)),
-            HostedEvent::TurnEnded { text, failed, cost_usd, unprompted } => self.hosted_turn_ended(origin, base + cost_usd, text, failed, unprompted),
-            HostedEvent::Exited { code, during_turn, last_words } => {
+            HostedEvent::TurnEnded { text, failed, cost_usd, unprompted } => {
                 let sid = origin.session_id.clone();
-                self.cue_restart_gone(&sid);
-                self.hosted_exited(origin, code, during_turn, &last_words);
-                if during_turn {
-                    self.asked_session_gone(&sid, true);
-                    self.loops_turn_ended(&sid, super::loops::TurnEnd::Exited(last_words));
-                }
+                self.turn_end_once(&sid, || self.hosted_turn_ended(origin, base + cost_usd, text, failed, unprompted));
             }
+            // Taken above (turn_once.rs).
+            HostedEvent::Ending { .. } => {}
+            HostedEvent::Exited { code, during_turn, last_words } => self.hosted_gone(origin, code, during_turn, last_words),
             HostedEvent::Refused { subtype, .. } => eprintln!("cue: hosted session {} asked for a “{subtype}”, which Cue can't answer: refused", o.session_id),
             HostedEvent::Started { terminal_only, .. } => self.note_terminal_only(&origin.session_id, terminal_only),
+        }
+    }
+
+    /// A message a hosted session took from elsewhere than Cue: yours, and it's at work.
+    fn hosted_typed_in_it(&self, origin: Origin, text: &str) {
+        if text.trim().is_empty() {
+            return;
+        }
+        let sid = origin.session_id.clone();
+        self.hosted_at_work(origin);
+        self.write(|st| {
+            st.sessions.note_yours(&sid, text, &[], crate::config::context_keep());
+            st.sessions.set_prompt(&sid, text);
+        });
+        self.changed();
+    }
+
+    /// A hosted session's program ended, and what that means for a loop or a session waiting on it.
+    fn hosted_gone(&self, origin: Origin, code: Option<i32>, during_turn: bool, last_words: String) {
+        let sid = origin.session_id.clone();
+        self.cue_restart_gone(&sid);
+        self.hosted_exited(origin, code, during_turn, &last_words);
+        if during_turn {
+            self.asked_session_gone(&sid, true);
+            self.loops_turn_ended(&sid, super::loops::TurnEnd::Exited(last_words));
         }
     }
 

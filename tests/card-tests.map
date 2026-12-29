@@ -105,6 +105,8 @@ src-tauri/src/logs/transcript/mod.rs       rust logs::transcript::
 src-tauri/src/logs/transcript/tests.rs     rust logs::transcript::
 src-tauri/src/machines/log_mirror.rs       rust machines:: hub::doing::
 src-tauri/src/send_timing.rs         rust send_timing::
+# each line of a turn carried out once, across restarts (#2073)
+src-tauri/src/desk/hub/turn/once.rs  rust turn_once desk_to_lead desk_notes desk_lead_lines desk_lead_error desk_peer_ask
 src-tauri/src/desk/hub/stall/**      rust desk::hub::stall:: desk_stuck desk_stops
 src-tauri/src/hosted/launch.rs      rust pi_gate pi_commands pi_conversation pi_model
 # Cue's Pi extension: run by node against a stand-in Cue (tests/pi_extension.test.js), and Cue's side of its asks

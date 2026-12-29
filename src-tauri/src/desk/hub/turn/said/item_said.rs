@@ -45,8 +45,8 @@ pub(crate) fn link_your_message(st: &mut Store, lsid: &str, id: &str, now: u64) 
 pub(crate) fn reused_answer(st: &mut Store, sid: &str, id: &str, title: &str, fresh: bool, seen: &mut Vec<String>) -> Option<String> {
     let again = seen.iter().any(|s| s == id);
     seen.push(id.to_string());
-    let first = crate::desk::hub::turn::heard::sent_once(st, sid, &format!("item|{id}"));
-    if fresh || !(first || again && crate::desk::hub::turn::heard::sent_once(st, sid, &format!("item again|{id}"))) {
+    let first = crate::desk::hub::turn::once::sent_once(st, sid, &format!("item|{id}"));
+    if fresh || !(first || again && crate::desk::hub::turn::once::sent_once(st, sid, &format!("item again|{id}"))) {
         return None;
     }
     let state = crate::desk::hub::stall::unstick::shown_state(st, id);

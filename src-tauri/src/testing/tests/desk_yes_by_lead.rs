@@ -10,7 +10,7 @@ use serde_json::json;
 const RELEASE: &str = "scripts/release.sh 0.2.0 \"notes\"";
 
 /// A holder at work on an item of a Desk that asks before a release: (holder, project, lead, item).
-fn at_work(w: &World) -> (String, String, String, String) {
+pub(super) fn at_work(w: &World) -> (String, String, String, String) {
     at_work_on(w, "Release 0.2.0")
 }
 
@@ -26,10 +26,10 @@ fn at_work_on(w: &World, title: &str) -> (String, String, String, String) {
     (h, project, l, id)
 }
 
-const PUSH: &str = "git push origin main 2>&1 | tail -2";
+pub(super) const PUSH: &str = "git push origin main 2>&1 | tail -2";
 
 /// Whether session `s`'s step `command` goes ahead at once, without a card.
-fn goes(s: &crate::testing::agent::Agent<'_>, command: &str) -> bool {
+pub(super) fn goes(s: &crate::testing::agent::Agent<'_>, command: &str) -> bool {
     s.guard_bash(command, "main").and_then(|a| a.told()).is_some_and(|t| t["behavior"] == "allow")
 }
 

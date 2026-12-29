@@ -185,7 +185,7 @@ fn whole_turn(parts: &[TurnPart], last: &str) -> String {
     if !texts.iter().any(|t| t.trim() == last.trim()) {
         texts.push(last);
     }
-    texts.join("\n")
+    texts.join(crate::desk::hub::turn::once::REPLY_ENDS)
 }
 
 #[cfg(test)]

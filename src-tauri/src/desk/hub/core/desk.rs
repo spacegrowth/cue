@@ -268,7 +268,7 @@ impl Hub {
         st.desk.spaces = crate::db::desk_spaces().into_iter().map(|d| (d.id.clone(), d)).collect();
         st.desk.items = items;
         st.desk.decisions = decisions;
-        st.desk.kept = crate::db::desk_kept();
+        (st.desk.kept, st.desk.run.turn_sent) = (crate::db::desk_kept(), crate::db::turns_said());
         st.desk.moves_cleared = crate::db::desk_moves_cleared().into_iter().collect();
         // Items from before numbering get their numbers once, saved under them.
         let changed = st.desk.number_old();
@@ -766,7 +766,7 @@ impl Hub {
         // Cue's, not yours (#831): never kept as words you sent, and never joined to yours (send.rs send_held).
         // Its band (#1172) says which lead it reached and when, or why it didn't.
         for (desk, sid, text, words, band) in to_lead {
-            self.later(0, move |h| {
+            self.later_carried(move |h| {
                 let sent = crate::desk::hub::lead::desk_send_cue(h, &desk, &text, crate::sessions::Kind::Question);
                 let now = crate::clock::now_ms();
                 let b = h.write(|st| crate::desk::tell::delivered(st, &band, sent.as_deref().map_err(String::as_str), now));
@@ -847,7 +847,7 @@ impl Hub {
             // Working on another machine from its Desk's latest main as sent there: brought up to it first (#1159).
             let sync = self.read(|st| crate::desk::hub::landing::remote_item::resync_of(st, &sid));
             // Off this thread: typing into a terminal session waits for it to take the message.
-            self.later(0, move |h| {
+            self.later_carried(move |h| {
                 let text = match sync.map(|s| h.sync_to(&s.desk, s.repo.as_ref(), &s.machine, &s.folder)) {
                     Some(Err(e)) => format!("{text}\nNote: {e}, so the latest main there may be older than this Desk's; Cue tries again before it lands."),
                     _ => text,

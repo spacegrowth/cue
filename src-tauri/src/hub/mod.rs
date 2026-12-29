@@ -129,6 +129,7 @@ pub(crate) use pi_commands::PI_RUNS;
 pub(crate) use codex_commands::CODEX_RUNS;
 pub(crate) mod today;
 mod turn_end;
+mod turn_once;
 mod usage;
 // Loops (docs/cue-loops.md): the runner and the hooks the hub calls.
 pub(crate) mod loops;
@@ -168,6 +169,8 @@ pub(crate) struct Store {
     ended_by_log: HashMap<String, String>,
     /// Hosted sessions whose last turn is over and no other begun: a line of it come late starts nothing (kept_tick.rs).
     hosted_over: HashSet<String>,
+    /// The name of the turn's end each hosted session reports next (turn_once.rs).
+    hosted_ending: HashMap<String, String>,
     /// When Cue last pressed Esc in a session for you (its Stop button): Claude Code hands the stopped prompt
     /// back to its box, so a message typed in soon after needs a blank line before it, or the two go as one.
     /// By the forward-only clock (clock::now_mono_ms).
@@ -393,6 +396,8 @@ pub struct Hub {
     redraws: Arc<redraw::Redraws>,
     /// The hosted sessions an earlier Cue left running, being picked up at launch (picking_up.rs).
     picking_up: picking_up::PickingUp,
+    /// The lines of agents' turns being carried out now (turn_once.rs).
+    carrying: turn_once::Carrying,
     /// How many latest-request reads (`crate::about::reads`) the tick had seen when it last looked.
     about_seen: std::sync::atomic::AtomicU64,
     /// When this Cue started: what an earlier Cue left is older (a new Codex's marker, hosted/mod.rs).
@@ -425,7 +430,7 @@ impl Hub {
         st.review_queue = crate::db::review_queue().into_iter().map(|(exec, lead, text, at_ms)| QueuedReview { exec, lead, text, at_ms }).collect();
         // Ids keep counting from the clock so they never collide with ids in saved history.
         st.next = now_ms();
-        Self { store: store_access::StoreCell::new(st), app, typing: Mutex::new(HashMap::new()), flights: Default::default(), shown: shown::Shown::default(), ports, saves: saves::SaveLocks::default(), redraws: Arc::default(), picking_up: Default::default(), about_seen: Default::default(), started: std::time::SystemTime::now() }
+        Self { store: store_access::StoreCell::new(st), app, typing: Mutex::new(HashMap::new()), flights: Default::default(), shown: shown::Shown::default(), ports, saves: saves::SaveLocks::default(), redraws: Arc::default(), picking_up: Default::default(), carrying: Default::default(), about_seen: Default::default(), started: std::time::SystemTime::now() }
     }
 
     /// The session terminals, to type into and look at.

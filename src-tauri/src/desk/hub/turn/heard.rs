@@ -6,6 +6,7 @@ use crate::desk::parse::{self, Line};
 use crate::desk::DeskItem;
 use crate::desk::hub::core::desk::{Effects, secs, shown_name};
 use crate::desk::hub::turn::route::decide_call;
+use crate::desk::hub::turn::once::{self, sent_once};
 use crate::desk::hub::turn::said::item_said;
 
 /// Session `sid` (not its project's lead) said `text`: its ITEM: lines are new items of its project, from it, which
@@ -25,7 +26,7 @@ pub(crate) fn session_items(st: &mut Store, sid: &str, text: &str, now: u64, fx:
     let on = |i: &&DeskItem| matches!(i.state.as_str(), "working" | "finishing" | "to_check") && i.holder.as_ref().is_some_and(|h| h.is(sid));
     let mine = st.desk.items.iter().filter(on).max_by_key(|i| i.updated).map(|i| i.id.clone());
     let (mut kept, mut reused, mut seen) = (Vec::new(), Vec::new(), Vec::new());
-    for line in parse::lines(text) {
+    for line in once::lines(st, sid, "items", text) {
         let Line::Item { kind, title, see, done_when, why, follows, .. } = line else { continue };
         if let Some(mine) = mine.as_ref().filter(|_| why.trim().is_empty()) {
             kept.push(format!("Not added as a new item: {}. Its fix or next step stays in #{mine}, the item you're on: do it there, or say it in your reply.", title.trim()));
@@ -104,7 +105,7 @@ pub(crate) fn next_said(st: &mut Store, sid: &str, text: &str, fx: &mut Effects)
 pub(crate) fn picked_said(st: &mut Store, sid: &str, text: &str, now: u64, fx: &mut Effects) {
     let lead = st.desk.lead_of(sid);
     let mut back = Vec::new();
-    for line in parse::lines(text) {
+    for line in once::lines(st, sid, "picked", text) {
         let Line::Picked { id, option, extras } = line else { continue };
         let id = st.desk.canon(&id);
         let Some(it) = st.desk.item(&id) else {
@@ -150,36 +151,6 @@ pub(crate) fn preview_said(st: &mut Store, sid: &str, text: &str, fx: &mut Effec
         it.preview = ports;
         fx.items.push(id);
     }
-}
-
-/// Session `sid`'s turn ended saying `text` (#1172): kept as the turn its messages are sent from. Cue reads a turn
-/// whole each time it stops (hook/mod.rs `final_turn`: all it wrote since its last prompt), and a session woken by a
-/// teammate finishing or a background task gets no prompt: its turn grows, its old lines read again. Words that go on
-/// from one read (or that it holds) are that turn, the last read or an older one (#1415: a lead's turn of days ago,
-/// looked up again after it had ended other turns, sent its NOTE again); anything else is a new one, which starts with
-/// nothing sent. The turn read is the one `sent_once` notes on.
-pub(crate) fn turn_read(st: &mut Store, sid: &str, text: &str) {
-    let text = text.trim();
-    let turns = st.desk.run.turn_sent.entry(sid.to_string()).or_default();
-    let same = turns.iter().rposition(|(was, _)| text.starts_with(was.as_str()) || was.starts_with(text));
-    let mut turn = same.map(|i| turns.remove(i)).unwrap_or_default();
-    turn.0 = text.to_string();
-    turns.push(turn);
-    let over = turns.len().saturating_sub(TURNS_KEPT);
-    turns.drain(..over);
-}
-
-/// How many of a session's last turns Cue remembers what they sent (`turn_read`).
-const TURNS_KEPT: usize = 32;
-
-/// Message `id` (what it is, who or what it's to, and its words) goes from session `sid`'s turn for the first time
-/// (#1172): true, and it's noted as sent; false when this turn sent it already.
-pub(crate) fn sent_once(st: &mut Store, sid: &str, id: &str) -> bool {
-    let turns = st.desk.run.turn_sent.entry(sid.to_string()).or_default();
-    if turns.is_empty() {
-        turns.push(Default::default());
-    }
-    turns.last_mut().is_some_and(|t| t.1.insert(id.to_string()))
 }
 
 /// Session `sid` (not a lead) wrote TO LEAD: lines (#474): each goes to the lead of its item's Desk, as from it and
@@ -434,8 +405,8 @@ fn checks(st: &mut Store, sid: &str, text: &str, now: u64, fx: &mut Effects) {
 
 /// Its DECIDED lines, as decisions on the item it's at (`finished`: the one this turn said DONE for).
 fn after_dones(st: &mut Store, sid: &str, text: &str, decided: bool, finished: Option<String>, now: u64, fx: &mut Effects) {
-    let calls = crate::sessions::crew_log::calls_marked(text);
-    if calls.is_empty() || !decided {
+    let calls = if decided { once::calls(st, sid, text) } else { return };
+    if calls.is_empty() {
         return;
     }
     // The item it's at: the one this turn said DONE (not the next, which that just started), else the one it holds

@@ -490,6 +490,43 @@ fn starting_with_a_new_build_never_replays_an_older_hosts_ended_run() {
     assert!(rx3.recv_timeout(Duration::from_millis(500)).is_err(), "nothing from the old run is sent again");
 }
 
+/// #2073: a build of Cue from before marks said their host was opened by mistake for a few seconds. It kept its own
+/// place over the one kept here, with no host and far back, and the Cue opened after it read the lead's whole run again.
+/// Its place is never taken for this Cue's: nothing comes again, and what the agent says next still comes, once.
+#[test]
+fn an_older_cue_opened_in_between_never_brings_old_turns_again() {
+    let p = host("older-cue");
+    let start = Start::fresh();
+    let sid = start.session_id().to_string();
+    let fake = FakeClaude::new().wait_for("one").say(init(&sid)).say(echo("one")).say(result("NOTE: #1 | an old note"))
+        .wait_for("two").say(echo("two")).say(result("ROUTE: #1 -> new | why: an old line")).wait_for("three").say(echo("three")).say(result("a new reply"));
+    let s = spec(&fake, start);
+    let before = cue(&p);
+    let (r, rx) = report();
+    before.start(&s, r).unwrap();
+    for text in ["one", "two"] {
+        before.send(&sid, text).unwrap();
+        until_event(&rx, |e| matches!(e, HostedEvent::TurnEnded { .. }));
+    }
+    let place = p.seen.join(format!("{sid}.json"));
+    let log = p.home.join("sessions").join(&sid).join("log.jsonl");
+    let last = || std::fs::read_to_string(&log).unwrap().lines().count() as u64;
+    until("read to the end", || std::fs::read_to_string(&place).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()).is_some_and(|v| v["seq"].as_u64() == Some(last())));
+    before.close_all();
+    drop(before);
+    // What that build writes: a place with no host in it, from another host's count.
+    std::fs::write(&place, json!({ "session": sid, "seq": 2 }).to_string()).unwrap();
+    let after = cue(&p);
+    let (r2, rx2) = report();
+    let back = after.reattach(&Spec { start: Start::Resume(sid.clone()), ..s }, r2).expect("still running: picked up");
+    (back.go)();
+    after.send(&sid, "three").unwrap();
+    let seen = until_event(&rx2, |e| matches!(e, HostedEvent::TurnEnded { text, .. } if text == "a new reply"));
+    let ends = seen.iter().filter(|e| matches!(e, HostedEvent::TurnEnded { .. })).count();
+    assert_eq!(ends, 1, "only the new turn, no old one again: {seen:?}");
+    after.close(&sid);
+}
+
 #[test]
 fn the_first_host_from_before_builds_is_let_go_too_its_files_cleared_and_the_newer_folders_left() {
     let p = host("legacy");
