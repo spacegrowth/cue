@@ -19,6 +19,9 @@ const ctx = {
   // As desk/desk.js has them (not loaded here): an item to check, or to try before it lands (#1483).
   deskTrying: (i) => i?.state === "finishing" && i.finish?.step === "try",
   deskToCheck: (i) => i?.state === "to_check" || ctx.deskTrying(i),
+  // A session leads a crew when it holds an item through one (page.js deskSessKind asks).
+  deskGroupKey: (h) => (h?.kind === "crew" ? h.lead_sid : h?.sid) || "",
+  deskIsLead: (sid, items) => items.some((i) => i.holder?.kind === "crew"),
   invoke: (cmd, args) => { calls.push([cmd, args]); return answer(cmd, args); },
   toast: (t) => toasts.push(t),
   renderMain: () => { draws++; },
@@ -177,8 +180,16 @@ ctx.items[8] = { ...ctx.items[8], kind: undefined };
 ctx.deskOpen = { kind: "holder", sid: "H" }; ctx.suggestionFor = (sid) => (sid === "H" ? "Yes" : "");
 sameC("holder", ctx.deskBox(deskD));
 ctx.suggestionFor = () => "";
-// A session's chat names the session in the same band (#2066).
-assert.ok(/<div class="field-to" data-desk-pre=""><span class="field-to1">To [^<]+<\/span><\/div>/.test(ctx.deskBox(deskD)), "holder: the band names the session");
+// A session's chat names the session in the same band (#2066), with the session's icon as its header has (page.js
+// deskSessKind), never the icon or number of the item it holds.
+const sessBand = /<div class="field-to" data-desk-pre=""><kic session\/><span class="field-to1">To [^<]+<\/span><\/div>/;
+assert.ok(sessBand.test(ctx.deskBox(deskD)), "holder: the band names the session, the session's icon");
+const holds = { project: "P", items: [{ id: 12, kind: "bug", state: "doing", title: "A bug", holder: { kind: "session", sid: "H", name: "cue-12" } }] };
+assert.ok(sessBand.test(ctx.deskBox(holds)) && !ctx.deskBox(holds).includes("<kic bug"), "holder of a bug: still the session's icon, no #12");
+// A crew member's box: the crew icon, "Lead" after who gets it.
+ctx.deskOpen = { kind: "crew", lead: "H", agent: "a1" }; ctx.deskMate = () => ({ name: "mate-1" });
+assert.ok(/data-desk-pre=""><kic crew\/><span class="field-to1">To [^<]+<\/span><span class="field-to2">Lead</.test(ctx.deskBox(deskD)), "crew member: the crew icon");
+ctx.deskOpen = { kind: "holder", sid: "H" };
 // Text past one line (chat/patch.js boxWiden): the row is marked wide while there's text, never when empty.
 key = ctx.deskBoxKey({ sid: "H" });
 ctx.boxWide.add(key); D(key, "a long one");

@@ -70,8 +70,9 @@ function deskBox(d, o = deskOpen, answerFirst = false) {
       to = { sid };
       const held = d.items.find((i) => i.holder?.kind !== "crew" && i.holder?.sid === sid), name = deskHolderName(sid, held?.holder.name);
       ph = `Talk to ${name}…`;
-      // The same band as an item's (#2066): the session, and the item it holds when it holds one.
-      pre = held ? [`To ${name}`, `#${held.id}`, held.kind] : `To ${name}`;
+      // The same band as an item's (#2066), its icon what kind of chat it is, as its header's (page.js deskSessKind):
+      // the session's (a lead's when it leads a crew), never the item it holds; no item number.
+      pre = [`To ${name}`, "", deskSessKind(sid, d)];
     }
     else {
       const t = deskMate(o.lead, o.agent);
@@ -79,9 +80,8 @@ function deskBox(d, o = deskOpen, answerFirst = false) {
       ph = `Tell ${deskHolderName(sid)} about ${t?.name || "it"}…`;
       // A crew member has no box of its own: what you type goes to its lead, said over the box.
       // Two lines: whose box it is, small; "Lead" under it, larger.
-      // The icon of the item it works on, when it has one (#2066).
-      const its = t && d.items.find((i) => i.holder?.kind === "crew" && i.holder.name === t.name && i.holder.lead_sid === sid);
-      pre = [`To ${deskHolderName(sid)}`, "Lead", its?.kind];
+      // The crew icon, as the crew member's header has (#2066).
+      pre = [`To ${deskHolderName(sid)}`, "Lead", "crew"];
     }
   }
   const key = deskBoxKey(to);
