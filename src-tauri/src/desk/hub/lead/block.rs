@@ -164,6 +164,9 @@ pub(crate) struct Sent {
     pub rules_at: u64,
     /// The lead asked for the whole block (SHOW: desk): its next message carries it.
     pub full_next: bool,
+    /// When a block last went to it (ms; 0 since a restart): your words to a session after this are news to the lead
+    /// (#2069, desk/hub/turn/talk.rs).
+    pub at: u64,
 }
 
 /// What a message to a lead carries.

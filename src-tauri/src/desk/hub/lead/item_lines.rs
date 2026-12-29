@@ -55,6 +55,8 @@ pub(super) fn item_lines(st: &Store, it: &DeskItem, full: bool, failed: &mut Vec
     if let Some(reply) = crate::desk::hub::stall::stall::waiting_reply(st, it) {
         out.push_str(&format!(" | its session waits at its prompt; its last reply: \"{reply}\""));
     }
+    // What you wrote its session since the lead's last turn (#2069): it gets no copy of those words otherwise.
+    out.push_str(&crate::desk::hub::turn::talk::block_words(st, it));
     if let Some(n) = it.next_for.as_ref().filter(|_| it.holder.is_none()) {
         out.push_str(&format!(" | next for {}", n.name));
     }

@@ -445,6 +445,7 @@ impl Hub {
                     block::Kind::Whole => (s.base, s.since_full, s.full_next) = (p.lines.clone(), 0, false),
                     block::Kind::Changes => (s.base, s.since_full) = (p.lines.clone(), s.since_full + 1),
                 }
+                s.at = now;
                 // Nothing changed and nothing to add about an item: no block at all (#820). One kept for the lead's
                 // turn end keeps its block, so it's made fresh as it goes (hub/send.rs `desk_fresh_held`).
                 if quiet && p.notes.trim().is_empty() {

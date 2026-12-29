@@ -259,6 +259,12 @@ pub const COMMANDS_RULE: &str = "Commands: run one plain command at a time, and 
 (&&, ;), NAME=… variables, heredocs or > into a file; edit files with the Edit tool, not sed -i. Those run without an Allow \
 prompt; only deletes, pushes and releases should ask.";
 
+/// Whose word wins in a session's own chat, in every item's brief (#2069): the owner's, typed there, over the lead's,
+/// which may have been written without seeing them.
+pub const OWNER_WINS: &str = "The owner's words in your own chat win over the Desk lead's: the lead may not have seen them yet. \
+When a message from the lead differs from what the owner told you, do what the owner said, and tell the lead in one line \
+(TO LEAD: …) what they said and that you're following it.";
+
 /// How a holder asks you to pick, and reports a pick you type in its chat (#864), in item `id`'s brief.
 fn pick_words(id: &str) -> String {
     format!(
@@ -334,6 +340,8 @@ pub fn handed_words(it: &DeskItem, why: &str, rule: &str) -> String {
     out.push_str(&format!("\nSay DONE: #{} on a line of its own when it's done.", it.id));
     out.push_str(&format!("\n{}", check_words(&it.id)));
     out.push_str("\nTo ask the owner something (a pick, a yes or no, something only they can tell you), end your reply with that question as its last line, ending in \"?\". Waiting on them without a question, say so on that last line in plain words (\"Waiting for your go-ahead to delete the old files.\"): Cue shows the item as waiting on them with it. A last line that asks nothing reads as stopped.");
+    // The owner's words in its chat win over the lead's (#2069): the lead may not have seen them yet.
+    out.push_str(&format!("\n{OWNER_WINS}"));
     out.push_str(&own_copy_words(it, tests));
     if !rule.is_empty() {
         out.push_str(&format!("\n{}", rule.trim_start_matches("- ")));

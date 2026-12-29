@@ -309,6 +309,9 @@ src-tauri/src/desk/hub/turn/asked.rs           rust @asks
 src-tauri/src/desk/hub/turn/for_you.rs         rust desk_your_chat desk_answers_back desk_answers_crew desk_checking_reply
 src-tauri/src/hub/team/members.rs              rust crew_lines desk_crew_close desk_answers_crew
 src-tauri/src/desk/hub/turn/features.rs        rust desk_features
+src-tauri/src/desk/hub/turn/talk.rs            rust desk_talk desk_your_chat desk_answers_back
+src-tauri/src/desk/hub/turn/said/talk_said.rs  rust desk_talk desk_answers_back desk_yes_ahead desk_yes_by_lead
+src-tauri/src/desk/hub/turn/mod.rs             rust
 
 # the rest of the Desk
 src-tauri/src/desk/hub/away/tests_yes.rs       rust desk_tests_guard desk::hub::away::tests_yes

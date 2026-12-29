@@ -27,6 +27,7 @@ mod desk_check_line;
 mod desk_held;
 mod desk_yes_by_lead;
 mod desk_yes_ahead;
+mod desk_talk;
 mod desk_pause;
 mod desk_park_asking;
 mod desk_pause_park;
