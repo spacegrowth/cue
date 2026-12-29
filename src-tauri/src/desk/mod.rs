@@ -261,8 +261,8 @@ prompt; only deletes, pushes and releases should ask.";
 
 /// Whose word wins in a session's own chat, in every item's brief (#2069): the owner's, typed there, over the lead's,
 /// which may have been written without seeing them.
-pub const OWNER_WINS: &str = "The owner's words in your own chat win over the Desk lead's: the lead may not have seen them yet. \
-When a message from the lead differs from what the owner told you, do what the owner said, and tell the lead in one line \
+pub const OWNER_WINS: &str = "While the owner is talking to you, the Desk lead writes to you only when it can't wait, and the \
+owner's words in your own chat win over the lead's: the lead may not have seen them yet. When a message from the lead differs from what the owner told you, do what the owner said, and tell the lead in one line \
 (TO LEAD: …) what they said and that you're following it.";
 
 /// How a holder asks you to pick, and reports a pick you type in its chat (#864), in item `id`'s brief.

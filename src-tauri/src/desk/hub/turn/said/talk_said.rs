@@ -1,6 +1,6 @@
-//! A lead's NOTE, ANSWER or ROUTE back to a session you wrote to since its turn began (#2069, turn/talk.rs): it goes
-//! as it always did, and the lead is told straight after, with your words, that they win in that session's chat, so
-//! it can follow up when its line went against them. Nothing is held back.
+//! A lead's NOTE, ANSWER or ROUTE back to a session you wrote to after its last block was made (#2069, turn/talk.rs):
+//! it goes as it always did, and the lead is told once, straight after, with your words, that they win in that
+//! session's chat, so it can correct with a NOTE or STOP when its line went against them. Nothing is held back.
 
 use super::*;
 use crate::desk::hub::turn::talk;
@@ -9,7 +9,7 @@ use crate::desk::hub::turn::talk;
 /// with what the lead is told once it went there.
 pub(super) struct Mark {
     sends: usize,
-    told: Option<(String, String)>,
+    told: Option<(String, u64, String)>,
 }
 
 /// The session line `line` goes to (its item's holder), since when that session has been on the item, and what the
@@ -31,26 +31,29 @@ fn target(st: &Store, project: &str, line: &Line) -> Option<(String, u64, String
     Some((h.to().to_string(), talk::since_held(it, h.to()), format!("your {kind} to {} on #{id}", h.name)))
 }
 
-/// Before lead `lsid`'s `line` is read: whether you wrote the session it goes to since the lead's turn began, and if
-/// so what the lead is told once it went.
-pub(super) fn before(st: &Store, project: &str, lsid: &str, line: &Line, now: u64, fx: &Effects) -> Mark {
+/// Before the lead's `line` is read: whether you wrote the session it goes to after the lead's last block was made
+/// (words it wasn't told of already), and if so what the lead is told once it went.
+pub(super) fn before(st: &Store, project: &str, line: &Line, now: u64, fx: &Effects) -> Mark {
     let mut mark = Mark { sends: fx.sends.len(), told: None };
     let Some((to, since, what)) = target(st, project, line) else { return mark };
-    let after = talk::lead_turn_at(st, project, lsid).max(now.saturating_sub(talk::LOOK_BACK_MS)).max(since);
-    if let Some((_, words)) = talk::yours(st, &to, after) {
+    let after = talk::seen_till(st, project, &to, now).max(since);
+    if let Some((at, words)) = talk::yours(st, &to, after) {
         let told = format!(
-            "Sent: {what}. The user wrote to that session while you worked: \"{}\". Their words in its chat win over yours, and it's told so; if yours goes against them, follow up with a NOTE.",
+            "Sent: {what}. The user wrote to that session while you worked ({}): \"{}\". Their words in its chat win over yours, and it's told so; if yours goes against them, correct it with a NOTE, or STOP it.",
+            talk::ago(at, now),
             talk::short(&words)
         );
-        mark.told = Some((to, told));
+        mark.told = Some((to, at, told));
     }
     mark
 }
 
-/// After the line `before` marked was read: the lead told, once its message did go to that session.
-pub(super) fn after(mark: Mark, fx: &Effects, answers: &mut Vec<String>) {
-    let Some((to, told)) = mark.told else { return };
+/// After the line `before` marked was read: the lead told, once its message did go to that session; those words are
+/// never told again (a second line to it, a later turn).
+pub(super) fn after(st: &mut Store, mark: Mark, fx: &Effects, answers: &mut Vec<String>) {
+    let Some((to, at, told)) = mark.told else { return };
     if fx.sends[mark.sends.min(fx.sends.len())..].iter().any(|(s, _, _)| *s == to) {
         answers.push(told);
+        st.desk.run.talk_told.insert(to, at);
     }
 }

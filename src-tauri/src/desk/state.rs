@@ -85,6 +85,9 @@ pub struct DeskRun {
     /// What the Desk itself sent each session lately (session → its last few messages): a prompt it takes that isn't
     /// one of these was typed by you (desk/hub/turn/asked.rs). Not saved.
     pub sent: HashMap<String, Vec<String>>,
+    /// Your words to each session a lead was told of right after a line of its went there (session → when you wrote
+    /// them): told once, never again in a later line or block (#2069, desk/hub/turn/talk.rs). Not saved.
+    pub talk_told: HashMap<String, u64>,
     /// Your own words to each lead from the Desk lately (lead session → your last few messages): a turn answering one
     /// of them is one you asked (UNPARK, #499). Not saved.
     pub yours: HashMap<String, Vec<String>>,

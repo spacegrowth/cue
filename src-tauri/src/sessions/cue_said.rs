@@ -252,6 +252,17 @@ impl Sessions {
         self.1.kind_of(text)
     }
 
+    /// The words in message `e` you typed or said yourself, alone (#2069): "" for one of Cue's (a note, brief, answer,
+    /// report or notice), a card's answer, or a kept message holding only Cue's words. A kept message is marked by
+    /// its parts (`cue_parts`), never `cue`, so those are taken out; Cue's "About #12 (…): " wrapping too.
+    pub fn words_of_yours(&self, e: &crate::model::Exchange) -> String {
+        if e.role != "you" || e.cue || e.decision {
+            return String::new();
+        }
+        let mine = without_parts(&e.own_words(), &e.cue_parts);
+        if self.1.all_cue(&mine) { String::new() } else { mine }
+    }
+
     /// Session `session_id`'s latest message of yours marked Cue's when it's Cue's words alone.
     pub(super) fn mark_cue(&mut self, session_id: &str) {
         let Some(s) = self.0.get_mut(session_id) else { return };

@@ -113,12 +113,12 @@ fn lead_said(st: &mut Store, project: &str, lsid: &str, text: &str, read: Read<'
                 continue;
             }
         };
-        // To a session you wrote to since its turn began (#2069): it goes, and the lead is told so with your words.
-        let mark = talk_said::before(st, project, lsid, &line, now, fx);
+        // To a session you wrote to after the lead's last block (#2069): it goes, and the lead is told once, with your words.
+        let mark = talk_said::before(st, project, &line, now, fx);
         if let Some(line) = item_line_said(st, &mut r, line, read.1, fx) {
             work_line_said(st, &mut r, line, read, changes, fx);
         }
-        talk_said::after(mark, fx, &mut r.answers);
+        talk_said::after(st, mark, fx, &mut r.answers);
     }
     started_after_queued(st, &mut r.answers, fx);
     r.answers.extend(crate::desk::hub::lead::inbox::when_said(st, project, lsid, text, now, fx));

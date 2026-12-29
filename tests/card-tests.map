@@ -350,7 +350,7 @@ src-tauri/src/hub/guard.rs                     rust ask_before desk_yes_by_lead 
 src-tauri/src/sessions/thread.rs               rust sessions lead_chat_whole idle_cap sessions::tests::
 src-tauri/src/logs/transcript/conversation.rs  rust lead_chat_whole parity_chat_read logs::transcript::
 src-tauri/src/sessions/answers.rs              rust sessions desk_checking_reply desk_yours_asked
-src-tauri/src/sessions/cue_said.rs             rust sessions desk_checking_reply send_rules
+src-tauri/src/sessions/cue_said.rs             rust sessions desk_checking_reply send_rules desk_talk
 # Taking a message back, and which words in one are yours (#2040)
 src-tauri/src/hub/take_back.rs                 rust send_take_back send_cancel hosted_wake
 src-tauri/src/hub/cancel_send.rs               rust send_cancel send_take_back

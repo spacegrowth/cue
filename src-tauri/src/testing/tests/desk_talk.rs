@@ -47,7 +47,7 @@ fn the_leads_block_shows_your_words_to_its_session_without_waking_it() {
     you_tell_holder(&w, &id, &h, MINE);
     assert_eq!(sent_to(&w, &l).len(), before, "the lead isn't woken for your words: {:?}", sent_to(&w, &l));
     let block = summary(&w, &project);
-    assert!(block.contains(&format!("the user wrote to its session since your last turn (their words win): \"{MINE}\"")), "{block}");
+    assert!(block.contains(&format!("the user wrote to its session just now (their words win): \"{MINE}\"")), "{block}");
 }
 
 /// (b) A NOTE to a session you wrote to while the lead worked goes as written, once, and the lead is told straight
@@ -58,7 +58,7 @@ fn note_goes_and_lead_is_told(w: &World, l: &str, id: &str, h: &str) {
     w.advance(1000);
     assert_eq!(got(w, h, "Use blue for the header."), 1, "sent as ever: {:?}", sent_to(w, h));
     let told = told_lead(w, l);
-    assert!(told.contains(&format!("Sent: your NOTE to cue-teams on #{id}. The user wrote to that session while you worked: \"{MINE}\"")), "{told}");
+    assert!(told.contains(&format!("Sent: your NOTE to cue-teams on #{id}. The user wrote to that session while you worked (just now): \"{MINE}\"")), "{told}");
 }
 
 #[test]
@@ -169,4 +169,147 @@ fn the_brief_says_your_words_win() {
     let (_, _, id, h) = at_work(&w);
     let brief = sent_to(&w, &h).into_iter().find(|t| t.starts_with(&format!("Desk item #{id}"))).unwrap_or_else(|| panic!("{:?}", w.hosted.sent()));
     assert!(brief.contains(crate::desk::OWNER_WINS), "{brief}");
+}
+
+/// Item `id`'s holder `h` at work on its brief, so what Cue sends it now is kept for its turn's end.
+fn busy(w: &World, h: &str, id: &str) {
+    takes(w, h, &format!("#{id}"));
+}
+
+/// The lead sends `note` to item `id`'s holder: nothing of the lead's own, nor Cue's, is taken for your words, neither
+/// in what it's told after the line nor on the item's line in its block.
+fn none_of_yours(w: &World, project: &str, l: &str, id: &str, note: &str) {
+    ends(w, l, &format!("NOTE: #{id} | {note}"));
+    w.advance(1000);
+    assert!(!told_lead(w, l).contains("while you worked"), "not your words: {}", told_lead(w, l));
+    assert!(!summary(w, project).contains("the user wrote to its session"), "{}", summary(w, project));
+}
+
+/// Holder `h`'s turn ends; what was kept goes, and its prompt hook reports what it got, as on 29 Dec.
+fn turn_ends_and_it_reads(w: &World, h: &str, has: &str) {
+    ends(w, h, "Done that.");
+    w.advance(1000);
+    let text = sent_to(w, h).into_iter().rev().find(|t| t.contains(has)).unwrap_or_else(|| panic!("nothing with {has:?}: {:?}", sent_to(w, h)));
+    takes(w, h, has);
+    w.session(h).prompt(&text);
+    w.settle();
+}
+
+/// 29 Dec: the lead sent two NOTEs in a row to a holder at work, and Cue told it the user had written, quoting its own
+/// first NOTE: kept for the turn's end, that NOTE was read as yours. Neither is, and each reaches it once.
+#[test]
+fn two_lead_notes_in_a_row_are_not_your_words() {
+    let w = World::new().keeps_till_turn_end();
+    let (project, l, id, h) = at_work(&w);
+    busy(&w, &h, &id);
+    ends(&w, &l, &format!("NOTE: #{id} | Use blue for the header."));
+    w.advance(1000);
+    none_of_yours(&w, &project, &l, &id, "And the footer too.");
+    turn_ends_and_it_reads(&w, &h, "Use blue for the header.");
+    none_of_yours(&w, &project, &l, &id, "And the title.");
+    assert_eq!((got(&w, &h, "Use blue for the header."), got(&w, &h, "And the footer too.")), (1, 1), "each once: {:?}", sent_to(&w, &h));
+}
+
+/// A crew report Cue keeps for a holder that leads a crew is Cue's, not yours.
+#[test]
+fn a_crew_report_is_not_your_words() {
+    let w = World::new().keeps_till_turn_end();
+    let (project, l, id, h) = at_work(&w);
+    busy(&w, &h, &id);
+    w.hub().tell_now(&h, "Your teammate look reported: both files changed.", false, crate::sessions::Kind::Crew).unwrap();
+    w.settle();
+    none_of_yours(&w, &project, &l, &id, "And the footer too.");
+    turn_ends_and_it_reads(&w, &h, "Your teammate look reported");
+    none_of_yours(&w, &project, &l, &id, "And the title.");
+}
+
+/// A notice of Cue's kept for the holder is Cue's, not yours.
+#[test]
+fn a_cue_notice_is_not_your_words() {
+    let w = World::new().keeps_till_turn_end();
+    let (project, l, id, h) = at_work(&w);
+    busy(&w, &h, &id);
+    w.hub().tell_now(&h, "(Cue) Your context is getting full.", false, crate::sessions::Kind::Notice).unwrap();
+    w.settle();
+    none_of_yours(&w, &project, &l, &id, "And the footer too.");
+    turn_ends_and_it_reads(&w, &h, "Your context is getting full");
+    none_of_yours(&w, &project, &l, &id, "And the title.");
+}
+
+/// Your words kept with Cue's in one message still count, Cue's left out.
+#[test]
+fn your_words_kept_with_cues_are_yours_alone() {
+    let w = World::new().keeps_till_turn_end();
+    let (project, l, id, h) = at_work(&w);
+    busy(&w, &h, &id);
+    ends(&w, &l, &format!("NOTE: #{id} | Use blue for the header."));
+    w.advance(1000);
+    w.hub().desk_item_act(&id, "note", MINE).unwrap();
+    w.settle();
+    ends(&w, &l, &format!("NOTE: #{id} | And the footer too."));
+    w.advance(1000);
+    let told = told_lead(&w, &l);
+    assert!(told.contains("while you worked") && told.contains(MINE) && !told.contains("\"Use blue"), "{told}");
+}
+
+/// (b) Told once: a second line to the same session, in the same turn or a later one, says nothing of words told.
+#[test]
+fn your_words_are_told_once() {
+    let w = World::new();
+    let (_, l, id, h) = at_work(&w);
+    you_tell_holder(&w, &id, &h, MINE);
+    ends(&w, &l, &format!("NOTE: #{id} | Use blue for the header.\nNOTE: #{id} | And the footer too."));
+    w.advance(1000);
+    ends(&w, &l, &format!("NOTE: #{id} | And the title."));
+    w.advance(1000);
+    assert_eq!(told_lead(&w, &l).matches("while you worked").count(), 1, "{}", told_lead(&w, &l));
+    assert_eq!((got(&w, &h, "And the footer too."), got(&w, &h, "And the title.")), (1, 1), "each line sent once");
+}
+
+/// (a) The block says how long ago you wrote.
+#[test]
+fn the_block_says_how_long_ago_you_wrote() {
+    let w = World::new();
+    let (project, _, id, h) = at_work(&w);
+    you_tell_holder(&w, &id, &h, MINE);
+    w.advance(5 * 60_000);
+    assert!(summary(&w, &project).contains(&format!("the user wrote to its session 5m ago (their words win): \"{MINE}\"")), "{}", summary(&w, &project));
+}
+
+/// (c) Yours never wait behind Cue's: a lead's NOTE kept for the turn's end, then your words; your words go first.
+#[test]
+fn your_words_never_wait_behind_the_leads() {
+    let w = World::new().keeps_till_turn_end();
+    let (_, l, id, h) = at_work(&w);
+    busy(&w, &h, &id);
+    ends(&w, &l, &format!("NOTE: #{id} | Use blue for the header."));
+    w.advance(1000);
+    w.hub().desk_item_act(&id, "note", MINE).unwrap();
+    w.settle();
+    ends(&w, &h, "Done that.");
+    w.advance(1000);
+    let sent = sent_to(&w, &h);
+    let (mine, lead) = (sent.iter().position(|t| t.contains(MINE)), sent.iter().position(|t| t.contains("Use blue for the header.")));
+    assert!(mine.is_some() && lead.is_some() && mine < lead, "your words first: {sent:?}");
+    assert_eq!((got(&w, &h, MINE), got(&w, &h, "Use blue for the header.")), (1, 1), "nothing lost or sent twice: {sent:?}");
+}
+
+/// The same on another machine: the lead's two NOTEs in a row are never your words.
+#[test]
+fn two_lead_notes_on_another_machine_are_not_your_words() {
+    let w = World::new().keeps_till_turn_end();
+    let ((_, _, _, project, id, h), _ssh) = super::desk_remote::routed_there(&w);
+    let l = desk(&w, &project)["lead"]["sid"].as_str().unwrap().to_string();
+    busy(&w, &h, &id);
+    ends(&w, &l, &format!("NOTE: #{id} | Use blue for the header."));
+    w.advance(1000);
+    none_of_yours(&w, &project, &l, &id, "And the footer too.");
+}
+
+/// (d) The lead's skill says it: not to write to a session you're talking to unless it can't wait, and your words win.
+#[test]
+fn the_leads_skill_says_wait_and_your_words_win() {
+    let core = include_str!("../../desk/lead_skills/core.md");
+    assert!(core.contains("Don't write to a session the user is talking to unless it can't wait, and the user's words there win"), "{core}");
+    assert!(crate::desk::OWNER_WINS.contains("writes to you only when it can't wait") && crate::desk::OWNER_WINS.contains("TO LEAD:"));
 }
