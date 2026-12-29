@@ -187,6 +187,30 @@ fn your_yes_to_the_sessions_own_question_lets_its_held_delete_run() {
     assert_eq!(told(&s, PUSH), "deny", "a push it never asked about: held");
 }
 
+/// #2080, the case on 27 Dec in words of the same shape: you answer a choice of layouts with an ordinary sentence that
+/// has "go" in it. Passed on by the lead with a line naming the release and push, or typed in the session's chat after
+/// a reply that says it will push and release, or picked on its card: it gives no leave for either. The push is held.
+#[test]
+fn an_ordinary_sentence_gives_no_leave_to_push_or_release() {
+    let yours = "i'd rather go with the shorter one now";
+    let w = World::new();
+    let (h, project, l, id, _) = desk_at_work(&w, true);
+    you_write(&w, &project, &l, yours);
+    ends(&w, &l, &format!("NOTE: #{id} | They'd rather go with the shorter one: build it, then release and push it."));
+    w.advance(1000);
+    w.settle();
+    ends(&w, &h, "Two layouts are ready: the shorter one or the full one. Then I'll push and release.");
+    w.hub().send_saved(&h, yours, vec![], false, crate::sessions::Said::You).unwrap();
+    w.settle();
+    let q = "Which layout should I push?";
+    let card = session_asks(&w, &h, q);
+    w.answer(&card, json!({ "behavior": "allow", "answers": { q: "Other" }, "message": yours }));
+    w.settle();
+    let s = w.session(&h).in_folder(w.home());
+    assert_eq!(told(&s, PUSH), "deny", "held: {:?}", steps(&w, &project, &id));
+    assert!(!steps(&w, &project, &id).iter().any(|t| t.contains("on your word") || t.contains("on your answer")), "{:?}", steps(&w, &project, &id));
+}
+
 /// Typed in its chat, before it tried: it asked in its reply, you typed "yes", and its delete goes ahead when it comes.
 /// A yes to a question that names no step, or a no, lets nothing through.
 #[test]

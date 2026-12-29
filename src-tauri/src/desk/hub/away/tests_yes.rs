@@ -12,6 +12,9 @@ use crate::desk::hub::turn::route::{decide, By};
 /// Words that speak of a test run, beyond the words of the run itself.
 const TEST_WORDS: &[&str] = &["test", "tests", "testing", "suite", "suites", "soak", "run", "runs"];
 
+/// Words that ask for a test run, as your yes to it (#2080): "yes run the tests", "let it run the soak".
+const RUN: &[&str] = &["run", "rerun", "let", "start"];
+
 /// Words of a command too common to name it by ("cd src-tauri && cargo test" isn't named by "cd").
 const PLAIN: &[&str] = &["cd", "sh", "bash", "zsh", "npx", "npm", "the", "and", "src", "tauri"];
 
@@ -19,10 +22,11 @@ const PLAIN: &[&str] = &["cd", "sh", "bash", "zsh", "npx", "npm", "the", "and", 
 /// "allow it"), or a yes that names a test run or a word of the command ("allow the soak"). A yes that names only other
 /// steps ("yes, push it") doesn't. Your quotes in `passed` must be in `said`, as for any other step.
 pub(crate) fn says_yes_to(said: &str, passed: &str, command: &str) -> bool {
-    use super::yes_by_lead::allows;
+    use super::yes_words::whole_clauses;
     use crate::desk::unpark_said::quote::{real_quotes, unnegated};
+    let allows = |s: &str| super::yes_words::allows_with(s, RUN);
     let Ok(quotes) = real_quotes(passed, said) else { return false };
-    let yes = if allows(said).is_some() { Some(said.to_string()) } else { quotes.into_iter().find(|q| unnegated(q, said, super::yes_by_lead::NO) && allows(q).is_some()) };
+    let yes = if allows(said).is_some() { Some(said.to_string()) } else { quotes.into_iter().find(|q| unnegated(q, said, super::yes_by_lead::NO) && whole_clauses(q, said) && allows(q).is_some()) };
     let Some(yes) = yes else { return false };
     let words = crate::desk::unpark_said::words(&yes);
     let named = |w: &String| TEST_WORDS.contains(&w.as_str()) || crate::desk::unpark_said::words(command).iter().any(|c| c == w && c.len() >= 3 && !PLAIN.contains(&c.as_str()));
