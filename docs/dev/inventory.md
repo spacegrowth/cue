@@ -17,10 +17,10 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 |---|---|
 | `#[tauri::command]` | 237 (3 sync) |
 | Lock declarations (static or field) | 172 |
-| Lock acquisitions | 429 |
+| Lock acquisitions | 430 |
 | Lock-graph edges | 85 |
 | Spawn sites | 117 |
-| External calls: fs / db / process / notify / login / socket | 814 / 594 / 93 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 816 / 594 / 93 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -448,7 +448,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `voice/talk.rs::LAUNCH` | `Mutex<Option<Launch>>` | "talk launch" (2 sites) |
 | `voice/talk/colors.rs::OWN` | `std::sync::Mutex<(f64,f64)>` | "talk own hue" (2 sites) |
 
-Lock names not matched to a declaration: "FOUND" (4 sites), "agent checks passed" (2 sites), "asked saves" (1 sites), "caches" (5 sites), "codex models kept" (3 sites), "command list reader" (2 sites), "copies" (8 sites), "desk skills plugin" (2 sites), "desk: found after-landing steps" (2 sites), "desk: lands undos" (7 sites), "desk: new Desk hellos" (2 sites), "disk ok" (1 sites), "ended sessions read for their edits" (2 sites), "full disks" (2 sites), "full run items" (2 sites), "hosts: a session's queue" (2 sites), "hosts: older hosts" (8 sites), "hosts: sessions" (8 sites), "leads sweeping for Away" (4 sites), "logs read for their edits" (4 sites), "machine hosts placed" (2 sites), "machine tails" (6 sites), "machine tails: expect" (3 sites), "music: Listen's holds" (1 sites), "open_terms" (8 sites), "pi models kept" (2 sites), "remote poll schedule" (2 sites), "shell line: done" (2 sites), "shell line: timed out" (2 sites), "typing gate" (16 sites), "warm check folders" (2 sites), "watchers" (2 sites).
+Lock names not matched to a declaration: "FOUND" (4 sites), "agent checks passed" (2 sites), "asked saves" (1 sites), "caches" (5 sites), "codex models kept" (3 sites), "command list reader" (2 sites), "copies" (8 sites), "desk skills plugin" (2 sites), "desk: found after-landing steps" (2 sites), "desk: lands undos" (7 sites), "desk: new Desk hellos" (2 sites), "disk ok" (1 sites), "ended sessions read for their edits" (2 sites), "full disks" (2 sites), "full run items" (2 sites), "hosts: a session's queue" (2 sites), "hosts: older hosts" (8 sites), "hosts: sessions" (8 sites), "leads sweeping for Away" (4 sites), "logs read for their edits" (4 sites), "machine hosts placed" (2 sites), "machine tails" (6 sites), "machine tails: expect" (3 sites), "music: Listen's holds" (1 sites), "open_terms" (8 sites), "pi models kept" (2 sites), "remote poll schedule" (2 sites), "shell line: done" (2 sites), "shell line: timed out" (2 sites), "typing gate" (17 sites), "warm check folders" (2 sites), "watchers" (2 sites).
 
 ## Lock graph
 
@@ -661,7 +661,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (814)
+### fs (816)
 
 | In | Call | Times |
 |---|---|---|
@@ -956,10 +956,11 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hook/slow.rs::keep` | metadata | 1 |
 | `hook/slow.rs::keep` | rename | 1 |
 | `hosted/codex.rs::skills_root` | Path::is_dir | 1 |
-| `hosted/codex_mcp.rs::keep` | create_dir_all | 1 |
-| `hosted/codex_mcp.rs::keep` | remove_file | 1 |
-| `hosted/codex_mcp.rs::keep` | write | 1 |
-| `hosted/codex_mcp.rs::switches` | read_to_string | 1 |
+| `hosted/codex_mcp.rs::keep_in` | create_dir_all | 1 |
+| `hosted/codex_mcp.rs::keep_in` | remove_file | 1 |
+| `hosted/codex_mcp.rs::keep_in` | rename | 1 |
+| `hosted/codex_mcp.rs::keep_in` | write | 1 |
+| `hosted/codex_mcp.rs::kept_in` | read_to_string | 1 |
 | `hosted/host_key.rs::load` | read_to_string | 1 |
 | `hosted/host_key.rs::random` | File::open | 1 |
 | `hosted/host_key.rs::store` | DirBuilder::new | 1 |
@@ -1182,7 +1183,6 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `logs/mcp.rs::flags_for` | Path::exists | 1 |
 | `logs/mcp.rs::live_state` | read_to_string | 1 |
 | `logs/mcp.rs::mcp_jsons` | Path::is_file | 1 |
-| `logs/mcp.rs::project_key` | Path::exists | 1 |
 | `logs/mcp.rs::read_json` | read_to_string | 1 |
 | `logs/mcp.rs::read_selection` | Path::exists | 1 |
 | `logs/mcp.rs::set_enabled_in` | read_to_string | 1 |
@@ -1195,6 +1195,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `logs/mcp.rs::write_selection` | create_dir_all | 1 |
 | `logs/mcp.rs::write_selection` | rename | 1 |
 | `logs/mcp.rs::write_selection` | write | 1 |
+| `logs/mcp/project.rs::main_folder` | read_to_string | 1 |
+| `logs/mcp/project.rs::project_key` | Path::exists | 1 |
 | `logs/repos.rs::branch_in` | read_to_string | 1 |
 | `logs/repos.rs::declared` | read_to_string | 1 |
 | `logs/repos.rs::find_root` | Path::canonicalize | 1 |

@@ -1107,8 +1107,7 @@ class McpHub {
 		}
 		const choose = (on: boolean) => {
 			this.here.off = this.here.off.filter((n) => n !== server).concat(on ? [] : [server]);
-			// On over Claude Code's off is kept; on where Claude Code has it on needs no word.
-			this.here.on = this.here.on.filter((n) => n !== server).concat(on && s.offInClaude ? [server] : []);
+			this.here.on = this.here.on.filter((n) => n !== server).concat(on ? [server] : []);
 		};
 		if (action === "off") {
 			choose(false);
@@ -1383,12 +1382,20 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_start", async (_e, ctx) => {
 		mcpCtx = ctx;
 		if (process.env.CUE_PI_MCP === "0") return undefined;
-		let here: McpHere = { off: [], on: [] };
+		let here: McpHere | undefined;
 		try {
 			for (const e of ctx.sessionManager.getBranch() as any[])
 				if (e?.type === "custom" && e.customType === MCP_OFF_ENTRY) here = { off: strings(e.data?.off), on: strings(e.data?.on) };
 		} catch {}
-		mcp.start(ctx.cwd, here);
+		mcp.start(ctx.cwd, here ?? { off: [], on: [] });
+		// A new conversation keeps what it starts with (#2070): Claude Code's off is the whole project's, so a Claude
+		// session's switch would otherwise change this one at its next start.
+		if (!here && mcp.servers.length) {
+			mcp.here = { off: mcp.servers.filter((s) => s.off).map((s) => s.name), on: mcp.servers.filter((s) => !s.off).map((s) => s.name) };
+			try {
+				pi.appendEntry(MCP_OFF_ENTRY, { off: [...mcp.here.off], on: [...mcp.here.on] });
+			} catch {}
+		}
 		return undefined;
 	});
 

@@ -4,7 +4,7 @@
 //! - on and off: for this conversation only, as Claude Code's switch is. Codex's own `enabled` setting is in your
 //!   config.toml, for every Codex session, so Cue never writes it: it keeps the switch (hosted/codex_mcp.rs) and opens
 //!   the conversation again with it (`config.mcp_servers.<name>.enabled` on `thread/resume`). Codex takes such a
-//!   setting only as a conversation opens, so the session restarts on the same conversation (not mid-turn);
+//!   setting only as a conversation opens, so the session restarts on the same conversation (not mid-turn; one at rest just starts);
 //! - reconnect: `config/mcpServer/reload`;
 //! - sign in: `mcpServer/oauth/login`, whose link opens in your browser and ends on Codex's own page on `localhost`.
 //!   On another machine that page is the machine's, and Codex takes no address pasted back, so it says what to run
@@ -42,9 +42,6 @@ pub(crate) fn act(h: &Arc<Hub>, session_id: &str, server: &str, action: &str) ->
             if server.is_empty() {
                 return Err("no server named".into());
             }
-            if !h.hosted().running(session_id) {
-                return Err("it's paused: send it a message to start it again".into());
-            }
             if h.session_record(session_id).is_some_and(|s| s.state == "working") {
                 return Err("it's mid-turn: switch it once it's idle (Codex takes it as the conversation opens again)".into());
             }
@@ -52,12 +49,14 @@ pub(crate) fn act(h: &Arc<Hub>, session_id: &str, server: &str, action: &str) ->
             // refused leaves the switches as they were, so none waits for a later one.
             let before = crate::hosted::codex_mcp::switches(session_id);
             crate::hosted::codex_mcp::set(session_id, server, action == "on")?;
-            if let Err(e) = super::chat::restart_session_now(h, session_id) {
+            let opened = if h.hosted().running(session_id) { super::chat::restart_session_now(h, session_id).map(|_| ()) } else { h.mcp_awake(session_id) };
+            if let Err(e) = opened {
                 crate::hosted::codex_mcp::keep(session_id, before)?;
                 return Err(e);
             }
+            // What Codex says once it's open: null when it couldn't be asked, never taken for done.
             let now = live(h, session_id).ok().and_then(|l| super::mcp_live::status_in(&l, server));
-            return Ok(json!({ "status": now.unwrap_or_else(|| if action == "on" { "pending" } else { "disabled" }.to_string()) }));
+            return Ok(json!({ "status": now }));
         }
         "reconnect" => {
             ask(h, session_id, "config/mcpServer/reload", Value::Null)?;

@@ -76,6 +76,9 @@ pub(crate) fn start_hosted(h: &Arc<Hub>, agent: Agent, dir: &str, message: &str,
     fork_selection(agent, opts, &sid, &mut args)?;
     let (dir, transcript_path, machine_trusts) = where_it_runs(agent, dir, opts, &sid, &mut args)?;
     trusted_or_asked(agent, opts, &dir, machine_trusts)?;
+    if agent == Agent::Claude {
+        super::mcp::new_session(&opts.machine, &dir, &sid, &opts.fork_of, opts.mcp.as_deref())?;
+    }
     let origin = Origin { session_id: sid.clone(), harness: agent.program().into(), cwd: dir, transcript_path, hosted: true, machine: opts.machine.clone(), ..Default::default() };
     let fork_from = name_and_fork(agent, &origin, opts, name, &mut args);
     pi_model(agent, opts, &mut args)?;

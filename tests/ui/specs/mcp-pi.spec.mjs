@@ -24,7 +24,7 @@ test("A Pi session's MCP servers list shows each server's state, switches one of
   await box(page, "relay").pressSequentially("/mcp");
   await box(page, "relay").press("Enter");
   await expect(row(page, "echo").locator(".mcpl-meta")).toHaveText("2 tools");
-  await expect(page.locator(".mcp-pick .mcpl-sum")).toHaveText("1 connected · 1 not signed in");
+  await expect(page.locator(".mcp-pick .mcpl-sum")).toHaveText("1 connected · 1 needs sign-in");
   await row(page, "web").click();
   await expect(page.locator(".mcp-pick .mcpl-why")).toHaveText(/needs a sign-in/);
   await row(page, "echo").getByRole("switch").click();

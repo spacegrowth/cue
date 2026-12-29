@@ -112,6 +112,7 @@ mod shown;
 mod state_since;
 mod starting;
 mod machine_trust;
+mod mcp;
 pub(crate) use machine_trust::{is_trust_card, waits_only_on_trust};
 pub(crate) mod machine_rules;
 pub(crate) use starting::{start_hosted, start_session, start_session_with, StartOpts, UNTRUSTED};
@@ -188,6 +189,11 @@ pub(crate) struct Store {
     /// A paused hosted session Cue started again for a message (`wake_hosted`), until it takes it: the process it
     /// started. It ending before it takes the message means it didn't wake (#857); a slow one is waited for (#1345).
     hosted_waking: HashMap<String, i32>,
+    /// How many changes to each session's MCP servers are under way (mcp.rs).
+    mcp_changing: HashMap<String, usize>,
+    /// When a resting session was last started to be asked about its MCP servers (mcp.rs): it rests again as long
+    /// after that as after a turn.
+    mcp_woken: HashMap<String, u64>,
     /// Of those, the ones Cue started again by itself (not reading, Send again, its agent closing before it read,
     /// #1468), by the process it started: while that's the one waking, a message all in it says Starting it. A wake
     /// from rest isn't one.

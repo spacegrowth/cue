@@ -12,7 +12,8 @@
 //! Slow isn't stuck (#1468, docs/reviews/lead-delivered-waiting.md; #2039): a healthy Claude can take many seconds to
 //! begin (a busy Mac, a slow line, long prompt hooks). So when a message all in its input isn't taken IDLE_MS on, Cue
 //! asks it something harmless on that same input. Claude Code answers such a request at once whatever it's doing
-//! (starting a turn, compacting, in a long tool call, waiting on a permission: checked on 2.1.358), so:
+//! (starting a turn, compacting, in a long tool call, waiting on a permission: checked on 2.1.358), except while it
+//! connects to an MCP server just turned on (`cut_off`), so:
 //! - it answers: it reads its input, and is never started again nor sent anything twice. Still not begun on the message
 //!   NOT_STARTED_MS after, the message says so, with Send again there: that's yours to choose.
 //! - it says nothing for ANSWER_MS with the connection to its host up: it isn't reading, and is started again.
@@ -213,10 +214,11 @@ impl Hub {
         }
     }
 
-    /// The connection to what runs it is down, or lines for it wait for one: nothing it says is known.
+    /// The connection to what runs it is down, or lines for it wait for one: nothing it says is known. Nor while one of
+    /// its MCP servers is being switched: Claude Code answers nothing else until that's done (mcp.rs, #2070).
     fn cut_off(&self, sid: &str) -> bool {
         let hosted = self.hosted_for(sid);
-        !hosted.connected(sid) || hosted.holding(sid)
+        !hosted.connected(sid) || hosted.holding(sid) || self.read(|st| st.mcp_changing.contains_key(sid))
     }
 
     /// Session `sid`, closed: each message of yours on its way that its own log says it read (it began a turn with it,

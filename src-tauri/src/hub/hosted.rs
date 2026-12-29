@@ -94,6 +94,7 @@ impl Hub {
         crate::desk::lead_skills::mark(&origin.session_id, desk_skills.is_some());
         crate::desk::lead_skills::mark(&started.session_id, desk_skills.is_some());
         let transcript_path = started_transcript(origin, started.transcript);
+        self.mcp_after_start(agent, &started.session_id);
         if agent == Agent::Claude {
             let (sid, log) = (started.session_id.clone(), transcript_path.clone());
             // Later: a file is written for it, and a send may be holding its session's typing gate.

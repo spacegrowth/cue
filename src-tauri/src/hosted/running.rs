@@ -13,11 +13,18 @@ pub type Answers = std::sync::mpsc::Receiver<Result<serde_json::Value, String>>;
 /// How long a request of Cue's to an agent waits for its answer (a sign-in link can take a few seconds to make).
 pub const CONTROL_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 
+/// The same for a request about its MCP servers: Claude Code gives a server 30 s to connect as it's turned on, and
+/// answers nothing else meanwhile, the list of servers neither (#2070).
+pub const MCP_WAIT: std::time::Duration = std::time::Duration::from_secs(45);
+
 /// `CONTROL_WAIT`, or a test's shorter one (`set_control_wait`), so a test of an agent that never answers is quick.
-pub fn control_wait() -> std::time::Duration {
+pub fn control_wait(body: &serde_json::Value) -> std::time::Duration {
     #[cfg(test)]
     if let Some(ms) = TEST_WAIT.with(|w| w.get()) {
         return std::time::Duration::from_millis(ms);
+    }
+    if body["subtype"].as_str().is_some_and(|s| s.starts_with("mcp_")) {
+        return MCP_WAIT;
     }
     CONTROL_WAIT
 }
@@ -88,7 +95,7 @@ pub trait Hosted: Send + Sync {
         Ok(())
     }
     /// A request of Cue's to its agent itself (Claude Code's control request: `{"subtype": "mcp_status"}`), and the
-    /// agent's answer. Blocking, up to `CONTROL_WAIT`: call it off the main thread.
+    /// agent's answer. Blocking, up to `control_wait`: call it off the main thread.
     fn control(&self, _session_id: &str, _body: serde_json::Value) -> Result<serde_json::Value, String> {
         Err("this session takes no requests of Cue's".into())
     }
@@ -244,7 +251,8 @@ impl Hosted for Running {
     }
 
     fn control(&self, session_id: &str, body: serde_json::Value) -> Result<serde_json::Value, String> {
-        self.get(session_id)?.session.control(body, control_wait())
+        let limit = control_wait(&body);
+        self.get(session_id)?.session.control(body, limit)
     }
 
     fn close(&self, session_id: &str) {

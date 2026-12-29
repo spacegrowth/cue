@@ -64,7 +64,7 @@ test("A server turned on that's still connecting is asked about again until it's
     return v;
   });
   await sw(page, "sentry").click();
-  await expect(state(page, "sentry")).toHaveText(/^connecting… \ds$/);
+  await expect(state(page, "sentry")).toHaveText(/^turning on… \ds$/);
   await page.clock.runFor(6000);
   await expect(state(page, "sentry")).toHaveText("0 tools");
   await expect(fail(page)).toHaveCount(0);

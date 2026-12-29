@@ -44,7 +44,7 @@ pub(crate) fn live(h: &Arc<Hub>, session_id: &str, hosted: bool) -> Result<Value
     Ok(v)
 }
 
-/// `action` on server `server` of Pi session `session_id`: its state once it's done (null when it isn't listed); for
+/// `action` on server `server` of Pi session `session_id`: its state once it's done; for
 /// "sign-in", its link and whether to paste back where the browser ends (`elsewhere`: see the top).
 pub(crate) fn act(h: &Arc<Hub>, session_id: &str, server: &str, action: &str, hosted: bool, elsewhere: bool) -> Result<Value, String> {
     if !matches!(action, "on" | "off" | "reconnect" | "sign-in" | "sign-out") {
@@ -55,7 +55,9 @@ pub(crate) fn act(h: &Arc<Hub>, session_id: &str, server: &str, action: &str, ho
     if action == "sign-in" {
         return sign_in(&servers, server, elsewhere);
     }
-    Ok(json!({ "status": super::mcp_live::status_in(&servers, server) }))
+    // One the extension doesn't have was left alone: said, not passed over as done.
+    let status = super::mcp_live::status_in(&servers, server).ok_or_else(|| format!("Pi doesn't list {server} any more: Refresh"))?;
+    Ok(json!({ "status": status }))
 }
 
 /// The address the browser ended on after signing in to `server`, pasted back (see the top): the extension finishes it.

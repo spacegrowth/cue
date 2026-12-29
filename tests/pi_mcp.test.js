@@ -264,7 +264,10 @@ function run(scenario, env, args = []) {
   assert.strictEqual(by(r.off).echo.status, "disabled", "turned off from Cue");
   assert.deepStrictEqual(r.activeOff, [], "its tools are off for the model");
   assert.match(r.callOff, /isn't connected \(it's turned off\)/);
-  assert.deepStrictEqual(r.entries.map((e) => e.data), [{ off: ["echo"], on: [] }, { off: [], on: [] }], "kept in the conversation: off, then on");
+  // Kept in the conversation: what it started with (#2070: Claude Code's off is the whole project's, so a later one
+  // there never changes this conversation), then echo off, then on.
+  const kept = r.entries.map((e) => ["echo", "web", "offhere"].map((n) => (e.data.off.includes(n) ? "off" : e.data.on.includes(n) ? "on" : "not said")).join(" "));
+  assert.deepStrictEqual(kept, ["on on off", "off on off", "on on off"]);
   assert.strictEqual(by(r.on).echo.status, "connected", "and on again");
   assert.strictEqual(r.echoAgain, "echo: again");
   assert.strictEqual(r.leftFile, false, "hosted: nothing in Cue's folder");

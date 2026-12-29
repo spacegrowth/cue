@@ -6,6 +6,9 @@
 //! another server's ends on a page of Claude Code's on `localhost`, which a session on this Mac hears by itself. On
 //! another machine that page is the machine's, so the browser can't reach it: you paste the address it ended on
 //! (`callbackExpected`), and Cue hands it over (`mcp_signed_in`).
+//!
+//! A switch is the session's alone and stays through every restart (hub/mcp.rs). A resting session is started again to
+//! be asked, or to be switched: what's shown is always what its agent says, never what was asked for.
 
 use super::with_hub;
 use crate::hub::Hub;
@@ -13,17 +16,26 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use tauri::State;
 
-/// A hosted Claude Code session's servers, as `rows` gives them.
+/// A hosted Claude Code session's servers, as `rows` gives them. `start`: its list is open, so one at rest is started
+/// again to be asked; without it (the ⋯ menu's count) that one says it's paused.
 #[tauri::command]
-pub(crate) async fn mcp_live(hub: State<'_, Arc<Hub>>, session_id: String) -> Result<Value, String> {
-    with_hub(&hub, move |h| mcp_live_of(h, &session_id)).await?
+pub(crate) async fn mcp_live(hub: State<'_, Arc<Hub>>, session_id: String, start: Option<bool>) -> Result<Value, String> {
+    with_hub(&hub, move |h| if start.unwrap_or(false) { mcp_live_of(h, &session_id) } else { mcp_live_running(h, &session_id) }).await?
 }
 
-/// What `mcp_live` answers with.
+/// What `mcp_live` answers with for an open list: a session at rest is started again first.
+pub(crate) fn mcp_live_of(h: &Arc<Hub>, session_id: &str) -> Result<Value, String> {
+    if h.hosted_origin(session_id).is_some() {
+        h.mcp_awake(session_id)?;
+    }
+    mcp_live_running(h, session_id)
+}
+
+/// The servers of a session as it is.
 /// `pinned`: it runs only the servers picked for it (⋯ → MCP servers in a terminal session, before it was hosted:
 /// `--strict-mcp-config`), so the folder's others, and Claude Code's own (claude.ai connectors), aren't in it at all;
 /// `mcp_apply_clear` gives it the folder's again.
-pub(crate) fn mcp_live_of(h: &Arc<Hub>, session_id: &str) -> Result<Value, String> {
+pub(crate) fn mcp_live_running(h: &Arc<Hub>, session_id: &str) -> Result<Value, String> {
     if let Some(hosted) = pi_session(h, session_id) {
         return super::mcp_pi::live(h, session_id, hosted);
     }
@@ -48,12 +60,19 @@ pub(crate) async fn mcp_act(hub: State<'_, Arc<Hub>>, session_id: String, server
 /// What `mcp_act` does. `browser_here`: the sign-in page opens in a browser on this Mac (Cue's window); not (another
 /// device asked), Claude Code's own page on `localhost` is out of its reach too, so its address is pasted back.
 /// Each step is logged (ipc/mcp_log.rs). Anything but a sign-in answers with the server's state once it's done
-/// (`status`, null when that couldn't be asked), so the switch shows what Claude Code has, not what was asked for.
+/// (`status`, null when that couldn't be asked), so the switch shows what Claude Code has, not what was asked for;
+/// with `error`, why one that's on doesn't work.
 pub(crate) fn mcp_act_on(h: &Arc<Hub>, session_id: &str, server: &str, action: &str, browser_here: bool) -> Result<Value, String> {
     let machine = h.hosted_origin(session_id).map(|o| o.machine).filter(|m| !m.is_empty());
     let log = |what: &str| super::mcp_log::step(session_id, server, action, what);
     log(&format!("asked, {}", machine.as_deref().map_or("on this Mac".to_string(), |m| format!("on {m}"))));
     let t = std::time::Instant::now();
+    // At rest: started again first. Not for a Codex's switch, which it takes as it starts (mcp_codex.rs).
+    let codex_switch = matches!(action, "on" | "off") && super::mcp_codex::is_codex(h, session_id);
+    if h.hosted_origin(session_id).is_some() && !codex_switch {
+        h.mcp_awake(session_id).inspect_err(|e| log(&format!("not done: {e}")))?;
+    }
+    let _change = h.mcp_change(session_id);
     if let Some(hosted) = pi_session(h, session_id) {
         let done = super::mcp_pi::act(h, session_id, server, action, hosted, !browser_here || machine.is_some());
         log(&match &done {
@@ -72,21 +91,44 @@ pub(crate) fn mcp_act_on(h: &Arc<Hub>, session_id: &str, server: &str, action: &
         });
         return done;
     }
-    let said = ask(h, session_id, request(server, action)?).map_err(|e| {
-        log(&format!("not done after {} ms: {e}", t.elapsed().as_millis()));
-        plain(&e)
-    })?;
-    log(&format!("answered in {} ms", t.elapsed().as_millis()));
+    act_on_claude(h, session_id, server, action, !browser_here || machine.is_some(), &log)
+}
+
+/// `mcp_act_on` for Claude Code, each step said to `log`. `elsewhere`: the browser can't reach its machine's own pages.
+fn act_on_claude(h: &Arc<Hub>, session_id: &str, server: &str, action: &str, elsewhere: bool, log: &dyn Fn(&str)) -> Result<Value, String> {
+    let t = std::time::Instant::now();
+    let body = request(server, action)?;
+    let origin = h.hosted_origin(session_id);
+    let switch = match action { "on" => Some(true), "off" => Some(false), _ => None };
+    let was_on = switch.zip(origin.as_ref()).is_some_and(|(on, o)| h.mcp_project_has_on(o, server, on));
+    let said = ask(h, session_id, body);
+    log(&match &said {
+        Ok(_) => format!("answered in {} ms", t.elapsed().as_millis()),
+        Err(e) => format!("not done after {} ms: {e}", t.elapsed().as_millis()),
+    });
     if action == "sign-in" {
-        return Ok(sign_in(&said, !browser_here || machine.is_some()));
+        return said.map(|v| sign_in(&v, elsewhere)).map_err(|e| plain(&e));
     }
-    let status = ask(h, session_id, json!({ "subtype": "mcp_status" })).map(|v| status_of(&v, server));
-    log(&match &status {
-        Ok(Some(s)) => format!("confirmed: it's {s} now"),
+    let unanswered = said.as_ref().is_err_and(|e| e.starts_with("no answer in"));
+    // Not asked again of one that doesn't answer, nor of one that can't be reached.
+    let after = if unanswered { Err("it doesn't answer".to_string()) } else { ask(h, session_id, json!({ "subtype": "mcp_status" })).map(|v| row_of(&v, server)) };
+    log(&match &after {
+        Ok(Some((s, why))) => format!("confirmed: it's {s} now{}", why.as_ref().map(|w| format!(" ({w})")).unwrap_or_default()),
         Ok(None) => "confirmed: it isn't in the list any more".to_string(),
         Err(e) => format!("its state couldn't be asked after it: {e}"),
     });
-    Ok(json!({ "status": status.ok().flatten() }))
+    let after = after.ok().flatten();
+    // Turned on, a server that then fails or wants a sign-in is refused by Claude Code, but it's on all the same.
+    let on_anyway = matches!(action, "on" | "reconnect") && after.as_ref().is_some_and(|(s, _)| s != "disabled");
+    // Unanswered, it may still do it, and it's what you asked for: kept, so its next start has it.
+    if let (Some(on), Some(o)) = (switch.filter(|_| said.is_ok() || unanswered || on_anyway), &origin) {
+        h.mcp_switched(o, server, on, was_on).unwrap_or_else(|e| log(&e));
+    }
+    match (said, after) {
+        (Err(e), _) if !on_anyway => Err(plain(&e)),
+        (_, Some((status, Some(why)))) => Ok(json!({ "status": status, "error": why })),
+        (_, after) => Ok(json!({ "status": after.map(|(s, _)| s) })),
+    }
 }
 
 /// A Pi session's: whether Cue hosts it (None: not Pi). Its servers are its extension's (ipc/mcp_pi.rs).
@@ -99,9 +141,15 @@ pub(super) fn status_in(list: &Value, server: &str) -> Option<String> {
     list["servers"].as_array()?.iter().find(|s| s["name"] == server)?["status"].as_str().map(str::to_string)
 }
 
-/// Server `server`'s state in an `mcp_status` answer.
-fn status_of(status: &Value, server: &str) -> Option<String> {
-    status["mcpServers"].as_array()?.iter().find(|s| s["name"] == server)?["status"].as_str().map(str::to_string)
+/// Server `server`'s state in an `mcp_status` answer, and why it doesn't work when it says.
+fn row_of(status: &Value, server: &str) -> Option<(String, Option<String>)> {
+    let row = status["mcpServers"].as_array()?.iter().find(|s| s["name"] == server)?;
+    Some((row["status"].as_str()?.to_string(), row["error"].as_str().map(str::to_string)))
+}
+
+/// Its state alone.
+pub(crate) fn mcp_status_of(status: &Value, server: &str) -> Option<String> {
+    row_of(status, server).map(|(s, _)| s)
 }
 
 /// Why a request wasn't done, with what to do about it.

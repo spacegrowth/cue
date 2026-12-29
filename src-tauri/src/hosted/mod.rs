@@ -19,6 +19,7 @@
 
 mod agent_check;
 mod agent_retry;
+pub(crate) mod claude_mcp;
 mod codex;
 mod codex_hooks;
 pub(crate) mod codex_mcp;
@@ -104,6 +105,18 @@ impl PiLines {
 #[cfg(test)]
 pub(crate) fn forget_machine_hosts() {
     machine_host::forget_placed();
+}
+
+/// How long a request `body` of Cue's waits for its agent's answer.
+#[cfg(test)]
+pub(crate) fn wait_for(body: &Value) -> std::time::Duration {
+    running::control_wait(body)
+}
+
+/// What Cue writes first to the agent `spec` starts, for the World tests to read.
+#[cfg(test)]
+pub(crate) fn opening_lines(spec: &Spec) -> Vec<String> {
+    spec.agent.protocol(spec).opening()
 }
 
 pub use launch::{Agent, Program, Spec, Start};

@@ -202,10 +202,10 @@ const fold = (page) => page.locator(".mcp-pick .mcpl-fold");
 
 test("/mcp in a hosted Claude Code session shows its servers as Claude Code has them, one line each, and nothing is sent", async ({ cue, page }) => {
   await openMcpOf(cue, page);
-  await cue.called("mcp_live", { sessionId: "relay" });
+  await cue.called("mcp_live", { sessionId: "relay", start: true });
   await expect(box(page, "relay")).toHaveValue("");
   expect([...await cue.calls("reply"), ...await cue.calls("send_message")]).toEqual([]);
-  await expect(page.locator(".mcp-pick .mcpl-sum")).toHaveText("1 connected · 1 off · 1 not signed in · 1 didn't connect");
+  await expect(page.locator(".mcp-pick .mcpl-sum")).toHaveText("1 connected · 1 off · 1 needs sign-in · 1 didn't connect");
   await expect(state(page, "Linear")).toHaveText("2 tools");
   await expect(row(page, "Linear").getByRole("switch")).toHaveAttribute("aria-checked", "true");
   await expect(state(page, "data-tools")).toHaveText("didn't connect");
@@ -273,7 +273,7 @@ test("⋯ → MCP servers in a hosted session counts what Claude Code has, addin
   await openCard(page, "n1");
   await page.locator(".active-pane .more-btn").click();
   const item = page.locator(".active-pane [data-mcp-ask]");
-  await expect(item).toContainText("MCP servers · 4 · 1 connected · 1 off · 1 not signed in · 1 didn't connect");
+  await expect(item).toContainText("MCP servers · 4 · 1 connected · 1 off · 1 needs sign-in · 1 didn't connect");
   await expect(item).toContainText("nothing restarts");
   await item.click();
   await expect(state(page, "Linear")).toHaveText("2 tools");
@@ -299,10 +299,10 @@ test("A folder's nine servers fit without scrolling, the claude.ai ones never si
   await hosted(cue);
   await openCard(page, "n1");
   await page.locator(".active-pane .more-btn").click();
-  await expect(page.locator(".active-pane [data-mcp-ask]")).toContainText("MCP servers · 9 · 3 connected · 1 off · 5 not signed in");
+  await expect(page.locator(".active-pane [data-mcp-ask]")).toContainText("MCP servers · 9 · 3 connected · 1 off · 5 need sign-in");
   await page.locator(".active-pane [data-mcp-ask]").click();
   await expect(page.locator(".mcp-pick .pm-title")).toContainText("MCP servers9");
-  await expect(page.locator(".mcp-pick .mcpl-sum")).toHaveText("3 connected · 1 off · 5 not signed in");
+  await expect(page.locator(".mcp-pick .mcpl-sum")).toHaveText("3 connected · 1 off · 5 need sign-in");
   await expect(page.locator(".mcp-pick .mcpl-row")).toHaveCount(4);
   await expect(row(page, "Claude Docs").locator(".mcpl-src")).toHaveText("claude.ai");
   await expect(row(page, "claude-artifacts").locator(".mcpl-src")).toHaveCount(0);

@@ -18,7 +18,9 @@ use crate::sessions::Session;
 pub(crate) fn can_rest(st: &Store, s: &Session, now: u64, after_ms: u64) -> bool {
     let sid = s.origin.session_id.as_str();
     let ours = s.origin.hosted && s.origin.agent_pid.is_some() && s.origin.machine.is_empty();
-    let idle = matches!(s.state.as_str(), "waiting" | "stopped") && now.saturating_sub(s.since_ms) >= after_ms;
+    // Started again for its MCP servers' list, you're looking at it.
+    let since = s.since_ms.max(st.mcp_woken.get(sid).copied().unwrap_or(0));
+    let idle = matches!(s.state.as_str(), "waiting" | "stopped") && now.saturating_sub(since) >= after_ms;
     if !ours || !idle {
         return false;
     }

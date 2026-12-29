@@ -10,8 +10,9 @@
 //!   loaded only once approved: `projects[<folder>].enabledMcpjsonServers` (or `disabledMcpjsonServers`
 //!   to refuse), or the same keys, or `enableAllProjectMcpServers`, in Claude Code's settings files.
 //!
-//! `<folder>` is the repo's top folder (the nearest one holding `.git`), not the session's own: Claude
-//! Code keys its entry by it, so a session in a subfolder shares it (see project_key).
+//! `<folder>` is the repo's top folder (the nearest one holding `.git`; for a worktree, the main one), not
+//! the session's own: Claude Code keys its entry by it, so a session in a subfolder or a Desk copy shares it
+//! (see project_key).
 //!
 //! Cue's own key `projects[<folder>].cueMcpOff` holds the definition of a local server turned off here,
 //! so it can come back; Claude Code ignores keys it doesn't know.
@@ -29,6 +30,10 @@ use std::collections::BTreeMap;
 use std::io::{Read, Seek};
 use std::path::{Path, PathBuf};
 
+mod project;
+pub use project::{for_new_session, off_in_project, shared_folder, turn_on_picked};
+use project::{mark_off, off_in, project_key};
+
 /// Claude Code's config file.
 fn claude_json_path() -> PathBuf {
     let home = std::env::var("HOME").unwrap_or_default();
@@ -39,6 +44,8 @@ fn claude_json_path() -> PathBuf {
 const TRANSCRIPT_CAP: u64 = 8 * 1024 * 1024;
 
 const OFF_KEY: &str = "cueMcpOff";
+/// Claude Code's own: the servers its `/mcp` screen turned off for a project, of any scope.
+const DISABLED_KEY: &str = "disabledMcpServers";
 
 /// What a session called through each server, from its transcript.
 #[derive(Default)]
@@ -78,12 +85,6 @@ fn servers_in(v: Option<&Value>) -> Vec<(String, Value)> {
 
 fn mcp_json(cwd: &str) -> PathBuf {
     Path::new(cwd).join(".mcp.json")
-}
-
-/// The folder Claude Code keys `projects[…]` by for a session in `cwd`: the nearest folder holding
-/// `.git` (the repo's top, or a worktree's), else `cwd` itself.
-fn project_key(cwd: &str) -> String {
-    Path::new(cwd).ancestors().find(|d| d.join(".git").exists()).map(|d| d.to_string_lossy().to_string()).unwrap_or_else(|| cwd.to_string())
 }
 
 /// The `.mcp.json` approvals for a session: whether every one is approved, and the names approved and
@@ -487,6 +488,7 @@ pub fn for_session_in(cfg_path: &Path, cwd: &str, transcript_path: &str) -> Valu
             rows.push(row(name, "session", &Value::Null, "", true, false, Some(u)));
         }
     }
+    mark_off(&mut rows, &off_in(proj));
     // Blocked by a settings file: off whatever else says on, with the file to show.
     let files = settings_files(cfg_path, cwd, &key);
     let defs = definitions_in(cfg_path, cwd);
@@ -549,6 +551,9 @@ pub fn set_enabled_in(cfg_path: &Path, cwd: &str, name: &str, on: bool) -> Resul
     }
     let proj = projects.as_object_mut().unwrap().entry(key).or_insert_with(|| json!({}));
     let Some(proj) = proj.as_object_mut() else { return Err("that folder's entry isn't an object".into()) };
+    if on {
+        list_remove(proj, DISABLED_KEY, name);
+    }
     if in_project {
         let (into, out_of) = if on { ("enabledMcpjsonServers", "disabledMcpjsonServers") } else { ("disabledMcpjsonServers", "enabledMcpjsonServers") };
         list_remove(proj, out_of, name);
@@ -603,7 +608,7 @@ fn write_config(path: &Path, cfg: &Value) -> Result<(), String> {
 mod tests {
     use super::*;
 
-    fn dir() -> PathBuf {
+    pub(super) fn dir() -> PathBuf {
         let d = std::env::temp_dir().join(format!("cue-mcp-{}-{}", std::process::id(), crate::model::now_ms() + rand_ish()));
         std::fs::create_dir_all(&d).unwrap();
         d
@@ -614,7 +619,7 @@ mod tests {
         N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) * 7919
     }
 
-    fn setup() -> (PathBuf, PathBuf, String, String) {
+    pub(super) fn setup() -> (PathBuf, PathBuf, String, String) {
         let d = dir();
         let cwd = d.join("proj");
         let other = d.join("other");
@@ -653,7 +658,7 @@ mod tests {
         (cfg, t, cwd_s, other_s)
     }
 
-    fn find<'a>(v: &'a Value, name: &str) -> &'a Value {
+    pub(super) fn find<'a>(v: &'a Value, name: &str) -> &'a Value {
         v["servers"].as_array().unwrap().iter().find(|s| s["name"] == name).unwrap_or_else(|| panic!("no {name} in {v}"))
     }
 

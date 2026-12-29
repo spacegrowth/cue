@@ -375,9 +375,9 @@ fn mcp_in_a_hosted_session_asks_its_claude_code_directly_and_a_paused_one_says_s
     // Its refusal comes back as it said it.
     w.hosted.answers_control("mcp_reconnect", Err("Server not found: x".into()));
     assert_eq!(crate::ipc::mcp_act_on(w.hub(), &sid, "x", "reconnect", true), Err("Server not found: x".into()));
-    // Paused: nothing to ask.
+    // Paused: the ⋯ menu's count starts nothing (its open list does: mcp_switches.rs).
     w.hosted.exits(&sid);
-    assert!(crate::ipc::mcp_live_of(w.hub(), &sid).unwrap_err().contains("paused"));
+    assert!(crate::ipc::mcp_live_running(w.hub(), &sid).unwrap_err().contains("paused"));
 }
 
 /// #1530: a switch flipped on a session on another machine answers with the server's state once it's done, says

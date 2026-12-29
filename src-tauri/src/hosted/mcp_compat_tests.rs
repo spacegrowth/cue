@@ -45,3 +45,16 @@ fn compat_mcp_status_off_on_and_reconnect_through_claude_codes_own_requests() {
     let yours = std::fs::read_to_string(crate::testing::sandbox::real_home().join(".claude.json")).unwrap_or_default();
     assert!(!yours.contains("cue-scratch"), "~/.claude.json never heard of it");
 }
+
+/// #2070: a session's own switches reach real Claude Code with its handshake, and what it keeps for the project (which
+/// is why Cue keeps them itself) is as Cue has it. A fault here means claude_mcp.rs's reasons have changed.
+#[test]
+#[ignore = "real Claude: CUE_CLAUDE_COMPAT=1"]
+fn compat_a_server_off_for_a_session_is_off_from_its_start() {
+    let config = json!({ "mcpServers": { "cue-scratch": { "command": "/usr/bin/false" } } }).to_string();
+    let start = Start::fresh();
+    super::claude_mcp::set(start.session_id(), "cue-scratch", false).unwrap();
+    let Some(r) = Real::start("mcpoff", quiet(), start, &["--mcp-config", &config]) else { return };
+    assert_eq!(status_until(&r, "cue-scratch", |_| true)["status"], "disabled");
+    r.s().control(json!({ "subtype": "mcp_toggle", "serverName": "cue-scratch", "enabled": true }), WAIT).ok();
+}

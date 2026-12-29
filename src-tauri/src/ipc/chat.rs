@@ -341,14 +341,14 @@ pub(crate) async fn mcp_set(hub: State<'_, Arc<Hub>>, session_id: String, name: 
 #[tauri::command]
 pub(crate) async fn mcp_for_folder(cwd: String) -> Result<serde_json::Value, String> {
     let cwd = expand_home(&cwd);
-    blocking(move || crate::logs::mcp::for_session(&cwd, "")).await
+    blocking(move || crate::logs::mcp::for_new_session(&cwd)).await
 }
 
 /// Turn a server on or off for a folder (the + New session form): the session started there next loads it.
 #[tauri::command]
 pub(crate) async fn mcp_set_folder(cwd: String, name: String, on: bool) -> Result<serde_json::Value, String> {
     let cwd = expand_home(&cwd);
-    blocking(move || { crate::logs::mcp::set_enabled(&cwd, &name, on)?; Ok(crate::logs::mcp::for_session(&cwd, "")) }).await?
+    blocking(move || { crate::logs::mcp::set_enabled(&cwd, &name, on)?; Ok(crate::logs::mcp::for_new_session(&cwd)) }).await?
 }
 
 /// New Desk's recent folders (#1192): of `folders` (paths on this Mac, `~` for home), the ones still there and not in
@@ -547,7 +547,7 @@ pub(crate) fn mcp_apply_for(h: &Arc<Hub>, session_id: &str, names: Vec<String>) 
     let before = std::fs::read(&path).ok();
     let n = crate::logs::mcp::write_selection(&path, &crate::logs::mcp::definitions(&o.cwd), &names)?;
     // Not restarted (it couldn't be parked): the selection it had stays.
-    if let Err(e) = mcp_restart_session(h, session_id) {
+    if let Err(e) = turn_on_picked(h, &o, &names).and_then(|()| mcp_restart_session(h, session_id)) {
         let _ = match before { Some(b) => std::fs::write(&path, b), None => std::fs::remove_file(&path) };
         return Err(e);
     }
@@ -558,8 +558,18 @@ pub(crate) fn mcp_apply_for(h: &Arc<Hub>, session_id: &str, names: Vec<String>) 
     })
 }
 
+/// `names`, picked for session `o`, on for it even where its project has one off (Claude Code would leave it out): a
+/// hosted one is given its own switches as it starts; a terminal's only follows the project's, whose other sessions
+/// keep it off.
+fn turn_on_picked(h: &Hub, o: &model::Origin, names: &[String]) -> Result<(), String> {
+    if o.hosted {
+        return names.iter().try_for_each(|n| crate::hosted::claude_mcp::set(&o.session_id, n, true));
+    }
+    crate::logs::mcp::turn_on_picked(&o.cwd, names)?.iter().try_for_each(|n| h.mcp_others_keep(o, n, false))
+}
+
 pub(crate) fn mcp_apply_clear_for(h: &Arc<Hub>, session_id: &str) -> Result<String, String> {
-    mcp_cwd(h, session_id)?;
+    let o = mcp_cwd(h, session_id)?;
     if h.session_record(session_id).is_some_and(|s| s.state == "working") {
         return Err("it's mid-turn; try when it's idle".into());
     }
@@ -567,6 +577,10 @@ pub(crate) fn mcp_apply_clear_for(h: &Arc<Hub>, session_id: &str) -> Result<Stri
     let before = std::fs::read(&path).ok();
     if before.is_some() {
         std::fs::remove_file(&path).map_err(|e| format!("Couldn't remove {}: {e}", path.display()))?;
+    }
+    if o.hosted {
+        use crate::hosted::claude_mcp::{keep, project};
+        keep(session_id, project(&o.machine, &crate::logs::mcp::shared_folder(&o.machine, &o.cwd)))?;
     }
     if let Err(e) = mcp_restart_session(h, session_id) {
         if let Some(b) = before {

@@ -7,14 +7,21 @@
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
 
-/// Where conversation `id`'s switches are kept: `{ "<server>": true|false }`.
-pub(crate) fn path(id: &str) -> PathBuf {
-    crate::server::cue_dir().join("codex-mcp").join(format!("{}.json", id.replace(['/', '\\'], "_")))
+const KIND: &str = "codex-mcp";
+
+/// Where the switches of `id` are kept for agents of `kind` (this one's, or claude_mcp.rs's).
+fn path_in(kind: &str, id: &str) -> PathBuf {
+    crate::server::cue_dir().join(kind).join(format!("{}.json", id.replace(['/', '\\'], "_")))
+}
+
+/// The switches kept under `id` for agents of `kind`: `{ "<server>": true|false }`.
+pub(super) fn kept_in(kind: &str, id: &str) -> Map<String, Value> {
+    std::fs::read_to_string(path_in(kind, id)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default()
 }
 
 /// Conversation `id`'s switches, as kept.
 pub(crate) fn switches(id: &str) -> Map<String, Value> {
-    std::fs::read_to_string(path(id)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default()
+    kept_in(KIND, id)
 }
 
 /// Server `server` of conversation `id` turned on or off, kept for the next time it opens.
@@ -26,7 +33,13 @@ pub(crate) fn set(id: &str, server: &str, on: bool) -> Result<(), String> {
 
 /// Conversation `id`'s switches set to `all` (none: the file goes).
 pub(crate) fn keep(id: &str, all: Map<String, Value>) -> Result<(), String> {
-    let p = path(id);
+    keep_in(KIND, id, all)
+}
+
+/// `all` kept under `id` for agents of `kind` (none: the file goes). Written beside it and moved over, so a start that
+/// reads it meanwhile never finds half of it.
+pub(super) fn keep_in(kind: &str, id: &str, all: Map<String, Value>) -> Result<(), String> {
+    let p = path_in(kind, id);
     if all.is_empty() {
         return match std::fs::remove_file(&p) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("Cue couldn't keep the switch: {e}")),
@@ -36,7 +49,8 @@ pub(crate) fn keep(id: &str, all: Map<String, Value>) -> Result<(), String> {
     if let Some(dir) = p.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("Cue couldn't keep the switch: {e}"))?;
     }
-    std::fs::write(&p, Value::Object(all).to_string()).map_err(|e| format!("Cue couldn't keep the switch: {e}"))
+    let tmp = p.with_extension("json.tmp");
+    std::fs::write(&tmp, Value::Object(all).to_string()).and_then(|()| std::fs::rename(&tmp, &p)).map_err(|e| format!("Cue couldn't keep the switch: {e}"))
 }
 
 /// The `thread/resume` Cue sends Codex for conversation `id` (hosted/codex.rs), for tests.

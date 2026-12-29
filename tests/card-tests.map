@@ -113,7 +113,10 @@ pi/cue.ts                            rust pi_gate ask_before hosted::pi pi_mcp
 # MCP servers in Pi (#1712): the extension against a test MCP server (tests/pi_mcp*.test.js), and Cue's list for Pi
 tests/fixtures/mcp_test_server.js    node
 src-tauri/src/ipc/mcp_pi.rs          rust pi_mcp hosted_agents
-src-tauri/src/ipc/mcp_live.rs        rust pi_mcp hosted_agents
+src-tauri/src/ipc/mcp_live.rs        rust pi_mcp hosted_agents mcp_switches
+src-tauri/src/ipc/mcp_codex.rs       rust parity_machines
+src-tauri/src/hosted/claude_mcp.rs   rust mcp_switches
+src-tauri/src/hub/mcp.rs             rust mcp_switches not_reading rest
 src-tauri/src/ipc/mod.rs             rust pi_mcp hosted_agents
 src-tauri/src/commands.rs            rust pi_commands hosted_agents
 src-tauri/src/server/mod.rs          rust server::

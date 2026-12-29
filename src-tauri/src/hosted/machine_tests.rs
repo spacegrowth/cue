@@ -508,3 +508,47 @@ fn live_on_a_real_machine_pi_starts_hosted_takes_a_message_and_answers_or_says_w
     // Pi keeps its sessions under its own folder: this one's goes too.
     let _ = machines::run(&m.host, &format!("find \"${{PI_CODING_AGENT_DIR:-$HOME/.pi/agent}}/sessions\" -name '*{sid}*' -exec rm -rf {{}} + 2>/dev/null; true"));
 }
+
+/// #2070, with the real Claude Code of the image (no account: no message is sent) and a real MCP server there: a switch
+/// is done and said there as on this Mac, one kept for a session is there from its start whatever the project has, and
+/// one whose server never connects says why instead of "no answer".
+#[test]
+#[ignore = "needs Docker: scripts/test-machines.sh"]
+fn mcp_switches_on_a_machine_hold_with_its_real_claude_code() {
+    on_each(|b| {
+        b.run_with_input("cat > \"$HOME/mcp.js\"", include_str!("../../../tests/fixtures/mcp_test_server.js"));
+        let server = serde_json::json!({ "command": "node", "args": ["/home/dev/mcp.js"] });
+        let config = serde_json::json!({ "hasCompletedOnboarding": true, "mcpServers": { "good": server, "hangs": { "command": "sleep", "args": ["300"] } }, "projects": { "/home/dev": { "hasTrustDialogAccepted": true, "disabledMcpServers": ["hangs"] } } });
+        b.run_with_input("cat > \"$HOME/.claude.json\"", &config.to_string());
+        let cue = Cue::new();
+        let hosts = cue.hosts();
+        let state = |sid: &str, name: &str| {
+            let v = hosts.control(sid, serde_json::json!({ "subtype": "mcp_status" })).unwrap();
+            crate::ipc::mcp_status_of(&v, name).unwrap_or_default()
+        };
+        let toggle = |sid: &str, name: &str, on: bool| hosts.control(sid, serde_json::json!({ "subtype": "mcp_toggle", "serverName": name, "enabled": on }));
+        let open = |start: Start| {
+            let sid = start.session_id().to_string();
+            hosts.start(&spec_on(b, start), report().0).unwrap();
+            sid
+        };
+        let first = open(Start::fresh());
+        until("its server connects", || state(&first, "good") == "connected");
+        toggle(&first, "good", false).unwrap();
+        assert_eq!(state(&first, "good"), "disabled");
+        toggle(&first, "good", true).unwrap();
+        assert_eq!(state(&first, "good"), "connected");
+        // The project has it on now; a session Cue keeps it off for starts with it off.
+        let start = Start::fresh();
+        super::claude_mcp::set(start.session_id(), "good", false).unwrap();
+        let second = open(start);
+        assert_eq!(state(&second, "good"), "disabled");
+        assert_eq!(state(&first, "good"), "connected", "the one running keeps its own");
+        // 30 s there to connect: its reason comes, and the list after it.
+        let why = toggle(&first, "hangs", true).unwrap_err();
+        assert!(why.contains("timed out"), "{why}");
+        assert_eq!(state(&first, "hangs"), "failed");
+        hosts.close(&first);
+        hosts.close(&second);
+    });
+}

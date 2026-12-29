@@ -61,10 +61,9 @@ const model = http.createServer((req, res) => {
 model.listen(0, "127.0.0.1", async () => {
   const port = model.address().port;
   fs.writeFileSync(path.join(agent, "models.json"), JSON.stringify({ providers: { standin: { baseUrl: `http://127.0.0.1:${port}/v1`, api: "openai-completions", apiKey: "none", models: [{ id: "stand-in", name: "Stand-in", input: ["text"], contextWindow: 100000, maxTokens: 1000 }] } } }));
-  const pi = spawn(PI, ["--mode", "rpc", "-e", path.join(__dirname, "../pi/cue.ts"), "--session-id", "S1", "--model", "standin/stand-in"], {
-    cwd: work,
-    env: { ...process.env, HOME: home, PI_CODING_AGENT_DIR: agent, CUE_HOSTED: "1", CUE_PI_SESSION: "S1", CUE_HOME: path.join(dir, "cue"), MCP_TEST_LOG: log },
-  });
+  const ARGS = ["--mode", "rpc", "-e", path.join(__dirname, "../pi/cue.ts"), "--session-id", "S1", "--model", "standin/stand-in"];
+  const OPTS = { cwd: work, env: { ...process.env, HOME: home, PI_CODING_AGENT_DIR: agent, CUE_HOSTED: "1", CUE_PI_SESSION: "S1", CUE_HOME: path.join(dir, "cue"), MCP_TEST_LOG: log } };
+  const pi = spawn(PI, ARGS, OPTS);
   let err = "";
   pi.stderr.on("data", (d) => (err += d));
   const lines = [];
@@ -108,6 +107,37 @@ model.listen(0, "127.0.0.1", async () => {
     assert.ok(offered.includes("mcp__echo__echo") && offered.includes("mcp__echo__fail"), "the model was offered the server's tools: " + offered.join(","));
     assert.ok(asked.some((b) => JSON.stringify(b.messages).includes("echo: hello")), "the answer reached the model");
     assert.deepStrictEqual(JSON.parse(fs.readFileSync(log, "utf8").trim().split("\n")[0]), { name: "echo", args: { text: "hello" } }, "the call reached the server");
+
+    // #2070: turned off, then a new Pi on the same conversation: still off, and on again stays on after another.
+    // `turn`: what Cue asks of the server first, if anything; the state the server settles in.
+    const again = async (turn) => {
+      const p = spawn(PI, ARGS, OPTS);
+      try {
+        return await new Promise((ok, no) => {
+          setTimeout(() => no(new Error("the new Pi never said its servers")), 30000).unref();
+          let asked = !turn, sent = false, last = "";
+          readline.createInterface({ input: p.stdout }).on("line", (l) => {
+            let m;
+            try { m = JSON.parse(l); } catch { return; }
+            const s = mcpState(m)?.servers?.[0]?.status;
+            if (m.type === "response" && m.id === "cue-turn") asked = true;
+            else if (!asked && !sent && s && s !== "pending") return (sent = true), p.stdin.write(JSON.stringify({ id: "cue-turn", type: "prompt", message: `/cue-mcp {"action":"${turn}","server":"echo"}` }) + "\n");
+            if (s) last = s;
+            if (asked && last && last !== "pending") ok(last);
+          });
+        });
+      } finally {
+        const gone = new Promise((r) => p.once("exit", r));
+        p.stdin.end();
+        setTimeout(() => p.kill(), 3000).unref();
+        await gone;
+      }
+    };
+    pi.kill();
+    assert.strictEqual(await again("off"), "disabled");
+    assert.strictEqual(await again(), "disabled", "still off in a new Pi on the conversation");
+    assert.strictEqual(await again("on"), "connected");
+    assert.strictEqual(await again(), "connected", "and on again after that");
     console.log("pi_mcp_real: ok");
   } catch (e) {
     console.error(e);

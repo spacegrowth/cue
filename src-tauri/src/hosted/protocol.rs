@@ -88,9 +88,15 @@ pub(super) struct Claude {
     translator: super::translate::Translator,
     pending: std::collections::HashMap<String, serde_json::Value>,
     next_request: u64,
+    /// The session, for its own MCP switches (claude_mcp.rs).
+    id: String,
 }
 
 impl Claude {
+    pub(super) fn of(id: &str) -> Claude {
+        Claude { id: id.to_string(), ..Claude::default() }
+    }
+
     fn request_id(&mut self) -> String {
         self.next_request += 1;
         format!("cue-{}", self.next_request)
@@ -100,7 +106,13 @@ impl Claude {
 impl Protocol for Claude {
     fn opening(&mut self) -> Vec<String> {
         let id = self.request_id();
-        vec![super::wire::initialize(&id)]
+        let mut lines = vec![super::wire::initialize(&id)];
+        // The MCP servers you turned off for it, before anything else reaches it.
+        for off in super::claude_mcp::opening(&self.id) {
+            let id = self.request_id();
+            lines.push(super::wire::request(&id, off));
+        }
+        lines
     }
 
     fn read(&mut self, line: &str) -> (Vec<HostedEvent>, Vec<String>) {

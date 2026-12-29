@@ -198,3 +198,17 @@ fn the_same_words_read_an_hour_ago_dont_count_as_this_message() {
     w.advance(32_000);
     assert_eq!((w.hosted.closed().len(), handed(&w, &sid)), (1, 2), "not read: goes to the new process");
 }
+
+/// #2070: Claude Code answers nothing while it connects to an MCP server just turned on, up to 30 s: no sign it stopped
+/// reading. Once the switch is over, the same silence is one again.
+#[test]
+fn one_turning_on_an_mcp_server_is_not_started_again_for_its_silence() {
+    let w = World::new();
+    let sid = sent_in(&w);
+    let turning_on = w.hub().mcp_change(&sid);
+    w.advance(60_000);
+    left_alone(&w, &sid);
+    drop(turning_on);
+    w.advance(45_000);
+    assert_eq!((w.hosted.closed().len(), handed(&w, &sid)), (1, 2));
+}

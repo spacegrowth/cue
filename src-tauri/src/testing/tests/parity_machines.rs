@@ -255,7 +255,7 @@ fn a_hosted_codexs_servers_are_listed_with_their_state_from_its_app_server() {
     assert_eq!(asked(&w).last().unwrap()["method"], "mcpServerStatus/list");
     assert!(w.hosted.sent().is_empty(), "nothing went to it as a message");
     w.hosted.exits(&sid);
-    assert!(crate::ipc::mcp_live_of(w.hub(), &sid).unwrap_err().contains("paused"));
+    assert!(crate::ipc::mcp_live_running(w.hub(), &sid).unwrap_err().contains("paused"));
 }
 
 /// Mid-turn a switch is refused, and nothing of it is kept for a later restart or resume.
@@ -318,4 +318,17 @@ fn a_hosted_codex_signs_in_to_a_server_with_its_own_link_and_on_a_machine_says_w
     let n = asked(&w).len();
     assert!(crate::ipc::mcp_act_on(w.hub(), &sid, "docs", "sign-in", true).unwrap_err().contains("codex mcp login docs` there"));
     assert_eq!(asked(&w).len(), n, "nothing asked of a Codex whose page the browser can't reach");
+}
+
+/// #2070: a Codex at rest takes its switch as it starts for it: started once, not refused.
+#[test]
+fn a_resting_codexs_switch_starts_it_with_it() {
+    let w = World::new();
+    let sid = started_as(&w, "codex");
+    w.hosted.exits(&sid);
+    let starts = w.hosted.launched().len();
+    w.hosted.answers_control("mcpServerStatus/list", Ok(codex_servers(&[("echo", "disabled")])));
+    assert_eq!(crate::ipc::mcp_act_on(w.hub(), &sid, "echo", "off", true).unwrap(), json!({ "status": "disabled" }));
+    assert_eq!(w.hosted.launched().len(), starts + 1);
+    assert_eq!(crate::hosted::codex_mcp::switches(&sid)["echo"], false);
 }

@@ -17,7 +17,7 @@ const mcplBusy = new Map();    // "<sid>|<server>": { act, since }: something as
 // for how long; one that wasn't done says why and what to do, under its line; a server turned on is asked about
 // again while it's connecting, so it never sits at "connecting…" until the panel is opened again.
 const mcplFail = new Map();    // "<sid>|<server>": why its last change wasn't done
-const mcplWatch = new Map();   // "<sid>|<server>": { since, until } while it connects after being turned on
+const mcplWatch = new Map();   // "<sid>|<server>": { act, since, until } while it connects after being turned on
 const MCPL_GIVE_UP = 65000, MCPL_CONNECT_WAIT = 60000;
 const MCPL_DOING = { off: "turning off", on: "turning on", reconnect: "reconnecting", "sign-in": "asking for its sign-in link", "sign-out": "signing out", pasted: "finishing sign-in" };
 const mcplSecs = (since) => Math.floor((now() - since) / 1000);
@@ -50,8 +50,27 @@ function mcplLoad(sid, ifOld = false) {
   if (c.loading) { if (!ifOld) c.again = true; return; }
   if (ifOld && now() - c.at < MCPL_FRESH) return;
   c.loading = true; c.again = false;
-  invoke("mcp_live", { sessionId: sid }).then((v) => { c.data = v; c.err = ""; }, (x) => { c.err = String(x || "couldn't ask it"); })
-    .finally(() => { c.loading = false; c.at = now(); if (c.again) return mcplLoad(sid); mcplSettleSignIns(sid); renderMain(); });
+  // The open list starts a session at rest to ask it (#2070); the ⋯ menu's count (`ifOld`) doesn't.
+  if (!ifOld && /^it's paused/.test(c.err)) { c.err = ""; c.data = null; c.starting = true; }
+  invoke("mcp_live", { sessionId: sid, start: !ifOld }).then((v) => { c.data = v; c.err = ""; }, (x) => { c.err = String(x || "couldn't ask it"); })
+    .finally(() => { c.loading = false; c.at = now(); if (c.again) return mcplLoad(sid); c.starting = false; mcplSettleSignIns(sid); renderMain(); });
+}
+
+/** Whether servers still connecting (its session just started) are asked about again: for a while, then left. */
+function mcplStillConnecting(sid, servers) {
+  const c = mcplCache.get(sid);
+  if (!servers.some((m) => m.status === "pending")) { if (c) c.connecting = 0; return false; }
+  c.connecting ||= now();
+  return now() - c.connecting < MCPL_CONNECT_WAIT;
+}
+
+/** A reason in a few words: its first line, cut. */
+const mcplShort = (why) => { const t = String(why || "").split("\n")[0].trim(); return t.length > 120 ? `${t.slice(0, 119)}…` : t; };
+/** Why a server you turned on (or reconnected) isn't working, or "" when it is. */
+function mcplNotWorking(status, error) {
+  if (status === "needs-auth") return "It's on, but needs sign-in: Sign in";
+  if (status === "failed") return `It's on, but didn't connect${mcplShort(error) ? `: ${mcplShort(error)}` : ""}`;
+  return "";
 }
 
 /** A sign-in is over once its server is connected (or it's been waited on long enough), and a server turned on once
@@ -60,7 +79,9 @@ function mcplLoad(sid, ifOld = false) {
 function mcplSettleSignIns(sid) {
   const servers = mcplCache.get(sid)?.data?.servers || [];
   const find = (k) => servers.find((x) => mcplKey(sid, x.name) === k);
-  let waiting = false;
+  let waiting = mcplStillConnecting(sid, servers);
+  // Working after all (signed in elsewhere, or it came up late): why it wasn't goes.
+  for (const m of servers) if (m.status === "connected" && /^It's on, but/.test(mcplFail.get(mcplKey(sid, m.name)) || "")) mcplFail.delete(mcplKey(sid, m.name));
   for (const [k, s] of mcplSigning) {
     if (!k.startsWith(`${sid}|`)) continue;
     const m = find(k);
@@ -71,6 +92,8 @@ function mcplSettleSignIns(sid) {
     if (!k.startsWith(`${sid}|`)) continue;
     const m = find(k);
     if (m?.status === "pending" && now() <= w.until) { waiting = true; continue; }
+    const why = mcplNotWorking(m?.status, m?.error);
+    if (why) mcplFail.set(k, why);
     if (m?.status === "pending") mcplFail.set(k, `Still connecting after ${mcplSecs(w.since)} s. Refresh to look again; if it stays, open it and Reconnect`);
     mcplWatch.delete(k);
   }
@@ -78,21 +101,27 @@ function mcplSettleSignIns(sid) {
 }
 
 /** A server's state in a word or two, and its tone (the dot's colour). */
-const MCPL_STATES = { connected: ["connected", "ok"], disabled: ["off", "off"], "needs-auth": ["not signed in", "warn"], failed: ["didn't connect", "bad"], pending: ["connecting…", ""] };
+const MCPL_STATES = { connected: ["connected", "ok"], disabled: ["off", "off"], "needs-auth": ["needs sign-in", "warn"], failed: ["didn't connect", "bad"], pending: ["connecting…", ""] };
 const mcplState = (m) => MCPL_STATES[m.status] || [m.status || "unknown", ""];
+
+/** Why a server that's on has no tools to list. */
+function mcplNoTools(m) {
+  if (m.status === "needs-auth") return "It needs sign-in";
+  return m.status === "failed" ? "It didn't connect" : `It's ${mcplState(m)[0]}`;
+}
 
 /** A claude.ai connector (comes with your claude.ai account, in every folder): its name without "claude.ai ". */
 const mcplClaudeAi = (m) => m.scope === "claudeai" || /^claude\.ai /.test(m.name || "");
 const mcplName = (m) => m.title || (mcplClaudeAi(m) ? m.name.replace(/^claude\.ai /, "") : m.name);
 /** Folded away: a claude.ai connector never signed in to (and not being signed in to now). */
-const mcplFolds = (sid, m) => mcplClaudeAi(m) && m.status === "needs-auth" && !mcplSigning.has(mcplKey(sid, m.name));
+const mcplFolds = (sid, m) => mcplClaudeAi(m) && m.status === "needs-auth" && !mcplSigning.has(mcplKey(sid, m.name)) && !mcplBusy.has(mcplKey(sid, m.name)) && !mcplFail.has(mcplKey(sid, m.name));
 
-/** "3 connected · 1 off · 5 not signed in": every server once, so the numbers add up to the total. */
+/** "3 connected · 1 off · 5 need sign-in": every server once, so the numbers add up to the total. */
 function mcplSummary(servers) {
   const n = new Map();
   for (const m of servers) { const w = mcplState(m)[0]; n.set(w, (n.get(w) || 0) + 1); }
-  const order = ["connected", "off", "not signed in", "didn't connect", "connecting…"];
-  return [...n].sort(([a], [b]) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99)).map(([w, c]) => `${c} ${w.replace("…", "")}`);
+  const order = ["connected", "off", "needs sign-in", "didn't connect", "connecting…"];
+  return [...n].sort(([a], [b]) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99)).map(([w, c]) => `${c} ${(c > 1 ? w.replace(/^needs/, "need") : w).replace("…", "")}`);
 }
 
 /** One server's line: state dot, name, claude.ai tag, tools or state, a switch; opened, its tools and buttons. */
@@ -103,7 +132,7 @@ function mcplRowHtml(sid, m) {
   const open = mcplOpen.has(k) || !!signing?.paste;
   const attrHtml =`data-sid="${esc(sid)}" data-name="${esc(m.name)}"`;
   const btn = (act, label) => `<button class="btn small mcpl-btn" data-mcpl="${act}" ${attrHtml} ${busy ? "disabled" : ""}>${label}</button>`;
-  const meta = busy ? mcplBusyWord(busy) : signing ? "finish signing in…" : watch && m.status === "pending" ? `connecting… ${mcplSecs(watch.since)}s` : m.status === "connected" ? `${tools.length} tool${tools.length === 1 ? "" : "s"}` : word;
+  const meta = busy ? mcplBusyWord(busy) : signing ? "finish signing in…" : watch && m.status === "pending" ? `${watch.act === "on" ? "turning on…" : "connecting…"} ${mcplSecs(watch.since)}s` : m.status === "connected" ? `${tools.length} tool${tools.length === 1 ? "" : "s"}` : word;
   // Not signed in: Sign in on the line itself, so a connector unfolded from the claude.ai line is one tap from it.
   const signInHtml = on && m.status === "needs-auth" && !busy ? btn("sign-in", signing ? "Sign in again" : "Sign in") : "";
   const metaHtml = signInHtml && !signing ? `<span class="grow"></span>` : `<span class="mcpl-meta ${signing ? "warn" : ""}">${esc(meta)}</span>`;
@@ -117,7 +146,7 @@ function mcplRowHtml(sid, m) {
   const why = (m.status === "failed" || m.status === "needs-auth") && m.error ?`<div class="mcpl-why">${esc(m.error)}</div>` : "";
   const list = tools.length ? `<div class="mcpl-tools">${tools.map((t) => `<span>${esc(t)}</span>`).join("")}</div>` : "";
   const paste = signing?.paste ? `<div class="mcpl-paste"><input id="mcpl-paste-${signing.n}" data-mcpl-paste="${esc(k)}" placeholder="The address your browser ended on" value="${esc(signing.typed || "")}"/><button class="btn small primary mcpl-btn" data-mcpl="pasted" ${attrHtml} ${busy || !signing.typed ? "disabled" : ""}>Done</button></div>` : "";
-  const noneHtml =!why && !list && !acts && !paste ? `<div class="mcpl-none">${on ? `It's ${esc(word)}; no tools yet.` : "Off. The switch turns it on."}</div>` : "";
+  const noneHtml =!why && !list && !acts && !paste ? `<div class="mcpl-none">${on ? `${esc(mcplNoTools(m))}; no tools yet.` : "Off. The switch turns it on."}</div>` : "";
   return `${lineHtml}${failHtml}<div class="mcpl-detail">${why}${list}${acts ? `<div class="mcpl-acts">${acts}</div>` : ""}${paste}${noneHtml}</div>`;
 }
 
@@ -149,7 +178,7 @@ function mcpLivePanel(sid) {
   const [first, ...rest] = mcplSummary(servers);
   const sumHtml =servers.length ? `<div class="mcpl-sum"><b>${esc(first)}</b>${rest.map((s) => ` · ${esc(s)}`).join("")}</div>` : "";
   const body = c?.err ? `<div class="mcp-none">${esc(c.err)}</div>`
-    : !c?.data ? `<div class="mcp-none">Asking ${esc(mcplWho(sid))}…</div>`
+    : !c?.data ? `<div class="mcp-none">${c?.starting ? "It's paused: starting it to ask" : `Asking ${esc(mcplWho(sid))}`}…</div>`
     : !servers.length ? `<div class="mcp-none">${isPiMcp(sid) ? "No MCP servers are set up for this folder in Claude Code, so Pi has none either" : `No MCP servers are set up in ${esc(mcplWho(sid))}`}</div>`
     : `${sumHtml}<div class="mcp-list live" data-mcp-key="live:${esc(sid)}">${shown.map((m) => mcplRowHtml(sid, m)).join("")}${mcplFoldHtml(sid, folded)}</div>`;
   // How many it has, so a list taller than the window (it scrolls) never reads as all of them.
@@ -158,7 +187,7 @@ function mcpLivePanel(sid) {
   // Picked for it alone (--strict-mcp-config): the folder's others and Claude Code's own aren't in it at all.
   const pinned = c?.data?.pinned ? `<div class="mcp-note">It runs only the servers picked for it, so others (the claude.ai ones too) aren't listed. <button class="mcp-back" data-mcpl="unpin" data-sid="${esc(sid)}" ${workingHtml}>Use all of the folder's servers</button> (it restarts)</div>` : "";
   return `<div class="more-menu mcp-pick"><div class="pm-title">MCP servers${count ? `<span class="mcpl-count">${esc(count)}</span>` : ""}<span class="grow"></span><button class="mcpl-act" data-mcpl="refresh" data-sid="${esc(sid)}" ${c?.loading ? "disabled" : ""}>Refresh</button></div>${body}${pinned}
-    <div class="mcp-acts mcpl-foot"><span class="mcpl-applies">Changes apply now.</span><span class="grow"></span><button class="mcpl-act" data-mcpl="restart" data-sid="${esc(sid)}" ${workingHtml}>Restart session</button><button class="btn small" data-mcp="cancel">Close</button></div></div>`;
+    <div class="mcp-acts mcpl-foot"><span class="mcpl-applies">For this session only.</span><span class="grow"></span><button class="mcpl-act" data-mcpl="restart" data-sid="${esc(sid)}" ${workingHtml}>Restart session</button><button class="btn small" data-mcp="cancel">Close</button></div></div>`;
 }
 
 /** `action` on server `name` of `sid`, then its state asked again. Under way, its line says what and for how long;
@@ -178,7 +207,7 @@ async function mcplDo(sid, name, action) {
       mcplSigning.set(k, { url: r.url, paste: !!r.paste_back, typed: "", n: ++mcplPasteN, until: now() + MCPL_SIGN_WAIT });
       await invoke("open_link", { url: r.url });
     }
-    mcplSettleAct(k, action, r?.status);
+    mcplSettleAct(k, action, r?.status, r?.error);
   } catch (x) { mcplFail.set(k, String(x?.message || x)); }
   clearTimeout(timer);
   if (mcplBusy.get(k) === b) mcplBusy.delete(k);
@@ -188,9 +217,11 @@ async function mcplDo(sid, name, action) {
 
 /** Done, as Claude Code has it now (`status`, from mcp_act): one still connecting is watched; one that didn't end up
  *  as asked says so. */
-function mcplSettleAct(k, action, status) {
+function mcplSettleAct(k, action, status, error) {
   if (!status) return;
-  if ((action === "on" || action === "reconnect") && status === "pending") mcplWatch.set(k, { since: now(), until: now() + MCPL_CONNECT_WAIT });
+  const starts = action === "on" || action === "reconnect";
+  if (starts && status === "pending") mcplWatch.set(k, { act: action, since: now(), until: now() + MCPL_CONNECT_WAIT });
+  if (starts && mcplNotWorking(status, error)) mcplFail.set(k, mcplNotWorking(status, error));
   const wrong = (action === "off" && status !== "disabled") || (action === "on" && status === "disabled");
   if (wrong) mcplFail.set(k, `${mcplWho(k.split("|")[0])} answered, but it's ${mcplState({ status })[0]} now. Refresh, or try again`);
 }

@@ -37,7 +37,7 @@ fn a_hosted_pis_servers_are_asked_of_its_extension_and_switched_from_cues_list()
     w.hosted.answers_control("cue_mcp", Err("no answer in 20 s".into()));
     assert!(crate::ipc::mcp_live_of(w.hub(), &sid).unwrap_err().contains("Restart session"));
     w.hosted.exits(&sid);
-    assert!(crate::ipc::mcp_live_of(w.hub(), &sid).unwrap_err().contains("paused"));
+    assert!(crate::ipc::mcp_live_running(w.hub(), &sid).unwrap_err().contains("paused"));
 }
 
 #[test]

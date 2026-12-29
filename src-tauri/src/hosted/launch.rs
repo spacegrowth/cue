@@ -105,7 +105,7 @@ impl Agent {
 
     pub(super) fn protocol(self, spec: &Spec) -> Box<dyn super::protocol::Protocol> {
         match self {
-            Agent::Claude => Box::<super::protocol::Claude>::default(),
+            Agent::Claude => Box::new(super::protocol::Claude::of(spec.start.session_id())),
             Agent::Pi => Box::<super::pi::Pi>::default(),
             Agent::Codex => Box::new(super::codex::Codex::new(spec)),
         }

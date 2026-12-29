@@ -559,9 +559,10 @@ impl Hosted for Hosts {
     fn control(&self, session_id: &str, body: serde_json::Value) -> Result<serde_json::Value, String> {
         match self.remote(session_id) {
             Some(r) => {
+                let limit = super::running::control_wait(&body);
                 let asked = r.driver.control(body)?;
                 r.write_now(&asked.lines)?;
-                asked.answer(super::running::control_wait())
+                asked.answer(limit)
             }
             None => self.direct.control(session_id, body),
         }
