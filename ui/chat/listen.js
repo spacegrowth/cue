@@ -466,12 +466,15 @@ const PLAY_LINE = `<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="
 const PAUSE_LINE = `<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5v14M15 5v14"/></svg>`;
 const PAUSE_ICON = `<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="currentColor"/></svg>`;
 const BOOK_ICON = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg>`;
+/** A square drawn in line, as ▶ and ‖ are. */
+const STOP_LINE = `<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="5.5" y="5.5" width="13" height="13" rx="1.5"/></svg>`;
 /** Listen under a reply (option K, "Reply buttons", no length since 2026-11-28): a plain line ▶ like the icons beside
- *  it; while it reads this one, ‖ (a press pauses), paused on it ▶ again in the accent (a press goes on). */
+ *  it; while it reads this one, ‖ (a press pauses), paused on it ▶ again in the accent (a press goes on) with a stop
+ *  square right after it (#2074): the Stop above the box (listenStop), so the reading ends and ▶ starts it afresh. */
 function listenBtn(key) {
-  const on = listening?.key === key;
-  const [icon, aria] = !on ? [PLAY_LINE, "Listen"] : listening.playing ? [PAUSE_LINE, "Pause"] : [PLAY_LINE, "Resume"];
-  return `<button class="mg-btn rp-ic ls-chip${on ? " on" : ""}" data-listen="${esc(key)}" aria-label="${aria}">${icon}</button>`;
+  const on = listening?.key === key, paused = on && !listening.playing;
+  const [icon, aria] = !on ? [PLAY_LINE, "Listen"] : paused ? [PLAY_LINE, "Resume"] : [PAUSE_LINE, "Pause"];
+  return `<button class="mg-btn rp-ic ls-chip${on ? " on" : ""}" data-listen="${esc(key)}" aria-label="${aria}">${icon}</button>${paused ? `<button class="mg-btn rp-ic ls-stop" data-listen-stop="1" aria-label="Stop reading">${STOP_LINE}</button>` : ""}`;
 }
 /** Read under a reply: the book alone, the reader on a press. */
 const readBtn = (key) => `<button class="mg-btn rp-ic rd-btn" data-read="${esc(key)}" aria-label="Read this reply full screen">${BOOK_ICON}</button>`;
