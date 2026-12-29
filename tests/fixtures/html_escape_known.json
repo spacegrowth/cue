@@ -642,7 +642,6 @@
  "ui/core/md.js body.map((cs) => row(cs, \"td\")).join(\"\")": 1,
  "ui/core/md.js cueMocksBtn(url)": 1,
  "ui/core/md.js inline(c)": 1,
- "ui/core/md.js inline(it.text)": 1,
  "ui/core/md.js inline(r.lines[0].replace(/^#+\\s/, \"\").replace(/\\*\\*/g, \"\"))": 1,
  "ui/core/md.js inline(what.replace(/[.;:]\\s*$/, \"\"))": 1,
  "ui/core/md.js inline(why)": 1,

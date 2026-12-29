@@ -13,8 +13,9 @@ export default defineConfig({
   testMatch: "*.spec.mjs",
   projects: [{ name: "cue", testDir: "specs" },
     // A chat keeping to its end in WebKit too, Cue's window's engine (#855): it tells a scroll a frame later than Chromium,
-    // which is what left a chat short of its end, and Chromium never showed it. When Playwright's WebKit is installed.
-    ...(existsSync(webkit.executablePath()) ? [{ name: "webkit", testDir: "specs", testMatch: /chat-(stays-at|follows)-end\.spec\.mjs$/, use: { browserName: "webkit" } }] : [])],
+    // which is what left a chat short of its end, and Chromium never showed it. Read aloud's marks too (#2075): WebKit
+    // painted none on a list item's words beside its sub-list, where Chromium did. When Playwright's WebKit is installed.
+    ...(existsSync(webkit.executablePath()) ? [{ name: "webkit", testDir: "specs", testMatch: /(chat-(stays-at|follows)-end|listen-lists)\.spec\.mjs$/, use: { browserName: "webkit" } }] : [])],
   fullyParallel: true,
   // Two browsers at a time, not one per core: each browser that opens makes macOS check the permissions of the app
   // that started the run, and many at once (above all next to a build) can stall the Mac's window server.

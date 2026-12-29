@@ -79,8 +79,9 @@ function bindChat(root) {
   addEventListener("blur", releaseChat);
   // You scrolling the chat (the wheel or trackpad, or a press on its scroll bar, which lands on the chat itself):
   // a reply being read out stops scrolling it along (chat/listen.js listenScrolled).
-  document.addEventListener("wheel", (e) => { const c = e.target.closest?.("[data-chat], .rdv-scroll"); if (c) listenScrolled(c); }, { passive: true, capture: true });
-  document.addEventListener("pointerdown", (e) => { if (e.target.matches?.("[data-chat], .rdv-scroll")) listenScrolled(e.target); }, true);
+  // Up or down only: a wide table scrolled sideways leaves it following.
+  document.addEventListener("wheel", (e) => { if (listening && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) listenScrolled(e.target); }, { passive: true, capture: true });
+  document.addEventListener("pointerdown", (e) => { if (listening) listenScrolled(e.target, true); }, true);
   // Into a session's box: start reading its "/" commands now (that takes a few seconds the first
   // time in a folder), so they're usually in by the time you type "/".
   root.addEventListener("focusin", (e) => { const sid = sidOfKey(e.target.dataset?.text || ""); if (sid) cmdList(sid); });

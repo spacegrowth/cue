@@ -394,5 +394,11 @@ function listHtml(lines, LIST, inline) {
   }
   const ordered = /^\s*\d/.test(lines[0]);
   const tag = ordered ? `ol start="${parseInt(lines[0], 10) || 1}"` : "ul";
-  return `<${tag}>${items.map((it) => `<li>${inline(it.text)}${it.sub.length ? listHtml(it.sub, LIST, inline) : ""}</li>`).join("")}</${ordered ? "ol" : "ul"}>`;
+  // An item with a list under it: its own words in a span. WebKit (Cue's window) left them bare beside a block in no
+  // box of their own, and painted no read-aloud mark there (chat/listen.js, #2075): only its bold or code was lit.
+  const li = (it) => {
+    const ownHtml = inline(it.text);
+    return it.sub.length ? `<li><span class="li-own">${ownHtml}</span>${listHtml(it.sub, LIST, inline)}</li>` : `<li>${ownHtml}</li>`;
+  };
+  return `<${tag}>${items.map(li).join("")}</${ordered ? "ol" : "ul"}>`;
 }

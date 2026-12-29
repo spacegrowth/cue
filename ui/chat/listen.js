@@ -3,7 +3,8 @@
 // Listen under any reply (and in the reader) reads it out a sentence at a time in the Mac's voice, at 1× to 1.6× in
 // small steps (remembered). The sentence it's on goes lime with the word it's saying underlined, what it read goes gray
 // (CSS highlights over the reply as shown, so the chat's own HTML is untouched), and it scrolls along. A click on a
-// sentence starts there. Code blocks are said as "Code block." once, a table a row at a time. In the chat one line
+// sentence starts there. Code blocks are said as "Code block." once (lit whole), a table a row at a time (lit over its
+// cells, a wide one scrolled sideways to the word), unless "Skip code & tables" leaves them out. In the chat one line
 // above the box says it's listening (Pause, Stop); in the reader the foot is its player, and it goes on to the next
 // reply when "Then the next reply" is on. Opening another session keeps it reading (from the reply as last shown);
 // that session's line says whose reply it is, a click goes back, and there the marks are where it got to.
@@ -43,9 +44,28 @@ function listenSay1(text, plain, a, b) {
 /** The "Skip code & tables" checkbox: one setting, shown in the reader, in Read and above the chat's box. */
 const listenPlainBox = () => `<label class="ls-then rdv-plain"><input type="checkbox" data-listen-plain="1" ${listenPlain ? "checked" : ""}/>Skip code &amp; tables</label>`;
 function listenPlainFlip() {
+  const l = listening, roots = l && listenSource(l), was = roots ? listenSents(roots)[l.i] : null;
   listenPlain = !listenPlain;
   try { localStorage.setItem("cue.listenPlain", listenPlain ? "1" : "0"); } catch {}
+  // Flipped mid-reading (#2075): on the sentence it reads, still there, or the next one it still reads (a table row
+  // or code block now passed over), not the sentence at the same count in the new list.
+  const again = was && listenPlace(l, listenSents(roots), was);
   renderMain();
+  if (again && l.playing) listenSay();
+  else if (again) { kokoroHush(); listenMarkNow(l, true); listenTell(); }
+}
+/** Where a sentence starts: its Range's start, else its element's. */
+const listenStart = (x) => { if (x.range) return x.range; const r = document.createRange(); r.setStart(x.el, 0); return r; };
+/** The reading moved to sentence `was` in `sents` (the same reply's, cut again): its own place there, else the first
+ *  after it. True when that's another sentence than the one being said (it starts over there). */
+function listenPlace(l, sents, was) {
+  const at = listenStart(was), cmp = (x) => listenStart(x).compareBoundaryPoints(Range.START_TO_START, at);
+  const same = sents.findIndex((x) => cmp(x) === 0 && !!x.range === !!was.range);
+  l.n = sents.length;
+  l.i = same >= 0 ? same : (k => (k < 0 ? sents.length : k))(sents.findIndex((x) => cmp(x) > 0));
+  if (same >= 0) return false;
+  l.w = null;
+  return true;
 }
 const LISTEN_BLOCKS = "p, li, h1, h2, h3, h4, h5, h6, pre, tr, blockquote";
 /** The reply `key` as shown, the parts of it that are read: in the reader when it's open on it (a fold's short lines
@@ -76,9 +96,9 @@ function listenSource(l) {
   el.innerHTML = l.html;
   return [el];
 }
-/** A reply's sentences as shown, in reading order, over its parts (`root`: one element or a list): each its text
- *  (what's said), and a Range over it when it's marked (not a table row or a code block: those keep their element, for
- *  following them). */
+/** A reply's sentences as shown, in reading order, over its parts (`root`: one element or a list): each what's said
+ *  (`say`) and a Range over it on screen, which is what's marked (#2075: a table row and a code block too, which had
+ *  none, so they were read with nothing lit). With "Skip code & tables" on, those are left out, neither read nor lit. */
 function listenSents(root) {
   const out = [];
   const els = [].concat(root).flatMap((r) => {
@@ -86,29 +106,56 @@ function listenSents(root) {
     return e.length ? e : [r];
   });
   for (const el of els) {
-    if (el.matches("pre")) { if (!listenPlain && !el.parentElement.closest("pre")) out.push({ say: "Code block.", el }); continue; }
-    if (el.matches("tr") && listenPlain) continue;
-    if (el.matches("tr")) { const say = [...el.cells].map((c) => c.textContent.trim()).filter(Boolean).join(", "); if (/\w/.test(say)) out.push({ say, el }); continue; }
-    // This block's own text (not a nested list's or a code block's), as one string over its text nodes.
-    // A line break in it (<br>: short lines one under another) ends a sentence as a new line does, so "…now." and
-    // "Tests pass." on the next line aren't one run-on sentence (#1791).
-    const mine = (n) => n.parentElement.closest(LISTEN_BLOCKS) === el;
-    const nodes = [], walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, { acceptNode: (n) => (n.nodeType === 1 ? (n.tagName === "BR" && mine(n) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) : mine(n) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
-    let text = "";
-    for (let n; (n = walk.nextNode());) { if (n.nodeType === 1) text += "\n"; else { nodes.push({ n, at: text.length }); text += n.data; } }
-    const keep = listenPlain ? listenPlainOf(el, text, nodes) : null;
-    const pos = (i) => { let k = nodes.length - 1; while (k > 0 && nodes[k].at > i) k--; return [nodes[k].n, Math.min(i - nodes[k].at, nodes[k].n.data.length)]; };
-    // A heading is said whole ("1. What and why", not "1." and then the rest).
-    const whole = /^H[1-6]$/.test(el.tagName) ? [Object.assign([text.trimEnd()], { index: 0 })] : null;
-    for (const m of whole || text.matchAll(/(?:[^.!?\n]|[.!?]+(?=[^\s.!?"')\]]))+(?:[.!?]+["')\]]*(?=\s|$)|\n|$)/g)) {
-      const a = m.index + (m[0].length - m[0].trimStart().length), b = m.index + m[0].trimEnd().length;
-      if (b <= a || !/\w/.test(m[0])) continue;
-      const range = document.createRange();
-      range.setStart(...pos(a)); range.setEnd(...pos(b));
-      const say = listenSay1(text, keep, a, b);
-      if (!/\w/.test(say)) continue;
-      out.push({ say, range, pos, a });
-    }
+    if (el.matches("pre")) { if (!listenPlain && !el.parentElement.closest("pre")) out.push(listenCode(el)); continue; }
+    if (el.matches("tr")) { const x = !listenPlain && listenRow(el); if (x) out.push(x); continue; }
+    out.push(...listenBlock(el));
+  }
+  return out;
+}
+/** Where character `i` of a block's text (its text `nodes`, each with where it starts) is on screen. */
+const listenPosOf = (nodes) => (i) => { let k = nodes.length - 1; while (k > 0 && nodes[k].at > i) k--; return [nodes[k].n, Math.max(0, Math.min(i - nodes[k].at, nodes[k].n.data.length))]; };
+/** A code block: said "Code block.", lit whole (it has no words to follow). */
+function listenCode(el) {
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  return { say: "Code block.", range, el };
+}
+/** A table row: its cells said one after another ("Alpha, Reads the reply."), lit over its cells, the word in a cell
+ *  as in a sentence. */
+function listenRow(el) {
+  const nodes = [];
+  let text = "";
+  for (const c of el.cells) {
+    if (!/\S/.test(c.textContent)) continue;
+    if (text) text += ", ";
+    const walk = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+    for (let n; (n = walk.nextNode());) { nodes.push({ n, at: text.length }); text += n.data; }
+  }
+  if (!/\w/.test(text)) return null;
+  const a = text.length - text.trimStart().length, b = text.trimEnd().length, pos = listenPosOf(nodes), range = document.createRange();
+  range.setStart(...pos(a)); range.setEnd(...pos(b));
+  return { say: listenSay1(text, null, a, b).replace(/\s+/g, " "), range, pos, a, b, text, el };
+}
+/** A paragraph, list item, heading or quote: its own text (not a nested list's or a code block's), as one string over
+ *  its text nodes, cut into sentences. A line break in it (<br>: short lines one under another) ends a sentence as a
+ *  new line does, so "…now." and "Tests pass." on the next line aren't one run-on sentence (#1791). */
+function listenBlock(el) {
+  const out = [], mine = (n) => n.parentElement.closest(LISTEN_BLOCKS) === el;
+  const nodes = [], walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, { acceptNode: (n) => (n.nodeType === 1 ? (n.tagName === "BR" && mine(n) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) : mine(n) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+  let text = "";
+  for (let n; (n = walk.nextNode());) { if (n.nodeType === 1) text += "\n"; else { nodes.push({ n, at: text.length }); text += n.data; } }
+  if (!nodes.length) return out;
+  const keep = listenPlain ? listenPlainOf(el, text, nodes) : null, pos = listenPosOf(nodes);
+  // A heading is said whole ("1. What and why", not "1." and then the rest).
+  const whole = /^H[1-6]$/.test(el.tagName) ? [Object.assign([text.trimEnd()], { index: 0 })] : null;
+  for (const m of whole || text.matchAll(/(?:[^.!?\n]|[.!?]+(?=[^\s.!?"')\]]))+(?:[.!?]+["')\]]*(?=\s|$)|\n|$)/g)) {
+    const a = m.index + (m[0].length - m[0].trimStart().length), b = m.index + m[0].trimEnd().length;
+    if (b <= a || !/\w/.test(m[0])) continue;
+    const range = document.createRange();
+    range.setStart(...pos(a)); range.setEnd(...pos(b));
+    const say = listenSay1(text, keep, a, b);
+    if (!/\w/.test(say)) continue;
+    out.push({ say, range, pos, a, b, text, keep });
   }
   return out;
 }
@@ -132,10 +179,27 @@ function listenMark(sents, i, w) {
 }
 /** A Range over the word at `w` ([char, length]) in sentence `x`, when it's marked. */
 function listenWord(x, w) {
-  if (!x?.range || !w) return null;
+  const at = x?.range && x.pos && w ? listenWordAt(x, w) : null;
+  if (!at) return null;
   const r = document.createRange();
-  r.setStart(...x.pos(x.a + w[0])); r.setEnd(...x.pos(x.a + w[0] + w[1]));
+  r.setStart(...x.pos(at[0])); r.setEnd(...x.pos(at[1]));
   return r;
+}
+/** Where the word at `w` ([char, length] in what's said) is in its block's text: at the same place when what's said is
+ *  the text as shown; else (code or a path left out, a path said by its last part, spaces closed up) the same
+ *  occurrence of that word there, so it isn't drawn a few letters off, over the code (#2075). */
+function listenWordAt(x, [i, n]) {
+  const m = /\w(?:[\s\S]*\w)?/.exec(x.say.slice(i, i + n));
+  if (!m) return null;
+  i += m.index;
+  const tok = m[0];
+  if (x.text.slice(x.a, x.b).replace(/\s/g, " ") === x.say) return [x.a + i, x.a + i + tok.length];
+  let k = 0;
+  for (let j = x.say.indexOf(tok); j >= 0 && j < i; j = x.say.indexOf(tok, j + 1)) k++;
+  const hits = [];
+  for (let j = x.text.indexOf(tok, x.a); j >= 0 && j + tok.length <= x.b; j = x.text.indexOf(tok, j + 1)) hits.push(j);
+  const kept = x.keep ? hits.filter((j) => x.keep.keep[j]) : hits, j = (kept.length > k ? kept : hits)[k];
+  return j == null ? null : [j, j + tok.length];
 }
 /** No marks: each emptied in place, as they move while it reads, never just taken out of the list. Cue's window
  *  (WebKit) didn't always paint a highlight taken out, so a reply's last sentence stayed lit once reading ended (#1791). */
@@ -147,10 +211,11 @@ function listenUnmark() { if (CSS.highlights) ["cue-said", "cue-say", "cue-word"
  *  the reading comes down to the mark from above, or you skip, or click a sentence. */
 function listenFollow(l) {
   // The page it scrolls: the chat, or Read's (read.js) for a file read there.
-  const v = l && listenView(l), x = v?.sents[l.i], chat = v?.root.closest("[data-chat], .rdv-scroll");
+  const v = l && listenView(l), x = v?.sents[l.i], chat = v && listenScroller(v.root);
   if (!x || !chat) return;
-  const r = (listenWord(x, l.w) || x.range)?.getClientRects()[0] || x.el?.getBoundingClientRect();
+  const word = listenWord(x, l.w), r = (word || x.range)?.getClientRects()[0] || x.el?.getBoundingClientRect();
   if (!r) return;
+  listenSideways(word || x.range, r);
   const box = chat.getBoundingClientRect(), mark = box.top + box.height / 3;
   const over = r.top < box.top + 24 || r.bottom > box.bottom - 40, below = r.top > mark + 4;
   // Scrolled away: on again once the reading, above the mark (you went on ahead), comes down to it. Below the
@@ -164,23 +229,45 @@ function listenFollow(l) {
   // A glide of Cue's own (core/helpers.js glideTo), not the browser's smooth scroll: this runs in every redraw, and in
   // WebKit a smooth scroll started then ran from the chat's top.
   const by = r.top - mark;
-  if (Math.abs(by) < box.height) return glideTo(() => listenRoot(l.key)?.closest("[data-chat], .rdv-scroll"), chat.scrollTop + by);
+  // As far down as it goes: its end, at once. A glide there ended where the end had been, after the Desk had kept its
+  // chat at its new end (the reading line came in under it), and left the chat short of it, the sentence cut off.
+  if (by > 0 && chat.scrollTop + by >= chat.scrollHeight - chat.clientHeight - 1) { glide = null; chat.scrollTop = chat.scrollHeight; return; }
+  if (Math.abs(by) < box.height) return glideTo(() => listenScroller(listenRoot(l.key)), chat.scrollTop + by);
   glide = null;
   chat.scrollTop += by;
 }
-/** You scrolled the chat being read yourself (app/bind.js: the wheel or trackpad, or its scroll bar): it stops
- *  following, so it doesn't pull you back while you look elsewhere. */
-function listenScrolled(chat) {
-  const root = listening && listenRoot(listening.key);
-  if (root && root.closest("[data-chat], .rdv-scroll") === chat) { listening.follow = false; listening.ahead = false; }
+/** What scrolls the reply being read: a session's chat, the Desk's (#2075: it was left out, so the Desk lead's chat
+ *  never scrolled to what it read), the reader there, Read's page; else (the add-on's views) the nearest box that
+ *  scrolls up and down. */
+function listenScroller(el) {
+  const c = el?.closest("[data-chat], .dk-chat, .dk-rd, .rdv-scroll");
+  if (c) return c;
+  for (let e = el?.parentElement; e; e = e.parentElement) if (e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY)) return e;
+  return null;
+}
+/** A wide table (or code block) scrolled sideways to the word read in it (`r` its box), when it's out of view. */
+function listenSideways(range, r) {
+  const n = range?.startContainer, box = (n?.nodeType === 1 ? n : n?.parentElement)?.closest(".md-table, pre");
+  if (!box || box.scrollWidth <= box.clientWidth) return;
+  const b = box.getBoundingClientRect();
+  if (r.left < b.left || r.right > b.right) box.scrollLeft += r.left - b.left - Math.max(0, (b.width - r.width) / 3);
+}
+/** You scrolled the chat being read yourself (app/bind.js: the wheel or trackpad, or its scroll bar; `at` where):
+ *  it stops following, so it doesn't pull you back while you look elsewhere. */
+function listenScrolled(at, bar = false) {
+  const chat = listening && listenScroller(listenRoot(listening.key));
+  if (chat && (bar ? at === chat : chat.contains(at))) { listening.follow = false; listening.ahead = false; }
 }
 /** The reply being read as shown, with its sentences, worked out again only when asked (`fresh`: after a redraw)
  *  or when the reply on screen is another element: the word marks move many times a second. */
 function listenView(l, fresh = false) {
   const roots = listenRoots(l.key);
   if (!roots.length) return (l.view = null);
+  // The same elements, its text patched in place under them (chat/patch.js morph, a reply still coming in): the
+  // sentence's Range then lies on text no longer shown, so nothing is lit; cut again then too (#2075).
   const same = l.view?.roots?.length === roots.length && roots.every((r, k) => l.view.roots[k] === r);
-  if (fresh || !same) l.view = { root: roots[0], roots, sents: listenSents(roots) };
+  const gone = (x) => x?.range && (!x.range.startContainer.isConnected || !x.range.endContainer.isConnected || x.range.collapsed);
+  if (fresh || !same || gone(l.view.sents[l.i])) l.view = { root: roots[0], roots, sents: listenSents(roots) };
   return l.view;
 }
 /** The marks where it is: the sentence `l.i` and the word in it (`l.w`, [at, length] in its words), if shown. */
@@ -443,14 +530,27 @@ function listenFrom(ev) {
   const l = listening, root = l && ev.target.closest(".msg");
   const roots = root ? listenRoots(l.key) : [];
   if (!roots.includes(root) || !document.getSelection()?.isCollapsed) return false;
-  const at = document.caretRangeFromPoint?.(ev.clientX, ev.clientY);
-  const i = at ? listenSents(roots).findIndex((x) => x.range?.isPointInRange(at.startContainer, at.startOffset)) : -1;
+  const i = listenAt(listenSents(roots), ev);
   if (i < 0) return false;
   l.i = i;
   l.follow = true;
   if (!l.playing) { l.playing = true; renderMain(); }
   listenSay();
   return true;
+}
+/** The sentence a click is on: the one under it, else (beside the words: a cell's or a list item's blank part, where
+ *  Cue's window, WebKit, puts the caret in the cell, not its text) its block's sentence on that line or above it. */
+function listenAt(sents, ev) {
+  const at = document.caretRangeFromPoint?.(ev.clientX, ev.clientY);
+  const i = at ? sents.findIndex((x) => x.range?.isPointInRange(at.startContainer, at.startOffset)) : -1;
+  const block = i < 0 && ev.target.closest?.(LISTEN_BLOCKS);
+  if (!block) return i;
+  let best = -1;
+  sents.forEach((x, k) => {
+    const own = (x.el || x.range.startContainer.parentElement?.closest(LISTEN_BLOCKS)) === block;
+    if (own && (best < 0 || (x.range.getClientRects()[0]?.top ?? 0) <= ev.clientY)) best = k;
+  });
+  return best;
 }
 // The marks follow a redraw of the chat (and come back with its session).
 function listenKeep(sid) {
