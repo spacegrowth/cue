@@ -106,9 +106,14 @@ const same = (name, html) => assert.strictEqual(html, OLD_DESK[name], name);
 const unq = (h) => h.replace(/&quot;/g, '"');
 const sameC = (name, html, quick) => {
   const was = OLD_DESK[name], m = (re, h) => (h.match(re) || [])[1];
-  assert.ok(html.startsWith('<div class="foot">') && html.includes('<div class="composer">'), `${name}: the composer`);
+  assert.ok(html.startsWith('<div class="foot">') && /<div class="composer( to-pre)?">/.test(html), `${name}: the composer`);
   const pre = m(/data-desk-pre="">([^<]*)</, was);
   if (pre) assert.ok(unq(html).includes(unq(pre).split(" · ")[0]), `${name}: says who it goes to`);
+  // Who gets it is the grey band on the box's top edge (#2066), never a tag in the row you type in.
+  if (html.includes("data-desk-pre")) {
+    assert.ok(/<div class="composer to-pre"><div class="field-to" data-desk-pre="">.*?<\/div><div class="field [^"]*to-pre"/.test(html), `${name}: the band over the box`);
+    assert.doesNotMatch(html.slice(html.indexOf('class="field-row')), /field-to/, `${name}: no tag beside the text`);
+  }
   assert.strictEqual(m(/data-text="([^"]*)"/, html), m(/data-text="([^"]*)"/, was), `${name}: the same draft`);
   assert.strictEqual(m(/<textarea[^>]*>([^<]*)</, html), m(/<textarea[^>]*>([^<]*)</, was), `${name}: its words`);
   assert.strictEqual(m(/data-sug-sid="([^"]*)"/, html), m(/data-sug-sid="([^"]*)"/, was), `${name}: its suggestion`);
@@ -166,6 +171,15 @@ sameC("itemCrew", ctx.deskBox(deskD), false);
 ctx.deskOpen = { kind: "holder", sid: "H" }; ctx.suggestionFor = (sid) => (sid === "H" ? "Yes" : "");
 sameC("holder", ctx.deskBox(deskD));
 ctx.suggestionFor = () => "";
+// A session's chat names the session in the same band (#2066).
+assert.ok(/<div class="field-to" data-desk-pre=""><span class="field-to1">To [^<]+<\/span><\/div>/.test(ctx.deskBox(deskD)), "holder: the band names the session");
+// Text past one line (chat/patch.js boxWiden): the row is marked wide while there's text, never when empty.
+key = ctx.deskBoxKey({ sid: "H" });
+ctx.boxWide.add(key); D(key, "a long one");
+assert.ok(ctx.deskBox(deskD).includes('class="field-row wide"'), "long text: the buttons in a row of their own");
+D(key, "");
+assert.ok(!ctx.deskBox(deskD).includes("field-row wide"), "an empty box: the buttons beside the text");
+ctx.boxWide.clear();
 // An item to check with mocks to pick from.
 ctx.items[9] = { id: 9, title: "Make the new mocks", state: "to_check", holder: { kind: "session", sid: "H", name: "cue-9" } };
 ctx.deskOpen = { kind: "item", id: 9 }; ctx.deskPickOptions = () => [1];

@@ -28,7 +28,8 @@
 /* Its row: the words, the mic, a picture, Send; pictures added sit above it (draftChips). */
 .dk-box-row { display: flex; align-items: flex-end; gap: 6px; }
 /* Item context sits above the input, with controls on their own line. */
-.dk-pre { align-self: flex-start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 600 var(--type-small)/1.4 var(--sans); cursor: text; user-select: none; }
+/* Away's small box: the same grey band (board.css .field-to, #2066) as its top edge, inside its border. */
+.dk-box > .field-to.dk-pre { margin: -8px -8px 0 -12px; padding-left: 12px; border-radius: calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px) 0 0; box-shadow: inset 0 -1px 0 var(--line); }
 .dk-box:has(> .dk-pre) .dk-box-row { flex-wrap: wrap; justify-content: flex-end; }
 .dk-box:has(> .dk-pre) .dk-box-row > :is(.ta-wrap, textarea) { flex: 1 0 100%; min-width: 0; }
 .dk-box .chips { margin: 0; }

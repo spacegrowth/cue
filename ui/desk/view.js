@@ -8,11 +8,11 @@ function deskBoxKey(to) {
   deskBoxes.set(key, to);
   return key;
 }
-/** An item page's box: a tag at the left of the input, two lines as a crew member's (#803): who gets it, small, over
- *  the item, bold ("To cue-131" / "#131"; "Lead" for the lead's own), and the item's short title in the empty box. */
+/** An item page's box: who gets it and the item ("To cue-131" · "#131"; "Lead" for the lead's own), in the grey band
+ *  that is the box's top edge (#2066, box/markup.js preLineHtml), and the item's short title in the empty box. */
 const deskToLine = (who, i) => ({ pre: [`To ${who || "the lead"}`, i ? `#${i.id}` : "Lead"], ph: i ? `${deskShort(i.title)}…` : "" });
-// The old one-line tag (away.js): the two lines side by side.
-const deskPreHtml = (pre) => (pre ? `<span class="dk-pre" data-desk-pre="">${esc([].concat(pre).join(" · "))}</span>` : "");
+// Away's small box (away.js): the same band along its top edge.
+const deskPreHtml = (pre) => preLineHtml(pre, "field-to dk-pre");
 /** Whether what you type into item `i`'s chat is kept on it for whoever takes it (#1260): nobody holds it, and it isn't
  *  closed or waiting on your answer to the lead (the hub's act.rs keeps_yours). */
 function deskKeepsYours(i) { return !!i && !i.holder && !i.kept && !["done", "dropped", "needs_you"].includes(i.state); }
@@ -66,7 +66,13 @@ function deskBox(d, o = deskOpen, answerFirst = false) {
   else if (o?.kind === "holder" || o?.kind === "crew" || o?.kind === "chat") {
     const sid = o.kind === "crew" ? o.lead : o.sid;
     if (!sessionOf(sid)) return `<div class="dk-ended">Its session has ended.</div>`;
-    if (o.kind !== "crew") { to = { sid }; ph = `Talk to ${deskHolderName(sid, d.items.find((i) => i.holder?.kind !== "crew" && i.holder?.sid === sid)?.holder.name)}…`; }
+    if (o.kind !== "crew") {
+      to = { sid };
+      const held = d.items.find((i) => i.holder?.kind !== "crew" && i.holder?.sid === sid), name = deskHolderName(sid, held?.holder.name);
+      ph = `Talk to ${name}…`;
+      // The same band as an item's (#2066): the session, and the item it holds when it holds one.
+      pre = held ? [`To ${name}`, `#${held.id}`] : `To ${name}`;
+    }
     else {
       const t = deskMate(o.lead, o.agent);
       to = { sid, mate: t?.name || "" };
@@ -95,7 +101,7 @@ function deskBox(d, o = deskOpen, answerFirst = false) {
   return deskChatBox(key, to, pre, suggestionFor(sugSid), sugSid, hint);
 }
 /** A Desk box to anyone but the lead: every chat's box (chat/compose.js chatSendBox: the "/" menu, Send at, Queue while the
- *  session it writes to works), with who it goes to ("To cue-744", "Lead") in a tag at the left of where you type. Its
+ *  session it writes to works), with who it goes to ("To cue-744 · #744", "Lead") in the grey band on its top edge (#2066). Its
  *  Send is the Desk's, by `to`: a note on the item, through a crew member's lead, or to the session. Its quick phrases
  *  are its chat kind's (QUICK_BY_CHAT): none to a crew member. Its empty text is every chat's (box/send.js
  *  boxPlaceholder): "Reply…". */

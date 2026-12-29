@@ -5,6 +5,17 @@
 /** The band that is the Desk lead's own box's top edge (#1789, #1898): the Dispatcher's icon, "To the Desk lead", its
  *  name; at its right end, in the main window, the hands-free headset for the box `key` (#1890, chat/handsfree.js). */
 const leadLineHtml = (name, iconHtml = typeof deskKindIcon === "function" ? deskKindIcon("desk") : "", key = "") => `<div class="field-lead">${iconHtml}To the Desk lead${name ? `<span>· ${esc(name)}</span>` : ""}${key && typeof handsFreeBtnHtml === "function" ? handsFreeBtnHtml(key) : ""}</div>`;
+/** Who a box goes to, as the grey band that is its top edge (#2066, shaped as the lead's band above): who gets it, cut
+ *  with … when long, then the item ("#131", "Lead"), which always shows. `pre`: [who, item] or one string; "" for none.
+ *  `cls`: its classes ("field-to dk-pre" in Away's small box, desk/view.js deskPreHtml). */
+const preLineHtml = (pre, cls = "field-to") => {
+  if (!pre) return "";
+  const [who, what] = [].concat(pre);
+  return `<div class="${esc(cls)}" data-desk-pre=""><span class="field-to1">${esc(who)}</span>${what ? `<span class="field-to2">${esc(what)}</span>` : ""}</div>`;
+};
+/** Draft keys of banded boxes whose text has grown past one line (chat/patch.js grow): their buttons sit in a row of
+ *  their own under the text, so the text runs the box's full width. Kept by key so a redraw keeps the layout. */
+const boxWide = new Set();
 /** A message box's HTML. `o`:
  *  - key: its draft key (data-text, data-mic, data-attach, data-drop). text: its words (the draft's when left out).
  *  - look: "desk" (.dk-box, the default) or "composer" (a session's chat box: .composer > .field).
@@ -38,8 +49,9 @@ function boxHtml(o) {
     const mic = o.mic === false ? "" : `<button class="icon-btn mic ${on ? "on" : ""}" data-mic="${k}" aria-label="Dictate">${MIC_ICON}</button>`;
     const attach = o.drop && o.attach !== false ? `<button class="icon-btn" data-attach="${k}" aria-label="${ATTACH_LABEL}">${ATTACH_ICON}</button>` : "";
     const leadHtml = o.lead == null ? "" : leadLineHtml(o.lead, undefined, key);
-    return `<div class="composer${o.held ? " held" : ""}${leadHtml ? " to-lead" : ""}"${o.held ? " inert" : ""}>${leadHtml}<div class="field ${o.drop ? "drop" : ""} ${o.bang ? "bang" : ""}${leadHtml ? " to-lead" : ""}" data-drop="${o.drop ? k : ""}"${leadHtml ? ' role="group" aria-label="Message the Desk lead"' : ""}>${o.cmd || ""}${o.top || ""}${o.drop ? chips : ""}<div class="field-row">
-    ${o.pre ? `<span class="field-to" data-desk-pre="">${Array.isArray(o.pre) ? `<span class="field-to1">${esc(o.pre[0])}</span><span class="field-to2">${esc(o.pre[1])}</span>` : esc(o.pre)}</span>` : ""}<div class="ta-wrap">${ta}${sugLineHtml(sug)}${typeof hfvLiveHtml === "function" ? hfvLiveHtml(key) : ""}</div>
+    const preHtml = leadHtml ? "" : preLineHtml(o.pre);
+    return `<div class="composer${o.held ? " held" : ""}${leadHtml ? " to-lead" : preHtml ? " to-pre" : ""}"${o.held ? " inert" : ""}>${leadHtml}${preHtml}<div class="field ${o.drop ? "drop" : ""} ${o.bang ? "bang" : ""}${leadHtml ? " to-lead" : preHtml ? " to-pre" : ""}" data-drop="${o.drop ? k : ""}"${leadHtml ? ' role="group" aria-label="Message the Desk lead"' : ""}>${o.cmd || ""}${o.top || ""}${o.drop ? chips : ""}<div class="field-row${preHtml && text && boxWide.has(key) ? " wide" : ""}">
+    <div class="ta-wrap">${ta}${sugLineHtml(sug)}${typeof hfvLiveHtml === "function" ? hfvLiveHtml(key) : ""}</div>
     ${mic}
     ${attach}
     ${o.clock || ""}

@@ -432,8 +432,8 @@ function deskFindHere(q) {
 /** The Desk's clicks, by attribute: each with its element (desk/clicks.js; the lead's are in desk/lead.js). Added in a few
  *  groups, in this order (the first rule an element has is the one taken). An item's page, its panels and boxes: */
 deskClicks({
-  // A click on who the box goes to (its "To …" tag) puts the cursor in the box (#132), in either box look.
-  deskPre: (el) => el.closest(".dk-box, .field")?.querySelector("textarea")?.focus(),
+  // A click on who the box goes to (its "To …" band, #2066) puts the cursor in the box (#132), in either box look.
+  deskPre: (el) => el.closest(".dk-box, .composer")?.querySelector("textarea")?.focus(),
   deskPanel: (el) => deskPanelToggle(el.dataset.deskPanel),
   // Clicking the open item's row again keeps it open (#1636): no toggle back to the lead's chat.
   deskItem: (el) => { if (deskOpen?.kind !== "item" || deskOpen.id !== el.dataset.deskItem) deskShow({ kind: "item", id: el.dataset.deskItem }); },

@@ -230,11 +230,28 @@ function grow(el) {
   el.style.height = "auto";
   // Words heard and not yet judged yours are laid over the box, after its own (chat/handsfree_voice.js): room for them.
   const live = el.parentElement?.querySelector(":scope > .live-words");
+  boxWiden(el);
   el.style.height = `${Math.min(Math.max(el.scrollHeight, live?.offsetHeight || 0), BOX_MAX)}px`;
   // The moment collapsed resets where it was scrolled (WebKit doesn't always put it back): with the cursor
   // at the end, the end stays in view; else where you were.
   el.scrollTop = atEnd ? el.scrollHeight : top;
   if (pinned) boxStickToEnd(chat, false);
+}
+/** A box with a "To …" band (#2066, box/markup.js boxWide): once its text needs a second line, its buttons move to a row
+ *  under it and the text takes the full width; back once the box is empty (not on the way down, so a line that fits
+ *  only without the buttons can't flip the row on each key). `el` is measured at its natural height. */
+function boxWiden(el) {
+  const row = el.closest(".field.to-pre > .field-row"), key = el.dataset.text;
+  if (!row || !key) return;
+  let wide = boxWide.has(key) && !!el.value;
+  if (!wide && el.value) {
+    const cs = getComputedStyle(el), line = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.45, rows = el.rows;
+    el.rows = 1;
+    wide = el.value.includes("\n") || el.scrollHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) > line * 1.5;
+    el.rows = rows;
+  }
+  if (wide) boxWide.add(key); else boxWide.delete(key);
+  row.classList.toggle("wide", wide);
 }
 /** The files other than pictures a box takes (#2014), by extension, with the type each goes as (a .md or .yaml often
  *  comes with none). Rust holds the same list (uploads.rs FILES) and refuses any other. */

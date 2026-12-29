@@ -651,7 +651,7 @@ function draftChips(key) {
  *  - kind: its quick phrases' chat kind (QUICK_BY_CHAT; false: none). Left out: `send`'s ("desk": "session").
  *  - placeholder, label (Send's word; left out: Queue while that session works, else Send), attrs (Send's attributes;
  *    left out on the Desk: data-desk-send), images (pictures, the mic's row and the session's tools; true by default),
- *    pre (who it goes to, at the left of the text), held ("Answer first", inert), alt (beside Send once something's
+ *    pre (who it goes to, a grey band on the box's top edge, #2066), held ("Answer first", inert), alt (beside Send once something's
  *    typed), extra (always beside it), sug and sugSid (the suggested reply and its session, when not the session's). */
 function chatSendBox(o) {
   const key = o.key, d = draft(key), sid = sidOfKey(key), images = o.images !== false, held = !!o.held;

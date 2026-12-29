@@ -90,20 +90,28 @@ test("an item opens in the middle, its row lit in place in the Items list; ‹ I
   await expect(pre.locator(".field-to1")).toHaveText("To web-lead");
   await expect(pre.locator(".field-to2")).toHaveText("#d4");
   await expect(ph).toHaveAttribute("placeholder", "Reply…");
-  // A tag filled in the box's own tint (--panel-2), at the left of where you type, in the same row.
+  // A band filled in the box's own tint (--panel-2), not the lead's moss.
   const tint = await pre.evaluate((el) => { const t = document.createElement("i"); t.style.background = "var(--panel-2)"; el.parentElement.append(t); const c = getComputedStyle(t).backgroundColor; t.remove(); return c; });
   expect(tint).not.toBe("rgba(0, 0, 0, 0)");
   await expect(pre).toHaveCSS("background-color", tint);
   await ph.fill("still blinks");
   await expect(pre.locator(".field-to1")).toHaveText("To web-lead");
   await expect(pre.locator(".field-to2")).toHaveText("#d4");
+  // A one-line band that is the box's top edge since #2066: as wide as the box, right over it, the lead's band's height;
+  // what you type runs the box's width under it.
   const tag = await pre.boundingBox(), input = await ph.boundingBox();
-  const row = await page.locator(".dk-right .foot:not(.held) .composer .field-row").boundingBox();
-  expect(tag.x + tag.width).toBeLessThanOrEqual(input.x);
-  expect(tag.x).toBeLessThan(input.x);
-  expect(tag.y).toBeLessThan(input.y + input.height);
-  expect(tag.y + tag.height).toBeGreaterThan(input.y);
-  expect(tag.x).toBeGreaterThanOrEqual(row.x - 8);
+  const field = await page.locator(".dk-right .foot:not(.held) .composer .field").boundingBox();
+  expect(Math.abs(tag.x - field.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(tag.width - field.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(tag.y + tag.height - field.y)).toBeLessThanOrEqual(1);
+  expect(tag.height).toBeLessThanOrEqual(40);
+  expect(input.x - field.x).toBeLessThanOrEqual(12);
+  // Twelve lines: the band keeps its height, and the buttons sit in a row of their own under the text.
+  await ph.fill(Array.from({ length: 12 }, (_, i) => `line ${i + 1}`).join("\n"));
+  await expect(page.locator(".dk-right .foot:not(.held) .composer .field-row")).toHaveClass(/\bwide\b/);
+  expect((await pre.boundingBox()).height).toBe(tag.height);
+  const send = await page.locator(".dk-right .foot:not(.held) .composer .btn.send").boundingBox(), grown = await ph.boundingBox();
+  expect(send.y).toBeGreaterThanOrEqual(grown.y + grown.height - 1);
   await ph.fill("");
   await pre.click();
   await expect(ph).toBeFocused();
