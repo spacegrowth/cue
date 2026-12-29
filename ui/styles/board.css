@@ -189,6 +189,9 @@ a.btn:hover { text-decoration: none; }
    tag, never in the tag's column (#860). A hairline from edge to edge closes the strip; many wrap within it. */
 .field > .chips { margin: 0 -4px 3px -10px; padding: 6px 8px 6px 10px; border-bottom: 1px solid var(--line); }
 .field > .quick + .chips { margin-top: 3px; }
+/* The item's kind (bug, feature, task) at the band's left end, as the lead's band has the Desk's icon (box.css
+   .field-lead .dk-kic): 15px, 12px from the edge, 8px before the words, in the band's own quiet ink. */
+.field-to > .dk-kic { width: 15px; height: 15px; flex: none; margin: 0 2px; color: inherit; }
 .field-to1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .field-to2 { flex: none; font-weight: 650; color: var(--ink); }
 .field-to2::before { content: "·" / ""; margin-right: 6px; color: var(--muted); font-weight: 500; }

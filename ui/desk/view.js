@@ -10,7 +10,7 @@ function deskBoxKey(to) {
 }
 /** An item page's box: who gets it and the item ("To cue-131" · "#131"; "Lead" for the lead's own), in the grey band
  *  that is the box's top edge (#2066, box/markup.js preLineHtml), and the item's short title in the empty box. */
-const deskToLine = (who, i) => ({ pre: [`To ${who || "the lead"}`, i ? `#${i.id}` : "Lead"], ph: i ? `${deskShort(i.title)}…` : "" });
+const deskToLine = (who, i) => ({ pre: [`To ${who || "the lead"}`, i ? `#${i.id}` : "Lead", i?.kind], ph: i ? `${deskShort(i.title)}…` : "" });
 // Away's small box (away.js): the same band along its top edge.
 const deskPreHtml = (pre) => preLineHtml(pre, "field-to dk-pre");
 /** Whether what you type into item `i`'s chat is kept on it for whoever takes it (#1260): nobody holds it, and it isn't
@@ -28,7 +28,7 @@ function deskBoxItem(d, o, lead, ph) {
   // A dropped item's kept copy (#608): to the session that held it, as its own chat's box (the item is off the Desk).
   if (it?.kept && hs && sessionOf(hs)) {
     to = { sid: hs };
-    pre = [`To ${deskHolderName(hs, it.holder.kind === "crew" ? "" : it.holder.name)}`, `Held #${o.id}`];
+    pre = [`To ${deskHolderName(hs, it.holder.kind === "crew" ? "" : it.holder.name)}`, `Held #${o.id}`, it.kind];
     ph = "Write to it here…";
   }
   // No live holder: to the lead, in a box of its own (B2 shows the lead's box beside this page: never one draft for two).
@@ -38,11 +38,11 @@ function deskBoxItem(d, o, lead, ph) {
     // Its chat is its holder's (#744), and this goes to it: the suggested reply is that session's.
     sugItem = hs;
     // Two lines as a crew member's chip (#803): who gets it, over the item it's sent as.
-    pre = [`To ${it.holder.name}`, `#${it.id}`];
+    pre = [`To ${it.holder.name}`, `#${it.id}`, it.kind];
     ph = "Write to it here…";
   }
   // Nobody holds it yet (#1260): kept on it, waiting, for the session that takes it; the empty box says so.
-  else if (deskKeepsYours(it)) return { to, pre: ["To whoever takes it", `#${it.id}`], ph, sugItem, hint: DESK_NO_SESS_PH };
+  else if (deskKeepsYours(it)) return { to, pre: ["To whoever takes it", `#${it.id}`, it.kind], ph, sugItem, hint: DESK_NO_SESS_PH };
   else {
     ({ pre, ph } = deskToLine(deskToCheck(it) && it.holder ? it.holder.name : lead, it));
     // Ready to check, it goes back to its holder: that session's suggested reply.
@@ -71,7 +71,7 @@ function deskBox(d, o = deskOpen, answerFirst = false) {
       const held = d.items.find((i) => i.holder?.kind !== "crew" && i.holder?.sid === sid), name = deskHolderName(sid, held?.holder.name);
       ph = `Talk to ${name}…`;
       // The same band as an item's (#2066): the session, and the item it holds when it holds one.
-      pre = held ? [`To ${name}`, `#${held.id}`] : `To ${name}`;
+      pre = held ? [`To ${name}`, `#${held.id}`, held.kind] : `To ${name}`;
     }
     else {
       const t = deskMate(o.lead, o.agent);
@@ -79,7 +79,9 @@ function deskBox(d, o = deskOpen, answerFirst = false) {
       ph = `Tell ${deskHolderName(sid)} about ${t?.name || "it"}…`;
       // A crew member has no box of its own: what you type goes to its lead, said over the box.
       // Two lines: whose box it is, small; "Lead" under it, larger.
-      pre = [`To ${deskHolderName(sid)}`, "Lead"];
+      // The icon of the item it works on, when it has one (#2066).
+      const its = t && d.items.find((i) => i.holder?.kind === "crew" && i.holder.name === t.name && i.holder.lead_sid === sid);
+      pre = [`To ${deskHolderName(sid)}`, "Lead", its?.kind];
     }
   }
   const key = deskBoxKey(to);

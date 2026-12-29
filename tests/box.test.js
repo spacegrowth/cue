@@ -167,6 +167,12 @@ ctx.deskOpen = { kind: "item", id: 8 };
 // Its tag (#803): "To mate-1" over "#8", as a crew member's.
 assert.ok(/field-to1">To mate-1<\/span><span class="field-to2">#8</.test(ctx.deskBox(deskD)), "itemCrew: two-line tag");
 sameC("itemCrew", ctx.deskBox(deskD), false);
+// The item's kind icon at the band's left end, as the lead's band has the Desk's (#2066); none without a kind.
+assert.ok(!ctx.deskBox(deskD).includes("<kic"), "no kind: no icon");
+ctx.deskKindIcon = (k) => `<kic ${k}/>`;
+ctx.items[8] = { ...ctx.items[8], kind: "bug" };
+assert.ok(/data-desk-pre=""><kic bug\/><span class="field-to1">To mate-1</.test(ctx.deskBox(deskD)), "itemCrew: its kind's icon first in the band");
+ctx.items[8] = { ...ctx.items[8], kind: undefined };
 // A holder's chat open, its suggestion.
 ctx.deskOpen = { kind: "holder", sid: "H" }; ctx.suggestionFor = (sid) => (sid === "H" ? "Yes" : "");
 sameC("holder", ctx.deskBox(deskD));

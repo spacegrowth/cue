@@ -6,12 +6,14 @@
  *  name; at its right end, in the main window, the hands-free headset for the box `key` (#1890, chat/handsfree.js). */
 const leadLineHtml = (name, iconHtml = typeof deskKindIcon === "function" ? deskKindIcon("desk") : "", key = "") => `<div class="field-lead">${iconHtml}To the Desk lead${name ? `<span>· ${esc(name)}</span>` : ""}${key && typeof handsFreeBtnHtml === "function" ? handsFreeBtnHtml(key) : ""}</div>`;
 /** Who a box goes to, as the grey band that is its top edge (#2066, shaped as the lead's band above): who gets it, cut
- *  with … when long, then the item ("#131", "Lead"), which always shows. `pre`: [who, item] or one string; "" for none.
- *  `cls`: its classes ("field-to dk-pre" in Away's small box, desk/view.js deskPreHtml). */
+ *  with … when long, then the item ("#131", "Lead"), which always shows. `pre`: [who, item, kind] or one string; "" for none.
+ *  `kind`: the item's (bug, feature, task): its icon at the band's left end, as the lead's band has the Desk's; none, no
+ *  icon. `cls`: its classes ("field-to dk-pre" in Away's small box, desk/view.js deskPreHtml). */
 const preLineHtml = (pre, cls = "field-to") => {
   if (!pre) return "";
-  const [who, what] = [].concat(pre);
-  return `<div class="${esc(cls)}" data-desk-pre=""><span class="field-to1">${esc(who)}</span>${what ? `<span class="field-to2">${esc(what)}</span>` : ""}</div>`;
+  const [who, what, kind] = [].concat(pre);
+  const iconHtml = kind && typeof deskKindIcon === "function" ? deskKindIcon(kind) : "";
+  return `<div class="${esc(cls)}" data-desk-pre="">${iconHtml}<span class="field-to1">${esc(who)}</span>${what ? `<span class="field-to2">${esc(what)}</span>` : ""}</div>`;
 };
 /** Draft keys of banded boxes whose text has grown past one line (chat/patch.js grow): their buttons sit in a row of
  *  their own under the text, so the text runs the box's full width. Kept by key so a redraw keeps the layout. */
