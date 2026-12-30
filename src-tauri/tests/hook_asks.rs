@@ -83,6 +83,26 @@ fn when_cue_restarts_mid_wait_the_question_is_asked_again_and_answered() {
     assert_eq!(printed(&out)["hookSpecificOutput"]["decision"]["behavior"], "allow");
 }
 
+/// #2079: a step Ask me before checks, the same: asked again, and never let through meanwhile.
+#[test]
+fn when_cue_restarts_mid_check_the_step_is_asked_again_and_stopped_by_your_no() {
+    let mut cue = FakeCue::running();
+    let push = json!({"session_id": "s1", "cwd": "/work/app", "tool_name": "Bash", "tool_input": {"command": "git push origin main"}});
+    let mut hook = cue.hook(&["guard"], push.to_string().as_bytes(), &[]);
+    let conn = cue.accept();
+    let first = first_line(&conn);
+    assert_eq!(first["type"], "guard");
+    drop(conn);
+    cue.stop();
+    cue.start();
+    let mut again = cue.accept();
+    assert_eq!(first_line(&again), first, "the same step, whole");
+    assert!(hook.try_wait().unwrap().is_none(), "it waits: nothing let through");
+    say(&mut again, json!({"type": "decision", "behavior": "deny", "message": "not today"}));
+    let out = hook.wait_with_output().unwrap();
+    assert_eq!(printed(&out)["hookSpecificOutput"]["permissionDecision"], "deny");
+}
+
 #[test]
 fn a_cue_gone_longer_than_the_reconnect_window_is_given_up_on_quietly() {
     let mut cue = FakeCue::running();

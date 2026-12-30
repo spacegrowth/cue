@@ -16,9 +16,11 @@
 //! output and the agent carries on with its normal terminal prompt.
 
 mod agent_proc;
+mod in_cue;
 pub(crate) mod patch;
 pub(crate) mod scratch;
 pub(crate) mod slow;
+pub(crate) use in_cue::guard_answer;
 
 use serde_json::{json, Map, Value};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
@@ -490,13 +492,6 @@ fn lead_hands_off(tool: &str, input: &Value, cwd: &str, sid: &str) -> bool {
 /// The PreToolUse output that runs a call in the session's own scratch folder without a prompt.
 fn scratch_allow() -> Value {
     json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "permissionDecision": "allow", "permissionDecisionReason": "Only writes in this session's own scratch folder." } })
-}
-
-/// A checked call's message (`{"type": "guard", …}`) sent to Cue and its answer waited for: the PreToolUse output the
-/// agent gets, or None to say nothing (leave the call to its own flow). Here, and for a machine's session
-/// (machines/hooks/events.rs), whose hook on the machine prints it.
-pub(crate) fn guard_answer(msg: &Value, harness: &str) -> Option<Value> {
-    guard_reply(wait_for_answer(msg), harness)
 }
 
 /// How a wait on Cue ended, as the PreToolUse output: your yes or no; nothing when there was nothing to ask, or Cue

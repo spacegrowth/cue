@@ -12,6 +12,7 @@
 //! The scripts put on the machine live in `scripts`, setting them up in `setup`, the SSH stream that
 //! watches a machine in `watch`, and handing each event to Cue in `events`.
 
+mod answers;
 mod events;
 mod scripts;
 mod setup;
@@ -27,6 +28,7 @@ mod tests_restart;
 #[cfg(test)]
 mod tests_unwatched;
 
+pub(crate) use answers::late as answer_late;
 pub(crate) use events::log_raw;
 pub(crate) use scripts::hostname;
 pub use setup::setup;
@@ -34,3 +36,5 @@ pub use watch::{disk_full, on_disk, on_heard, on_reached, unwatch, watch, watch_
 /// The tests' World runs a machine's stream itself.
 #[cfg(test)]
 pub(crate) use watch::stream;
+#[cfg(test)]
+pub(crate) use scripts::SCRIPT;

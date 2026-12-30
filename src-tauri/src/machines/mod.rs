@@ -242,6 +242,34 @@ pub fn run_with_input(host: &str, script: &str, input: &str) -> Result<String, S
     }
 }
 
+/// Cue's answer to a question a machine's hook waits on (`script` writes it, `input` is it), by the shortest way: no
+/// environment, which takes trips of its own to read. A machine too busy to greet a new connection in 8 s (the shared
+/// one full) gets 30 (#2079), and a trip that hangs is ended after 45: the caller tries again (hooks/answers.rs).
+pub(crate) fn run_answer(host: &str, script: &str, input: &str) -> Result<String, String> {
+    use std::io::Write;
+    use std::process::Stdio;
+    if !valid_host(host) {
+        return Err("that isn't an SSH host".into());
+    }
+    let command = format!("exec /bin/sh -c {}", shq(script));
+    let mut child = ssh()
+        .args(shared())
+        .args(["-o", "BatchMode=yes", "-o", "ConnectTimeout=30", "-T", host, &command])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    // An ssh that ended already takes nothing: what it said is the reason, so it's waited for all the same.
+    let wrote = child.stdin.take().ok_or("no input")?.write_all(input.as_bytes());
+    let out = wait_capped_for(child, std::time::Duration::from_secs(45))?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+    }
+    wrote.map_err(|e| e.to_string())?;
+    Ok(String::from_utf8_lossy(&out.stdout).to_string())
+}
+
 /// `run_with_input` for a file's bytes, written in pieces: `sent` hears how many have gone so far.
 pub fn run_with_bytes(host: &str, script: &str, bytes: &[u8], sent: &dyn Fn(u64)) -> Result<String, String> {
     use std::io::Write;
@@ -308,14 +336,19 @@ const AFTER_EXIT: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// Wait for `child`'s output, ending it (by its pid) once CALL_CAP has passed. Its input, if piped, is closed first.
 /// Done once it has ended and its output is read, or AFTER_EXIT after it ended, whichever comes first.
-fn wait_capped(mut child: std::process::Child) -> Result<std::process::Output, String> {
+fn wait_capped(child: std::process::Child) -> Result<std::process::Output, String> {
+    wait_capped_for(child, CALL_CAP)
+}
+
+/// `wait_capped`, ended after `cap`.
+fn wait_capped_for(mut child: std::process::Child, cap: std::time::Duration) -> Result<std::process::Output, String> {
     use std::sync::atomic::{AtomicBool, Ordering};
     drop(child.stdin.take());
     let pid = child.id() as i32;
     let done = std::sync::Arc::new(AtomicBool::new(false));
     let watch = done.clone();
     std::thread::spawn(move || {
-        std::thread::sleep(CALL_CAP);
+        std::thread::sleep(cap);
         if !watch.load(Ordering::SeqCst) {
             unsafe { libc::kill(pid, libc::SIGTERM) };
         }

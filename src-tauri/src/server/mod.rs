@@ -457,6 +457,7 @@ async fn handle(hub: Arc<Hub>, stream: UnixStream) -> std::io::Result<()> {
     }
     // A control message is told why its hub call never ran; anything else just ends.
     let tells = matches!(msg, ClientMsg::Focus { .. } | ClientMsg::Reply { .. } | ClientMsg::SendTo { .. } | ClientMsg::Interrupt { .. });
+    let question = QuestionLog::of(&msg);
     let outcome = match on_hub(&hub, move |h| inbound::apply(h, msg, peer)).await {
         Ok(o) => o,
         Err(e) if tells => return send(&mut w, inbound::told(Err(e))).await,
@@ -464,8 +465,11 @@ async fn handle(hub: Arc<Hub>, stream: UnixStream) -> std::io::Result<()> {
     };
     match outcome {
         Outcome::Quiet => Ok(()),
-        Outcome::Say(v) => send(&mut w, v).await,
-        Outcome::Asked { id, answer } => await_answer(hub, id, answer, &mut w, &mut lines).await,
+        Outcome::Say(v) => {
+            question.said(if v["type"] == "pass" { "nothing to ask: it goes on" } else { "refused" });
+            send(&mut w, v).await
+        }
+        Outcome::Asked { id, answer } => await_answer(hub, id, answer, &mut w, &mut lines, question).await,
         Outcome::Settle(p) => {
             tokio::spawn(settle_prompt(hub, p));
             Ok(())
@@ -474,9 +478,43 @@ async fn handle(hub: Arc<Hub>, stream: UnixStream) -> std::io::Result<()> {
     }
 }
 
+/// asks.log's lines about one question (a permission, a step Ask me before checks), from here or another machine: when
+/// it came and each thing that became of it, so one that seems lost can be traced (#2079). Never the command: it can
+/// hold a secret. The answer's way back to a machine is in machines.log (machines/hooks/answers.rs).
+struct QuestionLog {
+    /// "" for a message that's no question: nothing is written.
+    who: String,
+    came_ms: u64,
+}
+
+impl QuestionLog {
+    fn of(msg: &ClientMsg) -> QuestionLog {
+        let who = match msg {
+            ClientMsg::Ask { origin, kind, tool_name, .. } => question_line(origin, kind, tool_name),
+            ClientMsg::Guard { origin, tool_name, .. } => question_line(origin, "guard", tool_name),
+            _ => String::new(),
+        };
+        QuestionLog { who, came_ms: crate::model::now_ms() }
+    }
+
+    fn said(&self, what: &str) {
+        if self.who.is_empty() {
+            return;
+        }
+        let now = crate::model::now_ms();
+        crate::send_timing::write_in("asks.log", &format!("{} {} {what}, {} ms after it came", crate::send_timing::stamp(now), self.who, now.saturating_sub(self.came_ms)));
+    }
+}
+
+fn question_line(origin: &crate::model::Origin, kind: &str, tool: &str) -> String {
+    let at = if origin.machine.is_empty() { "here" } else { &origin.machine };
+    format!("{at} {} {kind} {tool}:", origin.session_id.get(..8).unwrap_or(&origin.session_id))
+}
+
 /// An Ask, queued as `id`: its answer to the client, or the request finished when the client gives up or
 /// got its answer somewhere else.
-async fn await_answer(hub: Arc<Hub>, id: String, rx: tokio::sync::oneshot::Receiver<Reply>, w: &mut Writer, lines: &mut Lines) -> std::io::Result<()> {
+async fn await_answer(hub: Arc<Hub>, id: String, rx: tokio::sync::oneshot::Receiver<Reply>, w: &mut Writer, lines: &mut Lines, question: QuestionLog) -> std::io::Result<()> {
+    question.said(&format!("waits as {id}"));
     // The agent can give up before it even hears back: then the request is gone, not pending forever.
     if send(w, json!({"type": "queued", "id": id})).await.is_err() {
         return on_hub(&hub, move |h| inbound::gone(h, &id)).await;
@@ -486,13 +524,18 @@ async fn await_answer(hub: Arc<Hub>, id: String, rx: tokio::sync::oneshot::Recei
             Ok(Reply::Decision(d)) => {
                 let mut v = serde_json::to_value(&d).unwrap_or_default();
                 v["type"] = json!("decision");
+                question.said(&format!("{id} answered: {}", v["behavior"].as_str().unwrap_or("?")));
                 send(w, v).await?;
             }
-            Ok(Reply::Cancel(reason)) => send(w, json!({"type": "cancel", "reason": reason})).await?,
+            Ok(Reply::Cancel(reason)) => {
+                question.said(&format!("{id} closed: {reason}"));
+                send(w, json!({"type": "cancel", "reason": reason})).await?
+            }
             Err(_) => {}
         },
         line = lines.next_line() => {
             // The client spoke again (it got answered in its own terminal) or hung up.
+            question.said(&format!("{id}: its hook left (answered in its terminal, or gone)"));
             let said = line.ok().flatten().and_then(|l| serde_json::from_str::<ClientMsg>(&l).ok());
             on_hub(&hub, move |h| inbound::ask_ended(h, &id, said)).await?;
         }

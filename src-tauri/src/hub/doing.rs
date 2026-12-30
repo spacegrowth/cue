@@ -106,7 +106,8 @@ impl Hub {
     }
 
     /// What stands between Cue and working session `s` now: the connection to its machine, or the copy of its log
-    /// (not while its live stream says what it does). "": nothing.
+    /// (not while its live stream says what it does), or Cue's own answer to its step not getting there (#2079). "":
+    /// nothing.
     fn unheard_through(&self, s: &crate::sessions::Session) -> &'static str {
         let machine = s.origin.machine.as_str();
         if machine.is_empty() {
@@ -119,6 +120,8 @@ impl Hub {
             "connection"
         } else if !s.doing_live && crate::machines::log_mirror::copy_stopped(&s.origin.transcript_path) {
             "log"
+        } else if crate::machines::hooks::answer_late(&s.origin.session_id) {
+            "answer"
         } else {
             ""
         }

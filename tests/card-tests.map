@@ -126,6 +126,10 @@ src-tauri/src/server/mod.rs          rust server::
 src-tauri/voice/**                   run swift test --package-path src-tauri/voice
 src-tauri/tests/hook_asks.rs         run cd src-tauri && cargo test -q --test hook_asks
 src-tauri/tests/hook_events.rs       run cd src-tauri && cargo test -q --test hook_events
+src-tauri/src/hook/mod.rs            run cd src-tauri && cargo test -q --test hook_asks
+src-tauri/src/hook/mod.rs            run cd src-tauri && cargo test -q --test hook_events
+src-tauri/src/hook/mod.rs            rust hook::
+src-tauri/src/hook/in_cue.rs         rust hook:: machines::hooks machine_answers machine_stream
 src-tauri/src/hook/scratch.rs        run cd src-tauri && cargo test -q --test hook_events
 src-tauri/src/hook/scratch.rs        rust hook::scratch::
 src-tauri/src/hook/scratch_tests.rs  rust hook::scratch::
@@ -365,7 +369,7 @@ src-tauri/src/ipc/terminal.rs                rust terminal::dictation:: typing
 # the chat's window calls and the socket's messages: thin, each into the hub (sending, stopping, answering, going to a tab)
 src-tauri/src/ipc/chat.rs                    rust terminal::go_to:: typing typing_edges typing_failures sessions send_rules send_cancel parity_chat
 src-tauri/src/server/inbound.rs              rust server:: terminal::go_to:: typing typing_edges typing_failures sessions hosted parity_chat parity_asks
-src-tauri/src/machines/**                      rust machines machine_stream
+src-tauri/src/machines/**                      rust machines machine_stream machine_answers
 # How long a machine was awake (#1984): every stuck timer reads it
 src-tauri/src/slept.rs                         rust @stall desk_feed team transcripts crew_lines machine_stream logs::steps:: sessions::quiet::
 src-tauri/src/notify/**                        rust notifications

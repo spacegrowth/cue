@@ -16,10 +16,10 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | What | Count |
 |---|---|
 | `#[tauri::command]` | 237 (3 sync) |
-| Lock declarations (static or field) | 172 |
-| Lock acquisitions | 430 |
+| Lock declarations (static or field) | 173 |
+| Lock acquisitions | 434 |
 | Lock-graph edges | 85 |
-| Spawn sites | 117 |
+| Spawn sites | 118 |
 | External calls: fs / db / process / notify / login / socket | 817 / 602 / 93 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
@@ -407,6 +407,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `logs/turns.rs::CATCHING_UP` | `std::sync::Mutex<Option<(u64,u64)>>` | "turns CATCHING_UP" (2 sites) |
 | `logs/usage_file.rs::LAST` | `Mutex<Option<(std::path::PathBuf,Option<SystemTime>,Value)>>` | "LAST" (3 sites) |
 | `loop_awake.rs::AWAKE` | `std::sync::Mutex<Awake>` | "Mac stay-awake" (1 sites) |
+| `machines/hooks/answers.rs::A` | `OnceLock<Mutex<HashMap<String,Asked>>>` | — |
 | `machines/hooks/scripts.rs::RUN` | `std::sync::OnceLock<String>` | — |
 | `machines/hooks/watch.rs::W` | `OnceLock<Mutex<HashMap<String,Arc<std::sync::atomic::AtomicBool>>>>` | — |
 | `machines/hooks/watch.rs::ON_REACHED` | `OnceLock<Box<dynFn(&str)+Send+Sync>>` | — |
@@ -448,7 +449,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `voice/talk.rs::LAUNCH` | `Mutex<Option<Launch>>` | "talk launch" (2 sites) |
 | `voice/talk/colors.rs::OWN` | `std::sync::Mutex<(f64,f64)>` | "talk own hue" (2 sites) |
 
-Lock names not matched to a declaration: "FOUND" (4 sites), "agent checks passed" (2 sites), "asked saves" (1 sites), "caches" (5 sites), "codex models kept" (3 sites), "command list reader" (2 sites), "copies" (8 sites), "desk skills plugin" (2 sites), "desk: found after-landing steps" (2 sites), "desk: lands undos" (7 sites), "desk: new Desk hellos" (2 sites), "disk ok" (1 sites), "ended sessions read for their edits" (2 sites), "full disks" (2 sites), "full run items" (2 sites), "hosts: a session's queue" (2 sites), "hosts: older hosts" (8 sites), "hosts: sessions" (8 sites), "leads sweeping for Away" (4 sites), "logs read for their edits" (4 sites), "machine hosts placed" (2 sites), "machine tails" (6 sites), "machine tails: expect" (3 sites), "music: Listen's holds" (1 sites), "open_terms" (8 sites), "pi models kept" (2 sites), "remote poll schedule" (2 sites), "shell line: done" (2 sites), "shell line: timed out" (2 sites), "typing gate" (17 sites), "warm check folders" (2 sites), "watchers" (2 sites).
+Lock names not matched to a declaration: "FOUND" (4 sites), "agent checks passed" (2 sites), "asked saves" (1 sites), "caches" (5 sites), "codex models kept" (3 sites), "command list reader" (2 sites), "copies" (8 sites), "desk skills plugin" (2 sites), "desk: found after-landing steps" (2 sites), "desk: lands undos" (7 sites), "desk: new Desk hellos" (2 sites), "disk ok" (1 sites), "ended sessions read for their edits" (2 sites), "full disks" (2 sites), "full run items" (2 sites), "hosts: a session's queue" (2 sites), "hosts: older hosts" (8 sites), "hosts: sessions" (8 sites), "leads sweeping for Away" (4 sites), "logs read for their edits" (4 sites), "machine hosts placed" (2 sites), "machine questions" (4 sites), "machine tails" (6 sites), "machine tails: expect" (3 sites), "music: Listen's holds" (1 sites), "open_terms" (8 sites), "pi models kept" (2 sites), "remote poll schedule" (2 sites), "shell line: done" (2 sites), "shell line: timed out" (2 sites), "typing gate" (17 sites), "warm check folders" (2 sites), "watchers" (2 sites).
 
 ## Lock graph
 
@@ -608,12 +609,12 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `logs/steps/background.rs::Feed::helper_finished` | thread::spawn | 1 |
 | `logs/turns.rs::start` | Builder::spawn | 1 |
 | `loop_check.rs::run_for` | thread::spawn | 1 |
-| `machines/hooks/events.rs::handle` | thread::spawn | 1 |
+| `machines/hooks/answers.rs::Question::take` | thread::spawn | 2 |
 | `machines/hooks/watch.rs::stream` | thread::spawn | 2 |
 | `machines/hooks/watch.rs::watch` | thread::spawn | 1 |
 | `machines/log_mirror.rs::copy_helper` | thread::spawn | 1 |
 | `machines/mod.rs::Drain::of` | thread::spawn | 1 |
-| `machines/mod.rs::wait_capped` | thread::spawn | 1 |
+| `machines/mod.rs::wait_capped_for` | thread::spawn | 1 |
 | `mini/mod.rs::apply` | Builder::spawn | 1 |
 | `notify/mod.rs::compact` | thread::spawn | 1 |
 | `notify/mod.rs::later` | Builder::spawn | 1 |
@@ -1272,9 +1273,9 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `loop_check.rs::runnable` | Path::is_dir | 1 |
 | `loop_check.rs::runnable` | Path::is_file | 1 |
 | `machines/hooks/events.rs::handle` | read_to_string | 1 |
-| `machines/hooks/events.rs::log` | OpenOptions::new | 1 |
-| `machines/hooks/events.rs::log` | metadata | 1 |
-| `machines/hooks/events.rs::log` | rename | 1 |
+| `machines/hooks/events.rs::log_line` | OpenOptions::new | 1 |
+| `machines/hooks/events.rs::log_line` | metadata | 1 |
+| `machines/hooks/events.rs::log_line` | rename | 1 |
 | `machines/hooks/events.rs::log_raw` | OpenOptions::new | 1 |
 | `machines/log_mirror.rs::clean` | Path::is_dir | 1 |
 | `machines/log_mirror.rs::clean` | metadata | 2 |

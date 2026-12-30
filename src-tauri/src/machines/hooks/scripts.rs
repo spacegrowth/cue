@@ -53,12 +53,16 @@ if [ -n "${CUE_HOSTED:-}" ]; then
 fi
 branch=
 nonce=
+took=
 case "$1" in permission|guard)
   # A question waits for an answer in out/, where anything of yours can write. So each one gets a code of its
   # own, kept here and handed to Cue with the question: only an answer carrying it is taken. None to be had:
   # it's left to the agent's own flow, as when Cue isn't watching.
   nonce=$(od -An -N16 -tx1 /dev/urandom 2>/dev/null | tr -dc '0-9a-f')
-  [ ${#nonce} -eq 32 ] || exit 0 ;;
+  [ ${#nonce} -eq 32 ] || exit 0
+  # There for as long as this hook waits: Cue's watcher writes in it which Mac took the question, by which watcher.
+  took="$d/out/$id.json.took"
+  { true >"$took"; } 2>/dev/null ;;
 esac
 if [ "$1" = guard ]; then
   # Ask me before: a tool call about to run. Every one goes to Cue, which reads it whole and judges it, as it
@@ -73,13 +77,13 @@ put() {
     printf '{"event":"%s","harness":"%s","pane":"%s","tmux":"%s","hosted":"%s","hosted_session":"%s","chain":"%s","branch":"%s","nonce":"%s","input":' "$1" "$2" "${TMUX_PANE:-}" "${TMUX:+1}" "${CUE_HOSTED:+1}" "${CUE_HOSTED_SESSION:-}" "$chain" "$branch" "$nonce"
     printf '%s' "$input"
     printf '}\n'
-  } >"$d/in/$id.tmp" ) 2>/dev/null && mv "$d/in/$id.tmp" "$d/in/$id.json"
+  } >"$d/in/$id.tmp" ) 2>/dev/null && mv "$d/in/$id.tmp" "${3:-$d/in/$id.json}"
 }
 # Not written (the disk is full): Cue never gets it, so nothing waits on Cue. The agent goes on its own flow, as when
 # Cue isn't watching, and a Claude session is told why (#1716): before, a checked step read the question as taken by
 # Cue and, the watcher's stamp stale on that full disk too, refused every command with "Cue went away".
 if ! put "$1" "$2"; then
-  rm -f "$d/in/$id.tmp" 2>/dev/null
+  rm -f "$d/in/$id.tmp" ${took:+"$took"} 2>/dev/null
   [ "$1" = guard ] && [ "$2" = claude ] && printf '%s' "$full"
   exit 0
 fi
@@ -93,14 +97,18 @@ case "$1" in permission|guard) ;; *) exit 0 ;; esac
 # Cue waits on a question it took in its own memory, so a Cue that restarts has lost it, and the new one never saw
 # it: the wait would go on for as long as Cue watches. So the hook notes which run of Cue took it (each writes
 # run-<Mac>), and when another run takes over, it puts the question back, the same, for the new one to ask again.
+# Better, by the watcher that took it ($took): a line that dropped just as the question was handed over lost it too,
+# with the same Cue running (#2079). Another watcher of that Mac there now: the question is put back, for that Mac
+# alone (another Mac may have no Desk for this session, and would let the step through). Cue knows one it has already.
 lost="{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Cue went away while this waited on the user (Ask me before), so it didn't run. Ask the user again.\"}}"
 quiet=20
 by=
+back=
 while :; do
   # Cue's answer: its first line is this question's code, the rest what the agent gets. One without the code
   # isn't Cue's: thrown away, and the wait goes on.
   if [ -e "$d/out/$id.json" ]; then
-    if [ "$(sed -n 1p "$d/out/$id.json" 2>/dev/null)" = "$nonce" ]; then sed 1d "$d/out/$id.json"; rm -f "$d/out/$id.json"; exit 0; fi
+    if [ "$(sed -n 1p "$d/out/$id.json" 2>/dev/null)" = "$nonce" ]; then sed 1d "$d/out/$id.json"; rm -f "$d/out/$id.json" "$took" ${back:+"$d/in/$id.json-$back"}; exit 0; fi
     rm -f "$d/out/$id.json"
   fi
   # The stamp read as the watcher rewrites it comes back empty (once in a thousand reads: enough to hit
@@ -111,8 +119,20 @@ while :; do
   # Taken by Cue? Looked at after the stamp, never before: Cue takes it first and goes quiet after, so a
   # quiet stamp read here always sees it taken (looked at first, both could change in between, and a
   # taken question was dropped as never taken).
-  if [ -e "$d/in/$id.json" ]; then
+  who=
+  { read -r who pid <"$took"; } 2>/dev/null
+  if [ -e "$d/in/$id.json" ] || { [ -n "$back" ] && [ -e "$d/in/$id.json-$back" ]; }; then
     :
+  elif [ -n "$who" ]; then
+    quiet=600
+    by=
+    now=
+    { read -r now <"$d/watcher-$who"; } 2>/dev/null
+    if [ -n "$now" ] && [ "$now" != "$pid" ]; then
+      back=$who
+      { true >"$took"; } 2>/dev/null
+      put "$1" "$2" "$d/in/$id.json-$who" || echo "$who $pid" >"$took"
+    fi
   elif run=$(cat "$d"/run-* 2>/dev/null) && [ -n "$run" ]; then
     # Taken. Noted by which run of Cue; taken by one that has since restarted: put back, for the new one.
     quiet=600
@@ -125,6 +145,7 @@ while :; do
     # A permission question Cue never took, from a machine it watched before (#2051): it asks in its terminal now, and
     # that's left for Cue to read once it watches again, so the session shows as asking you, not at work.
     if [ "$1" = permission ] && [ $quiet = 20 ] && [ "$seen" != 0 ] && [ -e "$d/in/$id.json" ]; then put asked "$2"; else rm -f "$d/in/$id.json"; fi
+    rm -f "$took" ${back:+"$d/in/$id.json-$back"}
     exit 0
   fi
   sleep 0.2 2>/dev/null || sleep 1
@@ -181,6 +202,8 @@ pub(super) fn wrap_status_line(cfg: &Value) -> Option<(Value, String)> {
 /// whose watcher died is put back. On a machine without /proc or pgrep the sweep does nothing.
 /// It also says which run of Cue it watches for (~/.cue/run-<this Mac>): a question the hook still waits on, taken
 /// by a run of Cue that has since restarted, is put back by the hook for this one to ask again (#1653).
+/// A question's mark (out/<id>.json.took, there while its hook waits) gets this Mac's name and this watcher's pid
+/// before it's handed over; one put back for this Mac alone is `<id>.json-<this Mac>` (#2079).
 /// Its tenth-of-a-second round starts no program but `sleep`, and an event only `mv`, `tr` and `rm` (no `cat`, no
 /// `basename`), and the once-a-second chores come after the events: when the machine starts programs slowly (a
 /// busy one; a Mac running every test at once), an event still comes through in a few tenths of a second (#1688).
@@ -191,17 +214,19 @@ d="$HOME/.cue"; mkdir -p "$d/in" "$d/out"
 v2=cue-watch-v2; w="$d/watcher-@MAC@"
 { echo $$ >"$w"; } 2>/dev/null || { echo "@@full"; exit 0; }
 { echo @RUN@ >"$d/run-@MAC@.$$" && mv -f "$d/run-@MAC@.$$" "$d/run-@MAC@"; } 2>/dev/null || rm -f "$d/run-@MAC@.$$"
-for g in "$d"/in/*.json.*; do
+for g in "$d"/in/*.json.* "$d"/in/*.json-@MAC@.*; do
   [ -e "$g" ] || continue
   kill -0 "${g##*.}" 2>/dev/null || mv "$g" "${g%.*}" 2>/dev/null
 done
 n=0; p=0
 while :; do
   o=; { read -r o <"$w"; } 2>/dev/null; [ "$o" = $$ ] || exit 0
-  for f in "$d"/in/*.json; do
+  for f in "$d"/in/*.json "$d"/in/*.json-@MAC@; do
     [ -e "$f" ] || continue
     g="$f.$$"; mv "$f" "$g" 2>/dev/null || continue
-    b=${f##*/}; printf '@@%s ' "${b%.json}"; tr -d '\n' <"$g"; echo; rm -f "$g"
+    b=${f##*/}; b=${b%-@MAC@}; b=${b%.json}
+    [ ! -e "$d/out/$b.json.took" ] || { echo "@MAC@ $$" >"$d/out/$b.json.took"; } 2>/dev/null
+    printf '@@%s ' "$b"; tr -d '\n' <"$g"; echo; rm -f "$g"
   done
   # The beat comes after the events waiting there: the first one means all of them were handed over.
   if [ "$n" -eq 0 ]; then

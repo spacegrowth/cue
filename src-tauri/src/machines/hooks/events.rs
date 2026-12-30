@@ -100,20 +100,25 @@ fn pi_event(machine: &str, p: &Value) -> Option<Value> {
 /// the machine wrote it (from its id), when Cue got it, and for which session. What to look at when a
 /// machine's session seems slow to report.
 fn log(machine: &str, id: &str, ev: &Value) {
-    let path = crate::server::cue_dir().join("machines.log");
-    if std::fs::metadata(&path).is_ok_and(|m| m.len() > 256 * 1024) {
-        let _ = std::fs::rename(&path, path.with_extension("log.old"));
-    }
     let written: u64 = id.split('-').next().and_then(|t| t.parse().ok()).unwrap_or(0);
     let now = crate::model::now_ms();
     let line = format!(
-        "{now} {machine} {} {} written {written}s, {}s ago\n",
+        "{} {} written {written}s, {}s ago, id {id}",
         ev["event"].as_str().unwrap_or("?"),
         ev["input"]["session_id"].as_str().unwrap_or("?"),
         (now / 1000).saturating_sub(written)
     );
+    log_line(machine, &line);
+}
+
+/// A line of machines.log about `machine`: an event it sent, or what became of Cue's answer to one (answers.rs).
+pub(super) fn log_line(machine: &str, line: &str) {
+    let path = crate::server::cue_dir().join("machines.log");
+    if std::fs::metadata(&path).is_ok_and(|m| m.len() > 256 * 1024) {
+        let _ = std::fs::rename(&path, path.with_extension("log.old"));
+    }
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-        let _ = f.write_all(line.as_bytes());
+        let _ = f.write_all(format!("{} {machine} {line}\n", crate::model::now_ms()).as_bytes());
     }
 }
 
@@ -160,7 +165,7 @@ fn hosted_there(ev: &Value, marker: impl Fn(&str) -> Option<String>) -> bool {
 }
 
 /// Hand an event to Cue. A permission question waits for your answer (on its own thread) and sends it
-/// back to the machine; answered elsewhere, an empty answer lets the agent's own prompt stand. A tool call
+/// back to the machine until it has it (answers.rs); answered elsewhere, an empty answer lets the agent's own prompt stand. A tool call
 /// Ask me before checks waits the same way, for the answer the Mac's hook would give (hook::guard_answer):
 /// empty lets it run, else it's the agent's PreToolUse output.
 pub(super) fn handle(m: &Machine, id: &str, ev: Value) {
@@ -191,23 +196,14 @@ pub(super) fn handle(m: &Machine, id: &str, ev: Value) {
         eprintln!("cue: {}: an ask without its code ({}), not answered", m.name, ev["event"].as_str().unwrap_or("?"));
         return;
     };
-    let (m, id, p) = (m.clone(), id.to_string(), ev["input"].clone());
-    std::thread::spawn(move || {
-        let answer = if guard {
+    let p = ev["input"].clone();
+    let sid = p["session_id"].as_str().unwrap_or("?").to_string();
+    let q = super::answers::Question { m: m.clone(), id: id.to_string(), nonce, sid, msg: msg.clone() };
+    q.take(move || {
+        if guard {
             crate::hook::guard_answer(&msg, msg["harness"].as_str().unwrap_or("claude")).map(|o| o.to_string()).unwrap_or_default()
         } else {
             ask(&msg).map(|d| crate::hook::to_claude(&d, &p).to_string()).unwrap_or_default()
-        };
-        let wrote = machines::run_with_input(&m.host, &format!(r#"umask 077; cat >"$HOME/.cue/out/{id}.tmp" && mv "$HOME/.cue/out/{id}.tmp" "$HOME/.cue/out/{id}.json""#), &answer_file(&nonce, &answer));
-        // The hook takes an answer within a fifth of a second. Still there after a few: the hook had
-        // stopped waiting (Cue was out of reach too long), so the agent never got it and is asking in
-        // its terminal: Cue says so, instead of showing it at work on an answer it never had. A checked call
-        // the hook stopped waiting on was stopped there (it never runs unasked): nothing to say.
-        if !answer.is_empty() && wrote.is_ok() && !collected(&m.host, &id) {
-            let _ = machines::run(&m.host, &format!(r#"rm -f "$HOME/.cue/out/{id}.json""#));
-            if !guard {
-                not_delivered(msg);
-            }
         }
     });
 }
@@ -222,12 +218,13 @@ pub(super) fn answer_file(nonce: &str, answer: &str) -> String {
     format!("{nonce}\n{answer}")
 }
 
-/// Did the hook on the machine take answer `id` (the file is gone) within a few seconds?
-fn collected(host: &str, id: &str) -> bool {
+/// Did the hook on the machine take answer `id` (the file is gone) within a few seconds? One that still waits (its
+/// mark is there, scripts.rs) will: a busy machine can take longer over it, and the answer stays for it.
+pub(super) fn collected(host: &str, id: &str) -> bool {
     let end = Instant::now() + Duration::from_secs(4);
     loop {
         // An answer that can't be checked (the line dropped again) counts as taken: no false alarm.
-        match machines::run(host, &format!(r#"[ -e "$HOME/.cue/out/{id}.json" ] && echo here; true"#)) {
+        match machines::run(host, &format!(r#"[ -e "$HOME/.cue/out/{id}.json" ] && [ ! -e "$HOME/.cue/out/{id}.json.took" ] && echo here; true"#)) {
             Ok(o) if o.trim() == "here" => {}
             _ => return true,
         }
@@ -239,7 +236,7 @@ fn collected(host: &str, id: &str) -> bool {
 }
 
 /// Tell Cue the answer to the ask `msg` never reached its agent: it's asking in its terminal.
-fn not_delivered(mut msg: Value) {
+pub(super) fn not_delivered(mut msg: Value) {
     let Some(o) = msg.as_object_mut() else { return };
     for k in ["kind", "tool_name", "tool_input", "suggestions"] {
         o.remove(k);

@@ -35,6 +35,11 @@ test("a lost connection is said, with what it was last seen doing", async ({ pag
   await expect(l).toHaveText(/^Lost the connection to box 4\ds ago\. It may still be working\. Last seen: Editing a\.rs\.$/);
 });
 
+test("a go-ahead that doesn't reach its machine is said, not Thinking", async ({ page, cue }) => {
+  const l = await line(page, cue, { since_ms: 200, doing: "Thinking…", doing_ms: 100, machine: "box", unheard: "answer", unheard_ms: 40 });
+  await expect(l).toHaveText(/^Cue's go-ahead hasn't reached box for 4\ds\. Cue keeps trying\.$/);
+});
+
 test("so is a log whose copy stopped", async ({ page, cue }) => {
   const l = await line(page, cue, { since_ms: 200, doing: "Thinking…", doing_ms: 100, machine: "box", unheard: "log", unheard_ms: 40 });
   await expect(l).toHaveText(/^The copy of its log from box stopped 4\ds ago\. It may still be working\. Last seen: Thinking\.$/);

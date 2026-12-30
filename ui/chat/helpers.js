@@ -681,9 +681,13 @@ function doingForHtml(s, at) {
   return `<span class="dim"> · ${s.quiet_ms ? "nothing new for " : ""}<span data-ago="${esc(from)}">${ago(from)}</span></span>`;
 }
 /** At work as far as Cue knows, but it can't hear it: the connection to its machine is lost, or its log's copy stopped
- *  (#2038). What it was last seen doing is said as that. */
+ *  (#2038). What it was last seen doing is said as that. Or Cue's go-ahead for its step isn't getting there (#2079). */
 function unheardLine(s) {
   const atHtml = `<span data-ago="${s.unheard_ms}">${ago(s.unheard_ms)}</span> ago`, mach = esc(machName(s.machine));
+  if (s.unheard === "answer") {
+    const lateHtml = `Cue's go-ahead hasn't reached ${esc(machName(s.machine))} for <span data-ago="${s.unheard_ms}">${ago(s.unheard_ms)}</span>.`;
+    return `<div class="mg-status cv-status stuck"><span class="lim-dot"></span><span><b>${lateHtml}</b> Cue keeps trying.</span></div>`;
+  }
   const whatHtml = s.unheard === "log" ? `The copy of its log from ${mach} stopped ${atHtml}.` : `Lost the connection to ${mach} ${atHtml}.`;
   return `<div class="mg-status cv-status stuck"><span class="lim-dot"></span><span><b>${whatHtml}</b> It may still be working. Last seen: ${esc((doingWords(s) || "Thinking").replace(/…$/, ""))}.</span></div>`;
 }
