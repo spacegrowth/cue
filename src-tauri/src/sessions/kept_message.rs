@@ -10,6 +10,7 @@ impl Sessions {
         self.hold_unmarked(session_id, text, images);
         self.mark_held_own(session_id);
         self.held_part(session_id, text);
+        self.mark_held_by_you(session_id, text);
     }
 
     fn hold_unmarked(&mut self, session_id: &str, text: &str, images: Vec<String>) {
@@ -32,6 +33,7 @@ impl Sessions {
                 h.images = images.into_iter().chain(std::mem::take(&mut h.images)).collect();
                 self.held_part(session_id, text);
                 self.mark_held_own(session_id);
+                self.mark_held_by_you(session_id, text);
             }
             None => self.hold(session_id, text, images),
         }

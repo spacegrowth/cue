@@ -119,6 +119,11 @@ pub struct Exchange {
     /// draws it as Cue's, never as your bubble.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cue: bool,
+    /// Yours for certain (#2069): sent by you from Cue (typed, dictated, a card's button, the add-on) or typed into
+    /// its own terminal and reported by it, never a message Cue or a lead sent (sessions/by_you.rs). Only these are
+    /// your words to the session as its Desk lead is shown them. Not saved: after a restart, none are.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_you: bool,
     /// Cue's (`cue`) only: what kind of message it is ("brief", "nudge"… sessions/cue_said.rs Kind), set where it was
     /// sent (#837).
     #[serde(default, skip_serializing_if = "String::is_empty")]

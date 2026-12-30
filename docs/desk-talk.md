@@ -18,9 +18,34 @@ notice Cue kept for a busy session. Once a kept message goes, its copy in the ch
 (`sessions/cue_said.rs` `mark_cue`), here and on another machine alike: the prompt hook reports what the session got,
 and Cue matches it against what it sent.
 
-Now only words you typed or said count (`Sessions::words_of_yours`, `talk.rs` `words`): a message marked Cue's never;
-a kept message without its Cue's parts; and anything the Desk sent that session lately (`DeskRun::sent`) taken out, in
-case a mark is ever lost. That holds for both the block line and what the lead is told after a line.
+That repair still read "yours" as "not known to be Cue's", and two more of Cue's own lines got through: after a lead's
+STOP, Cue writes "⏹ the Desk lead stopped it" into the session's chat itself (`desk/hub/turn/said/stop_said.rs`, via
+`Hub::interrupt_noted`), never marked Cue's; and a reopening after a failed full run ("Desk item #… is open again: …",
+`desk/hub/landing/main_line.rs`), sent long before its copy came back, was no longer in Cue's memory of its words
+(`sessions/cue_said.rs` keeps 64, for 30 minutes), so the session's report of it read as typed by you.
+
+### Who sent it, said where it's sent
+
+A message counts as yours only when it's marked so (`Exchange::by_you`, `sessions/by_you.rs`):
+
+- **Sent by you from Cue** (typed, dictated, a card's button that sends words, the add-on): `Hub::send_saved` with
+  `Said::You` notes it (`Sessions::you_send`), and its copy in the chat, a kept message holding it, and the session's
+  report of it are marked yours.
+- **Typed into the session's own terminal**: the session reports a prompt (its hook here, its events from another
+  machine, a session's first prompt) that Cue didn't send (`Sessions::reported`).
+- **Anything Cue or a lead sends** goes through `Sessions::cue_says` as it's sent and is remembered by its start (the
+  last 512, no time limit, spacing and a paste's wrapper left out), so its report is marked Cue's however late or
+  changed it comes back. What Cue writes into the chat itself (a stop's "⏹" line, a session's older messages read back
+  on resume) is never reported, so never yours.
+
+Every place Cue writes into a session's chat goes one of those two ways: briefs and queued starts (`turn/route.rs`,
+`turn/queue.rs`, `lead/new_start.rs`), reopenings and send-backs (`landing/main_line.rs`, `turn/act.rs`,
+`landing/put_back.rs`), stops (`said/stop_said.rs`), the lead's notes and answers (`turn/act.rs`, `said.rs`), landing
+and full-run messages (`landing/*`, `stall/lead_land.rs`), hand-offs (`hub/hand_off_note.rs`), carry-ons after a limit
+or a restart (`hub/send_at.rs`, `stall/unstick.rs`), answers from another item (`turn/peer.rs`, `turn/peer_hub.rs`),
+crew reports and notices (`hub/team/*`, `feed.rs`). The lead's block and what it's told after a line read only
+messages marked yours (`talk.rs` `words`), with Cue's parts of a kept message and anything the Desk sent lately taken
+out. Nothing sent to a session ever says one of those lines was yours.
 
 ## The rule now
 
@@ -62,6 +87,6 @@ case a mark is ever lost. That holds for both the block line and what the lead i
 | Session | ASK ITEM / REPLY ITEM from a related item's session | as ever: facts between sessions |
 | You | your own words from its page or chat | straight to it, first |
 
-Nothing here is in the add-on: it needs no change.
+The add-on: your words it sends count when they go through `Hub::send` / `Hub::send_saved` as `Said::You`, as the window's do; one sent any other way would not count (no copy of it on ayla-mac to check).
 
 Tests: `src-tauri/src/testing/tests/desk_talk.rs`.

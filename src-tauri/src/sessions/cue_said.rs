@@ -227,6 +227,7 @@ impl Sessions {
     pub fn cue_says(&mut self, text: &str, kind: Kind) {
         let waiting = self.waiting_words();
         self.1.add(text, kind, now_ms(), &waiting);
+        self.3.cue_sent(text, kind);
     }
 
     /// Words `text` of Cue's about to go to a session serve your requests `reqs` (#1534): Cue's answer to a reply that

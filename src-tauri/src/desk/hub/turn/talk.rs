@@ -26,13 +26,12 @@ fn written(e: &crate::model::Exchange) -> u64 {
     if e.written_ms > 0 { e.written_ms } else { e.at_ms }
 }
 
-/// The words in `e` you typed or said yourself to session `sid`, alone; "" when there are none. Only what you wrote
-/// counts, never a note, brief, answer, report or notice Cue delivered: a message marked Cue's, the parts of a kept
-/// message that are Cue's (one kept for a busy session's turn end is never marked `cue` whole, which is how a lead's
-/// first NOTE was once quoted back to it as yours), and anything the Desk itself sent that session lately, should its
-/// mark ever be lost (a restart, a message held past Cue's memory of its words).
+/// The words in `e` you typed or said yourself to session `sid`, alone; "" when there are none. Only a message marked
+/// yours where it was sent counts (`by_you`: sent by you from Cue, or typed into its own terminal), never a brief,
+/// note, stop, reopening, landing message, hand-off, carry-on or answer Cue or a lead sent (sessions/by_you.rs). Cue's
+/// parts of a kept message holding yours too are left out, and anything the Desk sent that session lately.
 fn words(st: &Store, sid: &str, e: &crate::model::Exchange) -> String {
-    if e.unsent {
+    if e.unsent || !e.by_you {
         return String::new();
     }
     let mut w = st.sessions.words_of_yours(e);

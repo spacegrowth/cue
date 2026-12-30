@@ -64,6 +64,9 @@ impl Hub {
             let sent = !msg.is_empty() || !images.is_empty();
             st.sessions.mark(&origin, if sent { "working" } else { "waiting" }, (!msg.is_empty()).then_some(msg));
             st.sessions.note_with(&sid, "you", msg, images, crate::config::context_keep());
+            if !msg.is_empty() {
+                st.sessions.reported(&sid);
+            }
         });
         self.changed();
     }

@@ -7,6 +7,7 @@
 
 pub mod answers;
 mod bar;
+mod by_you;
 pub mod crew_log;
 pub mod crew_members;
 mod cue_said;
@@ -471,10 +472,10 @@ impl Session {
     }
 }
 
-/// Every session by id, Cue's own words sent to them lately (`cue_said`, #836), and which words are yours in a message
-/// Cue put its own around (`own_words`, #2040).
+/// Every session by id, Cue's own words sent to them lately (`cue_said`, #836), which words are yours in a message
+/// Cue put its own around (`own_words`, #2040), and who sent each message lately (`by_you`, #2069).
 #[derive(Default)]
-pub struct Sessions(HashMap<String, Session>, cue_said::CueSaid, own_words::Wraps);
+pub struct Sessions(HashMap<String, Session>, cue_said::CueSaid, own_words::Wraps, by_you::Senders);
 
 /// How long before a turn starts a background task's failure counts as what woke that turn (ms).
 const FAILED_WOKE_MS: u64 = 30_000;

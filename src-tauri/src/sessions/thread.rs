@@ -49,6 +49,7 @@ impl Sessions {
         // Cue's own words to it (#836): its message, not yours.
         if role == "you" {
             self.mark_cue(session_id);
+            self.mark_by_you(session_id);
         }
     }
 
@@ -152,6 +153,7 @@ impl Sessions {
         if let Some(s) = self.0.get_mut(session_id).filter(|_| !text.is_empty() || !images.is_empty()) {
             Self::push_from(s, "you", text, images, since, keep);
             self.mark_cue(session_id);
+            self.mark_by_you(session_id);
         }
     }
 

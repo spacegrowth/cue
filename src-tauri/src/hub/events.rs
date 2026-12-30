@@ -141,6 +141,7 @@ impl Hub {
         if from_you && !transcript::handed_over_peer(&m) && !m.trim().is_empty() {
             st.sessions.set_prompt(sid, &m);
             st.sessions.note(sid, "you", &m, crate::config::context_keep());
+            st.sessions.reported(sid);
         }
         started
     }

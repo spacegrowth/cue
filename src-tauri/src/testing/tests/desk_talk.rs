@@ -313,3 +313,66 @@ fn the_leads_skill_says_wait_and_your_words_win() {
     assert!(core.contains("Don't write to a session the user is talking to unless it can't wait, and the user's words there win"), "{core}");
     assert!(crate::desk::OWNER_WINS.contains("writes to you only when it can't wait") && crate::desk::OWNER_WINS.contains("TO LEAD:"));
 }
+
+/// Everything Cue or a lead writes into an item's session (#2069, 29 Dec: a STOP's "⏹ the Desk lead stopped it" and a
+/// reopening were each shown to the lead as the user's words): each sent, taken, and reported by the session's hook,
+/// line breaks changed as a terminal changes them and long after Cue's memory of its words is gone.
+fn cue_writes_everything(w: &World, l: &str, id: &str, h: &str) {
+    use crate::sessions::Kind;
+    let lines = [
+        (Kind::Brief, format!("Desk item #{id} (Header jumps): the header stays put. Say DONE: #{id} when it's done.")),
+        (Kind::Route, format!("Desk item #{id} (Header jumps) is open again: the full run of main failed after it landed (testing desk_view). Fix it, then say DONE: #{id}.")),
+        (Kind::Route, format!("Desk item #{id} (Header jumps) is sent back to you: it doesn't look right yet.")),
+        (Kind::FollowUp, format!("#{id} isn't done yet: write its CHECK line again, on a line of its own.")),
+        (Kind::Notice, format!("#{id} landed on main, and the full run of main passed.")),
+        (Kind::HandOff, "Write a short hand-off note for the session that takes over from you.".to_string()),
+        (Kind::Nudge, "Carry on: the usage limit you stopped on has reset.".to_string()),
+        (Kind::Nudge, "Cue restarted while you worked: carry on where you left off.".to_string()),
+        (Kind::Peer, "Answer from #9 to your ASK ITEM: the colours are in theme.css.".to_string()),
+        (Kind::Answer, "Queued: #4 is next for docs.".to_string()),
+        (Kind::Crew, "Your teammate look reported: both files changed.".to_string()),
+        (Kind::Notice, "(Cue) Your context is getting full.".to_string()),
+    ];
+    for (kind, text) in lines {
+        w.hub().tell_now(h, &text, false, kind).unwrap();
+        w.settle();
+        takes(w, h, &text[..20]);
+        w.advance(31 * 60_000);
+        w.session(h).prompt(&text.replace(": ", ":\n"));
+        w.settle();
+        ends(w, h, "Done that.");
+    }
+    busy(w, h, id);
+    ends(w, l, &format!("STOP: #{id} | why: wrong file"));
+    w.advance(1000);
+    w.settle();
+    assert!(w.snapshot().session(h)["thread"].to_string().contains("the Desk lead stopped it"), "stopped");
+}
+
+/// What the lead is told of your words to holder `h` after everything Cue wrote it: nothing; then what you write
+/// yourself, from Cue or in its own terminal, still counts.
+fn only_yours_count(w: &World, project: &str, l: &str, id: &str, h: &str) {
+    cue_writes_everything(w, l, id, h);
+    none_of_yours(w, project, l, id, "And the footer too.");
+    assert!(!sent_to(w, h).iter().any(|t| t.to_lowercase().contains("the user wrote") || t.contains("stopped it")), "the session isn't told any of it is yours: {:?}", sent_to(w, h));
+    w.session(h).prompt("Typed in its terminal: keep the old colour.");
+    w.settle();
+    assert!(summary(w, project).contains("the user wrote to its session just now (their words win): \"Typed in its terminal: keep the old colour.\""), "{}", summary(w, project));
+    you_tell_holder(w, id, h, MINE);
+    assert!(summary(w, project).contains(&format!("(their words win): \"{MINE}\"")), "{}", summary(w, project));
+}
+
+#[test]
+fn nothing_cue_writes_a_session_is_your_words() {
+    let w = World::new();
+    let (project, l, id, h) = at_work(&w);
+    only_yours_count(&w, &project, &l, &id, &h);
+}
+
+#[test]
+fn nothing_cue_writes_a_session_on_another_machine_is_your_words() {
+    let w = World::new();
+    let ((_, _, _, project, id, h), _ssh) = super::desk_remote::routed_there(&w);
+    let l = desk(&w, &project)["lead"]["sid"].as_str().unwrap().to_string();
+    only_yours_count(&w, &project, &l, &id, &h);
+}

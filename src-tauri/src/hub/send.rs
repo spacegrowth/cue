@@ -421,7 +421,7 @@ impl Hub {
         }
         self.write(|st| match said {
             Said::Cue(kind) => st.sessions.cue_says(typed, kind),
-            Said::You => st.sessions.you_say(typed),
+            Said::You => st.sessions.you_send(session_id, typed),
         });
         // One message at a time into a session: another being typed into it goes first (see Hub::typing).
         let gate = self.typing_gate(session_id);
@@ -860,6 +860,8 @@ impl Hub {
             let message = crate::sessions::unwrap_pasted(message);
             st.sessions.set_prompt(session_id, &message);
             st.sessions.note(session_id, "you", &message, crate::config::context_keep());
+            // Typed in its own terminal, sent from Cue by you, or Cue's (#2069): said where it was sent.
+            st.sessions.reported(session_id);
             // The agent has this text: a message of yours Cue was still unsure about is settled by it.
             st.sessions.got_message(session_id, &message, "its prompt hook");
         });
