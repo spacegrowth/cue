@@ -9,11 +9,16 @@
 use crate::desk::hub::prelude::*;
 
 /// The steps your `answer` to `asked` (the session's question) says yes to: those the question names that your answer
-/// allows, and any held step whose command it quotes. None: no yes, or no step named.
+/// allows, and any held step whose command it quotes. Only the sentences of it that ask (#2080): a reply that says
+/// "then I'll push and release" without asking takes no yes for them. None: no clear yes, or no step asked about.
 fn kinds_said(asked: &str, answer: &str, held: &[(String, Vec<String>, String)]) -> Vec<String> {
     use crate::desk::hub::away::yes_by_lead::{allows, named};
     let Some(yes) = allows(answer) else { return vec![] };
-    let mut kinds: Vec<String> = named(asked).into_iter().filter(|k| yes.contains(k)).map(str::to_string).collect();
+    let asking = crate::desk::hub::away::yes_words::asking(asked);
+    if asking.trim().is_empty() {
+        return vec![];
+    }
+    let mut kinds: Vec<String> = named(&asking).into_iter().filter(|k| yes.contains(k)).map(str::to_string).collect();
     for (_, of, command) in held {
         if !command.trim().is_empty() && asked.contains(command.trim()) {
             kinds.extend(of.iter().filter(|k| yes.contains(&k.as_str()) && !kinds.contains(k)).cloned().collect::<Vec<_>>());
@@ -22,11 +27,13 @@ fn kinds_said(asked: &str, answer: &str, held: &[(String, Vec<String>, String)])
     kinds
 }
 
-/// The question a session asks on card `id`, in one line: each of its questions with its choices.
+/// The question a session asks on card `id`: each of its questions on a line, each read whole as asking (#2080), even
+/// in more than one sentence ("The release is built. Ready") or without a "?".
 pub(crate) fn question_of(st: &Store, id: &str) -> Option<(String, String)> {
     let it = st.items.iter().find(|i| i.id == id && i.kind == "question" && !i.desk)?;
     let qs = it.tool_input["questions"].as_array()?;
-    let asked = qs.iter().map(|q| q["question"].as_str().unwrap_or("").to_string()).collect::<Vec<_>>().join(" ");
+    let one = |q: &str| format!("{}?", q.split_whitespace().collect::<Vec<_>>().join(" ").replace(['?', '!'], ";").replace(". ", "; ").trim_end_matches(['.', ';']));
+    let asked = qs.iter().map(|q| one(q["question"].as_str().unwrap_or(""))).collect::<Vec<_>>().join("\n");
     Some((it.origin.session_id.clone(), asked))
 }
 
@@ -35,7 +42,7 @@ pub(crate) fn answer_of(d: &Decision) -> String {
     let picked: Vec<String> = d.answers.as_ref().and_then(Value::as_object).map(|a| a.values().map(|v| v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string())).collect()).unwrap_or_default();
     let mut out = picked.join("; ");
     if let Some(m) = d.message.as_deref().filter(|m| !m.trim().is_empty()) {
-        out = format!("{out} {m}");
+        out = if out.is_empty() { m.to_string() } else { format!("{out}. {m}") };
     }
     out.trim().to_string()
 }
@@ -94,5 +101,18 @@ mod tests {
         assert_eq!(kinds_said("May I push the fix?", "Yes, delete it", &[]), Vec::<String>::new(), "a yes to another step");
         let held = vec![("held-1".to_string(), vec!["data".to_string()], "rm /tmp/t.txt".to_string())];
         assert_eq!(kinds_said("Cue held `rm /tmp/t.txt`. Run it?", "Yes", &held), vec!["data"], "its command quoted");
+    }
+
+    /// #2080: only a reply that asks about a step takes a yes for it, and only a clear yes.
+    #[test]
+    fn a_reply_that_only_mentions_a_step_takes_no_yes() {
+        let none = Vec::<String>::new();
+        assert_eq!(kinds_said("Two layouts are ready: the shorter one or the full one. Then I'll push and release.", "i'd rather go with the shorter one now", &[]), none, "the case on 27 Dec, in words of the same shape");
+        assert_eq!(kinds_said("Fixed the header. The push and the release wait for your check.", "ok", &[]), none, "it mentions them, asks nothing");
+        assert_eq!(kinds_said("Fixed the header; I'll push next. Shall I also tidy the tests?", "yes", &[]), none, "its question is about the tests");
+        assert_eq!(kinds_said("The header is fixed. Shall I push and release it?", "ok, release it", &[]), vec!["release", "push", "main"]);
+        assert_eq!(kinds_said("The header is fixed. Shall I push and release it?", "fine by me", &[]), vec!["release", "push", "main"]);
+        let held = vec![("held-1".to_string(), vec!["data".to_string()], "rm /tmp/t.txt".to_string())];
+        assert_eq!(kinds_said("Cue held `rm /tmp/t.txt`. I'll look at it later.", "ok", &held), none, "its command quoted, asking nothing");
     }
 }
