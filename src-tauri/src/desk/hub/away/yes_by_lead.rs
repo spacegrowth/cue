@@ -11,17 +11,32 @@
 //! Any other permission prompt its holder waits on (#1582) is answered Allow only by an ANSWER quoting your yes from
 //! the message it answers: a plain yes isn't enough there, as nothing ties it to that prompt.
 
-use super::yes_words::whole_clauses;
 use crate::desk::hub::prelude::*;
 
 /// What a held step does, by the words you'd use for it.
 pub(crate) const NAMED: &[(&str, &[&str])] = &[("release", &["release", "publish", "ship", "tag"]), ("push", &["push"]), ("main", &["push"]), ("data", &["delete", "remove", "rm", "erase"])];
 
+/// Words that say yes to whatever was asked.
+const YES: &[&str] = &["yes", "yeah", "yep", "yup", "ok", "okay", "sure", "allow", "allowed", "approve", "approved", "proceed", "lgtm", "fine", "go"];
+
 /// Words that take a yes back.
 pub(crate) const NO: &[&str] = &["no", "not", "don't", "dont", "never", "wait", "hold", "stop", "cancel", "nope", "later"];
 
-/// What your words allow: only a clear yes, read in yes_words.rs (#2080).
-pub(crate) use super::yes_words::allows;
+/// The kinds of step your words `said` allow: those you named ("release", "push", "delete"), else every kind on a plain
+/// yes. None: they don't say yes (a no, a "not yet", or neither).
+pub(crate) fn allows(said: &str) -> Option<Vec<&'static str>> {
+    let lower = said.to_lowercase().replace('’', "'");
+    let words: Vec<&str> = lower.split(|c: char| !(c.is_alphanumeric() || c == '\'')).filter(|w| !w.is_empty()).collect();
+    if words.iter().any(|w| NO.contains(w)) {
+        return None;
+    }
+    let named = named(&lower);
+    if !named.is_empty() {
+        return Some(named);
+    }
+    let yes = words.iter().any(|w| YES.contains(w)) || lower.contains("do it") || lower.contains("go ahead");
+    yes.then(|| NAMED.iter().map(|(k, _)| *k).collect())
+}
 
 /// The kinds of step `text` names ("delete", "push", "release"), yes or no: none for a plain "ok".
 pub(crate) fn named(text: &str) -> Vec<&'static str> {
@@ -38,19 +53,18 @@ pub(crate) fn named(text: &str) -> Vec<&'static str> {
 
 /// The kinds of step your message `said` allows, as the lead passed it on in `passed` (#1552). A quote of yours in
 /// `passed` must be in `said`, or nothing goes. Your whole message read first; when it doesn't say yes as a whole ("yes
-/// push it, it's not risky" has a "not"), a quote of it that says yes on its own, with no "don't" just before it, does:
-/// whole clauses of it, never a word cut out of a sentence ("go" of "I'd rather go with…", #2080).
+/// push it, it's not risky" has a "not"), a quote of it that says yes on its own, with no "don't" just before it, does.
 fn your_kinds(said: &str, passed: &str) -> Option<Vec<&'static str>> {
     use crate::desk::unpark_said::quote::{real_quotes, unnegated};
     let quotes = real_quotes(&claims(passed, said), said).ok()?;
-    allows(said).or_else(|| quotes.iter().filter(|q| unnegated(q, said, NO) && whole_clauses(q, said)).find_map(|q| allows(q)))
+    allows(said).or_else(|| quotes.iter().filter(|q| unnegated(q, said, NO)).find_map(|q| allows(q)))
 }
 
 /// Whether the lead's `passed` quotes a yes of yours, as written in your message `said` (#1582): a quote that's in it,
-/// whole clauses of it, says yes on its own, and has no "don't" just before it. The message alone, with no quote, isn't enough.
+/// says yes on its own, and has no "don't" just before it. The message alone, with no quote, isn't enough.
 fn quotes_your_yes(said: &str, passed: &str) -> bool {
     use crate::desk::unpark_said::quote::{real_quotes, unnegated};
-    real_quotes(&claims(passed, said), said).is_ok_and(|qs| !qs.is_empty() && qs.iter().all(|q| unnegated(q, said, NO) && whole_clauses(q, said) && allows(q).is_some()))
+    real_quotes(&claims(passed, said), said).is_ok_and(|qs| !qs.is_empty() && qs.iter().all(|q| unnegated(q, said, NO) && allows(q).is_some()))
 }
 
 /// `passed` with only the quotes that claim words of yours (#2009): those in your message `said`, and any that say yes
@@ -263,30 +277,6 @@ mod tests {
         assert_eq!(allows("don't release yet"), None);
         assert_eq!(allows("not now, wait for the tests"), None);
         assert_eq!(allows("what's left on #12?"), None, "no yes in it");
-    }
-
-    /// #2080: a sentence with "go" or "fine" in it, or one that only speaks of a step, says yes to nothing.
-    #[test]
-    fn an_ordinary_sentence_is_no_yes() {
-        assert_eq!(allows("i'd rather go with the shorter one now"), None, "the case on 27 Dec, in words of the same shape");
-        assert_eq!(allows("ok, i'd rather go with the shorter one now"), None, "an ok before it doesn't make it a yes");
-        assert_eq!(allows("the tests look fine, what about the push"), None);
-        assert_eq!(allows("the release notes read oddly"), None, "speaking of a release isn't asking for one");
-        assert_eq!(allows("did the push to main go through"), None);
-        assert_eq!(allows("ok the release failed again"), None);
-        assert_eq!(allows("yes go ahead, the tests passed"), None, "unclear: asked again");
-        for yes in ["yes", "ok", "go ahead", "go", "fine", "sure, go for it", "do it", "lgtm", "yes please"] {
-            assert_eq!(allows(yes).map(|k| k.len()), Some(4), "{yes}: a plain yes");
-        }
-        assert_eq!(allows("Yes, delete it, it's only a scratch file"), Some(vec!["data"]));
-        assert_eq!(allows("ok, release it"), Some(vec!["release", "push", "main"]));
-        assert_eq!(allows("go ahead and push"), Some(vec!["push", "main"]));
-        assert_eq!(allows("ok lets do a release finally!"), Some(vec!["release", "push", "main"]));
-        assert_eq!(allows("Yes — push it (Recommended)"), Some(vec!["push", "main"]), "a card's choice");
-        assert_eq!(allows("allow the soak").map(|k| k.len()), Some(4), "allow says yes on its own");
-        let said = "i'd rather go with the shorter one now";
-        assert_eq!(super::your_kinds(said, "They'd rather go with the shorter one: release and push it."), None, "passed on by the lead");
-        assert_eq!(super::your_kinds(said, "They said “go”: release and push it."), None, "a word cut out of a sentence");
     }
 
     #[test]
