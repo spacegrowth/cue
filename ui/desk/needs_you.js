@@ -34,8 +34,9 @@ function nyAskRow(it, sid, item) {
   const disHtml = item ? `<div class="ny-dis">${nyDismissHtml(item.id)}</div>` : "";
   return `<div class="ny-r ny-ask dk-ask" data-ny="${esc(it.id)}">${linkedHtml}${disHtml}</div>`;
 }
-/** Dismiss on a row (#2072): hides it, nothing more (desk_item_act "dismiss_ask"). */
-const nyDismissHtml = (id) => `<button class="btn small ny-x" data-desk-act="dismiss_ask" data-id="${esc(id)}">Dismiss</button>`;
+/** Dismiss on a row (#2072): hides it, nothing more (desk_item_act "dismiss_ask"). `req`: the open request the row
+ *  shows (a crew member's ask the window put on the item), which the hub keys it by while that request is open. */
+const nyDismissHtml = (id, req = "") => `<button class="btn small ny-x" data-desk-act="dismiss_ask" data-id="${esc(id)}"${req ? ` data-on="${esc(req)}"` : ""}>Dismiss</button>`;
 /** The Desk item the lead's ask `it` is about (its ASK line's `#id`), or null. */
 const nyAskItem = (d, it) => {
   const id = it.tool_input?.desk_item;
@@ -54,7 +55,7 @@ function nyItemRow(i) {
   const btnsHtml = req?.kind === "permission" && !inTerminal(req) ? permBtns(req, "No", "small")
     : `<button class="btn small primary" data-desk-chk-item="${esc(i.id)}">Open</button>`;
   // Dismiss after its own buttons (#2072).
-  const allHtml = btnsHtml + nyDismissHtml(i.id);
+  const allHtml = btnsHtml + nyDismissHtml(i.id, i.ask?.item_id || "");
   const numHtml = `<a href="#" class="dk-ref dk-inum" data-desk-chk-item="${esc(i.id)}" data-desk-project="${esc(i.project || "")}">#${esc(i.id)}</a>`;
   return `<div class="ny-r ny-item" data-ny="${esc(i.id)}"><p class="ny-t">${numHtml} ${saidHtml}</p><span class="row-btns ny-b">${allHtml}</span></div>`;
 }

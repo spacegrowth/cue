@@ -109,12 +109,77 @@ fn dismissing_a_ready_to_check_box_keeps_it_to_check_till_a_new_finish() {
     assert!(shown(&w, "2")["dismissed"].is_null(), "a new finish");
 }
 
+/// Finished with options to pick: its Needs you row is dismissed, stays so, and comes back for a new finish.
+#[test]
+fn a_finished_item_with_options_to_pick_can_be_dismissed_till_its_next_finish() {
+    let mut w = World::new();
+    w.hub().write(|st| {
+        let mut it = to_check("4");
+        for o in ["A", "B"] {
+            it.next.push(crate::desk::model::FollowUp { option: o.into(), kind: "feature".into(), title: format!("Build {o}"), by: "new".into(), ..Default::default() });
+        }
+        st.desk.items.push(it);
+    });
+    w.hub().changed();
+    let it = w.hub().desk_item_act("4", "dismiss_ask", "").expect("its row can be dismissed");
+    assert!(it.dismissed.contains_key("ask"), "{:?}", it.dismissed);
+    assert_eq!(shown(&w, "4")["state"], "to_check");
+    w.relaunch();
+    assert!(shown(&w, "4")["dismissed"]["ask"].is_object(), "after a relaunch");
+    w.hub().write(|st| st.desk.item_mut("4").unwrap().checks.push(check(400)));
+    w.hub().changed();
+    assert!(shown(&w, "4")["dismissed"].is_null(), "a new finish");
+}
+
+/// What's left is yours after its holder's turn (pushed, waiting for your release): the row the window draws from that
+/// turn's words. Hidden till its holder's next turn ends.
+#[test]
+fn an_item_left_to_you_by_its_holders_turn_can_be_dismissed_till_its_next_turn() {
+    let w = World::new();
+    let sid = "fixer".to_string();
+    w.session(&sid).started().prompt("Work on #5").stop("Pushed it. Waiting for your release.");
+    w.settle();
+    w.hub().write(|st| {
+        let mut it = to_check("5");
+        (it.state, it.checks, it.finish) = ("working".into(), vec![], None);
+        it.holder.as_mut().unwrap().sid = sid.clone();
+        st.desk.items.push(it);
+    });
+    w.hub().changed();
+    w.hub().desk_item_act("5", "dismiss_ask", "").expect("its row can be dismissed");
+    assert!(shown(&w, "5")["dismissed"]["ask"].is_object());
+    w.advance(1000);
+    w.session(&sid).prompt("Did it go out?").stop("Not yet. Still waiting for your release.");
+    w.settle();
+    assert!(shown(&w, "5")["dismissed"].is_null(), "its next turn");
+}
+
+/// A crew member's request the window shows on the item (not the hub's own ask): dismissed by that request's id, hidden
+/// while it's open, gone with it.
+#[test]
+fn a_crew_request_on_an_item_can_be_dismissed_while_it_is_open() {
+    let w = World::new();
+    w.hub().write(|st| {
+        let mut it = to_check("6");
+        (it.state, it.checks, it.finish) = ("working".into(), vec![], None);
+        st.desk.items.push(it);
+        let req = serde_json::json!({ "id": "crew-req", "kind": "permission", "session_id": "mate", "cwd": "/work", "project": "trial", "tool_name": "Bash", "tool_input": { "command": "ls" }, "suggestions": null, "context": [], "message": "", "created_ms": 1, "status": "pending", "outcome": "" });
+        st.items.push(serde_json::from_value(req).unwrap());
+    });
+    w.hub().changed();
+    w.hub().desk_item_act("6", "dismiss_ask", "crew-req").expect("its row can be dismissed");
+    assert_eq!(shown(&w, "6")["dismissed"]["ask"]["key"], "ask:crew-req");
+    w.hub().write(|st| st.items.iter_mut().find(|i| i.id == "crew-req").unwrap().status = "answered".into());
+    w.hub().changed();
+    assert!(shown(&w, "6")["dismissed"].is_null(), "the request is answered");
+}
+
 #[test]
 fn nothing_to_dismiss_is_refused() {
     let w = World::new();
     w.hub().write(|st| {
         let mut it = to_check("3");
-        (it.state, it.checks) = ("queued".into(), vec![]);
+        (it.state, it.checks, it.holder, it.finish) = ("queued".into(), vec![], None, None);
         st.desk.items.push(it);
     });
     assert!(w.hub().desk_item_act("3", "dismiss_ask", "").is_err());

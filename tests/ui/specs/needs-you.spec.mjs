@@ -169,6 +169,30 @@ test("Dismiss on an item's row hides it, the count drops, and the item stays in 
   await expect(row).toHaveCount(1);
 });
 
+test("every kind of row has Dismiss: a finished item with options to pick, and a crew member's permission by its own id (#2072)", async ({ page, cue }) => {
+  await cue.open("needs-you");
+  await cue.change((st) => {
+    const d = st.desk.projects.find((p) => p.project === "cue");
+    const at = Date.now() - 60000;
+    // Nothing in the app to try (no You'll see, no done when): what's left is the pick, a row of the strip.
+    Object.assign(d.items.find((i) => i.id === "d2"), { state: "to_check", see: "", done_when: "", finish: { step: "checked", at, commit: "c71e0b4" },
+      next: ["A", "B"].map((o) => ({ option: o, kind: "feature", title: `Build ${o}`, by: "new" })), said: [{ at, by: "focus-fix", text: "Two ways.\nA: a strip\nB: a card\nPick one: A or B?", done: true }] });
+    st.items.push({ id: "ny-perm", session_id: "host", harness: "codex", hosted: true, project: "cue", kind: "permission", status: "pending", tool_name: "Bash", tool_input: { command: "printf check" }, suggestions: [], created_ms: Date.now() });
+    Object.assign(d.items.find((i) => i.id === "d3"), { state: "needs_you", ask: { item_id: "ny-perm", sid: "host", kind: "permission", text: "printf check" } });
+  });
+  await openDesk(page);
+  const strip = page.locator(".dk-right [data-needs-you]");
+  const pick = strip.locator('.ny-r[data-ny="d2"]'), perm = strip.locator('.ny-r[data-ny="d3"]');
+  await expect(pick).toContainText("#d2");
+  await pick.getByRole("button", { name: "Dismiss", exact: true }).click();
+  await cue.called("desk_item_act", { id: "d2", act: "dismiss_ask", text: "" });
+  await expect(pick).toHaveCount(0);
+  await perm.getByRole("button", { name: "Dismiss", exact: true }).click();
+  await cue.called("desk_item_act", { id: "d3", act: "dismiss_ask", text: "ny-perm" });
+  await expect(perm).toHaveCount(0);
+  expect(await cue.calls("respond")).toHaveLength(0);
+});
+
 test("the lead's ask about an item has Dismiss, one about nothing on the Desk has none; dismissing the last row takes the strip away (#2072)", async ({ page, cue }) => {
   await cue.open("needs-you");
   await openDesk(page);

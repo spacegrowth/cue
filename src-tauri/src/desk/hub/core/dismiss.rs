@@ -19,29 +19,40 @@ pub struct Dismissed {
     pub at: u64,
 }
 
-/// What item `it` waits on you for now, as shown (`out`), as a key that stays while it's the same thing; "" when it
-/// waits on you for nothing.
+/// What item `it` waits on you for now, as shown (`out`), as a key that stays while it's the same thing; "" when
+/// there's nothing it could. Every kind of row the strip draws has one, whatever the item's state: the hub's own ask
+/// and its holder's question; a stopped landing or a pull request (its finish); a finish with options to pick, or
+/// anything else to check (the DONE it came from); what its holder's last turn left you (that turn); a crew member's
+/// request the window shows on it is keyed by its id as you dismiss it (`desk_dismiss`).
 fn ask_key(st: &Store, it: &DeskItem, out: &DeskItem) -> String {
-    let done = it.checks.last().map(|c| c.at).unwrap_or(0);
-    let pr = it.finish.as_ref().is_some_and(|f| !f.wait.is_empty() && it.state == "finishing");
-    if out.state != "needs_you" && !pr {
+    if matches!(it.state.as_str(), "done" | "dropped") {
         return String::new();
     }
+    let done = it.checks.last().map(|c| c.at).unwrap_or(0);
     if let Some(id) = out.ask.as_ref().and_then(|a| a["item_id"].as_str()) {
         return format!("ask:{id}");
     }
     if let Some((_, at)) = out.asks.as_ref() {
         return format!("asks:{at}");
     }
-    if it.finish.as_ref().is_some_and(|f| !f.question.is_empty() || !f.wait.is_empty()) {
+    if it.state == "finishing" && it.finish.as_ref().is_some_and(|f| !f.question.is_empty() || !f.wait.is_empty()) {
         return format!("finish:{done}");
     }
-    // The question its holder's turn ended on: that turn's last words, by when they came.
+    if it.state == "to_check" || (!it.next.is_empty() && it.picked.is_empty()) {
+        return format!("pick:{done}");
+    }
+    // What its holder's last turn left you (a question it ended on, a release that's yours): that turn, by when it ended.
     let turn = it.holder.as_ref().and_then(|h| st.sessions.get(&h.sid)).and_then(|s| s.thread.iter().rev().find(|e| e.role == "agent")).map(|e| e.at_ms);
     match turn {
         Some(at) => format!("turn:{at}"),
-        None => format!("state:{}:{}", it.checks.len(), it.backs.len()),
+        None if out.state == "needs_you" => format!("state:{}:{}", it.checks.len(), it.backs.len()),
+        None => String::new(),
     }
+}
+
+/// Request `id` is still open (a crew member's ask the window shows on an item).
+fn open_request(st: &Store, id: &str) -> bool {
+    !id.is_empty() && st.items.iter().any(|i| i.id == id && i.status == "pending")
 }
 
 /// The Ready to check box item `it` shows now, as a key: the DONE it came from; "" with none.
@@ -62,7 +73,8 @@ pub(crate) fn keep_current(st: &Store, it: &DeskItem, out: &mut DeskItem) {
         return;
     }
     let keys: Vec<(String, String)> = it.dismissed.keys().map(|w| (w.clone(), key_of(st, it, out, w))).collect();
-    out.dismissed.retain(|w, d| keys.iter().any(|(k, now)| k == w && !now.is_empty() && *now == d.key));
+    // A request dismissed by its id stands while that request is open.
+    out.dismissed.retain(|w, d| keys.iter().any(|(k, now)| k == w && !now.is_empty() && *now == d.key) || d.key.strip_prefix("ask:").is_some_and(|id| open_request(st, id)));
 }
 
 /// What the lead is told of item `it`'s dismissals (as shown, so only those still standing).
@@ -79,13 +91,14 @@ pub(crate) fn lead_words(it: &DeskItem) -> String {
 
 impl Hub {
     /// Dismiss on item `id`'s Needs you row (`what` "ask") or its Ready to check box ("check"): hidden till something
-    /// new; nothing else on it changes and nobody is told. The item as shown.
-    pub(crate) fn desk_dismiss(&self, id: &str, what: &str) -> Result<DeskItem, String> {
+    /// new; nothing else on it changes and nobody is told. `request`: the open request the row shows for it, when the
+    /// window drew it from one (a crew member's ask), which keys it. The item as shown.
+    pub(crate) fn desk_dismiss(&self, id: &str, what: &str, request: &str) -> Result<DeskItem, String> {
         let now = now_ms();
         let fx = self.write(|st| -> Result<Effects, String> {
             let it = st.desk.item(id).ok_or("no such item")?;
             let out = crate::desk::hub::core::view::shown(st, it);
-            let key = key_of(st, it, &out, what);
+            let key = if what == "ask" && open_request(st, request) { format!("ask:{request}") } else { key_of(st, it, &out, what) };
             if key.is_empty() {
                 return Err(if what == "check" { "Nothing to check on it now".into() } else { "It doesn't wait on you now".into() });
             }

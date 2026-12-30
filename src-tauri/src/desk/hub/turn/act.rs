@@ -886,7 +886,7 @@ impl Hub {
             // Tell me when it lands, on its page or ⋯ (#1761).
             "notify_on" | "notify_off" => return self.desk_notify_set(id, act == "notify_on"),
             // Dismiss on its Needs you row or its Ready to check box (#2072): only hidden.
-            "dismiss_ask" | "dismiss_check" => return self.desk_dismiss(id, &act["dismiss_".len()..]),
+            "dismiss_ask" | "dismiss_check" => return self.desk_dismiss(id, &act["dismiss_".len()..], text),
             // Cancel beside Send again (#1657, resend.rs).
             "cancel_msg" => return self.desk_cancel_msg(id, text),
             // Start now's warning answered yes (#712): its limit raised by one, then started, unless it started meanwhile.
