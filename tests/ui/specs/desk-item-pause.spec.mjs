@@ -15,7 +15,7 @@ test("a row's ⋯: Pause on an item at work moves it to Paused; Resume there mov
   await openDesk(page);
   await expect(band(page, "working")).toContainText(TITLE);
   await dots(page, "d5").click();
-  await expect(menu(page).locator('[role="menuitem"]')).toHaveText(["Pause", "Park", "Drop this item"]);
+  await expect(menu(page).locator('[role="menuitem"]')).toHaveText(["Open", "Open its chat", "Pause", "Park", "Drop this item"]);
   await menu(page).locator('[data-desk-act="pause"]').click();
   await cue.called("desk_item_act", { id: "d5", act: "pause" });
   await expect(menu(page)).toHaveCount(0);

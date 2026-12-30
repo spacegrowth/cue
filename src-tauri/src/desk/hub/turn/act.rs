@@ -883,8 +883,9 @@ impl Hub {
             "clear_lock" => return self.desk_clear_lock(id),
             "pickup_kept" => return self.desk_kept_pickup(id),
             "start_on" => return self.desk_start_on(id, text),
-            // Tell me when it lands, on its page or ⋯ (#1761).
+            // Tell me when it lands, on its page or ⋯ (#1761); Tell me when it's done, its row's ⋯ or ⌘D, and the sign's Stop (#2089).
             "notify_on" | "notify_off" => return self.desk_notify_set(id, act == "notify_on"),
+            "tell_done_on" | "tell_done_off" | "tell_done_stop" => return if act == "tell_done_stop" { self.desk_tell_stop(id) } else { self.desk_tell_pick(id, act == "tell_done_on") }.and_then(|_| self.item_shown(id).ok_or_else(|| "no such item".into())),
             // Dismiss on its Needs you row or its Ready to check box (#2072): only hidden.
             "dismiss_ask" | "dismiss_check" => return self.desk_dismiss(id, &act["dismiss_".len()..], text),
             // Cancel beside Send again (#1657, resend.rs).

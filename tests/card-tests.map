@@ -176,6 +176,7 @@ ui/lands_limits.js                   window @desk-window
 ui/lands_disk.js                     window @desk-window
 ui/lands_folder.js                   window @desk-window
 ui/styles/desk-*.css                 window @desk-window
+ui/styles/tell-when.css              window desk-tell-when desk-row-more screens
 tests/ui/specs/desk.mjs              window desk-*
 ui/mini.js                           window mini screens
 ui/mini.html                         window mini screens
@@ -336,7 +337,9 @@ src-tauri/src/desk/hub/lead/send.rs            rust inbox_desk_risk desk_notify
 src-tauri/src/desk/hub/lead/notify.rs          rust desk_notify inbox_desk
 src-tauri/src/desk/notify_ask.rs               rust desk_notify desk_done desk::notify_desk
 src-tauri/src/desk/notify_desk.rs              rust desk_notify desk_done
-src-tauri/src/desk/hub/lead/desk_done.rs       rust desk_done desk_notify inbox_rule inbox_desk
+src-tauri/src/desk/hub/lead/desk_done.rs       rust desk_done desk_tell_pick desk_notify inbox_rule inbox_desk
+src-tauri/src/desk/hub/lead/desk_tell_pick.rs  rust desk_tell_pick desk_done
+src-tauri/src/testing/tests/desk_tell_pick.rs  rust desk_tell_pick
 src-tauri/src/desk/hub/lead/desk_stand.rs      rust desk_done desk::hub::lead::desk_when
 src-tauri/src/desk/hub/lead/desk_when.rs       rust desk_done desk_block desk::hub::lead::desk_when
 src-tauri/src/desk/hub/lead/desk_when_tests.rs rust desk::hub::lead::desk_when

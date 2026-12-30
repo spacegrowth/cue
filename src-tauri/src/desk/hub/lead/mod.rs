@@ -22,6 +22,7 @@ pub(crate) mod notify;
 pub(crate) mod desk_done;
 pub(crate) mod desk_stand;
 pub(crate) mod desk_when;
+mod desk_tell_pick;
 pub(crate) mod risk_inbox;
 pub(crate) mod lead_place;
 pub(crate) mod lead_guard;

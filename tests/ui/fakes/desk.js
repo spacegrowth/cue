@@ -308,6 +308,29 @@ CueBridge.area("desk", (w) => {
         w.changed();
         return it;
       }
+      // Tell me when it's done from its row's ⋯ or ⌘D, and the sign's Stop telling me (#2089, desk/hub/lead/desk_tell_pick.rs):
+      // into the set picked last on its Desk (or a new one), out of it, or every Tell me on the Desk off.
+      if (act === "tell_done_on" || act === "tell_done_off" || act === "tell_done_stop") {
+        const d = deskOf(it.project);
+        let ws = d.tell_done || [];
+        const named = ws.filter((x) => !x.whole);
+        if (act === "tell_done_stop") ws = [];
+        else if (act === "tell_done_off") ws = named.some((x) => x.items.includes(id)) ? ws.map((x) => (x.whole ? x : { ...x, items: x.items.filter((i) => i !== id) })).filter((x) => x.whole || x.items.length) : ws.filter((x) => !x.whole);
+        else if (["to_check", "done", "dropped", "held"].includes(it.state)) throw `#${id} has nothing left to run, so there's nothing to wait for`;
+        else if (!named.some((x) => x.items.includes(id))) {
+          const last = named.reduce((a, x) => (!a || x.at > a.at ? x : a), null);
+          if (last) last.items = [...last.items, id];
+          else ws = [...ws, { id: `set:${w.now()}`, whole: false, items: [id], at: w.now() }];
+        }
+        // The sign's numbers, as the hub's view counts them.
+        for (const x of ws) {
+          const its = x.items.map(itemOf);
+          Object.assign(x, { of: its.length, done: its.filter((i) => !i || ["to_check", "done"].includes(i.state)).length, asks: its.some((i) => i?.state === "needs_you") });
+        }
+        d.tell_done = ws;
+        w.changed();
+        return it;
+      }
       // Dismiss on its Needs you row or its Ready to check box (#2072, desk/hub/core/dismiss.rs): kept on it, nothing
       // else changes. The key stands in for the hub's; the window only reads that one is there (and an ask's own id).
       if (act === "dismiss_ask" || act === "dismiss_check") {

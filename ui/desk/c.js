@@ -343,7 +343,7 @@ const deskCWay = (i) => { const n = deskWayName(i); return n ? `<span class="dkn
 const deskCKind = (i) => (deskKindIcon(i) ? `<span class="dkn-k" role="img" aria-label="${esc(i.kind)}">${deskKindIcon(i)}</span>` : "");
 /** Its kind's icon and number, at the head of its second line ("🐞 #586"): rows have no number column, so titles get the room. */
 // A space before "from loop": a Working row sets the number inline, where nothing else parts them (a flex row drops it).
-const deskCNum = (i) => `<span class="dkn-id">${deskCKind(i)}#${esc(i.id)}</span>${deskRepeatedHtml(i)}${i?.from_loop ? ` ${deskFromLoop(i)}` : ""}`;
+const deskCNum = (i) => `<span class="dkn-id">${deskCKind(i)}#${esc(i.id)}${deskTellMarkHtml(i)}</span>${deskRepeatedHtml(i)}${i?.from_loop ? ` ${deskFromLoop(i)}` : ""}`;
 /** A check of it failed again after its fix landed (#1405): "Repeated", and the line stops for a review. */
 const deskRepeatedHtml = (i) => (i?.repeated?.length ? `<span class="dkn-repeat">Repeated</span>` : "")
   // Its checks passed on two loop runs in a row since its fix (#1406): it counts as fixed.
@@ -869,7 +869,7 @@ function deskCList(project, taskApprovals) {
   const head = `<div class="dkn-th" aria-hidden="true"><span>Item and now</span><span>Progress</span><span></span><span></span></div>`;
   const low = deskCLowCols(project, d, g, s.heldIds);
   requestAnimationFrame(deskCFitLists);
-  return `<div class="dk-items dkn-items"><div class="dk-card dkn-card dkn-strip"><div class="dk2b-ih dkn-ih"><b>Items</b>${d.closed ? `<span class="dk-pz-tag dk-closed-tag">Closed</span>` : `${deskQuickAdd()}${deskAwaySwitch(d)}${deskPausedTag(d)}${deskPauseButton(d)}`}</div>${d.closed ? "" : deskPausedLine(d)}${deskFindHeadHtml(d)}${body ? head : ""}<div class="dk-scroll dkn-body" data-scroll-key="desk-items:${esc(project)}" data-dkn-list="items"${deskCFitStyle("items")}>${body || deskFindEmptyHtml("Nothing waits on you and nothing is working.")}</div>${deskCMoreHtml("items")}${d.closed ? "" : deskTlDeskHtml(project)}</div>${low}</div>`;
+  return `<div class="dk-items dkn-items"><div class="dk-card dkn-card dkn-strip"><div class="dk2b-ih dkn-ih"><b>Items</b>${deskTellSignHtml(d)}${d.closed ? `<span class="dk-pz-tag dk-closed-tag">Closed</span>` : `${deskQuickAdd()}${deskAwaySwitch(d)}${deskPausedTag(d)}${deskPauseButton(d)}`}</div>${d.closed ? "" : deskPausedLine(d)}${deskFindHeadHtml(d)}${body ? head : ""}<div class="dk-scroll dkn-body" data-scroll-key="desk-items:${esc(project)}" data-dkn-list="items"${deskCFitStyle("items")}>${body || deskFindEmptyHtml("Nothing waits on you and nothing is working.")}</div>${deskCMoreHtml("items")}${d.closed ? "" : deskTlDeskHtml(project)}</div>${low}</div>`;
 }
 
 // The Desk's items sorted into the list's bands: what waits on you (asks and checks, with the rows kept in place),

@@ -934,6 +934,8 @@ function deskMoreItems(i) {
  *  Park on every item not done or parked, whatever its state (#982, #1727); Drop on any item not done. "" for a done one. */
 function deskRowMoreItems(i) {
   if (i.state === "done" || i.state === "dropped") return "";
+  // A row at work has Open, Tell me when it's done, Open its chat and Park (#2089, desk/tell_when.js).
+  if (deskTellAtWork(i)) return deskTellRowMenu(i);
   const m = (act, label) => `<button role="menuitem" data-desk-act="${act}" data-id="${esc(i.id)}"><span>${esc(label)}</span></button>`;
   const start = i.state === "held" ? m("start_now", "Start")
     : i.state === "new" || i.state === "queued" ? m("start_now", "Start now")

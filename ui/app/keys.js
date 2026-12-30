@@ -9,8 +9,9 @@ function keyAnywhere(e) {
   const k = e.key?.toLowerCase();
   // ⌘J: Cue's own floating terminal, out or tucked away (from inside it too).
   if (e.metaKey && !e.shiftKey && !e.altKey && k === "j") { e.preventDefault(); tipUsed("shell"); toggleShells(true); return true; }
-  // ⌘D: tell me when the open session's turn is done. Works while you type.
-  if (cmdOnly(e) && k === "d") { e.preventDefault(); tipUsed("tell"); watchTurn(); return true; }
+  // ⌘D: tell me when the open session's turn is done. Works while you type. On a row of the Desk's Items, that item
+  // goes in the set to be told of (#2089, desk/tell_when.js).
+  if (cmdOnly(e) && k === "d") { e.preventDefault(); if (deskTellKey()) return true; tipUsed("tell"); watchTurn(); return true; }
   // ⌘+ / ⌘− / ⌘0: text size, a step bigger or smaller, or back to Default (from anywhere in Cue).
   if (e.metaKey && !e.altKey && !e.ctrlKey && ["=", "+", "-", "_", "0"].includes(e.key)) { e.preventDefault(); stepZoom(e.key === "0" ? 0 : e.key === "-" || e.key === "_" ? -1 : 1); return true; }
   // ⌘T: a new shell tab in it (from inside it too).

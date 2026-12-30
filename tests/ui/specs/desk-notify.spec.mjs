@@ -55,23 +55,24 @@ test("the item's page turns it on and off in its ⋯, its head shows the bell wh
 test("its page's ⋯ and its row's ⋯ have Tell me when it lands, ticked while on (#1761)", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
-  const pane = await openItem(page, "d3");
+  const pane = await openItem(page, "d4");
   await openMore(pane.locator(".dkh-acts"));
   const mi = pane.locator('.dkh-acts .dk-mi-notify');
   await expect(mi).toHaveText("Tell me when it lands");
   await expect(mi).toHaveAttribute("aria-checked", "false");
   await mi.click();
-  await cue.called("desk_item_act", { id: "d3", act: "notify_on" });
-  await expect(row(page, "d3").locator(".dkn-bell")).toHaveCount(1);
-  // The row's ⋯ (#839): the same choice, ticked now; it turns it off.
+  await cue.called("desk_item_act", { id: "d4", act: "notify_on" });
+  await expect(row(page, "d4").locator(".dkn-bell")).toHaveCount(1);
+  // The row's ⋯ (#839): the same choice, ticked now; it turns it off. (A row at work has Tell me when it's done
+  // in its place, #2089: desk-tell-when.spec.mjs.)
+  await row(page, "d5").hover();
   await row(page, "d4").hover();
-  await row(page, "d3").hover();
-  await row(page, "d3").locator(".dkn-rmore").click();
-  const rmi = row(page, "d3").locator(".dk-mi-notify");
+  await row(page, "d4").locator(".dkn-rmore").click();
+  const rmi = row(page, "d4").locator(".dk-mi-notify");
   await expect(rmi).toHaveAttribute("aria-checked", "true");
   await rmi.click();
-  await cue.called("desk_item_act", { id: "d3", act: "notify_off" });
-  await expect(row(page, "d3").locator(".dkn-bell")).toHaveCount(0);
+  await cue.called("desk_item_act", { id: "d4", act: "notify_off" });
+  await expect(row(page, "d4").locator(".dkn-bell")).toHaveCount(0);
 });
 
 test("an item ready to check or done has no toggle: it has gone already, or goes at once (#1761)", async ({ page, cue }) => {

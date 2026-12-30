@@ -62,7 +62,7 @@ pub(crate) struct Watch {
 
 /// How an item stands in a set.
 #[derive(Debug, Clone, PartialEq)]
-enum At {
+pub(super) enum At {
     Runs,
     /// Waits on you; `from`: the item that asks, `key`: its question.
     You { resume: bool, from: String, key: String },
@@ -85,7 +85,7 @@ fn saved() -> Vec<Watch> {
 }
 
 /// The saved list changed by `f`, and what `f` returns.
-fn save<R>(f: impl FnOnce(&mut Vec<Watch>) -> R) -> Result<R, String> {
+pub(super) fn save<R>(f: impl FnOnce(&mut Vec<Watch>) -> R) -> Result<R, String> {
     crate::config::update_with("desk.tell_done", |c| {
         let was: Vec<Watch> = c.pointer("/desk/tell_done").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
         let mut now = was.clone();
@@ -94,13 +94,20 @@ fn save<R>(f: impl FnOnce(&mut Vec<Watch>) -> R) -> Result<R, String> {
     })
 }
 
-fn of(desk: &str) -> Vec<Watch> {
+pub(super) fn of(desk: &str) -> Vec<Watch> {
     saved().into_iter().filter(|w| w.desk == desk).collect()
 }
 
-/// `state.desk.projects[i].tell_done`: what's watched on Desk `desk`, each { id, whole, items, at }.
-pub(crate) fn view(desk: &str) -> Value {
-    of(desk).iter().map(|w| json!({ "id": w.id, "whole": w.whole, "items": w.items, "at": w.at })).collect()
+/// `state.desk.projects[i].tell_done`: what's watched on Desk `desk`, each { id, whole, items, at }, and for the sign by
+/// the Items header (#2089): `done` of `of` finished (one no longer in memory finished long ago; one out of the set isn't
+/// counted), `asks` while one waits on you.
+pub(crate) fn view(st: &Store, desk: &str) -> Value {
+    of(desk).iter().map(|w| {
+        let ats: Vec<At> = w.items.iter().map(|id| st.desk.item(id).map_or(At::Done, |it| at(st, it))).filter(|a| !matches!(a, At::Out(_))).collect();
+        let done = ats.iter().filter(|a| matches!(a, At::Check | At::Done)).count();
+        let asks = ats.iter().any(|a| matches!(a, At::You { .. }));
+        json!({ "id": w.id, "whole": w.whole, "items": w.items, "at": w.at, "done": done, "of": ats.len(), "asks": asks })
+    }).collect()
 }
 
 /// Whether item `id` is in a set you named on `desk`: its own news goes with the set's.
@@ -123,7 +130,7 @@ pub(crate) fn block_line(desk: &str) -> String {
 }
 
 /// How item `it` stands in a set. A feature that's only its pieces stands as they do.
-fn at(st: &Store, it: &DeskItem) -> At {
+pub(super) fn at(st: &Store, it: &DeskItem) -> At {
     match it.state.as_str() {
         "done" => return At::Done,
         "dropped" => return At::Out("Dropped"),
@@ -392,7 +399,7 @@ impl Hub {
     }
 
     /// The line that set watch `watch` can't be undone any more: `undo` is what it says now.
-    fn desk_done_unline(&self, watch: &str, undo: &str) {
+    pub(super) fn desk_done_unline(&self, watch: &str, undo: &str) {
         let decisions = self.write(|st| {
             let open = st.desk.decisions.iter_mut().filter(|d| d.act == NOTIFY_ACT && d.change == watch && d.undo == "can");
             open.map(|d| { d.undo = undo.into(); d.id.clone() }).collect::<Vec<_>>()

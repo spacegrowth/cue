@@ -1,0 +1,35 @@
+/* Tell me when these are done, from the Items list (#2089, desk/tell_when.js): a row's ⋯ on pointing or the keys, its
+   menu's icons and ⌘D, the tiny tada after a watched row's number, and the small sign by the Items header with its list. */
+
+/* The row's ⋯ shows as the keys reach the row too, not only the pointer (it takes no room: the row never moves). */
+:is(.dkn-row, .dkn-nx):focus > .dkn-rwrap { opacity: 1; }
+
+/* The row menu: an icon at the left of each line, ⌘D at the right of Tell me, the line saying it joins the others. */
+.dk-givemenu button.dk-mi-ic { align-items: center; gap: 9px; }
+.dk-givemenu button.dk-mi-ic > svg { flex: none; color: var(--muted); }
+.dk-givemenu button.dk-mi-tell.on > svg { color: var(--accent); }
+.dk-mi-k { margin-left: auto; padding: 0 0 0 14px; border: 0; background: none; box-shadow: none; font: var(--type-small) var(--sans); color: var(--muted); }
+.dk-mi-note { padding: 0 10px 5px 35px; font: var(--type-small)/var(--type-small-lh) var(--sans); color: var(--muted); }
+.dk-mi-sep { height: 1px; margin: 4px 6px; background: var(--line); }
+.dk-mi-sep ~ button.dk-mi-drop { padding-left: 35px; }
+.dk-mi-sep ~ button.dk-mi-drop > span { font-weight: 400; }
+
+/* The tada after a watched row's number. */
+.dkn-tada { display: inline-flex; vertical-align: -1px; margin-left: 4px; color: var(--accent); }
+:is(.dkn-row, .dkn-nx).on:not(.dkn-b-blocked *) .dkn-tada { color: var(--on-sel); }
+
+/* The sign by Items: the tada and "1 of 3", a dot while one needs you. */
+.dkn-twrap { position: relative; display: inline-flex; flex: none; }
+.dkn-tsign { position: relative; display: inline-flex; align-items: center; gap: 5px; min-height: 24px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--accent); font: 600 var(--type-small)/var(--type-small-lh) var(--sans); cursor: pointer; }
+.dkn-tsign > span { color: var(--ink); font-variant-numeric: tabular-nums; }
+.dkn-tsign:is(:hover, :focus-visible, [aria-expanded="true"]) { background: var(--panel-2); }
+.dkn-tdot { width: 6px; height: 6px; border-radius: 50%; background: var(--deny); }
+
+/* Its list: each item, then Stop telling me. */
+.dkn-tlist { left: 0; min-width: 260px; max-width: 340px; }
+.dkn-tlist .dkn-thead { padding: 4px 10px 6px; font-weight: 600; }
+.dk-givemenu button.dkn-trow { align-items: baseline; gap: 8px; }
+.dkn-trow .dkn-id { color: var(--muted); }
+.dkn-trow .dkn-tt2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
+.dkn-trow em { flex: none; font: var(--type-small) var(--sans); font-style: normal; color: var(--muted); }
+.dk-givemenu button.dkn-tstop { color: var(--deny); }
