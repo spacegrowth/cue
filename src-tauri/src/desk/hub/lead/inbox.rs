@@ -25,12 +25,13 @@ pub(crate) fn when_said(st: &mut Store, project: &str, lsid: &str, text: &str, n
     let refused = st.desk.run.inbox_refused.remove(lsid).unwrap_or_default();
     let mut answers: Vec<String> = refused.iter().map(|r| r.2.clone()).collect();
     let yours = crate::desk::hub::stall::unstick::yours_answered(st, lsid).unwrap_or_default();
-    for s in inbox_lines(text) {
-        let Some(id) = when_item(&s.title) else { continue };
-        if refused.iter().any(|(t, b, _)| *t == s.title && *b == s.body) {
+    let lines: Vec<(String, crate::hub::inbox::Said)> = inbox_lines(text).into_iter().filter(|s| !refused.iter().any(|(t, b, _)| *t == s.title && *b == s.body)).filter_map(|s| Some((st.desk.canon(&when_item(&s.title)?), s))).collect();
+    // A line each for items you asked about together (#2084): one message for all of them, never one each.
+    let together = super::notify::lines_together(st, project, lsid, &lines.iter().map(|(id, _)| id.clone()).collect::<Vec<_>>(), fx);
+    for (id, s) in lines {
+        if together || (s.asked.is_empty() && super::desk_done::in_a_set(project, &id)) {
             continue;
         }
-        let id = st.desk.canon(&id);
         // What follows the "when" part: its title, then its message.
         let (title, body) = s.body.split_once('|').unwrap_or((&s.body, ""));
         let (title, body) = (cut(title, TITLE_MAX), cut(body, BODY_MAX));

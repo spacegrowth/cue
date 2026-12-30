@@ -5,7 +5,7 @@
 //! landed?").
 
 /// What asks to be told, each followed by "when", "once", "as soon as" or "after".
-const ASKS: &[&str] = &[
+pub(super) const ASKS: &[&str] = &[
     "tell me", "let me know", "lmk", "ping me", "notify me", "message me", "msg me", "alert me", "inbox me", "text me",
     "update me", "shout when", "give me a shout", "give me a heads up", "give me a heads-up", "send me a note",
     "send me a message", "drop me a line", "let me hear", "flag me", "nudge me", "remind me",
@@ -16,9 +16,9 @@ const ENDS: &[&str] = &[
     "is in", "it's in", "its in", "through", "live", "to check",
 ];
 /// Said before the ask, these say not to.
-const NOT: &[&str] = &["don't", "dont", "do not", "no need", "never", "stop ", "not ", "needn't", "without", "shouldn't", "won't need", "skip "];
+pub(super) const NOT: &[&str] = &["don't", "dont", "do not", "no need", "never", "stop ", "not ", "needn't", "without", "shouldn't", "won't need", "skip "];
 /// A sentence opening with one of these asks what happened, not to be told.
-const ASKED: &[&str] = &["did ", "didn't", "why ", "have you", "has ", "were you", "was ", "what ", "how come", "who "];
+pub(super) const ASKED: &[&str] = &["did ", "didn't", "why ", "have you", "has ", "were you", "was ", "what ", "how come", "who "];
 
 /// The item numbers named in each request in `text` ("#12", lower case, in order, once each), or None when it asks
 /// nothing of the kind. An empty list: a request that names no item.
@@ -60,7 +60,7 @@ pub(crate) fn ids_in(text: &str) -> Vec<String> {
 
 /// `text` without the "about #12 (title): " the window puts before words sent from an item's page: the title's
 /// words are no request.
-fn without_about(text: &str) -> &str {
+pub(super) fn without_about(text: &str) -> &str {
     if about(text.replacen("about #", "About #", 1).as_str()).is_none() {
         return text;
     }
@@ -69,7 +69,7 @@ fn without_about(text: &str) -> &str {
 }
 
 /// `text` cut into sentences: at . ! ? ; and line ends, a "?" kept on the one it ends.
-fn sentences(text: &str) -> Vec<&str> {
+pub(super) fn sentences(text: &str) -> Vec<&str> {
     let mut out = vec![];
     let mut start = 0;
     for (n, c) in text.char_indices() {
@@ -111,11 +111,95 @@ pub(crate) fn hears(text: &str) -> bool {
     })
 }
 
+/// Asks for a sound, beside `ASKS`: only of work named or pointed at, as "play a sound when it's done" may be what to build.
+pub(super) const SOUNDS: &[&str] = &["play a sound", "play some sound", "play the sound", "play me a sound", "make a sound", "make some noise", "give me a sound", "ring me", "beep me"];
+/// Points at several items.
+const MANY: &[&str] = &["these", "those", "both", "them", "they", "they're", "all of", "ones"];
+/// What a request may point at besides, by how many.
+const COUNTS: &[(&str, usize)] = &[("two", 2), ("both", 2), ("couple", 2), ("three", 3), ("four", 4), ("five", 5), ("six", 6), ("seven", 7), ("eight", 8)];
+
+/// `s` asks the other way round: "when these three are done, let me know". What it waits for, before the ask.
+pub(super) fn when_first<'a>(s: &'a str, asks: &[&str]) -> Option<(&'a str, bool)> {
+    let (at, w) = ["when", "once", "as soon as", "after"].iter().filter_map(|w| word_at(s, w).map(|n| (n, *w))).min()?;
+    let rest = &s[at + w.len()..];
+    // "when will it land, let me know" asks when.
+    if [" will", " is ", " are ", " do ", " does ", " can "].iter().any(|q| rest.starts_with(q)) {
+        return None;
+    }
+    let (n, ask) = asks.iter().filter_map(|a| word_at(rest, a).map(|n| (n, *a))).min()?;
+    // "when it lands, tell me what changed" asks for something else.
+    let after = rest[n + ask.len()..].trim_start();
+    if ["what", "how", "why", "if", "whether", "which", "about", "the ", "when", "once"].iter().any(|q| after.starts_with(q)) {
+        return None;
+    }
+    let clause = rest[..n].rsplit([',', ':']).next().unwrap_or("");
+    Some((&rest[..n], NOT.iter().any(|x| clause.contains(x))))
+}
+
+/// How many items `text` points at when it means several: "these three" is 3, "them" 0 (it doesn't say). None: one.
+pub(crate) fn many(text: &str) -> Option<usize> {
+    let t = text.to_lowercase();
+    let n = COUNTS.iter().find(|(w, _)| word_whole(&t, w)).map(|(_, n)| *n);
+    n.or_else(|| MANY.iter().any(|w| word_whole(&t, w)).then_some(0))
+}
+
+/// Whether `text` asks to be told of each item by itself: "each time one lands", "when #1 or #2 is done".
+pub(crate) fn apart(text: &str) -> bool {
+    let t = text.to_lowercase();
+    ["each", "every", "either", "or", "any", "one by one", "separately"].iter().any(|w| word_whole(&t, w))
+}
+
+/// The items a reply `text` says you'll hear about: those in its sentences that promise it.
+pub(crate) fn promised(text: &str) -> Vec<String> {
+    let lower = text.to_lowercase().replace(['\u{2019}', '\u{2018}'], "'");
+    let says = ["tell you", "let you know", "you'll hear", "you will hear", "ping you", "notify you", "message you", "watching"];
+    let mut out: Vec<String> = vec![];
+    for id in sentences(&lower).into_iter().filter(|s| says.iter().any(|w| s.contains(w))).flat_map(ids_in) {
+        if !out.contains(&id) {
+            out.push(id);
+        }
+    }
+    out
+}
+
+/// The items `text` asks not to be told about after all: "don't tell me when #12 and #14 land", "cancel the sound for
+/// #12". None when it names none, or asks nothing of the kind.
+pub(crate) fn off_ids(text: &str) -> Option<Vec<String>> {
+    let lower = text.to_lowercase().replace(['\u{2019}', '\u{2018}'], "'");
+    let mut out: Vec<String> = vec![];
+    for s in sentences(without_about(&lower)) {
+        let stops = ["turn off", "switch off", "cancel", "stop telling", "stop the sound"].iter().any(|w| word_at(s, w).is_some()) && ["when", "sound", "tell me", "telling me"].iter().any(|w| word_at(s, w).is_some());
+        let not = ASKS.iter().chain(SOUNDS).any(|a| word_at(s, a).is_some_and(|n| NOT.iter().any(|x| s[..n].rsplit([',', ':']).next().unwrap_or("").contains(x)) && waits_on_work(a, &s[n + a.len()..])));
+        let not_first = when_first(s, ASKS).is_some_and(|(_, not)| not);
+        if (stops || not || not_first) && !ASKED.iter().any(|a| s.starts_with(a)) {
+            out.extend(ids_in(s));
+        }
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// Whether word `w` is in `text` whole.
+fn word_whole(text: &str, w: &str) -> bool {
+    text.match_indices(w).any(|(n, _)| {
+        let edge = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric());
+        edge(text[..n].chars().next_back()) && edge(text[n + w.len()..].chars().next())
+    })
+}
+
 /// Whether sentence `s` (lower case) asks to be told once work is done.
 fn is_request(s: &str) -> bool {
     let s = s.trim_start_matches(|c: char| !c.is_alphanumeric());
     if ASKED.iter().any(|a| s.starts_with(a)) {
         return false;
+    }
+    let of_items = many(s).is_some() || !ids_in(s).is_empty();
+    let ends = |what: &str| ENDS.iter().any(|e| word_at(what, e).is_some());
+    let sounds: &[&str] = if of_items { SOUNDS } else { &[] };
+    if [ASKS, sounds].into_iter().any(|asks| when_first(s, asks).is_some_and(|(what, not)| !not && ends(what))) {
+        return true;
+    }
+    if of_items && SOUNDS.iter().any(|a| word_at(s, a).is_some_and(|n| !NOT.iter().any(|x| s[..n].contains(x)) && waits_on_work(a, &s[n + a.len()..]))) {
+        return true;
     }
     ASKS.iter().any(|ask| {
         s.match_indices(ask).any(|(at, _)| {
@@ -146,7 +230,7 @@ fn waits_on_work(ask: &str, after: &str) -> bool {
 
 /// Where word `w` first starts in `text` as a word of its own ("land" in "it landed", not "is in" in "this in"); a
 /// word it begins ("landed", "merged") counts, one it sits inside doesn't. "once" must end there too.
-fn word_at(text: &str, w: &str) -> Option<usize> {
+pub(super) fn word_at(text: &str, w: &str) -> Option<usize> {
     text.match_indices(w).map(|(n, _)| n).find(|&n| {
         let before = text[..n].chars().next_back().is_none_or(|c| !c.is_alphanumeric());
         let after = text[n + w.len()..].chars().next();
@@ -229,5 +313,38 @@ mod tests {
         assert_eq!(about("tell me when #12 lands"), None);
         assert_eq!(ids("About #12 (Tell me when it lands toggle): looks good"), None);
         assert_eq!(ids("About #12 (Header jumps): ping me when it's merged"), Some(vec![]));
+    }
+
+    #[test]
+    fn asking_the_other_way_round_is_a_request_too() {
+        for (text, want) in [
+            ("when these three tasks are done, let me know", vec![]),
+            ("When #12, #14 and #15 are done let me know", vec!["12", "14", "15"]),
+            ("ok, once the two footer ones land, ping me", vec![]),
+            ("play a sound when these three are done", vec![]),
+            ("when both have landed, play a sound", vec![]),
+        ] {
+            assert_eq!(ids(text), Some(want), "{text}");
+        }
+        for no in ["when it lands, tell me what changed", "when will #12 land, let me know", "when #12 lands don't tell me", "play a sound when the export is finished", "when I click it the page jumps"] {
+            assert_eq!(ids(no), None, "{no}");
+        }
+    }
+
+    #[test]
+    fn several_are_told_from_one_and_from_each() {
+        assert_eq!((many("when these three are done"), many("tell me when they land"), many("tell me when it lands")), (Some(3), Some(0), None));
+        assert!(apart("tell me each time one lands") && apart("when #1 or #2 is done") && !apart("tell me when these three for the board are done"));
+        assert_eq!(promised("#9 is parked. I'll tell you when #12 and #14 are done."), ["12", "14"]);
+    }
+
+    #[test]
+    fn not_to_be_told_after_all_names_the_items() {
+        for yes in ["don't tell me when #12 and #14 land", "stop telling me when #12 and #14 land", "cancel the sound for #12 and #14", "when #12 and #14 are done, no need to let me know"] {
+            assert_eq!(off_ids(yes), Some(vec!["12".into(), "14".into()]), "{yes}");
+        }
+        for no in ["tell me when #12 lands", "don't touch #12", "cancel #12", "why didn't you tell me when #12 landed?"] {
+            assert_eq!(off_ids(no), None, "{no}");
+        }
     }
 }

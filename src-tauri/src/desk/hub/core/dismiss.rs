@@ -24,7 +24,7 @@ pub struct Dismissed {
 /// and its holder's question; a stopped landing or a pull request (its finish); a finish with options to pick, or
 /// anything else to check (the DONE it came from); what its holder's last turn left you (that turn); a crew member's
 /// request the window shows on it is keyed by its id as you dismiss it (`desk_dismiss`).
-fn ask_key(st: &Store, it: &DeskItem, out: &DeskItem) -> String {
+pub(crate) fn ask_key(st: &Store, it: &DeskItem, out: &DeskItem) -> String {
     if matches!(it.state.as_str(), "done" | "dropped") {
         return String::new();
     }

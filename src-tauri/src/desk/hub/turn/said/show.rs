@@ -14,6 +14,10 @@ pub(super) fn show_said(st: &mut Store, project: &str, lsid: &str, ids: &[String
             None => answers.push(format!("Refused: SHOW #{id}: there's no #{id} on this Desk.")),
         }
     }
+    // Several: when they'll all be done too, for "when will these be done?" (#2084).
+    if ids.len() > 1 {
+        answers.extend(Some(crate::desk::hub::lead::desk_when::line_of(st, project, ids, now)).filter(|l| !l.is_empty()));
+    }
     if desk {
         // The older idle sessions the block only counts (#1378), all of them.
         answers.extend(crate::desk::hub::lead::run::older_routes(st, project, lsid, now));

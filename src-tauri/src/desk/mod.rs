@@ -32,6 +32,7 @@ pub(crate) mod session_name;
 pub(crate) mod plain;
 pub(crate) mod one_way;
 pub(crate) mod notify_ask;
+pub(crate) mod notify_desk;
 pub(crate) mod one_cause;
 mod shell_words;
 pub(crate) mod test_runs;

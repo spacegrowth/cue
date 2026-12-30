@@ -104,6 +104,8 @@ pub struct Note {
     pub body: String,
     pub category: String,
     pub watched: bool,
+    /// What a `watched` one plays in place of the tada (sounds.rs, "none" for nothing).
+    pub sound: Option<String>,
 }
 
 /// Each notification's session, by notification id (the newest few hundred): a click asks for it by id, and the card
@@ -154,8 +156,12 @@ pub fn show(app: tauri::AppHandle, note: Note) {
     note_about(&note.id, &note.session_id);
     if note.watched {
         return later(move || {
-            if !is_read(&note.session_id) {
-                post_now(&app, note);
+            if is_read(&note.session_id) {
+                return;
+            }
+            match &note.sound {
+                Some(sound) => { post_sound(&note.id, &note.title, &note.body, &note.category, sound); }
+                None => post_now(&app, note),
             }
         });
     }

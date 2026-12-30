@@ -19,11 +19,17 @@ pub struct FakeNotes {
 
 #[derive(Default)]
 struct Seen {
+    asked_for: Mutex<Vec<(String, String)>>,
     shown: Mutex<Vec<String>>,
     taken_back: Mutex<Vec<String>>,
 }
 
 impl FakeNotes {
+    /// Those posted as told-you-so (a Tell me: Cue in front too), in order: (id, the sound it plays).
+    pub fn asked_for(&self) -> Vec<(String, String)> {
+        crate::locking::lock(&self.seen.asked_for, "fake notes asked for").clone()
+    }
+
     /// The ids posted, in order.
     pub fn shown(&self) -> Vec<String> {
         crate::locking::lock(&self.seen.shown, "fake notes shown").clone()
@@ -62,7 +68,12 @@ impl FakeNotes {
 
 impl Notes for FakeNotes {
     fn show(&self, note: Note) {
-        self.trip(move |s| crate::locking::lock(&s.shown, "fake notes shown").push(note.id));
+        self.trip(move |s| {
+            if note.watched {
+                crate::locking::lock(&s.asked_for, "fake notes asked for").push((note.id.clone(), note.sound.clone().unwrap_or_else(|| crate::notify::sounds::TADA.into())));
+            }
+            crate::locking::lock(&s.shown, "fake notes shown").push(note.id);
+        });
     }
 
     fn take_back(&self, ids: Vec<String>) {

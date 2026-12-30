@@ -63,6 +63,8 @@ pub(crate) struct History {
     to_done: [Vec<f64>; 3],
     /// Step k's own length, till the next step it reached.
     step: [Vec<f64>; 5],
+    /// Each Desk's own, for when the whole Desk will be done (#2084, desk/hub/lead/desk_when.rs).
+    pub(crate) desks: HashMap<String, crate::desk::hub::lead::desk_when::Took>,
 }
 
 /// What's left of an item, as end times (ms).
@@ -77,7 +79,7 @@ pub(crate) enum Left {
 }
 
 /// Mocks have a kind of their own here: a title starting "Mocks" or "Designs" (as the window says it).
-fn kind_of(kind: &str, title: &str) -> String {
+pub(crate) fn kind_of(kind: &str, title: &str) -> String {
     let t = title.trim_start().to_ascii_lowercase();
     if ["mock", "design"].iter().any(|w| t.starts_with(w)) {
         return "mock".into();
@@ -140,7 +142,7 @@ fn typical(h: &History, k: usize) -> f64 {
 }
 
 /// When its current round of work began (ms): picked up, or building again after it was sent back; else when it was made.
-fn work_from(it: &DeskItem) -> u64 {
+pub(crate) fn work_from(it: &DeskItem) -> u64 {
     let at = |k: usize| it.steps.get(k).copied().unwrap_or(0);
     let from = if it.backs.is_empty() { if at(0) > 0 { at(0) } else { at(1) } } else { at(1) };
     if from > 0 { from } else { it.created * 1000 }
@@ -223,6 +225,20 @@ pub(crate) fn estimate(h: &History, it: &DeskItem, now: u64, b: Batch) -> Option
     }
 }
 
+/// When item `it`, said DONE, will be installed (ms); None for one that hasn't.
+pub(crate) fn end_of(st: &Store, it: &DeskItem, now: u64) -> Option<u64> {
+    let due = crate::desk::hub::landing::steps_queue::steps_due(st);
+    match estimate(&history(), it, now, batch_of(&due, it))? {
+        Left::After { at } => Some(at),
+        _ => None,
+    }
+}
+
+/// From an item landing on Desk `desk` to its being installed (minutes): its batch's wait, then the install.
+pub(crate) fn install_tail(desk: &str) -> f64 {
+    crate::desk::lands::wait::wait_ms(desk) as f64 / MIN + INSTALL
+}
+
 /// When the estimate runs out and is made afresh (ms).
 fn redo_at(h: &History, it: &DeskItem, l: Left) -> u64 {
     match l {
@@ -245,7 +261,7 @@ struct Kept {
 static KEPT: Mutex<Kept> = Mutex::new(Kept { read_at: 0, reading: false, history: None });
 
 /// The history as last read; none yet: every step at its typical time.
-fn history() -> Arc<History> {
+pub(crate) fn history() -> Arc<History> {
     let kept = crate::locking::lock(&KEPT, "time_left").history.clone();
     kept.unwrap_or_default()
 }
@@ -262,7 +278,9 @@ pub(crate) fn refresh(now: u64) {
     }
     std::thread::spawn(move || {
         let rows = crate::db::desk_step_history(now.saturating_sub(HISTORY_DAYS * 86_400_000));
-        let h = Arc::new(History::from_rows(&rows));
+        let desks = crate::desk::hub::lead::desk_when::took_by_desk(&rows);
+        let rows: Vec<_> = rows.into_iter().map(|(_, kind, title, steps)| (kind, title, steps)).collect();
+        let h = Arc::new(History { desks, ..History::from_rows(&rows) });
         let mut k = crate::locking::lock(&KEPT, "time_left");
         *k = Kept { read_at: now, reading: false, history: Some(h) };
     });

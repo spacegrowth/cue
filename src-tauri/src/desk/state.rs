@@ -169,6 +169,9 @@ pub struct DeskRun {
     /// You asked a lead to tell you when it lands without naming an item it could be (#1761): lead → (when, your
     /// words). Its reply's item settles which (desk/hub/lead/notify.rs `reply_said`). Not saved.
     pub notify_wait: HashMap<String, (u64, String)>,
+    /// Since when (ms) each Tell me on a set of items or a whole Desk (#2084, desk/hub/lead/desk_done.rs) has had each
+    /// thing to say: watch → what → since. Not saved.
+    pub done_since: HashMap<String, HashMap<String, u64>>,
     /// A lead's `INBOX:` lines that weren't sent this turn, and why (#2007, desk/hub/lead/inbox_rule.rs): lead → (the
     /// line's title and body, why). Told to it with its other lines' answers. Not saved.
     pub inbox_refused: HashMap<String, Vec<(String, String, String)>>,

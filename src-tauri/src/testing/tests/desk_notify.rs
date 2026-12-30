@@ -159,25 +159,29 @@ fn an_unnamed_request_waits_for_the_item_the_leads_reply_files_or_names() {
     assert_eq!(lines(&w, &project).len(), 2, "nothing guessed");
 }
 
+/// Several you ask about together go as one message, once the last is done (#2084, desk_done.rs); each by itself only when you
+/// say so.
 #[test]
-fn several_items_in_one_message_each_get_it_in_one_line() {
+fn several_items_you_ask_about_one_by_one_each_get_it_in_one_line() {
     let w = World::new();
     let (l, h, project, a) = desk_with_item(&w);
     let b = filed(&w, &project, &l, &h, "Footer fix");
     let c = filed(&w, &project, &l, &h, "Sidebar fix");
     you(&w, &project, &l, &format!("tell me when #{a}, #{b} and #{c} land"), "Sure.");
+    assert!(![&a, &b, &c].iter().any(|i| bell(&w, &project, i)), "one message for all three");
+    you(&w, &project, &l, &format!("tell me each time when #{a}, #{b} and #{c} land"), "Sure.");
     assert!([&a, &b, &c].iter().all(|i| bell(&w, &project, i)));
-    let ls = lines(&w, &project);
-    assert_eq!(ls.len(), 1);
-    assert_eq!(ls[0]["text"], format!("You'll hear in your Inbox when #{a}, #{b} and #{c} land"));
+    let line = || lines(&w, &project).into_iter().find(|d| d["text"] == format!("You'll hear in your Inbox when #{a}, #{b} and #{c} land")).unwrap();
+    assert_eq!(lines(&w, &project).len(), 2);
+    assert_eq!(line()["undo"], "can");
     // Each goes as it lands; the line's Undo stays while one still waits.
     land(&w, &a, "to_check");
     assert_eq!(msgs(&w).len(), 1);
-    assert_eq!(lines(&w, &project)[0]["undo"], "can");
+    assert_eq!(line()["undo"], "can");
     land(&w, &b, "to_check");
     land(&w, &c, "done");
     assert_eq!(msgs(&w).len(), 3);
-    assert_eq!(lines(&w, &project)[0]["undo"], "none");
+    assert_eq!(line()["undo"], "none");
 }
 
 #[test]

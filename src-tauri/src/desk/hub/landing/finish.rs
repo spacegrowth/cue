@@ -910,6 +910,8 @@ impl Hub {
         self.desk_close_finished_asks();
         // Cue's own project: every test run once main has moved since the last full run (desk/hub/landing/full_run.rs).
         self.full_run_tick();
+        // Desks you asked to be told about, once nothing of them is left to run (#2084).
+        self.desk_done_tick();
     }
 }
 

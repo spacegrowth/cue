@@ -12,7 +12,7 @@ use crate::db::InboxMsg;
 use crate::desk::hub::prelude::*;
 use crate::desk::notify_ask::hears;
 use crate::desk::unpark_said::{quote::real_quotes, words};
-use crate::hub::inbox::{when_item, Said};
+use crate::hub::inbox::{when_items, Said};
 
 /// How far back your words asking to be told are looked for.
 pub(crate) const ASKED_FOR_MS: u64 = 30 * 24 * 3600 * 1000;
@@ -39,7 +39,7 @@ pub(crate) enum Is {
 
 /// What the lead's line `s` is; Err: why it isn't sent. `set`: it waits on an item your own Tell me when it lands is on.
 pub(crate) fn judge(s: &Said, h: &Heard, set: bool) -> Result<Is, String> {
-    let when = when_item(&s.title).is_some();
+    let when = !when_items(&s.title).is_empty() || crate::desk::notify_desk::when_desk(&s.title);
     // A `when` line tells you once the item is done, so it's news however it's worded.
     if !when && (!s.needs.is_empty() || asks_you(&format!("{}\n{}", s.title, s.body))) {
         return Ok(Is::Stuck);

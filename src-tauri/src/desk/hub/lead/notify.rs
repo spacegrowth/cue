@@ -10,7 +10,7 @@ use crate::desk::hub::core::desk::Effects;
 use crate::desk::hub::prelude::*;
 use crate::desk::hub::turn::route::decide;
 use crate::desk::model::InboxWhen;
-use crate::desk::notify_ask::{about, asked, ids_in};
+use crate::desk::notify_ask::{about, apart, asked, ids_in, many, promised};
 
 /// A decision's `act` when it's Cue setting a notice from your words.
 pub(crate) const NOTIFY_ACT: &str = "notify";
@@ -18,7 +18,7 @@ pub(crate) const NOTIFY_ACT: &str = "notify";
 const WAIT_MS: u64 = 60 * 60 * 1000;
 
 /// "#12", "#12 and #14", "#12, #14 and #15".
-fn named(ids: &[String]) -> String {
+pub(crate) fn named(ids: &[String]) -> String {
     let refs: Vec<String> = ids.iter().map(|i| format!("#{i}")).collect();
     match refs.split_last() {
         Some((last, [])) => last.clone(),
@@ -64,7 +64,8 @@ pub(crate) fn set_yours(st: &mut Store, project: &str, lsid: &str, ids: &[String
 
 /// Your words `text` to Desk `project`'s lead `lsid`, read for a request to be told when work lands. The items it's
 /// for: those it names that are this Desk's, else the item you wrote from the page of, else any item the message
-/// names. None of those: it waits for the lead's reply to it (`reply_said`).
+/// names. None of those: it waits for the lead's reply to it (`reply_said`). Several go as one message, once the last
+/// is done (#2084, desk_done.rs), unless you asked about each.
 pub(crate) fn yours_said(st: &mut Store, project: &str, lsid: &str, text: &str, now: u64, fx: &mut Effects) {
     let Some(named) = asked(text) else { return };
     let mine = |st: &Store, ids: Vec<String>| -> Vec<String> { ids.into_iter().map(|i| st.desk.canon(&i)).filter(|i| st.desk.item(i).is_some_and(|it| it.project == project)).collect() };
@@ -80,7 +81,29 @@ pub(crate) fn yours_said(st: &mut Store, project: &str, lsid: &str, text: &str, 
         return;
     }
     st.desk.run.notify_wait.remove(lsid);
-    set_yours(st, project, lsid, &ids, text, now, fx);
+    tell_when(st, project, lsid, &ids, text, now, fx);
+}
+
+/// Your words `said` ask to be told when `ids` are done: one item its own notice, several one message for all of them,
+/// or one each when that's what you asked.
+fn tell_when(st: &mut Store, project: &str, lsid: &str, ids: &[String], said: &str, now: u64, fx: &mut Effects) {
+    if ids.len() > 1 && !apart(said) {
+        fx.watches.push((project.to_string(), lsid.to_string(), ids.to_vec(), said.trim().to_string()));
+    } else {
+        set_yours(st, project, lsid, ids, said, now, fx);
+    }
+}
+
+/// The lead wrote an `INBOX: when #<id> lands` line for each of `ids` in answer to words of yours that named no item: one
+/// message for all of them. Whether it was that.
+pub(crate) fn lines_together(st: &mut Store, project: &str, lsid: &str, ids: &[String], fx: &mut Effects) -> bool {
+    let mut ids: Vec<String> = ids.iter().filter(|i| st.desk.item(i).is_some_and(|it| it.project == project)).cloned().collect();
+    ids.sort();
+    ids.dedup();
+    let Some((_, said)) = st.desk.run.notify_wait.get(lsid).filter(|(_, said)| ids.len() > 1 && !apart(said)).cloned() else { return false };
+    st.desk.run.notify_wait.remove(lsid);
+    fx.watches.push((project.to_string(), lsid.to_string(), ids, said));
+    true
 }
 
 /// Lead `lsid` of `project` ended a turn writing `text`, its ITEM lines having filed `filed`: a request of yours that
@@ -95,12 +118,20 @@ pub(crate) fn reply_said(st: &mut Store, project: &str, lsid: &str, filed: &[Str
     // Only its reply to you settles it: a turn on Cue's own messages meanwhile leaves it waiting.
     crate::desk::hub::stall::unstick::yours_answered(st, lsid)?;
     st.desk.run.notify_wait.remove(lsid);
-    let named: Vec<String> = ids_in(&text.to_lowercase()).into_iter().map(|i| st.desk.canon(&i)).filter(|i| st.desk.item(i).is_some_and(|it| it.project == project)).collect();
-    let ids = if !filed.is_empty() { filed.to_vec() } else if named.len() == 1 { named } else { vec![] };
+    let mine = |ids: Vec<String>| -> Vec<String> { ids.into_iter().map(|i| st.desk.canon(&i)).filter(|i| st.desk.item(i).is_some_and(|it| it.project == project)).collect() };
+    let named = mine(ids_in(&text.to_lowercase()));
+    // "These three": those its reply says it's for, or all it names when it's as many as you said.
+    let said_for = mine(promised(text));
+    let ids = if !filed.is_empty() { filed.to_vec() } else if named.len() == 1 { named } else {
+        match many(&said) {
+            Some(n) if n == named.len() || (n == 0 && said_for.len() > 1) || (n > 0 && n == said_for.len()) => if n == named.len() { named } else { said_for },
+            _ => vec![],
+        }
+    };
     if ids.is_empty() {
-        return Some(format!("The user asked to be told when it lands (\"{}\"), and Cue couldn't tell which item that is. Set it with INBOX: when #<id> lands on its own line.", said));
+        return Some(format!("The user asked to be told when it lands (\"{}\"), and Cue couldn't tell which item that is. Set it with INBOX: when #<id> lands on its own line (INBOX: when #<id>, #<id> and #<id> land for several: one message, once the last is done).", said));
     }
-    set_yours(st, project, lsid, &ids, &said, now, fx);
+    tell_when(st, project, lsid, &ids, &said, now, fx);
     None
 }
 
@@ -108,7 +139,9 @@ impl Hub {
     /// Your words `text` sent to `project`'s lead `lsid` (lead/send.rs): a request to be told when work lands sets
     /// the item's notice now (`yours_said`).
     pub(crate) fn desk_notify_yours(&self, project: &str, lsid: &str, text: &str) {
-        if asked(text).is_none() {
+        // About the whole Desk (#2084, desk_done.rs): no item of its own to set, unless it names some too.
+        let whole = self.desk_done_yours(project, lsid, text);
+        if asked(text).is_none_or(|ids| whole && ids.is_empty()) {
             return;
         }
         let now = now_ms();
@@ -151,6 +184,9 @@ impl Hub {
     /// Undo on decision `id` when it's a notice Cue set from your words: taken off the items it's still waiting on.
     /// None for any other decision.
     pub(crate) fn desk_undo_notify(&self, id: &str) -> Option<Result<String, String>> {
+        if let Some(r) = self.desk_undo_done(id) {
+            return Some(r);
+        }
         let r = self.write(|st| -> Option<Result<Effects, String>> {
             let d = st.desk.decisions.iter_mut().find(|d| d.id == id && d.act == NOTIFY_ACT)?;
             if d.undo != "can" {

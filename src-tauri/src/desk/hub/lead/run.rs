@@ -427,6 +427,7 @@ impl Hub {
             let compacted = st.sessions.get(lead).map_or(0, |s| s.compacted_ms);
             let sent = st.desk.run.blocks.get(project);
             let kind = if first { block::Kind::First } else { block::kind_for(sent, lead, compacted) };
+            p.notes.push_str(&super::desk_when::note(st, project, text, now));
             let mut quiet = false;
             let body = match (kind, sent) {
                 (block::Kind::Changes, Some(s)) => {
@@ -780,6 +781,10 @@ fn block_head(st: &Store, project: &str, lead: &str, lands: &str, now: u64, out:
         // How they write (Settings → Chat, #1741): a line of its own, so a change goes with the next message.
         out.line("style".into(), crate::reply_style::lead_line(crate::reply_style::now()).into());
         out.gap();
+    }
+    let tell_done = super::desk_done::block_line(project);
+    if !tell_done.is_empty() {
+        out.line("tell_done".into(), tell_done);
     }
     // Holds on this repository's code, every Desk's (#540): a lead that starts later, or after a compact, sees them.
     if let Some(holds) = crate::desk::holds::summary_line(st, project) {

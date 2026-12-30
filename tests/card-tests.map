@@ -334,7 +334,13 @@ src-tauri/src/hub/inbox_screen.rs              rust inbox_rule
 src-tauri/src/screen_locked.rs                 rust inbox_rule screen_locked::
 src-tauri/src/desk/hub/lead/send.rs            rust inbox_desk_risk desk_notify
 src-tauri/src/desk/hub/lead/notify.rs          rust desk_notify inbox_desk
-src-tauri/src/desk/notify_ask.rs               rust desk_notify
+src-tauri/src/desk/notify_ask.rs               rust desk_notify desk_done desk::notify_desk
+src-tauri/src/desk/notify_desk.rs              rust desk_notify desk_done
+src-tauri/src/desk/hub/lead/desk_done.rs       rust desk_done desk_notify inbox_rule inbox_desk
+src-tauri/src/desk/hub/lead/desk_stand.rs      rust desk_done desk::hub::lead::desk_when
+src-tauri/src/desk/hub/lead/desk_when.rs       rust desk_done desk_block desk::hub::lead::desk_when
+src-tauri/src/desk/hub/lead/desk_when_tests.rs rust desk::hub::lead::desk_when
+src-tauri/src/testing/tests/desk_done.rs       rust desk_done
 src-tauri/src/desk/model/inbox_when.rs         rust desk_notify inbox_desk
 src-tauri/src/testing/tests/desk_notify.rs     rust desk_notify
 src-tauri/src/desk/feed.rs                     rust desk::feed desk_feed desk_full_run

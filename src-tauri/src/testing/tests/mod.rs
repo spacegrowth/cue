@@ -103,6 +103,7 @@ mod desk_lead_decides;
 mod desk_clear;
 mod desk_dismiss;
 mod desk_notify;
+mod desk_done;
 mod desk_machine_add;
 mod desk_land_steps;
 mod desk_branch;

@@ -784,7 +784,7 @@ impl Hub {
             return;
         }
         crate::notify::note_about(key, sid);
-        self.ports.notes.show(crate::notify::Note { id: key.to_string(), session_id: sid.to_string(), title: title.to_string(), body: body.to_string(), category: String::new(), watched: false });
+        self.ports.notes.show(crate::notify::Note { id: key.to_string(), session_id: sid.to_string(), title: title.to_string(), body: body.to_string(), category: String::new(), watched: false, sound: None });
     }
 
     /// You opened the chats of sessions `sids` (notify::open_chats): what's about them, waiting out its minute or
@@ -812,7 +812,7 @@ impl Hub {
         if sid.as_deref().is_some_and(crate::notify::is_read) {
             return;
         }
-        let note = crate::notify::Note { id: id.to_string(), session_id: sid.clone().unwrap_or_default(), title: title.to_string(), body: body.to_string(), category: category.to_string(), watched };
+        let note = crate::notify::Note { id: id.to_string(), session_id: sid.clone().unwrap_or_default(), title: title.to_string(), body: body.to_string(), category: category.to_string(), watched, sound: None };
         crate::notify::note_about(&note.id, &note.session_id);
         // Noted as notified with the post handed in, under one lock: a draw either sees neither, or sees it
         // and hands in its taking back after the post. (Taking back one that never went up costs nothing.)

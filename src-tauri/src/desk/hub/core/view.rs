@@ -4,7 +4,7 @@
 use crate::desk::hub::prelude::*;
 use crate::desk::{DeskDecision, DeskItem, Holder};
 use crate::sessions::Session;
-use crate::desk::hub::core::desk::{ask_of, ask_view, at_work, crew_parts, last_words, secs, shown_name};
+use crate::desk::hub::core::desk::{ask_of, ask_view, at_work, crew_parts, secs, shown_name};
 
 /// `it` as `shown`, with its pieces when it's a feature (#282).
 pub(crate) fn with_pieces(st: &Store, it: &DeskItem) -> DeskItem {
@@ -79,6 +79,13 @@ fn giving_out(st: &Store, it: &DeskItem) -> bool {
     f.sent.lead == lead
         && f.sent.n > f.heard.n
         && f.rows.iter().any(|r| r.item == it.id && r.kind == crate::desk::feed::ChangeKind::NewItem && r.n > f.heard.n && r.n <= f.sent.n)
+}
+
+/// The first line of a session's last words.
+/// At work on a turn: only this turn's words (#484: what it said last round isn't what it's doing now).
+fn last_words(s: &Session) -> String {
+    let from = if s.state == "working" { s.since_ms } else { 0 };
+    s.thread.iter().rev().find(|e| e.role == "agent" && e.at_ms >= from).and_then(|e| e.text.lines().map(str::trim).find(|l| !l.is_empty())).unwrap_or("").chars().take(160).collect()
 }
 
 /// Its holder as shown: a teammate's or a session's name, and what it's at on this item (its latest, its files).
@@ -641,6 +648,7 @@ impl Hub {
                 let clear = crate::desk::hub::core::clear::view(st, &items);
                 let mut v = json!({ "with_work": with_work, "work_history": work_history, "worked": worked, "id": p, "project": p, "name": st.desk.spaces.get(p).map(|d| &d.name), "independent": st.desk.spaces.contains_key(p), "workspace_project": st.desk.project_of(p), "folder": st.desk.spaces.get(p).map(|d| &d.folder), "machine": st.desk.spaces.get(p).map(|d| &d.machine), "lead_machine": crate::desk::hub::lead::lead_place::lead_machine(st, p), "stand_in": crate::desk::hub::lead::lead_place::stand_in(st, p),"lead": Self::desk_lead_view(st, p), "items": items, "left": crate::desk::hub::core::time_left::view(st, p, now), "decisions": decisions, "older": older, "moves_cleared": st.desk.moves_cleared.get(p).copied().unwrap_or(0), "members": members, "checks": crate::desk::hub::lead::checks::checks_view(st, p), "kept": st.desk.kept.iter().filter(|k| &k.project == p).collect::<Vec<_>>(), "waits": crate::desk::hub::core::waits::waits_view(st, p), "circles": crate::desk::hub::core::waits::circles_view(st, p), "ask_before": crate::desk::one_way::desk_view(st.desk.project_of(p)), "away": crate::desk::hub::away::away::away_view(st, p), "held": crate::desk::hub::away::away_holds::held_view(st, p), "away_log": crate::desk::hub::away::away_log::log_view(st, p), "paused": crate::desk::hub::away::pause::pause_view(st, p), "closed": crate::desk::hub::core::close::is_closed(p), "closed_at": crate::desk::hub::core::close::closed_at(p), "lands": crate::desk::lands::desk_view(p, &desk_folder(st, p), st.desk.project_of(p), &here_of(st, p)), "hello": crate::desk::hub::lead::hello_shown(p), "card": card_view(st, p), "landing_now": crate::desk::hub::landing::now_line::view(p), "awake": crate::desk::hub::landing::keep_awake::view(st, p), "disk": crate::desk::hub::landing::disk::view(st, p), "machines": crate::desk::machine_pref::desk_view_landing(p, &st.desk.spaces.get(p).map(|d| d.machine_folders.clone()).unwrap_or_default(), &crate::desk::hub::landing::lands_on::lands_on(st, p), &crate::desk::hub::landing::lands_on::default_lands_on(st, p)), "model": crate::desk::model_pick::default_of(p), "lands_undo": crate::desk::hub::lead::lands::undo_ids(p), "holds": crate::desk::holds::holds_view(st, p), "bands": st.desk.bands.iter().filter(|b| &b.from == p || &b.to == p).collect::<Vec<_>>() });
                 v["clear"] = clear;
+                v["tell_done"] = crate::desk::hub::lead::desk_done::view(p);
                 v["folder_seems"] = json!(crate::desk::hub::core::project_folder::seems(st, p));
                 v
             })

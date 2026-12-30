@@ -153,7 +153,7 @@ impl Hub {
         let at_ms = now_ms();
         let kept: Vec<InboxMsg> = db::inbox_list(at_ms).into_iter().filter(|m| m.kind == "msg").collect();
         let lines: Vec<Said> = match &desk {
-            Some(d) => self.inbox_judged(d, sid, lines, &kept, again),
+            Some(d) => self.desk_done_lines(d, sid, self.inbox_judged(d, sid, self.desk_done_stops(d, lines), &kept, again)),
             None => lines,
         };
         let lines: Vec<Said> = lines.into_iter().take(PER_TURN).collect();
@@ -285,12 +285,18 @@ fn routine(run: &Run) -> bool {
 }
 
 /// The item an `INBOX:` line's title waits on: "when #12 lands" (or "is done", "finishes": any words after) is "12".
-/// None for any other title.
+/// None for any other title, and for one that names several (`when_items`).
 pub(crate) fn when_item(title: &str) -> Option<String> {
     let t = title.trim();
     let rest = t.get(..6).filter(|h| h.eq_ignore_ascii_case("when #")).map(|_| &t[6..])?;
     let id: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
-    (!id.is_empty()).then_some(id)
+    (!id.is_empty() && when_items(title).len() < 2).then_some(id)
+}
+
+/// Every item an `INBOX:` line's title waits on: "when #12, #14 and #15 land" (#2084). None for any other title.
+pub(crate) fn when_items(title: &str) -> Vec<String> {
+    let t = title.trim().to_ascii_lowercase();
+    if t.starts_with("when #") { crate::desk::notify_ask::ids_in(&t) } else { vec![] }
 }
 
 /// `text` trimmed and cut to at most `max` characters.

@@ -89,8 +89,9 @@ pub(crate) struct Effects {
     pub(crate) stops: Vec<String>,
     /// The lead's PUT BACK: lines (#2016, desk/hub/landing/put_back.rs), each done a moment later, off the store's lock.
     pub(crate) put_back: Vec<crate::desk::hub::landing::put_back::PutBack>,
+    /// Items you asked to be told about together (#2084, desk/hub/lead/desk_done.rs): (Desk, its lead, the items, your words).
+    pub(crate) watches: Vec<(String, String, Vec<String>, String)>,
 }
-
 
 /// Item `id` of `project` to a new session, as the lead (`by`, `by_sid`) asked, with its why.
 pub(crate) struct NewStart {
@@ -249,13 +250,6 @@ pub(crate) fn ask_view(i: &Item) -> Value {
     let choices: Vec<String> = q.and_then(|q| q["options"].as_array()).map(|o| o.iter().filter_map(|x| x["label"].as_str().map(str::to_string)).collect()).unwrap_or_default();
     // Its kind: a question (Answer, or Pick from its choices), or a tool to allow (Allow).
     json!({ "item_id": i.id, "sid": i.origin.session_id, "text": text, "choices": choices, "kind": i.kind })
-}
-
-/// The first line of a session's last words.
-/// At work on a turn: only this turn's words (#484: what it said last round isn't what it's doing now).
-pub(crate) fn last_words(s: &Session) -> String {
-    let from = if s.state == "working" { s.since_ms } else { 0 };
-    s.thread.iter().rev().find(|e| e.role == "agent" && e.at_ms >= from).and_then(|e| e.text.lines().map(str::trim).find(|l| !l.is_empty())).unwrap_or("").chars().take(160).collect()
 }
 
 /// How a note that was still going when Cue stopped went.
@@ -670,6 +664,7 @@ impl Hub {
     /// What a change left to do, with the store let go: its saves, then its messages and questions, and new items
     /// for their lead (told a moment later, with any others that came meanwhile).
     pub(crate) fn desk_done(&self, mut fx: Effects) {
+        self.desk_watches(std::mem::take(&mut fx.watches));
         // Items queued for a session start there once it's free, or in a fresh one once their wait is up (#576).
         self.desk_queue_sweep(&mut fx);
         if left_nothing(&fx) {
