@@ -114,18 +114,18 @@ let windowDraw = null;
 
 function renderMain() {
   if (windowDraw) return windowDraw();
-  // Your message is on its way from the box to its bubble: a draw holds the page for several frames, and the flight
-  // skipped them. It waits until the copy is there (chat/motion.js cmoHolds), the theme's part of it too.
-  if (typeof cmoHolds === "function" && cmoHolds()) { heldDraw = true; return; }
+  // No draw waits for a chat's motion (#2081): what's new fades in and the chat glides over the draws (chat/motion.js).
   projTheme();
   applyTheme();
   // You're dragging out a selection: a redraw would wipe it. It waits until you let go.
   if (dragSelecting() || folding || onPress || composing) { heldDraw = true; return; }
   if (view !== "board" && typeof drawerForget === "function") drawerForget();   // the Board left: its drawers' order afresh next look
+  boxDrawStart();   // each chat's scroll as it's seen now: a pin in this draw glides from there (box/end.js)
   const was = beforeDraw();
   const lifted = drawWindow();
   const kept = settleChat();   // the same chat still open: its element was kept in place and patched (drawAround)
   afterDraw(was, lifted, kept);
+  boxDrawEnd();
 }
 
 /** What a redraw must put back: the cursor and its selection, every list's and box's scroll, the Waiting card under

@@ -37,9 +37,7 @@ function stepsBlock(sid, turn, live, latest, part = { from: -Infinity, to: Infin
     // Folded: only its steps go; what it said to you stays (a fold never hides its words).
     if (x.t !== "say") { if (!open) return; if (!run.length) runKey = x.id; run.push(stepLine(sid, x, all)); const h = finished.get(x.id); if (h) run.push(bgRow(sid, h)); return; }
     flush();
-    // New words unroll top to bottom, quicker for short ones.
-    const ms = Math.min(REVEAL_MS, 250 + x.text.length * 2);
-    body += `<div class="stx-say msg" data-key="${esc(itemKey(turn, x, i))}" style="--rv:${ms}ms">${stepSayHtml(sid, x.text, say)}</div>`;
+    body += `<div class="stx-say msg" data-key="${esc(itemKey(turn, x, i))}">${stepSayHtml(sid, x.text, say)}</div>`;
   });
   flush();
   if (!first) return body || fold ? `<div class="stx" data-key="${esc(bk)}">${body}${fold}</div>` : "";
@@ -724,7 +722,10 @@ function statusLine(it, s) {
   // A name the agent didn't take (board.js renameNotice), a hand-off on its way, a note written ahead, a cache gone
   // (insights.js): lines here, never a bar on the box. The one line every chat has under it (#1319): the Board's, the
   // mini window's, the Desk lead's, a session's and an item's.
-  return renameNotice(s) + (s?.session_id ? handoffStatus(s.session_id, s) : "") + (s && typeof dkWithWait === "function" ? dkWithWait(s, whereNow(it, s)) : whereNow(it, s));   // what the lead is checking for you, #2064
+  const html = renameNotice(s) + (s?.session_id ? handoffStatus(s.session_id, s) : "") + (s && typeof dkWithWait === "function" ? dkWithWait(s, whereNow(it, s)) : whereNow(it, s));   // what the lead is checking for you, #2064
+  // Marked as the status line: one newly there fades in; one already showing doesn't fade again as its words change
+  // (Thinking, Waiting on you: chat/motion.js cmoStripsAfter, #2081).
+  return html.replace(/^<([a-z]+)/i, `<$1 data-arrive="status"`);
 }
 /** "Tell me" on the turn that just ended: on its reply's meta line (no line of its own under the chat), the
  *  tada and how long it took, until the next turn starts. While it runs, the tada in place of the title's dot

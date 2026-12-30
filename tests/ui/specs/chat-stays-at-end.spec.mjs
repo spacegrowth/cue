@@ -13,13 +13,14 @@ const longThread = (st, sid) => {
   s.thread = s.thread || [];
   for (let n = 1; n <= 30; n++) s.thread.push({ role: n % 2 ? "you" : "assistant", text: `Earlier message ${n}\n\n${"A line of words. ".repeat(20)}`, at_ms: Date.now() - (40 - n) * 60000 });
 };
-/** From now, every frame: how far chat `sel` is from its end (px). */
+/** From now, every frame: how far chat `sel`'s scroll is from its end (px). While it glides there (#2081, box/end.js
+ *  boxGlide) its rows' transform adds to its scroll height: the height then is the glide's own, measured without it. */
 const watchEnd = (page, sel) => page.evaluate((sel) => {
   cancelAnimationFrame(window.__endRaf);
   window.__ends = [];
   const tick = () => {
     const c = document.querySelector(sel);
-    if (c) window.__ends.push(Math.round(c.scrollHeight - c.scrollTop - c.clientHeight));
+    if (c) window.__ends.push(Math.round(boxScrollHeight(c) - c.scrollTop - c.clientHeight));
     window.__endRaf = requestAnimationFrame(tick);
   };
   tick();
@@ -116,3 +117,24 @@ for (const [w, h] of [[1440, 900], [900, 600]]) {
     });
   }
 }
+
+// A draw with nothing new in it (the session's state changing, a tick) leaves a chat at its end as it is (#2081): no
+// glide of nothing. Its box grown under it, a draw put the box back for a moment, the chat's scroll was cut short by
+// that much meanwhile, and its pin then glided the rows back from there (281 px on the Board, WebKit).
+test("a chat at its end, its box grown: a draw with nothing new glides nothing", async ({ page, cue }) => {
+  const c = CHATS["a session's chat on the Board"], sid = await c.open(page, cue), chat = page.locator(c.chat).first();
+  await expect(chat).toContainText("Earlier message 29");
+  await cue.change((st, sid) => { Object.assign(st.sessions.find((x) => x.session_id === sid), { state: "waiting", since_ms: Date.now() - 60000 }); }, sid);
+  await typeLines(page, page.locator(`.active-pane textarea[data-text="s:${sid}"]`).first());
+  await page.waitForTimeout(500);
+  const r = await chat.evaluate(async (el) => {
+    const top = el.scrollTop, glides = [];
+    for (let i = 0; i < 4; i++) {
+      renderMain();
+      for (const a of el.getAnimations({ subtree: true })) if ((a.effect.getKeyframes?.() || []).some((k) => "transform" in k)) glides.push(a.effect.target.dataset.key);
+      await new Promise((r) => setTimeout(r, 120));
+    }
+    return { moved: el.scrollTop - top, glides };
+  });
+  expect(r).toEqual({ moved: 0, glides: [] });
+});

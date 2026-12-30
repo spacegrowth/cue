@@ -85,9 +85,9 @@ test("mini: the chat's buttons work as in Cue's window", async ({ cue, page }) =
 
 // ---------- a Send, as in Cue's window (#1781) ----------
 // A Send in the notch looks and moves as one in Cue's window: the same send (box/send.js boxSend) and the same motion
-// (chat/motion.js): the box stays the same box, your message flies from it into its bubble, the window holds its
-// draws till it lands, and the chat stays at its end in every frame. The notch built its box afresh at the Send, so
-// the flight never found it (the old box still held the words): the message popped in, and the chat moved a frame later.
+// (chat/motion.js, box/end.js): the box stays the same box, your message is simply there and the chat glides to it
+// (#2081; it used to fly from the box), and the chat's scroll stays at its end in every frame. The notch built its box
+// afresh at the Send: the message popped in, and the chat moved a frame later.
 /** The lead's turn over in world-team, a long chat (it scrolls), nothing waiting but its turn. */
 function leadsTurn(s) {
   const x = s.sessions.find((v) => v.session_id === "lead"), at = s.now_ms;
@@ -97,8 +97,8 @@ function leadsTurn(s) {
   s.items.push({ id: "lead-turn", kind: "waiting", session_id: "lead", project: x.project, created_ms: at - 1000, text: "" });
 }
 /** Types into the lead's box and sends it, recording every frame till it has landed: { kept: the box and the chat the
- *  same elements throughout, atEnd: the chat at its end in each frame, flewMs: how long a copy was in the air, early:
- *  frames where your bubble showed it had gone while the copy still flew, value, focused }. */
+ *  same elements throughout, atEnd: the chat's scroll at its end in each frame (while it glides, its height measured
+ *  without the glide's transform: box/end.js boxGlide), glided: frames it glided in, value, focused }. */
 async function sendAndRecord(cue, page) {
   const box = page.locator('textarea[data-text="s:lead"]');
   await box.click();
@@ -110,21 +110,20 @@ async function sendAndRecord(cue, page) {
     window.__frames = [];
     const t0 = performance.now();
     const tick = () => {
-      const c = document.querySelector("[data-chat]"), you = [...c.querySelectorAll(".cv-you")].at(-1);
+      const c = document.querySelector("[data-chat]");
       window.__frames.push({ t: performance.now() - t0, box: document.querySelector('textarea[data-text="s:lead"]') === box, chat: c === chat,
-        gap: c.scrollHeight - c.scrollTop - c.clientHeight, flying: !!document.querySelector(".cmo-ghost:not(.cmo-landed)"), gone: !!you?.matches(".msg-delivered") });
+        gap: boxScrollHeight(c) - c.scrollTop - c.clientHeight, glides: !!c._glide });
       if (performance.now() - t0 < 1200) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   });
   await page.keyboard.press("Enter");
   await cue.called("reply", { id: "lead-turn", text: "please run the tests now" });
-  await page.waitForFunction(() => !document.querySelector(".cmo-ghost") && window.__frames.at(-1)?.t >= 1200);
+  await page.waitForFunction(() => window.__frames.at(-1)?.t >= 1200);
   const f = await page.evaluate(() => window.__frames);
-  const air = f.filter((x) => x.flying);
   return {
-    kept: f.every((x) => x.box && x.chat), atEnd: f.every((x) => x.gap <= 1), flewMs: air.length ? Math.round(air.at(-1).t - air[0].t) : 0,
-    early: f.filter((x) => x.flying && x.gone).length, value: await box.inputValue(), focused: await box.evaluate((el) => el === document.activeElement),
+    kept: f.every((x) => x.box && x.chat), atEnd: f.every((x) => x.gap <= 1), glided: f.filter((x) => x.glides).length,
+    value: await box.inputValue(), focused: await box.evaluate((el) => el === document.activeElement),
   };
 }
 
@@ -146,12 +145,11 @@ test("mini: a message sent from the notch moves as one sent in Cue's window", as
   const of = (r) => ({ kept: r.kept, atEnd: r.atEnd, value: r.value, focused: r.focused });
   expect(of(main), "Cue's window").toEqual(smooth);
   expect(of(notch), "the notch").toEqual(smooth);
-  // The same flight in both: the message flies from the box, as long, within a few frames; and your bubble shows it
-  // went (under the copy, its row still hidden: chat/motion.js settle) at the same point of it.
-  expect(main.flewMs, "the message flew in Cue's window").toBeGreaterThan(200);
+  // The same glide in both: each chat glides to your message, no flying copy.
   const say = `Cue's window ${JSON.stringify(main)}, the notch ${JSON.stringify(notch)}`;
-  expect(Math.abs(notch.flewMs - main.flewMs), `flight: ${say}`).toBeLessThan(80);
-  expect(Math.abs(notch.early - main.early), `bubble gone under the copy: ${say}`).toBeLessThanOrEqual(4);
+  expect(main.glided, `Cue's window glided: ${say}`).toBeGreaterThan(0);
+  expect(notch.glided, `the notch glided: ${say}`).toBeGreaterThan(0);
+  await expect(page.locator(".cmo-ghost")).toHaveCount(0);
 });
 
 // 📎 in the box opens Finder's picker, which takes the window's focus: the chat stays open (it folds on a blur

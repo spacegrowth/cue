@@ -611,7 +611,7 @@ function lpvChat(e, r) {
   if (lpvChatSid !== sid) { lpvChatSid = sid; lpvChatEnd = true; }
   lpvStartAt = conversation(null, s).find((m) => m.role === "you" && lpvIsStart(r, deskSaid(String(m.text ?? "")).trim()))?.at_ms ?? null;
   // Cue's round messages stay in this chat as its bands (option B): not moved out to Activity as a Desk chat moves Cue's.
-  const rows = deskChatRows(s, { dkOut: false, cueOut: lpvCueOut(r), you: (m, n) => lpvCueSaid(r, m) || (typeof deskCueNote === "function" ? deskCueNote(m, n) : null) }), where = whereNow(null, s);
+  const rows = deskChatRows(s, { dkOut: false, cueOut: lpvCueOut(r), you: (m, n) => lpvCueSaid(r, m) || (typeof deskCueNote === "function" ? deskCueNote(m, n) : null) }), where = keyed(whereNow(null, s) || "", "where");   // its own row, kept from draw to draw (#2081)
   const foot = asking ? `<div class="dk-ask">${askFoot(asking, sid, asking.harness || s.harness || "claude", deskBoxKey({ sid }))}</div>` : lpvBox(sid, s);
   const end = lpvEndCard(r);
   return [`<div class="dk-chat lpv-chat" data-scroll-key="lpv-chat:${esc(sid)}">${rows || where || end ? `${rows}${where}${end}` : `<div class="dk-empty">Nothing said yet.</div>`}</div>${foot}`, ""];

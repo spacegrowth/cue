@@ -95,6 +95,13 @@
   --radius-tag: 5px;
   --radius-qp: 6px;
   --radius-btn: 8px;
+  /* The design system's motion timings (#2081): every chat's motion uses them (chat/motion.js reads them once, so its
+     animations and the CSS ones keep the same time): what's new fades in over --motion, a chat at its end glides to
+     its new end over --motion-slow, all on --motion-ease. */
+  --motion-quick: 120ms;
+  --motion: 160ms;
+  --motion-slow: 200ms;
+  --motion-ease: cubic-bezier(.2, .8, .2, 1);
   --radius-tray: 10px;
   --radius-card: 12px;
   --radius-pane: 14px;

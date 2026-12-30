@@ -50,9 +50,10 @@ function askFoot(it, sid, harness, key = `s:${sid}`, denyLabel = "Deny") {
   // A question names who asks and how long ago (option C, #450: the Desk lead's too), not which agent it runs on.
   const head = it.kind === "question" && !inTerminal(it) ? `<span class="act-who">${esc(nameOf(sid, it.project))}</span> asks you · ${esc(ago(it.created_ms))}`
     : (inTerminal(it) ? esc(it.message || `${agentName(harness)} ${verb(it)}`) : `${esc(agentName(harness))} ${esc(verb(it))}`);
-  let foot = `<div class="act-card">${askHead(it, "act-head", head, denyLabel)}${inTerminal(it) && !it.tool_name ? "" : requestBody(it)}${it.kind !== "question" ? whyLine(it) : ""}${decisionButtons(it, denyLabel)}</div>`;
+  // data-arrive: new in a draw, it fades in (chat/motion.js cmoStripsAfter, #2081).
+  let foot = `<div class="act-card" data-arrive="ask:${esc(it.id)}">${askHead(it, "act-head", head, denyLabel)}${inTerminal(it) && !it.tool_name ? "" : requestBody(it)}${it.kind !== "question" ? whyLine(it) : ""}${decisionButtons(it, denyLabel)}</div>`;
   if (document.activeElement?.dataset?.text === key || draft(key).text.trim() || draft(key).images.length) {
-    foot += `<div class="foot held">${box_(key, "Answer above first; your message waits here…", "Answer first", `data-held="1" disabled`)}</div>`;
+    foot += `<div class="foot held" data-arrive="held:${esc(key)}">${box_(key, "Answer above first; your message waits here…", "Answer first", `data-held="1" disabled`)}</div>`;
   }
   return foot;
 }

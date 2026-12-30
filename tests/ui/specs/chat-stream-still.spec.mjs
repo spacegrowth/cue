@@ -42,7 +42,8 @@ const changed = (page, sel) => page.evaluate((sel) => {
     firstKept: !!w.first?.isConnected,
   };
 }, sel);
-const atEnd = (loc) => loc.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight < 24);
+// Its scroll height without a glide's transform (box/end.js boxScrollHeight, #2081): a chat gliding to its end is there.
+const atEnd = (loc) => loc.evaluate((el) => boxAtEnd(el));
 
 test("a reply streaming into the Board's chat grows in place, earlier messages untouched, the chat at its end (#1003, without moveBefore)", async ({ page, cue }) => {
   await page.addInitScript(() => { delete Element.prototype.moveBefore; });

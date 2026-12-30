@@ -147,11 +147,11 @@ async function deskEarlierShow(project, sid) {
   deskEarlierBefore(d, e, sid);
   // What you were reading stays where it was: the messages go in above it.
   const where = `.dk-chat[data-desk-chat="${CSS.escape(project)}"]`, before = document.querySelector(where);
-  const hold = before ? before.scrollHeight - before.scrollTop : null;
+  const hold = before ? boxScrollHeight(before) - before.scrollTop : null;   // without a glide's transform (#2081)
   deskChatEnd = false;
   renderMain();
   const chat = document.querySelector(where);
-  if (chat && hold != null) chat.scrollTop = chat.scrollHeight - hold;
+  if (chat && hold != null) { boxGlideStop(chat); chat.scrollTop = chat.scrollHeight - hold; }
 }
 
 /** Its hand-off note, in Read. */

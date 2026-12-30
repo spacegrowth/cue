@@ -320,12 +320,17 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
 .stx-diff .d i { color: var(--del-fg); font-weight: 700; }
 .stx-diff .gap { background: var(--panel-2); }
 .stx-out .gap, .stx-diff .gap { color: var(--muted); font-style: italic; }
-/* Arrived while you watch: words unroll top to bottom, a step line fades in. */
-.stx-say.reveal { animation: stxUnroll var(--rv, 600ms) linear both; }
-.stx-line.reveal { animation: stxIn 0.25s ease-out both; }
-@keyframes stxUnroll { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
-@keyframes stxIn { from { opacity: 0; transform: translateY(3px); } }
-@media (prefers-reduced-motion: reduce) { .stx-say.reveal, .stx-line.reveal, .cv-result.reveal { animation: none; } }
+/* Arrived while you watch (chat/patch.js patchKids marks it, once): a step line, words, a result, a bullet, a new
+   paragraph of a reply fade in, the design system's fade (base.css --motion, #2081), in every chat. Opacity only: a
+   transform on what's at the chat's end grows its scroll. */
+.reveal { animation: cmo-fade var(--motion) var(--motion-ease) both; }
+@keyframes cmo-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .reveal { animation: none; } }
+/* A chat places itself (box/end.js: at its end, gliding there, #2081; a fold's button kept; earlier messages held under
+   what you read): no scroll anchoring. WebKit's took a glide's transform for its rows moving and scrolled the chat up
+   by as much, short of its end; and turned off only while one glided, Chromium's kept the place it had saved before
+   and later put the chat back there, a reply's height short of its end. */
+:is([data-chat], .dk-chat, [data-thread-for]) { overflow-anchor: none; }
 /* The meta line of markup not yet on the family (chat/parked.js, chat/send.js's "You ran"): the family's meta size. */
 /* Under a long agent message (.mg-f, render.js replyLong): Listen, Read and fold; Send to… is on its right-click (#988). */
 .cv-acts { margin-top: 4px; }
@@ -459,13 +464,6 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
   -webkit-background-clip: text; background-clip: text; animation: cv-sweep 1.6s linear infinite; }
 @keyframes cv-sweep { from { background-position: 100% 0; } to { background-position: -66.667% 0; } }
 @media (prefers-reduced-motion: reduce) { .cv-think { animation: none; background: none; color: var(--muted); } }
-/* Your bubble on its way from the box (chat/motion.js cmoFromBox): a solid copy above the page that shrinks from the
-   box's edges to the bubble's, its words laid out once at the bubble's width (they don't wrap anew as it shrinks);
-   its fill and outline are the copy's own (set there), not the words'. */
-.cmo-ghost { position: fixed; z-index: 50; margin: 0; pointer-events: none; overflow: hidden; transform-origin: 0 0; will-change: transform, opacity; }
-.cmo-ghost > .mg-you { display: block; max-width: none; margin: 0; transform-origin: 0 0; will-change: transform; }
-.cmo-ghost > .mg-you > .mg-text { max-width: none; background: none !important; box-shadow: none !important; }
-.cmo-ghost > .mg-you > .mg-text::after { display: none !important; }
 /* Settings → General → Color: the ten swatches (core/colors.js swatchPicker). */
 .pc-row { display: grid; grid-template-columns: repeat(5, 20px); gap: 8px 9px; }   /* the ten, two rows of five, around the color wheel */
 .pc-sw { width: 20px; height: 20px; border-radius: 50%; background: var(--c); }
@@ -514,8 +512,6 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
 
 @keyframes pulse { 50% { opacity: 0.25; } }
 .cv-result { display: flex; align-items: center; gap: 10px; margin: 0 12px 8px; padding: 8px 12px; border-radius: var(--radius-tray); background: var(--panel-2); font-size: var(--type-body); font-weight: 600; }
-/* Eases in once, when it lands (chat/patch.js patchKids marks it): never again on a redraw. */
-.cv-result.reveal { animation: sentIn 0.25s ease; }
 .cv-result.no .sent-check { background: var(--deny); }
 /* An ask the agent made (.mg.ask, chat/render.js chatAskHtml): its command (.mg-code) whole. */
 .ask-code { user-select: text; }
@@ -638,7 +634,6 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
 /* A closed bullet with steps shows it opens on hover (a soft ground drawn around it, so nothing moves); an open one
    stays plain. */
 .bul-row:not(.open):has(.bul-l[data-bul-line]:hover) { background: color-mix(in srgb, var(--panel-2) 70%, transparent); box-shadow: 0 0 0 6px color-mix(in srgb, var(--panel-2) 70%, transparent); }
-.bul-row.reveal { animation: stxIn 0.3s ease-out both; }
 .bul-c { flex: none; width: 46px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; padding-top: 3px; }
 .bul-t { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
 .bul-row.now .bul-t { color: var(--accent); font-weight: 700; }
@@ -657,7 +652,7 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
 .bul-cmd { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bul-cmd .mono { font-size: 11.5px; }
 .bul-run > .dim { flex: none; }
-@media (prefers-reduced-motion: reduce) { .bul-row.reveal, .bul-row.now .bul-dot { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .bul-row.now .bul-dot { animation: none; } }
 /* A chat's agents (agents.js boardAgents): every helper in one list, crew too, in groups; each row's step or
    ask a grey line under it; a reviewed crew member's findings open in place under its row (team.js crewRow). */
 /* On the box (chat/pane.js paneFoot; the Desk's session and item chats, desk/c.js deskCSessChat), not in the chat's scroll: it stays put. Not clipped, so a row's menu can open

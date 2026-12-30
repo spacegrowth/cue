@@ -30,7 +30,7 @@ test("reading: no square; paused: the square right after ▶, sized like it, ▶
   await expect(chip).toHaveAttribute("aria-label", "Pause");
   await expect(square).toHaveCount(0);
   // Where ▶ sits in its reply (the chat may scroll along meanwhile).
-  const inReply = () => chip.evaluate((el) => { const r = el.getBoundingClientRect(), m = el.closest(".cv-agent").getBoundingClientRect(); return { x: r.left - m.left, y: r.top - m.top, w: r.width, h: r.height }; });
+  const inReply = () => chip.evaluate((el) => { const r = el.getBoundingClientRect(), m = el.closest(".cv-agent").getBoundingClientRect(); return { x: Math.round(r.left - m.left), y: Math.round(r.top - m.top), w: r.width, h: r.height }; });   // whole px: a glide mid-way (#2081) can put both a hair off
   const before = await inReply();
   await chip.click();
   await expect(chip).toHaveAttribute("aria-label", "Resume");
@@ -38,7 +38,9 @@ test("reading: no square; paused: the square right after ▶, sized like it, ▶
   // Right after ▶, in the same row, the same size; ▶ where it was; a line icon, as ▶ and ‖ are; no hover text.
   expect(await square.evaluate((el) => el.previousElementSibling?.matches("[data-listen]"))).toBe(true);
   expect(await inReply()).toEqual(before);
-  const at = await chip.boundingBox(), sq = await square.boundingBox();
+  // Both read in one go: the chat may be gliding to its end meanwhile (#2081), moving the two together.
+  // (The square is ▶'s next sibling, checked above.)
+  const [at, sq] = await chip.evaluate((el) => [el, el.nextElementSibling].map((x) => { const r = x.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }));
   expect(sq.width).toBe(at.width);
   expect(sq.height).toBe(at.height);
   expect(Math.round(sq.y)).toBe(Math.round(at.y));

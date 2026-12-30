@@ -29,11 +29,13 @@ function liftChat() {
   chatLanded = null;
   return { top: document.querySelector("[data-chat]")?.scrollTop };
 }
-/** The `.ap-chat` for a pane. The same chat still open (and its steps feed not shrunk): its mark carried over, so the
- *  draw keeps the live element and patches it (keptBoardChat); else a new one. */
+/** The `.ap-chat` for a pane. The same chat still open (and its steps feed not gone back: the transcript replaced): its
+ *  mark carried over, so the draw keeps the live element and patches it (keptBoardChat); else a new one. Gone back by
+ *  its newest turn, not its number of turns (#2081): the feed holds only the log's end, so a new turn can push older
+ *  ones out of it, and the whole chat was drawn afresh as a turn's first steps landed. */
 function chatBox(forKey, html) {
   const old = document.querySelector("[data-chat]");
-  const turns = stepFeeds.get(forKey.slice(2))?.turns.length ?? 0;
+  const turns = stepFeeds.get(forKey.slice(2))?.turns.at(-1)?.at_ms ?? 0;
   const keep = old && old.dataset.chatFor === forKey && turns >= +(old.dataset.turns || 0) && old.dataset.chatKeep;
   if (!keep) { const f = stepFeeds.get(forKey.slice(2)); if (f) f.fresh = false; }   // whatever is in this draw was there when the chat was opened
   return `<div class="ap-chat" data-chat data-chat-for="${esc(forKey)}" data-chat-keep="${esc(keep || `${forKey}#${++chatGen}`)}" data-turns="${turns}">${html}</div>`;
@@ -46,6 +48,7 @@ function keptBoardChat(live, fresh) {
   if (f) f.fresh = false;
   const glide = first ? null : cmoBefore(live);   // how it lands (chat/motion.js, #1676)
   const landed = patchKids(live, fresh, !first);
+  cmoKept(live, glide);
   if (glide) queueMicrotask(() => cmoAfter(live, glide));
   if (landed) chatLanded = live.closest(".active-pane");
 }
@@ -77,20 +80,27 @@ function flick(pane) {
  *  step or paragraph fades in. Returns how many step lines went in. */
 const PATCH_INSIDE = ".stx, .stx-steps";
 function patchKids(live, fresh, reveal) {
-  const want = new Set(), old = new Map();
+  const want = new Set(), old = new Map(), heads = new Map();
   for (const c of fresh.children) want.add(c.dataset.key);
-  for (const c of [...live.children]) { const k = c.dataset.key; if (k == null || old.has(k) || !want.has(k)) c.remove(); else old.set(k, c); }
-  let landed = 0, cursor = live.firstElementChild;
+  for (const c of [...live.children]) {
+    const k = c.dataset.key;
+    if (k != null && !old.has(k) && want.has(k)) { old.set(k, c); continue; }
+    if (k != null && c.matches(".mg-th")) heads.set(c.previousElementSibling?.dataset.key, c);
+    c.remove();
+  }
+  let landed = 0, cursor = live.firstElementChild, prev;
   const seen = new Set();
   for (const f of [...fresh.children]) {
     const k = f.dataset.key, h = f.outerHTML;
-    const node = k != null && !seen.has(k) ? old.get(k) : null;
+    const node = (k != null && !seen.has(k) ? old.get(k) : null) || patchHeadKept(heads, f, prev);
+    prev = k;
     if (!node) {
       live.insertBefore(f, cursor);
       f._html = h;
       const lines = [...f.querySelectorAll(".stx-line"), ...(f.matches(".stx-line") ? [f] : [])];
       landed += lines.length;
-      if (reveal) for (const el of [...lines, ...f.querySelectorAll(".stx-say, .cv-result, .bul-row"), ...(f.matches(".stx-say, .cv-result, .bul-row") ? [f] : [])]) el.classList.add("reveal");
+      // A whole new row fades in as one (chat/motion.js cmoAfter); what's new inside a row there already, here.
+      if (reveal && live.matches(PATCH_INSIDE)) for (const el of [...lines, ...f.querySelectorAll(".stx-say, .cv-result, .bul-row"), ...(f.matches(".stx-say, .cv-result, .bul-row") ? [f] : [])]) el.classList.add("reveal");
       continue;
     }
     seen.add(k);
@@ -103,10 +113,23 @@ function patchKids(live, fresh, reveal) {
       const was = node.dataset.live && !f.dataset.live ? node.offsetHeight : null;
       morphAttrs(node, f); landed += patchKids(node, f, reveal);
       if (was != null) settleHeight(node, was);
-    } else morph(node, f);
+    } else { morphReveal = reveal; morph(node, f); morphReveal = false; }
   }
   return landed;
 }
+/** A turn's head (`.mg-th`, keyed by its first row: chat/render.js turnHeads) whose key changed as its first row did (the
+ *  live turn's steps giving way to its reply as it ends, a reply's turn getting its steps as they land): the head that
+ *  was there after the same row (`heads`, by the key before it), kept, not drawn anew and faded in (#2081). */
+function patchHeadKept(heads, f, prev) {
+  const h = f.matches(".mg-th") ? heads.get(prev) : null;
+  if (!h) return null;
+  heads.delete(prev);
+  h._html = null;
+  return h;
+}
+/** While a chat's row is patched with `reveal` (patchKids): a paragraph (a block of words, MORPH_FADES) that morphKids puts in fades in. */
+let morphReveal = false;
+const MORPH_FADES = "p, ul, ol, li, pre, blockquote, table, tr, h1, h2, h3, h4, h5, h6, hr, figure, img";
 /** `el` drawn at a new height: it glides there from `from` px over 220 ms, what doesn't fit yet hidden. Instant with
  *  reduced motion. */
 function settleHeight(el, from) {
@@ -138,7 +161,12 @@ function morphKids(a, b) {
   for (let i = 0; i < n; i++) { delete ac[i]._html; morph(ac[i], bc[i]); }
   for (let i = n; i < an; i++) ac[i].remove();
   const before = ac[an] ?? null;
-  for (let i = n; i < bn; i++) a.insertBefore(bc[i], before);
+  for (let i = n; i < bn; i++) {
+    // A reply's new paragraph fades in (#2081), not one that only took another's place (that one's words were there).
+    // Words' blocks only: a dot or a Thinking put in keeps its own animation.
+    if (morphReveal && an <= bn && bc[i].nodeType === 1 && bc[i].matches(MORPH_FADES) && !cmoStill()) bc[i].classList.add("reveal");
+    a.insertBefore(bc[i], before);
+  }
 }
 function morphAttrs(a, b) {
   if (a.classList.contains("reveal")) b.classList.add("reveal");
@@ -202,7 +230,7 @@ function scrollChat(chat, was, lifted, kept) {
   if (chat && chatToEnd) { boxStickToEnd(chat, false); holdChat = null; }
   // A reply just opened in the reader (chat/reader.js readerPane): its start, wherever the chat was.
   else if (chat && !kept && chat.dataset.chatFor?.startsWith("r|")) { chat.scrollTop = 0; holdChat = null; }
-  else if (chat && holdChat != null) { chat.scrollTop = chat.scrollHeight - holdChat; holdChat = null; }
+  else if (chat && holdChat != null) { boxGlideStop(chat); chat.scrollTop = chat.scrollHeight - holdChat; holdChat = null; }
   else if (chat && (key !== activeKey || was.chatPinned)) boxStickToEnd(chat, false);
   // Drawn afresh for the same chat (its steps feed was replaced): where you were.
   else if (chat && !kept && was.oldChat?.dataset.chatFor === chat.dataset.chatFor && lifted.top != null) chat.scrollTop = lifted.top;
@@ -225,7 +253,7 @@ function grow(el) {
   // The Desk lead's chat too: its box sits under it in the same card (#704).
   // An item's or a session's page on the Desk too: its box under its chat (#855).
   const chat = el.closest(".active-pane")?.querySelector("[data-chat]") || el.closest(".dk2b-chat, .dkn-spm, .dk-right")?.querySelector(".dk-chat");
-  const pinned = boxAtEnd(chat);
+  const pinned = boxAtEnd(chat), chatTop = chat?.scrollTop;
   const top = el.scrollTop, atEnd = el.selectionEnd >= el.value.length;
   el.style.height = "auto";
   // Words heard and not yet judged yours are laid over the box, after its own (chat/handsfree_voice.js): room for them.
@@ -235,7 +263,9 @@ function grow(el) {
   // The moment collapsed resets where it was scrolled (WebKit doesn't always put it back): with the cursor
   // at the end, the end stays in view; else where you were.
   el.scrollTop = atEnd ? el.scrollHeight : top;
-  if (pinned) boxStickToEnd(chat, false);
+  // The moment collapsed grew the chat and pulled it down by as much (#2081): where it was, so the pin glides by what
+  // the box grew, and a box drawn again as tall moves nothing (it glided back every redraw while the box held words).
+  if (pinned) { chat.scrollTop = chatTop; boxStickToEnd(chat, false); }
 }
 /** A box with a "To …" band (#2066, box/markup.js boxWide): once its text needs a second line, its buttons move to a row
  *  under it and the text takes the full width; back once the box is empty (not on the way down, so a line that fits
@@ -313,8 +343,18 @@ async function attach(key, files) {
 // on every redraw while it was open. So is the lead's Decisions, Activity or Away tab (desk/view.js): drawn
 // afresh, a redraw for something elsewhere (its steps landing late) replaced the card's tab row too.
 const keptChat = (live, fresh) => {
-  const glide = cmoBefore(live);   // how it lands (chat/motion.js, #1676)
-  const landed = patchKids(live, fresh, false);
+  // Its session's first steps landing (read as it opened, chat/thread.js loadSteps `fresh`): its first fill, not news.
+  // Nothing fades or glides: it's simply there, at its end if it was (box/end.js boxPin, as for a chat just drawn).
+  if (live.matches(CMO_CHATS) && cmoFirstSteps(fresh)) {
+    const landed = patchKids(live, fresh, false);
+    boxGlideStop(live);
+    live._shown = null;
+    return landed;
+  }
+  const glide = cmoBefore(live);   // how it lands (chat/motion.js, #2081)
+  // A chat's new steps, words and paragraphs fade in, as the Board's do (#2081); the reader's and the lead's tabs as they are.
+  const landed = patchKids(live, fresh, !!glide);
+  cmoKept(live, glide);
   if (glide) queueMicrotask(() => cmoAfter(live, glide));
   return landed;
 };
@@ -324,6 +364,8 @@ const keptList = (live, fresh) => deskListPatch(live, fresh);
 const keptSweep = () => {};
 const KEPT_IN_PLACE = [[".dk-ipane [data-thread-for]", "threadFor", keptChat], [".dk-chat[data-desk-chat]", "deskChat", keptChat],
   [".dk-rd[data-scroll-key]", "scrollKey", keptChat], [".dk-ptabs + .dk-pane[data-scroll-key]", "scrollKey", keptChat],
+  // A loop's chat in Loops (loops/list.js): drawn afresh on every draw, nothing in it could fade or glide (#2081).
+  [".dk-chat.lpv-chat[data-scroll-key]", "scrollKey", keptChat],
   [".dk-items > .dk-scroll[data-scroll-key]", "scrollKey", keptList], [".dkn-card > .dk-scroll[data-scroll-key]", "scrollKey", keptList],
   [".dk-prog > .dk-scroll[data-scroll-key]", "scrollKey", keptList],
   // Up next, Parked and Done today under the Items card (desk/c.js deskCDrawer, #996): drawn afresh, their rows were
@@ -338,7 +380,7 @@ let keptInPlace = [];
  *  chats kept. A chat whose place changed shape (another page, another tab) is drawn afresh. */
 function drawAround(root, html) {
   const live = KEPT_IN_PLACE.flatMap(([q, k, patch]) => [...root.querySelectorAll(q)].map((el) => ({ el, q, k, patch })));
-  if (!live.length) { root.innerHTML = html; return (keptInPlace = []); }
+  if (!live.length) { root.innerHTML = html; cmoFirstSteps(root); return (keptInPlace = []); }
   const tpl = document.createElement("template");
   tpl.innerHTML = html;
   // Each fresh element on the way down to a kept chat, paired with the live one it stands for.
@@ -353,7 +395,7 @@ function drawAround(root, html) {
     for (const [a, b] of way) { pairs.set(a, b); chain.add(b); }
     ends.set(el, patch);
   }
-  if (!ends.size) { root.replaceChildren(tpl.content); return (keptInPlace = []); }
+  if (!ends.size) { root.replaceChildren(tpl.content); cmoFirstSteps(root); return (keptInPlace = []); }
   // Beside the way down, a part the draw has exactly as it is on screen (a page's heading, its back button) stays too:
   // replaced, it would drop a text selection in it, and the element a test or a click just found would be gone.
   const htmls = new Map(), htmlOf = (n) => (n.nodeType === 1 ? htmls.get(n) ?? htmls.set(n, n.outerHTML).get(n) : n.nodeValue);
@@ -387,6 +429,10 @@ function drawAround(root, html) {
     }
     drop(null);
   };
+  const had = cmoStripsBefore(root);   // a card or strip new beside a kept chat fades in (chat/motion.js, #2081)
   fill(root, tpl.content);
-  return (keptInPlace = [...ends.keys()]);
+  keptInPlace = [...ends.keys()];
+  cmoStripsAfter(root, had, keptInPlace);
+  cmoFirstSteps(root);   // a chat drawn afresh with its first steps in it: they were there as it opened
+  return keptInPlace;
 }

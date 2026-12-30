@@ -328,7 +328,7 @@ function deskSettle() {
   // Earlier messages just went in above (chat/thread.js loadOlder): what you were reading stays put, in the chat
   // they went into.
   const held = holdChat != null ? olderChat(holdChatSid, ".dk-chat") : null;
-  if (held) held.scrollTop = held.scrollHeight - holdChat;
+  if (held) { boxGlideStop(held); held.scrollTop = held.scrollHeight - holdChat; }   // a glide stopped first: its transform adds to the height (#2081)
   if (holdChat != null) { holdChat = null; holdChatSid = null; }
   if (c && c === held) return;
   // A turn in the lead's chat (B2: at the left while a page is open on the right) is found in that chat.
@@ -340,6 +340,7 @@ function deskSettle() {
     const hit = msgs.filter((m) => Number(m.dataset.at) <= at + 5_000).at(-1);
     deskTurnAt = 0;
     deskTurnLead = false;
+    boxGlideStop(tc);   // its rows where they are, not where a glide shows them, and its height without it (#2081)
     if (hit) { tc.scrollTop += hit.getBoundingClientRect().top - tc.getBoundingClientRect().top - 12; if (tc === c) deskChatEnd = false; } else tc.scrollTop = tc.scrollHeight;
   }
   // Just after you sent in the lead's chat, again a frame and a moment later (ui/box/end.js): what comes in late (a

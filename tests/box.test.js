@@ -267,7 +267,8 @@ ctx.boxPutBack("k3", "x", [{ name: "a.png" }], { imagesLast: true });
 eq(ctx.drafts.k3.images.map((i) => i.name), ["b.png", "a.png"], "imagesLast: after the box's own (chatTakeBack)");
 
 // ---- the end of a chat ----
-const el = (scrollHeight, scrollTop, clientHeight) => ({ scrollHeight, scrollTop, clientHeight, isConnected: true });
+// A chat with no rows: where its rows sit is noted at each pin (#2081), so it has a top edge and its children.
+const el = (scrollHeight, scrollTop, clientHeight) => ({ scrollHeight, scrollTop, clientHeight, isConnected: true, lastElementChild: null, children: [], getBoundingClientRect: () => ({ top: 0, height: clientHeight }) });
 assert.strictEqual(ctx.boxAtEnd(el(1000, 600, 400)), true, "at the end");
 assert.strictEqual(ctx.boxAtEnd(el(1000, 577, 400)), true, "23px short is at the end");
 assert.strictEqual(ctx.boxAtEnd(el(1000, 576, 400)), false, "24px short isn't");

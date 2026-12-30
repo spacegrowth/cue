@@ -225,7 +225,7 @@ function boardAgents(sid) {
   const scripts = [...run, ...bgFailedScripts(sid)];
   const reviews = [...g.ready, ...g.working.filter(agentReviewed)], atWork = g.working.filter((a) => !agentReviewed(a));
   const done = g.done.filter((a) => a.kind === "crew" && now() - (a.ended_ms || 0) < DONE_SHOWN_MS);
-  const install = cueInstallRow(sid), wrap = (html) => `<div class="bg-rows ag-board" data-key="bg-rows">${html}</div>`;
+  const install = cueInstallRow(sid), wrap = (html) => `<div class="bg-rows ag-board" data-key="bg-rows" data-arrive="bg-rows:${esc(sid)}">${html}</div>`;
   const n = g.needs.length + reviews.length + atWork.length + scripts.length + done.length;
   if (!n) return install ? wrap(install) : "";
   const rowsOf = (list) => list.map((a) => agentListRow(sid, a));

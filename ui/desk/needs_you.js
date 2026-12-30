@@ -21,7 +21,7 @@ function deskNeedsYou(d, groups, asks) {
   const rows = [...shownAsks.map((it) => nyAskRow(it, sid, nyAskItem(d, it))), ...items.map(nyItemRow)];
   if (!rows.length) return "";
   const rowsHtml = rows.join("");
-  return `<section class="ny" data-needs-you aria-label="Needs you"><div class="ny-h">Needs you <span class="ny-n">${rows.length}</span></div><div class="ny-rows">${rowsHtml}</div></section>`;
+  return `<section class="ny" data-needs-you data-arrive="ny" aria-label="Needs you"><div class="ny-h">Needs you <span class="ny-n">${rows.length}</span></div><div class="ny-rows">${rowsHtml}</div></section>`;
 }
 /** A row for the lead's ask `it`: its own card (askFoot), keyed apart from the Desk box under the strip, which is held
  *  while the question waits (desk/view.js deskRightChat), so the two never share a draft. */
@@ -57,5 +57,5 @@ function nyItemRow(i) {
   // Dismiss after its own buttons (#2072).
   const allHtml = btnsHtml + nyDismissHtml(i.id, i.ask?.item_id || "");
   const numHtml = `<a href="#" class="dk-ref dk-inum" data-desk-chk-item="${esc(i.id)}" data-desk-project="${esc(i.project || "")}">#${esc(i.id)}</a>`;
-  return `<div class="ny-r ny-item" data-ny="${esc(i.id)}"><p class="ny-t">${numHtml} ${saidHtml}</p><span class="row-btns ny-b">${allHtml}</span></div>`;
+  return `<div class="ny-r ny-item" data-ny="${esc(i.id)}" data-arrive="ny:${esc(i.id)}"><p class="ny-t">${numHtml} ${saidHtml}</p><span class="row-btns ny-b">${allHtml}</span></div>`;
 }

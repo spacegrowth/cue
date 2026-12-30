@@ -419,7 +419,7 @@ function lpvAskMid(a) {
     return typeof deskCueNote === "function" ? deskCueNote(m, n) : null;
   };
   const out = lpvCueOut(), cueOut = (m) => !String(m?.text ?? "").startsWith(LP_ASK_HEAD) && out(m);
-  const rows = deskChatRows(s, { dkOut: false, cueOut, you }), where = whereNow(null, s);
+  const rows = deskChatRows(s, { dkOut: false, cueOut, you }), where = keyed(whereNow(null, s) || "", "where");   // its own row, kept from draw to draw (#2081)
   const foot = asking ? `<div class="dk-ask">${askFoot(asking, sid, asking.harness || s.harness || "claude", deskBoxKey({ sid }))}</div>` : lpvBox(sid, s, "Answer it, or say what to change…", []);
   return `<div class="dk-card dk-right lpv-mid" data-loop-ask="${esc(sid)}"><div class="dkn-sp lpv-sp" data-desk-page="session">${head}<div class="dkn-spm"><div class="dk-chat lpv-chat" data-scroll-key="lpv-chat:${esc(sid)}">${rows || where ? `${rows}${where}` : `<div class="dk-empty">Starting…</div>`}</div>${foot}</div></div></div>`;
 }
@@ -448,7 +448,7 @@ function lpvSessMid(sid) {
   const readerHtml = deskReader(s, asking || null);
   if (readerHtml) return `<div class="dk-card dk-right lpv-mid">${readerHtml}</div>`;
   if (lpvChatSid !== sid) { lpvChatSid = sid; lpvChatEnd = true; }
-  const chatHtml = deskChatRows(s, { dkOut: false, cueOut: lpvCueOut() }) + (whereNow(null, s) || "");
+  const chatHtml = deskChatRows(s, { dkOut: false, cueOut: lpvCueOut() }) + keyed(whereNow(null, s) || "", "where");
   const askHtml = asking && askFoot(asking, sid, asking.harness || s.harness || "claude", deskBoxKey({ sid }));
   const footHtml = askHtml ? `<div class="dk-ask">${askHtml}</div>` : lpvBox(sid, s);
   return `<div class="dk-card dk-right lpv-mid" data-loop-sess="${esc(sid)}"><div class="dkn-sp lpv-sp" data-desk-page="session">${headHtml}<div class="dkn-spm"><div class="dk-chat lpv-chat" data-scroll-key="lpv-chat:${esc(sid)}">${chatHtml || `<div class="dk-empty">Nothing said yet.</div>`}</div>${footHtml}</div></div></div>`;

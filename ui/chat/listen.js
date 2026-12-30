@@ -231,7 +231,7 @@ function listenFollow(l) {
   const by = r.top - mark;
   // As far down as it goes: its end, at once. A glide there ended where the end had been, after the Desk had kept its
   // chat at its new end (the reading line came in under it), and left the chat short of it, the sentence cut off.
-  if (by > 0 && chat.scrollTop + by >= chat.scrollHeight - chat.clientHeight - 1) { glide = null; chat.scrollTop = chat.scrollHeight; return; }
+  if (by > 0 && chat.scrollTop + by >= boxScrollHeight(chat) - chat.clientHeight - 1) { glide = null; chat.scrollTop = boxScrollHeight(chat); return; }
   if (Math.abs(by) < box.height) return glideTo(() => listenScroller(listenRoot(l.key)), chat.scrollTop + by);
   glide = null;
   chat.scrollTop += by;
@@ -584,7 +584,7 @@ function listenLine(sid) {
   if (!l || !sid) return "";
   const where = l.key.startsWith("file:") ? `<button class="ls-where" data-view="read">${esc(l.key.split("/").pop())}</button>` : l.sid === sid ? `sentence <span data-listen-of="1">${Math.min(l.i + 1, l.n)} of ${l.n}</span>` : `<button class="ls-where" data-listen-open="${esc(l.sid)}">${esc(nameOf(l.sid, sessionOf(l.sid)?.project))}</button>`;
   // "Reading", not "Listening" (#1890): listening is the mic's, hands-free's pill says it.
-  return `<div class="ls-line" data-key="listen"><b>${l.playing ? "Reading" : "Paused"}</b><span class="dim"> · ${where}${listenSpeed ? ` · ${LISTEN_SPEEDS[listenSpeed]}×` : ""}</span><span class="grow"></span>
+  return `<div class="ls-line" data-key="listen" data-arrive="listen"><b>${l.playing ? "Reading" : "Paused"}</b><span class="dim"> · ${where}${listenSpeed ? ` · ${LISTEN_SPEEDS[listenSpeed]}×` : ""}</span><span class="grow"></span>
     ${listenPlainBox()}<button class="btn" data-listen-toggle="1" aria-label="${l.playing ? "Pause" : "Go on"}">${l.playing ? PAUSE_ICON : PLAY_ICON}</button><button class="btn" data-listen-stop="1">Stop</button></div>`;
 }
 /** The reader's foot while it reads the reply open there: a sentence back, pause, a sentence on, how far, speed,

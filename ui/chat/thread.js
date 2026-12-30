@@ -59,7 +59,7 @@ async function loadOlder(sid, fromTranscript = false, pressed = false) {
   // The Board's chat is a [data-chat]; the Desk's and a view's drawn as the Desk draws a chat (Loops), a .dk-chat.
   const where = view === "board" ? "[data-chat]" : ".dk-chat, .dk-ipane, [data-chat]", chat = olderChat(sid, where);
   // What you were reading stays where it was, scrolled into or pressed for: the page goes in above it.
-  if (chat) { holdChat = chat.scrollHeight - chat.scrollTop; holdChatSid = sid; }
+  if (chat) { holdChat = boxScrollHeight(chat) - chat.scrollTop;   /* without a glide's transform (#2081) */ holdChatSid = sid; }
   renderMain();
   // Pressed: the chat moves down a little, so the newest of that page shows above what you were reading and you
   // scroll up for the rest (#530: put in out of view, a press looked like it did nothing). Moved by code, not you
@@ -178,8 +178,10 @@ function conversation(it, s) {
     // (Settings → Context) while you kept talking; appended, it would sit below your newer messages.
     ex.sort((a, b) => a.at_ms - b.at_ms);
   }
-  // A pending decision is drawn as the action card below; drop the one-line note of it.
-  if (isPending(it) && it.kind !== "waiting" && ex.at(-1)?.role !== "you") ex.pop();
+  // A pending decision is drawn as the action card below; drop the one-line note of it. Only a note of an ask: the hub
+  // notes it a moment after the card comes, and until then the last message was the reply before it, which went while
+  // the card was up and faded in again as new once it was answered (#2081).
+  if (isPending(it) && it.kind !== "waiting" && askLnOf(ex.at(-1))) ex.pop();
   return ex;
 }
 /** What you forwarded from another session, as Cue typed it: an optional note, then the header and the message. */
@@ -367,10 +369,8 @@ const hookOpen = new Set();    // "sid|turn": its "After a stop hook" part, open
  *  hook's follow-up, not its answer. */
 const hookedPart = (turn, x) => !!turn.hooked_ms && x.at_ms >= turn.hooked_ms;
 const stepDetail = new Map();  // "sid|id" -> { full, output | diff } | "loading"
-// Words and steps that come in while you watch appear smoothly, once: patchChat gives a new line the
-// `reveal` class as it goes in (a full draw gives nothing that class). This is the longest a new
-// paragraph takes to unroll (--rv).
-const REVEAL_MS = 900;
+// Words and steps that come in while you watch fade in, once: patchKids gives a new line the `reveal` class as it goes
+// in (a full draw gives nothing that class), styles/chat.css fades it on the design system's timing (#2081).
 /** The working light along the chat's top edge: brisk while steps land (a brighter flick for each new
  *  one, from patchChat), calmer after a quiet spell (a long think), still and amber once Cue thinks it's
  *  stuck. The element outlives the redraws (drawAround keeps it, by its session: another session's starts its own
@@ -398,7 +398,7 @@ async function loadSteps(sid) {
     // Its first feed: what was already there when the chat opened, not steps landing while you watch. `live`: the
     // feed's own turns (its last few); `past`: older ones the chat asked for (loadPastSteps); `turns`: both, drawn.
     const live = r.turns ?? f?.live ?? [];
-    const g = { version: r.version, live, partial: r.turns ? !!r.partial : !!f?.partial, past: f?.past || [], pastFrom: f?.pastFrom, pastTo: f?.pastTo,
+    const g = { version: r.version, live, partial: r.turns ? !!r.partial : !!f?.partial, past: r.turns ? stepsLetGo(f, live) : f?.past || [], pastFrom: f?.pastFrom, pastTo: f?.pastTo,
       meta: r.turns ? r.meta : f?.meta, helpers: (r.turns ? r.helpers : f?.helpers) || [], at: Date.now(), fresh: !f };
     g.turns = stepsWithPast(g.past, live);
     stepFeeds.set(sid, g);
@@ -407,6 +407,14 @@ async function loadSteps(sid) {
     const same = f && r.version === f.version && !r.turns?.length && !f.turns.length;
     if (r.turns && !same) { renderMain(); wantDetails(sid); }
   } catch {} finally { stepsBusy = false; }
+}
+/** Feed `f`'s past turns, with those of its own that its new feed (`live`) let go: the feed holds only the log's end,
+ *  so a new turn pushes its oldest out, and their steps, already in the chat, went from it (the chat shrank and its
+ *  turns' heads were drawn anew, #2081). Kept, they stay where they are. */
+function stepsLetGo(f, live) {
+  const head = live[0]?.at_ms, past = f?.past || [];
+  const gone = head == null ? [] : (f?.live || []).filter((t) => t.at_ms < head);
+  return gone.length ? [...past.filter((t) => t.at_ms < gone[0].at_ms), ...gone] : past;
 }
 /** A session's older turns (`past`, oldest first) before its feed's own (`live`). The feed can start inside the newest
  *  of them (it reads only the end of the log): that turn is drawn once, whole. */
