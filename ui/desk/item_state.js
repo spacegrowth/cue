@@ -15,8 +15,9 @@
 function deskItemLastWords(i, s) {
   const sid = deskHolderSid(i), name = i?.holder?.name;
   const mine = (i?.said || []).filter((x) => (x.sid ? x.sid === sid : !!name && x.by === name));
-  const last = mine.at(-1), later = last && (s?.thread || []).some((e) => e.role === "agent" && (e.at_ms || 0) > (last.at || 0) + 60000);
-  return [i?.waiting || "", last && !later ? last.text || "" : ""].filter(Boolean).join("\n");
+  // Sent back since it (#2098): an older round's, never shown as where it stands now.
+  const last = i?.answer_due ? null : mine.at(-1), later = last && (s?.thread || []).some((e) => e.role === "agent" && (e.at_ms || 0) > (last.at || 0) + 60000);
+  return [i?.waiting || "", last && !later ? last.last || last.text || "" : ""].filter(Boolean).join("\n");
 }
 /** Its sentences, one by one (a line break ends one too). */
 const deskItemSentences = (t) => String(t || "").replace(/[`*]/g, "").split(/(?<=[.!?;])\s+|\n+/).map((x) => x.trim()).filter(Boolean);

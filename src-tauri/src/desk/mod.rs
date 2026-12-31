@@ -37,6 +37,7 @@ pub(crate) mod one_cause;
 mod shell_words;
 pub(crate) mod test_runs;
 pub mod model;
+pub mod model_said;
 pub mod copies;
 pub mod installer;
 pub mod tell;

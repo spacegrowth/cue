@@ -267,6 +267,8 @@ impl Hub {
         // Items from before numbering get their numbers once, saved under them.
         let changed = st.desk.number_old();
         crate::db::desk_put_numbered(&st.desk, &changed);
+        // Answers a DONE didn't keep before #2098: from their sessions' threads (restored above), or said to be due.
+        crate::desk::hub::turn::heard::mend_answers(st);
         // The change feed: its marks and its rows not heard yet. Sending starts again from "heard" (desk/feed.rs).
         st.desk.feed = crate::db::desk_feed_load();
         for f in st.desk.feed.values_mut() {

@@ -184,6 +184,7 @@ mod desk_working_slots;
 mod desk_crew_waits;
 mod desk_crew_close;
 mod desk_stuck;
+mod desk_answer_rounds;
 mod desk_asked;
 mod desk_close_on_word;
 mod desk_not_done;

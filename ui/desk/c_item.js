@@ -149,6 +149,8 @@ function deskCHowBar(i) {
   // One to try before it lands (#1483) says so, as its row does (#1506): it isn't on main, so not "check".
   const ready = deskTrying(i) ? "Ready to try · not on main yet" : "Ready to check", how = deskTrying(i) ? "How to try" : "How to check";
   const cl = deskToCheckLine(i);
+  // Sent back since its last answer, and the new one isn't in (#2098): said so, never the older round's shown as this one's.
+  if (i.answer_due) return chk(`${ready} · Its answer isn't in yet`, "Its chat above has what it said; Send back to ask it again", false);
   if (cl.kind === "nothing" || cl.kind === "unsaid") return chk(`${ready} · ${esc(DESK_CHECK_LABEL[cl.kind].replace(/:$/, ""))}`, esc(cl.text), false);
   // Its Do as the steps it wrote ("1. … 2. …"), else as one.
   const dos = cl.steps ? cl.steps[1].split(/(?:^|\s)\d+[.)]\s+/).map((t) => t.trim()).filter(Boolean) : [];

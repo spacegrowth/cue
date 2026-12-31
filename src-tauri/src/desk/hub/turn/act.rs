@@ -377,9 +377,9 @@ fn at_work_again(it: &mut DeskItem, done: bool, words: &str) -> &'static str {
     crate::desk::hub::landing::try_first::at_work_again(it);
     // Sent back while its holder answered your question on it (#721): that answer's end no longer puts it back to check.
     it.asked = None;
-    it.mark_reopened_unseen(unseen);
     // What follows each option was said for the round being redone (#619): it goes, and the redone round's ask names its own.
     let again = if it.next.is_empty() { "" } else { "\nThe IF PICKED: lines you gave were for the options being redone, so they're cleared: when you ask for a pick again, give them again for the options you ask about." };
+    it.mark_reopened_unseen(unseen);
     it.next.clear();
     // Kept on the DONE it answers, so its card says why (the pictures, added by ipc desk_item_act, counted).
     if let Some(c) = it.checks.last_mut() {

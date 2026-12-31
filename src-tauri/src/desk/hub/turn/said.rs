@@ -402,7 +402,7 @@ fn turn_said(st: &mut Store, sid: &str, text: &str, turn: &[crate::model::TurnPa
     // stalls there: Cue's ask names the item, so the answer to it is tagged.
     let held = crate::desk::hub::stall::stall::at_work_with(st, sid);
     let mut on = crate::desk::hub::stall::stall::about(st, text, &held, crate::desk::hub::stall::stall::now_on(st, sid).as_deref());
-    replied(st, sid, text, turn, &on, now, &mut fx);
+    replied(st, sid, text, turn, &crate::desk::hub::turn::heard::answered_on(st, sid, text, &on), now, &mut fx);
     crate::desk::hub::turn::asked::answered(st, sid, text, &loose, now, &mut fx);
     // NOT DONE on an item to check (#627), after its question settled: back at work.
     crate::desk::hub::turn::asked::not_done(st, sid, text, now, &mut fx);

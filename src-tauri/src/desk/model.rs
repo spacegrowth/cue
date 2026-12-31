@@ -549,7 +549,13 @@ pub struct DeskItem {
     /// What its holder said as each turn ended while at work on it, oldest first (the last `SAID_KEPT`): the
     /// session's replies on its page's Thread, between your words and the lead's hand-offs (its Steps).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub said: Vec<Said>,    /// When it first reached each of its six steps (ms; 0: not yet): picked up, building, tests, commit, landing, to
+    pub said: Vec<Said>,
+    /// Sent back since its holder's last answer (#2098): the newest of `said` is an older round's, so what shows its
+    /// answer (its Ready to check bar, its options, SHOW) says the new one isn't in yet instead of showing it. Cleared
+    /// as its holder's next turn on it ends. Saved.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub answer_due: bool,
+    /// When it first reached each of its six steps (ms; 0: not yet): picked up, building, tests, commit, landing, to
     /// check (#409, desk/hub/core/steps.rs). The Desk's Progress view shows them, and how long each took. Saved.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub steps: Vec<u64>,
@@ -658,6 +664,11 @@ impl DeskItem {
         let wall = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
         self.reopened = Some((wall, self.commit_in.len()));
         (self.reopened_unseen, self.told_nothing_new) = (false, false);
+        // Its last answer, and the options it offered, were for the round just sent back (#2098).
+        self.answer_due = !self.said.is_empty();
+        if self.picked.is_empty() {
+            self.next.clear();
+        }
     }
 
     /// `mark_reopened`, sent back while it was still finishing (`unseen`: its install not run yet, so what you checked
@@ -674,29 +685,7 @@ impl DeskItem {
     }
 }
 
-/// How many of an item's replies it keeps, and how long each is at most (chars): each reply whole on its page (#276),
-/// the bound only so a runaway turn can't bloat the Desk's state.
-pub const SAID_KEPT: usize = 20;
-pub const SAID_CHARS: usize = 20_000;
-
-/// One reply on an item's Thread: when (ms), who said it, its words (the Desk's own lines left out), whether it said
-/// DONE for the item, and the session it said it in (its page links to that turn there, #276). What a Stop hook made
-/// it write after its answer (a checklist) is `after`, folded under the reply as the chat folds it (#310).
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
-pub struct Said {
-    pub at: u64,
-    pub by: String,
-    pub text: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub after: String,
-    /// The turn's last message alone (#1584), when the turn said more than it: its answer, what the Desk shows of it.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub last: String,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub done: bool,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub sid: String,
-}
+pub use super::model_said::{Said, SAID_CHARS, SAID_KEPT};
 
 /// What you check on a done item (#526): `CHECK: #<id> | Try: <thing>` or `CHECK: #<id> | Nothing to see: <why>`.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]

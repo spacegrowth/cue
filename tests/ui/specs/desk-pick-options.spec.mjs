@@ -188,3 +188,22 @@ test("numbered options with IF PICKED: lines, or a pick line's range with one fo
   await patchItem(cue, "d5", { next: [plan("any", "Build the picked one")], said: [{ at: Date.now(), by: "host-lead", text: "Ten on the canvas.\n\nWhich option, 1 to 10, should we build?" }] });
   await expect(opts.locator(".dk-optk")).toHaveText(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
 });
+
+// #2098: sent back, an item's last answer is an older round's: until the new one is in, its bar says so and offers
+// none of that answer's options; the new answer's own options come with it.
+test("sent back, its bar says the new answer isn't in yet and offers no older options; the new one brings its own (#2098)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  const old = { at: Date.now() - 60000, by: "host-lead", text: "On the canvas:\nA: rows\nB: cards\nPick one: A or B." };
+  await patchItem(cue, "d5", { state: "to_check", designs: "https://claude.ai/artifact/MOCKS", next: [], answer_due: true, said: [old] });
+  await page.locator('.dkn-items [data-desk-item="d5"] .dkn-tt').click();
+  const how = page.locator('.dk-right [data-desk-how="d5"]');
+  await expect(how).toContainText("Its answer isn't in yet");
+  await expect(page.locator(".dk-right .dkn-hc .dkn-hco")).toHaveCount(0);
+  await expect(page.locator(".dk-right")).not.toContainText("Pick one: A or B");
+  await patchItem(cue, "d5", { answer_due: false, next: [plan("C"), plan("D")], said: [old, { at: Date.now(), by: "host-lead", text: "Redone:\nC: one sentence to start\nD: a short form\nPick one: C or D." }] });
+  const opts = page.locator(".dk-right .dkn-hc .dkn-hco li");
+  await expect(opts.locator(".dk-optk")).toHaveText(["C", "D"]);
+  await expect(opts.locator(".dk-optw")).toHaveText(["one sentence to start", "a short form"]);
+  await expect(how).not.toContainText("isn't in yet");
+});

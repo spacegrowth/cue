@@ -239,13 +239,25 @@ pub(crate) fn replied(st: &mut Store, sid: &str, text: &str, turn: &[crate::mode
     let (words, after) = if turn.iter().any(|p| p.hooked) { (said_words(&part(false)), said_words(&part(true))) } else { (said_words(text), String::new()) };
     // Nothing before the hook (a turn that was all follow-up): what it wrote is the reply.
     let (words, after) = if words.is_empty() { (after, String::new()) } else { (words, after) };
-    if words.is_empty() || on.is_empty() {
-        return;
-    }
     let done: Vec<String> = parse::lines(text).into_iter().filter_map(|l| if let Line::Done { ids } = l { Some(ids) } else { None }).flatten().map(|i| st.desk.canon(&i)).collect();
     let last = last_message(turn, &words);
     for id in on {
         let Some(it) = st.desk.item_mut(id) else { continue };
+        // Its answer is here (#2098): the box shows it, not "not in yet". A DONE with no words of its own is an
+        // answer too, an empty one: nothing more is coming.
+        if it.answer_due && (!words.is_empty() || done.contains(id)) {
+            it.answer_due = false;
+            fx.items.push(id.clone());
+        }
+        // A new answer's options are its own: what followed each option of an older one goes, and this turn's IF
+        // PICKED: lines (read after this, `next_said`) put back any it offers.
+        if done.contains(id) && !it.next.is_empty() && it.picked.is_empty() {
+            it.next.clear();
+            fx.items.push(id.clone());
+        }
+        if words.is_empty() {
+            continue;
+        }
         let by = it.holder.as_ref().map(|h| h.name.clone()).unwrap_or_default();
         // The same turn's words again, with more after them (a turn that ended on a usage limit is told twice): one
         // reply, the longer words.
@@ -272,6 +284,54 @@ pub(crate) fn replied(st: &mut Store, sid: &str, text: &str, turn: &[crate::mode
 fn last_message(turn: &[crate::model::TurnPart], words: &str) -> String {
     let last = turn.iter().rev().filter(|p| !p.hooked).map(|p| said_words(&p.text)).find(|t| !t.is_empty()).unwrap_or_default();
     if last == words.trim() { String::new() } else { last }
+}
+
+/// Items finishing or to check whose newest answer is from before their last DONE's round (#2098: until then, a turn
+/// that said DONE after the item was sent back mid-turn kept no answer, as #2095's three didn't): that DONE's words
+/// taken from its holder's thread when it still has them, else the item marked as waiting for its answer, so nothing
+/// shows the older round's as this one's, each saved. Run as the Desk is loaded, its sessions' threads restored.
+pub(crate) fn mend_answers(st: &mut Store) {
+    use crate::desk::model::{Said, SAID_KEPT};
+    let stale = |i: &DeskItem| {
+        let [.., before, _] = i.checks.as_slice() else { return false };
+        matches!(i.state.as_str(), "finishing" | "to_check") && !i.answer_due && i.said.last().is_some_and(|s| s.at <= before.at)
+    };
+    let ids: Vec<String> = st.desk.items.iter().filter(|i| stale(i)).map(|i| i.id.clone()).collect();
+    for id in &ids {
+        let Some(it) = st.desk.item(id) else { continue };
+        let (since, sid, by) = (it.checks[it.checks.len() - 2].at, it.holder.as_ref().map(|h| h.sid.clone()).unwrap_or_default(), it.holder.as_ref().map(|h| h.name.clone()).unwrap_or_default());
+        let names = |text: &str| parse::lines(text).into_iter().any(|l| matches!(l, Line::Done { ids } if ids.iter().any(|i| st.desk.canon(i) == *id)));
+        let found = st.sessions.get(&sid).and_then(|s| s.thread.iter().rev().find(|e| e.role == "agent" && e.at_ms > since && names(&e.text))).map(|e| (e.at_ms, said_words(&e.text)));
+        let Some(it) = st.desk.item_mut(id) else { continue };
+        match found.filter(|(_, words)| !words.is_empty()) {
+            Some((at, text)) => {
+                // Its thread keeps the turn whole, not its parts: the whole turn is the answer (`last` empty).
+                it.said.push(Said { at, by, text, after: String::new(), last: String::new(), done: true, sid });
+                let over = it.said.len().saturating_sub(SAID_KEPT);
+                it.said.drain(..over);
+            }
+            None => it.answer_due = true,
+        }
+        crate::db::desk_put_item(it);
+    }
+}
+
+/// The items session `sid`'s turn saying `text` is a reply on: `on` (at work with it, the one it's on), and each item
+/// its DONE lines name that it holds, open (not done or dropped). A DONE's turn is that item's answer (#2098) whatever
+/// happened to the item as it worked: sent back meanwhile by you or the lead (so it isn't counted at work for this
+/// turn's stall), or already finishing or to check.
+pub(crate) fn answered_on(st: &Store, sid: &str, text: &str, on: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = on.to_vec();
+    for line in parse::lines(text) {
+        let Line::Done { ids } = line else { continue };
+        for id in ids.iter().map(|i| st.desk.canon(i)) {
+            let held = st.desk.item(&id).is_some_and(|i| !matches!(i.state.as_str(), "done" | "dropped") && i.holder.as_ref().is_some_and(|h| h.is(sid)));
+            if held && !out.contains(&id) {
+                out.push(id);
+            }
+        }
+    }
+    out
 }
 
 /// How a session on an item adds one that's truly separate (said after an ITEM: line Cue didn't add).

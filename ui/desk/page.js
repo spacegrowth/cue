@@ -502,13 +502,20 @@ const deskCanvasLinkHtml = (i) => (deskMocksWork(i) && deskCanvas(i) ? `<a class
 /** Where an item's options can be picked: waiting on you, to check, or still with its holder, at work or finishing
  *  (#667: a pick closes it whatever stage it's at). */
 const DESK_PICK_STATES = new Set(["needs_you", "to_check", "working", "finishing"]);
+/** Its holder's latest answer (#2098): its newest reply, or null before any, and null once it's sent back until the
+ *  next one is in (`answer_due`): an older round's answer, and its options, are never shown as this one's. */
+const deskAnswer = (i) => {
+  const s = i?.answer_due ? null : i?.said?.at(-1);
+  // The turn's last message alone when it said more (#1584, `last`), its progress notes on the way left out.
+  return s ? { ...s, text: s.last || s.text } : null;
+};
 /** An item waiting on you to pick an option, one with a canvas or with what follows each option (IF PICKED: lines,
  *  #543): the line of its holder's newest words that asks you to, plain, for under its page's header ("Pick one for
  *  working items: D, E or F"). Its question first while it asks you, then its latest reply. An earlier pick can
  *  already have been answered. */
 function deskPickLine(i) {
   if (i.picked || (!deskCanvas(i) && !(i.next || []).length) || !DESK_PICK_STATES.has(i.state)) return "";
-  for (const t of [i.state === "needs_you" ? deskQuestion(i) : "", i.said?.at(-1)?.text || ""]) {
+  for (const t of [i.state === "needs_you" ? deskQuestion(i) : "", deskAnswer(i)?.text || ""]) {
     const line = deskPickLineIn(t);
     if (line) return line;
   }
@@ -529,7 +536,7 @@ function deskPickLineIn(t) {
  *  strip", "- Option C) …", "4. a calm list"): Map key → its words, cut short (#445, #619). */
 function deskOptionWords(i) {
   const out = new Map();
-  for (const l of (i.said?.at(-1)?.text || "").split("\n")) {
+  for (const l of (deskAnswer(i)?.text || "").split("\n")) {
     // Its key, then a note on it ("B (suggested)", #539), then its mark: a colon, dot, bracket or dash, or its bold's
     // end; a comma too inside bold ("**A, heads-up only:** …").
     const m = l.match(/^\s*(?:[-*•]\s+)?(\*\*|__)?(?:option\s+)?([A-Z]\d{0,2}|\d{1,2}(?!\d))(?:\s*\(([^)]{1,30})\))?(.*)$/i);

@@ -111,7 +111,8 @@ const ANSWER_LINE_CHARS: usize = 200;
 /// the progress notes before it (`Said::last`), its first few lines each cut short,
 /// " …" when there were more lines. None for work with code to land (it's checked by trying it) or with no reply.
 pub(crate) fn answer_lines(it: &DeskItem) -> Option<String> {
-    if it.kind != "task" && !it.files.is_empty() {
+    // Sent back since its last answer, the new one not in yet (#2098): never the older round's.
+    if it.answer_due || (it.kind != "task" && !it.files.is_empty()) {
         return None;
     }
     let said = it.said.iter().rev().find(|s| s.done).or(it.said.last())?;
@@ -148,7 +149,9 @@ fn item_answer(it: &DeskItem, out: &mut String) {
     if it.state != "to_check" {
         return;
     }
-    if let Some(a) = answer_lines(it) {
+    if it.answer_due {
+        out.push_str(" | its new answer isn't in yet (sent back since the last)");
+    } else if let Some(a) = answer_lines(it) {
         out.push_str(&format!(" | its answer: \"{}\"", a.replace('\n', " / ")));
     }
 }
