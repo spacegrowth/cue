@@ -27,7 +27,7 @@ for (const theme of ["light", "dark"]) {
     await expect(right(page).getByText("Preview stopped")).toBeVisible();
     await expect(row(page, "d5")).toContainText("preview stopped");
     await right(page).getByRole("button", { name: "Ask it to start again" }).click();
-    await cue.called("desk_item_act", { id: "d5", act: "note" });
+    await cue.called("desk_item_act", { id: "d5", act: "notice" });
   });
 }
 

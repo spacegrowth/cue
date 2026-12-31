@@ -277,7 +277,7 @@ pub(crate) async fn desk_member(hub: State<'_, Arc<Hub>>, project: String, sid: 
 
 /// What you did to an item: "looks_right" | "reopen" | "send_back" | "start_now" | "put_before" | "install_now" | "skip_install"
 /// | "rerun" | "cut" | "drop" | "remove_kept", with `text` for send_back (your words), cut (the item it no longer
-/// waits on). Returns the item as it is now (state "dropped" once dropped).
+/// waits on). "notice": `text` is Cue's, for a click of yours, not your words (#2108). Returns the item as it is now (state "dropped" once dropped).
 #[tauri::command]
 pub(crate) async fn desk_item_act(hub: State<'_, Arc<Hub>>, id: String, act: String, text: Option<String>, images: Option<Vec<crate::model::Upload>>) -> Result<crate::desk::DeskItem, String> {
     with_hub(&hub, move |h| {

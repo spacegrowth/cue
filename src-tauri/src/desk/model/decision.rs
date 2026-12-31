@@ -91,4 +91,8 @@ pub struct DeskDelivery {
     /// saved before Cue tracked it. "sending" that stays so (Cue stopped first) is shown as not sent, with Retry.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub went: String,
+    /// On a step of yours: the message is Cue's words about what you did (Skip, Reopen with no words), not words of
+    /// yours, so it goes as Cue's (#2108, desk/hub/turn/whose.rs).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cue: bool,
 }

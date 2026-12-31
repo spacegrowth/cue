@@ -239,7 +239,7 @@ src-tauri/src/desk/model/finish.rs             rust @land @install
 src-tauri/src/desk/preview.rs                  rust desk_preview desk_remote desk_try_preview
 src-tauri/src/desk/hub/landing/commit.rs       rust @land
 src-tauri/src/desk/hub/landing/land_keep.rs    rust @land
-src-tauri/src/desk/hub/landing/main_line.rs    rust @land
+src-tauri/src/desk/hub/landing/main_line.rs    rust @land desk_whose
 src-tauri/src/desk/hub/landing/unlanded.rs     rust @land desk_reopen
 src-tauri/src/desk/hub/landing/diff.rs         rust @land
 src-tauri/src/desk/found_words.rs              rust @land
@@ -331,6 +331,7 @@ src-tauri/src/desk/hub/turn/asked.rs           rust @asks
 src-tauri/src/desk/hub/turn/for_you.rs         rust desk_your_chat desk_answers_back desk_answers_crew desk_checking_reply lead_chat_whole
 src-tauri/src/hub/team/members.rs              rust crew_lines desk_crew_close desk_answers_crew
 src-tauri/src/desk/hub/turn/features.rs        rust desk_features
+src-tauri/src/desk/hub/turn/whose.rs           rust desk_whose desk_talk desk_reopen desk_copy_wait desk_notes send_rules
 src-tauri/src/desk/hub/turn/said.rs            rust lead_chat_whole desk_your_chat desk_lead_lines desk_lead_decides turn_once desk_talk
 src-tauri/src/desk/hub/turn/said/loop_line.rs  rust desk_loop
 src-tauri/src/desk/hub/turn/talk.rs            rust desk_talk desk_your_chat desk_answers_back
@@ -394,7 +395,7 @@ src-tauri/src/sessions/by_you.rs               rust sessions desk_talk send_rule
 # Taking a message back, and which words in one are yours (#2040)
 src-tauri/src/hub/take_back.rs                 rust send_take_back send_cancel hosted_wake
 src-tauri/src/hub/cancel_send.rs               rust send_cancel send_take_back
-src-tauri/src/hub/own_words.rs                 rust send_take_back desk_notes desk_comments desk_asked
+src-tauri/src/hub/own_words.rs                 rust send_take_back desk_notes desk_comments desk_asked desk_whose
 src-tauri/src/sessions/own_words.rs            rust send_take_back send_rules sessions::own_words::
 src-tauri/src/sessions/queued_ids.rs           rust send_take_back
 src-tauri/src/terminal/**                    rust typing typing_edges typing_failures redraw

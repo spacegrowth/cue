@@ -223,7 +223,7 @@ test("Dismiss in a question's ⋯ menu: its holder is told you passed, and it mo
   await menu.locator("[data-inb-more]").click();
   await expect(menu.locator('[role="menuitem"]')).toHaveText(["Mark as read", "Dismiss"]);
   await menu.locator("[data-inb-dismiss]").click();
-  const note = await cue.called("desk_item_act", { id: "d1", act: "note" });
+  const note = await cue.called("desk_item_act", { id: "d1", act: "notice" });
   expect(note.args.text).toContain("dismissed your question");
   expect(note.args.text).not.toMatch(/\?\s*$/);
   await expect(rowOf(page, "said:d1")).toHaveCount(0);
@@ -249,7 +249,7 @@ test("Dismiss on an item's options: its holder is told, and the same options don
   await tabOf(page).click();
   await rowOf(page, "pick:d1").click();
   await reader(page).locator(".inb-rh [data-inb-dismiss]").click();
-  expect((await cue.called("desk_item_act", { id: "d1", act: "note" })).args.text).toContain("without picking one");
+  expect((await cue.called("desk_item_act", { id: "d1", act: "notice" })).args.text).toContain("without picking one");
   await expect(rowOf(page, "pick:d1")).toHaveCount(0);
   // Cue's state comes again with the same options (a restart, any change): still dismissed, as the Archive keeps it.
   await page.evaluate(() => inbPassed.clear());

@@ -40,12 +40,35 @@ A message counts as yours only when it's marked so (`Exchange::by_you`, `session
 
 Every place Cue writes into a session's chat goes one of those two ways: briefs and queued starts (`turn/route.rs`,
 `turn/queue.rs`, `lead/new_start.rs`), reopenings and send-backs (`landing/main_line.rs`, `turn/act.rs`,
-`landing/put_back.rs`), stops (`said/stop_said.rs`), the lead's notes and answers (`turn/act.rs`, `said.rs`), landing
+`turn/whose.rs`, `landing/put_back.rs`), stops (`said/stop_said.rs`), the lead's notes and answers (`turn/act.rs`, `said.rs`), landing
 and full-run messages (`landing/*`, `stall/lead_land.rs`), hand-offs (`hub/hand_off_note.rs`), carry-ons after a limit
 or a restart (`hub/send_at.rs`, `stall/unstick.rs`), answers from another item (`turn/peer.rs`, `turn/peer_hub.rs`),
 crew reports and notices (`hub/team/*`, `feed.rs`). The lead's block and what it's told after a line read only
 messages marked yours (`talk.rs` `words`), with Cue's parts of a kept message and anything the Desk sent lately taken
 out. Nothing sent to a session ever says one of those lines was yours.
+
+### A reopening still sent as yours (31 Dec, #2108)
+
+After a full run failed on an item's change, the message opening it again went to its session as yours: the send log
+said `from=you`, and the lead was told you wrote it. The cause: `Effects::backs` meant two things. It keeps a message
+that puts an item back to work, should the item wait for a copy, and `desk_send_out` also read it as "your Send back".
+`landing/main_line.rs` `desk_open_again` puts Cue's reopening there for the first reason, so it went out as `Said::You`.
+Where a copy was made as it went, the line saying where the copy is changed its text, which hid the fault: it showed on
+another machine, in a shared folder, or with a copy kept.
+
+Whose a Desk message is no longer reads `backs`. It's yours only when it goes with a step of yours whose words are in
+it (`turn/whose.rs`, `hub/own_words.rs` `desk_yours_in`). The same fault, found and mended elsewhere:
+
+- **Skip**, and **Reopen with no words**: a step of yours, but the message is all Cue's (`DeskDelivery::cue`).
+- **A brief, or a lead's note, sent just before your kept words** on the same item took your step, so it was marked yours
+  and your words Cue's. Each step now has its own message (`went_with`).
+- **Words the window writes for a click of yours** (a stopped preview asked for again, a question dismissed): they go by
+  `desk_item_act` "notice", as Cue's.
+- **A session resumed with Cue's words while a message still waited for it** (a lead's hello): sent as yours. And your
+  words to a lead found running already went as Cue's. Both now go as they were said to be (`Hub::send_as_said`).
+
+A Send back that waited for its session goes on the step you sent it back with, so it's still yours, and its page says
+how it went. Tests: `src-tauri/src/testing/tests/desk_whose.rs`.
 
 ## The rule now
 
@@ -87,6 +110,6 @@ out. Nothing sent to a session ever says one of those lines was yours.
 | Session | ASK ITEM / REPLY ITEM from a related item's session | as ever: facts between sessions |
 | You | your own words from its page or chat | straight to it, first |
 
-The add-on: your words it sends count when they go through `Hub::send` / `Hub::send_saved` as `Said::You`, as the window's do; one sent any other way would not count (no copy of it on ayla-mac to check).
+The add-on: your words it sends go through `Hub::send_to_session` and `Hub::desk_item_act`, as the window's do, so they count.
 
 Tests: `src-tauri/src/testing/tests/desk_talk.rs`.

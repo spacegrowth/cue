@@ -60,7 +60,7 @@ async function deskPreviewOpen(id) {
 async function deskPreviewAsk(id) {
   const text = `The preview stopped: nothing answers on its port. Start it again on a free port and say the PREVIEW: #${id} line.`;
   try {
-    await invoke("desk_item_act", { id, act: "note", text });
+    await invoke("desk_item_act", { id, act: "notice", text });
     deskPreviewSeen.delete(id);
     toast("Asked it to start the preview again");
   } catch (e) {

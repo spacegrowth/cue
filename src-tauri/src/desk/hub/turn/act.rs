@@ -12,7 +12,7 @@ pub(crate) use crate::desk::hub::turn::pick::{letter_of, pick, pick_letters};
 
 /// What you did to item `id` ("looks_right" | "reopen" | "send_back" | "start_now" | "put_before" | "hold" | "pause" |
 /// "resume" | "drop"), in the store.
-fn act_on(st: &mut Store, id: &str, act: &str, text: &str, now: u64) -> Result<Effects, String> {
+pub(super) fn act_on(st: &mut Store, id: &str, act: &str, text: &str, now: u64) -> Result<Effects, String> {
     // ⌘↵ in an item's box (#861): a note as any other, but it goes now, mid-turn, as a session's ⌘↵ does.
     let at_once = act == "note_now";
     let act = if at_once { "note" } else { act };
@@ -255,6 +255,7 @@ fn skip_install(st: &mut Store, id: &str, holder: Option<Holder>, now: u64, fx: 
         let crew = if h.kind == "crew" { format!("For your teammate {}: ", h.name) } else { String::new() };
         let message = format!("{crew}Desk item #{id} ({title}) is done: closed without an install, none is needed for it. Its work stays on main and goes into the next install. Nothing more to do on it.");
         send_step(st, id, h.to(), message, now, fx);
+        crate::desk::hub::turn::whose::cues(st);
     }
     Ok(true)
 }
@@ -319,7 +320,7 @@ fn send_back(st: &mut Store, id: &str, holder: Option<Holder>, text: &str, pr_op
 }
 
 /// What its session is told when a done item is reopened with no words (#955): they come next, in its chat.
-const REOPEN_NO_WORDS: &str = "nothing said yet: the user reopened it from its page and writes what to change next, in this chat. Wait for that message before changing anything.";
+pub(super) const REOPEN_NO_WORDS: &str = "nothing said yet: the user reopened it from its page and writes what to change next, in this chat. Wait for that message before changing anything.";
 
 /// A Send back on its way: the item, whom it goes back from, your words, whether it was done, the words for its
 /// cleared IF PICKED: lines (`again`) and for its open pull request (`pr_open`).
@@ -436,6 +437,7 @@ fn back_to_same(st: &mut Store, b: &Back, now: u64, fx: &mut Effects) -> Result<
     let message = format!("{crew}Desk item #{id} ({title}) isn't done{was}: {words}\nIts fixes stay in #{id}; don't add new items for them. Say DONE: #{id} when it is.{}\n{}{}", b.again, crate::desk::check_words(id), b.pr_open);
     fx.backs.push((id.to_string(), message.clone()));
     send_step(st, id, h.to(), message, now, fx);
+    if b.words == REOPEN_NO_WORDS { crate::desk::hub::turn::whose::cues(st) }
     Ok(())
 }
 
@@ -502,39 +504,18 @@ pub(crate) fn keeps_yours(it: &DeskItem) -> bool {
 }
 
 /// Your words in item `id`'s chat, nobody holding it (#1260): a step on its Thread marked waiting, kept on the item,
-/// and sent to the first session that takes it (route.rs `deliver_kept_notes`, `deliver_yours`).
+/// and sent to the first session that takes it (route.rs `deliver_kept_notes`, whose.rs `deliver_yours`).
 fn keep_yours(st: &mut Store, id: &str, words: &str, now: u64, fx: &mut Effects) -> Result<bool, String> {
     let project = item_of(st, id)?.project.clone();
     you_wrote(st, &project, id, crate::desk::your_words(words).0.trim(), "to whoever takes it", now, fx);
     let step = st.desk.decisions.last_mut().map(|d| {
-        d.delivery = Some(crate::desk::model::DeskDelivery { session_id: String::new(), text: words.to_string(), at_ms: now, went: "waiting".into() });
+        d.delivery = Some(crate::desk::model::DeskDelivery { session_id: String::new(), text: words.to_string(), at_ms: now, went: "waiting".into(), cue: false });
         d.id.clone()
     }).unwrap_or_default();
     let it = item_of(st, id)?;
     it.notes_waiting.push(crate::desk::model::KeptNote { from: project, by_name: "You".into(), by_sid: String::new(), words: words.to_string(), step });
     fx.items.push(id.to_string());
     Ok(false)
-}
-
-/// Your note `n`, kept on item `id` while nobody held it (#1260), sent now to the session that took it, as a note from
-/// its chat goes ("About #12 (…): …"), on the step that said it was waiting.
-pub(crate) fn deliver_yours(st: &mut Store, id: &str, n: &crate::desk::model::KeptNote, now: u64, fx: &mut Effects) {
-    let Some(it) = st.desk.item(id) else { return };
-    let Some(h) = it.holder.clone() else { return };
-    let mate = if h.kind == "crew" { format!(", for {}", h.name) } else { String::new() };
-    let message = format!("About #{id} ({}){mate}: {}", it.title, crate::desk::with_your_pictures(&n.words));
-    let (to, project) = (h.to().to_string(), it.project.clone());
-    let Some(step) = st.desk.decisions.iter_mut().find(|d| d.id == n.step) else {
-        // Its step is gone (aged off the Thread): a new one, so it still goes.
-        you_wrote(st, &project, id, crate::desk::your_words(&n.words).0.trim(), &format!("to {}", h.name), now, fx);
-        send_step(st, id, &to, message, now, fx);
-        return;
-    };
-    step.why = format!("to {}", h.name);
-    step.delivery = Some(crate::desk::model::DeskDelivery { session_id: to.clone(), text: message.clone(), at_ms: now, went: "sending".into() });
-    fx.went.push((step.id.clone(), to.clone(), id.to_string()));
-    fx.decisions.push(step.id.clone());
-    fx.sends.push(crate::desk::hub::core::desk::kinded((to, message), crate::sessions::Kind::Note));
 }
 
 fn start_now(st: &mut Store, id: &str, holder: Option<Holder>, busy: Option<String>, rule: &str, now: u64, fx: &mut Effects) -> Result<bool, String> {
@@ -875,6 +856,8 @@ impl Hub {
                 }
             }
             "install_now" => return self.desk_install_now(id),
+            // Cue's words for a click of yours (#2108, whose.rs).
+            "notice" => return self.desk_item_notice(id, text),
             "rerun" => return self.desk_rerun_landing(id),
             // Landed, stopped after: to you to review as it is, not landed again (#1127).
             "to_review" => return self.desk_to_review(id),

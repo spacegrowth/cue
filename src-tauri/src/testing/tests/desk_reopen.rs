@@ -18,7 +18,7 @@ fn sent_to(w: &World, sid: &str) -> Vec<String> {
 }
 
 /// An item done (Looks right) by cue-teams: (project, id, its holder's sid).
-fn done(w: &World) -> (String, String, String) {
+pub(super) fn done(w: &World) -> (String, String, String) {
     let (_, project, id) = ready(w);
     let (h, _) = holder_of(w, &project, "Header jumps");
     w.hub().desk_looks_right(&id).unwrap();
@@ -62,7 +62,7 @@ fn reopen_pressed_with_no_words_puts_a_done_item_back_with_its_session_which_wai
 }
 
 /// A done item, its session now on Footer: (project, Header's id, its session, Footer's id).
-fn reopened_while_busy(w: &World) -> (String, String, String, String) {
+pub(super) fn reopened_while_busy(w: &World) -> (String, String, String, String) {
     let (project, id, h) = done(w);
     let lead = desk(w, &project)["lead"]["sid"].as_str().unwrap().to_string();
     ends(w, &lead, "ITEM: bug | Footer is cut off | done when: it shows\nROUTE: #new -> cue-teams | why: it knows the page");

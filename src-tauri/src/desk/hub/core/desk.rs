@@ -25,7 +25,8 @@ pub(crate) struct Effects {
     pub(crate) decisions: Vec<String>,
     /// Messages to sessions: (session, text).
     pub(crate) sends: Vec<DeskSend>,
-    /// Your Send backs (#396): (item, its message in `sends`), kept on the item if it has to wait for a copy.
+    /// Messages that put an item back to work, your Send backs (#396) and Cue's reopenings: (item, its message in
+    /// `sends`), kept on the item if it has to wait for a copy. Says nothing of whose they are (#2108).
     pub(crate) backs: Vec<(String, String)>,
     /// Your pick on a mocks item whose holder waits on its question (#281): (that ask, its question, the answer),
     /// answered with the option picked. A pick always changes an item, so `items` is never empty with these.
@@ -675,15 +676,14 @@ impl Hub {
             return;
         }
         self.desk_done_ready(&mut fx);
-        let (went_with, kept_back) = went_with(&mut fx);
+        let (went_with, kept_back) = crate::desk::hub::turn::whose::went_with(&mut fx);
         self.desk_done_save(&mut fx);
         self.desk_inbox_check(&fx.items, &fx.decisions);
         self.desk_inbox_closed(&[], &fx.dropped);
         if !kept_back.is_empty() {
             self.desk_went(&kept_back, &Ok("kept in Cue".into()));
         }
-        let backs: Vec<String> = fx.backs.iter().map(|(_, m)| m.clone()).collect();
-        self.desk_send_out(std::mem::take(&mut fx.sends), went_with, &fx.restarts, &fx.now, &backs);
+        self.desk_send_out(std::mem::take(&mut fx.sends), went_with, &fx.restarts, &fx.now);
         self.desk_send_bands(std::mem::take(&mut fx.to_lead), std::mem::take(&mut fx.tells));
         self.desk_done_asks_and_later(fx);
     }
@@ -837,11 +837,11 @@ impl Hub {
     }
 
     /// `desk_done`'s messages, each sent off this thread with the steps that go with it.
-    /// Each is Cue's own message to the session (#836), unless it carries your words: a step of yours (your note, your
-    /// question, your Send back, a Retry of one) or one of your Send backs (`backs`).
-    fn desk_send_out(&self, sends: Vec<DeskSend>, went_with: Vec<Vec<String>>, restarts: &[(String, String, String)], now_ones: &[String], backs: &[String]) {
+    /// Each is Cue's own message to the session (#836), unless it goes with a step of yours whose words are in it
+    /// (your note, your question, your Send back, a Retry of one: turn/whose.rs, #2108).
+    fn desk_send_out(&self, sends: Vec<DeskSend>, went_with: Vec<Vec<String>>, restarts: &[(String, String, String)], now_ones: &[String]) {
         for ((sid, text, kind), steps) in sends.into_iter().zip(went_with) {
-            let yours = self.desk_yours_in(&steps, backs.contains(&text), kind);
+            let yours = self.desk_yours_in(&steps);
             // A Resume's send says how it went, on its item (#291).
             let restart = restarts.iter().find(|(_, to, _)| *to == sid).map(|(id, _, name)| (id.clone(), name.clone()));
             let now = now_ones.contains(&sid);
@@ -915,21 +915,6 @@ impl Hub {
 /// Whether a change left nothing for `desk_done` to do.
 fn left_nothing(fx: &Effects) -> bool {
     fx.items.is_empty() && fx.said.is_empty() && fx.dropped.is_empty() && fx.decisions.is_empty() && fx.sends.is_empty() && fx.asks.is_empty() && fx.lands.is_empty() && fx.news.is_empty() && fx.starts.is_empty() && fx.joined.is_empty() && fx.stopped.is_empty() && fx.trees_gone.is_empty() && fx.closes.is_empty() && fx.on_main.is_empty() && fx.cleanup.is_empty() && !fx.land && fx.pause.is_empty() && fx.install.is_empty() && fx.to_lead.is_empty() && fx.holds.is_empty() && fx.tells.is_empty() && fx.bands.is_empty() && fx.to_user.is_empty() && fx.allowed.is_empty() && fx.choices.is_empty() && fx.renames.is_empty() && fx.stops.is_empty() && fx.put_back.is_empty()
-}
-
-/// Steps whose message goes now, by the send that carries it; the rest Cue keeps (a paused Desk, an item waiting
-/// for a copy: it goes with the item's start), and their steps say so.
-fn went_with(fx: &mut Effects) -> (Vec<Vec<String>>, Vec<String>) {
-    let tracked = std::mem::take(&mut fx.went);
-    let mut went_with: Vec<Vec<String>> = fx.sends.iter().map(|_| Vec::new()).collect();
-    let mut kept_back = Vec::new();
-    for (step, to, item) in tracked {
-        match fx.sends.iter().position(|(s, text, _)| *s == to && text.contains(&format!("#{item} ("))) {
-            Some(n) => went_with[n].push(step),
-            None => kept_back.push(step),
-        }
-    }
-    (went_with, kept_back)
 }
 
 /// Message `text` as its session gets it: pictures as their paths after the words (hub/send.rs deliver), so its

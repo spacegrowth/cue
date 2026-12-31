@@ -362,7 +362,8 @@ fn start_in(st: &mut Store, project: &str, id: &str, h: &Holder, now: u64, fx: &
         Some(message) => {
             it.held_by(&h.sid, now);
             fx.backs.push((id.to_string(), message.clone()));
-            fx.sends.push(crate::desk::hub::core::desk::kinded((h.to().to_string(), message), crate::sessions::Kind::Brief));
+            fx.sends.push(crate::desk::hub::core::desk::kinded((h.to().to_string(), message.clone()), crate::sessions::Kind::Brief));
+            crate::desk::hub::turn::whose::back_goes(st, id, h.to(), &message, now, fx);
         }
         None => fx.sends.push(crate::desk::hub::core::desk::kinded((h.to().to_string(), crate::desk::handed_words(it, "", &rule)), crate::sessions::Kind::Brief)),
     }

@@ -619,7 +619,7 @@ pub(crate) fn deliver_kept_notes(st: &mut Store, now: u64, fx: &mut Effects) {
         for n in notes {
             // Yours, from its chat (#1260): to its holder as a note from you, on the step marked waiting till now.
             if !n.step.is_empty() {
-                crate::desk::hub::turn::act::deliver_yours(st, &id, &n, now, fx);
+                crate::desk::hub::turn::whose::deliver_yours(st, &id, &n, now, fx);
                 continue;
             }
             let by = By { name: &n.by_name, sid: &n.by_sid };
@@ -634,7 +634,7 @@ pub(crate) fn deliver_kept_notes(st: &mut Store, now: u64, fx: &mut Effects) {
 /// delivery, "sending" till Cue has handed it over (`Hub::desk_went` notes how that went, #437).
 pub(crate) fn send_step(st: &mut Store, id: &str, to: &str, message: String, now: u64, fx: &mut Effects) {
     if let Some(step) = st.desk.decisions.last_mut() {
-        step.delivery = Some(crate::desk::model::DeskDelivery { session_id: to.to_string(), text: message.clone(), at_ms: now, went: "sending".into() });
+        step.delivery = Some(crate::desk::model::DeskDelivery { session_id: to.to_string(), text: message.clone(), at_ms: now, went: "sending".into(), cue: false });
         fx.went.push((step.id.clone(), to.to_string(), id.to_string()));
     }
     fx.sends.push(crate::desk::hub::core::desk::kinded((to.to_string(), message), crate::sessions::Kind::Note));

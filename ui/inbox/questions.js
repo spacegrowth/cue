@@ -56,7 +56,7 @@ function inbDismiss(key) {
   const item = row.pick || row.said;
   invoke("inbox_dismiss", { key, sid: row.it?.session_id || item?.holder?.sid || "", title: row.title, body: inbQText(row) }).catch((e) => toast(`Couldn't keep it in the Archive: ${e}`));
   if (row.it) deny(row.it, INB_PASS_WORDS);
-  else invoke("desk_item_act", { id: item.id, act: "note", text: row.pick ? INB_PASS_PICK : INB_PASS_WORDS }).catch((e) => toast(`Couldn't tell its session: ${e}`));
+  else invoke("desk_item_act", { id: item.id, act: "notice", text: row.pick ? INB_PASS_PICK : INB_PASS_WORDS }).catch((e) => toast(`Couldn't tell its session: ${e}`));
   inbOrder = rest;
   if (inbSel === key) inbPick(rest[Math.min(Math.max(at, 0), rest.length - 1)] || null);
   renderMain();

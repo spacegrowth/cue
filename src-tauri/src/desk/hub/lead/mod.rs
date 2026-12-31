@@ -450,7 +450,7 @@ fn take_on(h: &Arc<Hub>, project: &str, sid: &str, name: &str, state: &str) -> R
 /// takes it off Parked). Its id.
 pub(super) fn resume(h: &Arc<Hub>, sid: &str, message: &str) -> Result<String, String> {
     match crate::hub::resume_parked_session(h, sid, message) {
-        Ok(r) if r == crate::hub::ALREADY_RUNNING => h.tell(sid, message, crate::sessions::Kind::HandOff).map(|_| sid.to_string()),
+        Ok(r) if r == crate::hub::ALREADY_RUNNING => h.send_as_said(sid, message).map(|_| sid.to_string()),
         Ok(_) => Ok(sid.to_string()),
         Err(e) => Err(e),
     }

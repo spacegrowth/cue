@@ -158,7 +158,7 @@ pub(crate) fn resume_hosted(h: &Hub, p: crate::sessions::Parked, unread: &[crate
     h.unparked(p, woken, if kept { "" } else { message.trim() });
     h.send_unread_again(&sid, unread);
     if kept && !message.trim().is_empty() {
-        h.send_to_session(&sid, message.trim(), &[], false)?;
+        h.send_as_said(&sid, message.trim())?;
     } else if !message.trim().is_empty() {
         h.hosted_for(&sid).send(&sid, message.trim())?;
     }
