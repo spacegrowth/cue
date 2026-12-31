@@ -4,7 +4,8 @@
 //! others the next time each was started again (a rest, a restart, a Cue update), and theirs changed this one's. So Cue
 //! keeps each session's switches in its own folder and gives them to it whenever it starts, here or on a machine:
 //! - the ones off go right behind the handshake (`opening`), before any message, so its first turn never has them;
-//! - the ones on that the project has off are turned on once it's up (hub/mcp.rs), as connecting can take a while.
+//! - the ones on that the project has off are turned on once it's up (hub/mcp.rs), as connecting can take a while, and
+//!   the ones off it hadn't listed yet (a machine's claude.ai connectors) are turned off as soon as it has.
 //!
 //! A new session starts with the project's last switches made in Cue (`project`).
 
@@ -46,13 +47,26 @@ pub(crate) fn set_project(machine: &str, folder: &str, server: &str, on: bool) -
     keep_in(KIND, PROJECTS, all)
 }
 
-fn named(id: &str, on: bool) -> Vec<String> {
-    switches(id).into_iter().filter(|(_, v)| *v == json!(on)).map(|(k, _)| k).collect()
+/// The claude.ai connectors of session `id` that wait for a sign-in though Claude Code says they're connected (hub/
+/// mcp_truth.rs): kept so a Cue started again says so too, until the session's next start, which says it right itself.
+pub(crate) fn waits(id: &str) -> Vec<String> {
+    kept_in(KIND, &format!("{id}-waits")).into_iter().map(|(k, _)| k).collect()
 }
 
-/// The servers session `id` has on by a switch of yours.
-pub(crate) fn on(id: &str) -> Vec<String> {
-    named(id, true)
+/// Connector `server` of session `id` waits for a sign-in, or not any more.
+pub(crate) fn set_waits(id: &str, server: &str, waits: bool) -> Result<(), String> {
+    let mut all = kept_in(KIND, &format!("{id}-waits"));
+    if waits { all.insert(server.to_string(), json!(true)) } else { all.remove(server) };
+    keep_in(KIND, &format!("{id}-waits"), all)
+}
+
+/// Session `id` just started: none of them is known to wait but by its own word.
+pub(crate) fn forget_waits(id: &str) {
+    let _ = keep_in(KIND, &format!("{id}-waits"), Map::new());
+}
+
+fn named(id: &str, on: bool) -> Vec<String> {
+    switches(id).into_iter().filter(|(_, v)| *v == json!(on)).map(|(k, _)| k).collect()
 }
 
 /// The requests that turn session `id`'s off ones off as it starts.

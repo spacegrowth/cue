@@ -11,18 +11,33 @@ use crate::ipc::mcp_log;
 use crate::model::Origin;
 use serde_json::json;
 
-/// A change to a session's servers under way, until it's dropped (`Hub::mcp_changing`).
+/// What's under way with sessions' MCP servers, by session.
+#[derive(Default)]
+pub(super) struct Kept {
+    /// How many changes to its servers are under way.
+    pub changing: HashMap<String, usize>,
+    /// When it was last started, resting, to be asked about them: it rests again as long after that as after a turn.
+    pub woken: HashMap<String, u64>,
+    /// When its Claude Code last started (mcp_truth.rs `mcp_filling`).
+    pub started: HashMap<String, u64>,
+    /// The claude.ai connectors you're signing in to from its list, and when that was last checked.
+    pub signing: HashMap<String, (Vec<String>, u64)>,
+    /// The connectors (by machine) found signed in to, and when.
+    pub signed: HashMap<(String, String), u64>,
+}
+
+/// A change to a session's servers under way, until it's dropped (`Kept::changing`).
 pub(crate) struct Changing<'a>(&'a Hub, String);
 
 impl Drop for Changing<'_> {
     fn drop(&mut self) {
         self.0.write(|st| {
-            let left = st.mcp_changing.get_mut(&self.1).map(|n| {
+            let left = st.mcp.changing.get_mut(&self.1).map(|n| {
                 *n -= 1;
                 *n
             });
             if left == Some(0) {
-                st.mcp_changing.remove(&self.1);
+                st.mcp.changing.remove(&self.1);
             }
         });
     }
@@ -58,13 +73,13 @@ impl Hub {
         self.start_slot_free(sid);
         woken.map_err(|e| format!("Couldn't start it to ask: {e}"))?;
         mcp_log::step(sid, "*", "list", "it was resting: started again to be asked");
-        self.write(|st| st.mcp_woken.insert(sid.to_string(), now_ms()));
+        self.write(|st| st.mcp.woken.insert(sid.to_string(), now_ms()));
         Ok(())
     }
 
     /// A change to `sid`'s servers starts: under way until what this gives is dropped.
     pub(crate) fn mcp_change(&self, sid: &str) -> Changing<'_> {
-        self.write(|st| *st.mcp_changing.entry(sid.to_string()).or_default() += 1);
+        self.write(|st| *st.mcp.changing.entry(sid.to_string()).or_default() += 1);
         Changing(self, sid.to_string())
     }
 
@@ -109,22 +124,42 @@ impl Hub {
         Ok(())
     }
 
-    /// Claude Code session `sid` just started: the servers you have on for it that its project has off are turned on.
+    /// Claude Code session `sid` just started: it's given its switches where it has them otherwise (`mcp_give`).
     pub(super) fn mcp_after_start(&self, agent: Agent, sid: &str) {
-        if agent != Agent::Claude || claude_mcp::on(sid).is_empty() {
+        if agent != Agent::Claude {
             return;
         }
-        let sid = sid.to_string();
-        self.later(0, move |h| {
-            let Ok(status) = h.hosted().control(&sid, json!({ "subtype": "mcp_status" })) else { return };
-            for server in claude_mcp::on(&sid) {
-                if crate::ipc::mcp_status_of(&status, &server).as_deref() != Some("disabled") {
-                    continue;
+        self.mcp_started(sid);
+        if !claude_mcp::switches(sid).is_empty() {
+            let sid = sid.to_string();
+            self.later(0, move |h| h.mcp_give(&sid, now_ms()));
+        }
+    }
+
+    /// The servers `sid` has on or off by a switch of yours, set so: ones its project has otherwise, and ones that
+    /// weren't listed yet when it was told as it started (a claude.ai connector, up to 6 s later on a machine), looked
+    /// for again until `LISTED_BY` after `since`.
+    fn mcp_give(&self, sid: &str, since: u64) {
+        let Ok(status) = self.hosted().control(sid, json!({ "subtype": "mcp_status" })) else { return };
+        let mut unlisted = false;
+        for (server, on) in claude_mcp::switches(sid) {
+            let on = on == json!(true);
+            match crate::ipc::mcp_status_of(&status, &server) {
+                None => unlisted = true,
+                Some(s) if (s != "disabled") != on => {
+                    let _change = self.mcp_change(sid);
+                    let said = self.hosted().control(sid, json!({ "subtype": "mcp_toggle", "serverName": server, "enabled": on }));
+                    mcp_log::step(sid, &server, if on { "on" } else { "off" }, &format!("as you had it, as it started: {}", said.map_or_else(|e| e, |_| "done".into())));
+                    if let Some(o) = self.hosted_origin(sid).filter(|_| on) {
+                        self.mcp_waits(&o, &server);
+                    }
                 }
-                let _change = h.mcp_change(&sid);
-                let said = h.hosted().control(&sid, json!({ "subtype": "mcp_toggle", "serverName": server, "enabled": true }));
-                mcp_log::step(&sid, &server, "on", &format!("as you had it, as it started: {}", said.map_or_else(|e| e, |_| "done".into())));
+                Some(_) => {}
             }
-        });
+        }
+        if unlisted && now_ms() < since + super::mcp_truth::LISTED_BY {
+            let sid = sid.to_string();
+            self.later(1000, move |h| h.mcp_give(&sid, since));
+        }
     }
 }

@@ -5,10 +5,13 @@
 //! Signing in: Claude Code gives a link to open in your browser. A claude.ai connector's link is claude.ai's own page;
 //! another server's ends on a page of Claude Code's on `localhost`, which a session on this Mac hears by itself. On
 //! another machine that page is the machine's, so the browser can't reach it: you paste the address it ended on
-//! (`callbackExpected`), and Cue hands it over (`mcp_signed_in`).
+//! (`callbackExpected`), and Cue hands it over (`mcp_signed_in`). Where it can, Cue catches the browser's way back on
+//! this Mac itself (mcp_catch.rs), and there's nothing to paste.
 //!
 //! A switch is the session's alone and stays through every restart (hub/mcp.rs). A resting session is started again to
-//! be asked, or to be switched: what's shown is always what its agent says, never what was asked for.
+//! be asked, or to be switched: what's shown is always what its agent says, never what was asked for. What Claude Code's
+//! own word leaves out is put right first (hub/mcp_truth.rs), and a server this Mac has that its machine doesn't is
+//! listed as missing (hub/mcp_there.rs).
 
 use super::with_hub;
 use crate::hub::Hub;
@@ -42,10 +45,22 @@ pub(crate) fn mcp_live_running(h: &Arc<Hub>, session_id: &str) -> Result<Value, 
     if super::mcp_codex::is_codex(h, session_id) {
         return super::mcp_codex::live(h, session_id).inspect_err(|e| super::mcp_log::step(session_id, "*", "list", &format!("not answered: {e}")));
     }
-    let mut v = ask(h, session_id, json!({ "subtype": "mcp_status" })).map(|v| rows(&v)).map_err(|e| {
+    let origin = h.hosted_origin(session_id);
+    if let Some(o) = &origin {
+        h.mcp_signed_by_now(o);
+    }
+    let status = ask(h, session_id, json!({ "subtype": "mcp_status" })).map_err(|e| {
         super::mcp_log::step(session_id, "*", "list", &format!("not answered: {e}"));
         plain(&e)
     })?;
+    let mut v = rows(&status);
+    h.mcp_put_right(session_id, &mut v);
+    if let Some(o) = origin.filter(|o| !o.machine.is_empty()) {
+        keychain_said(&mut v, &crate::machines::display_name(&o.machine));
+        v["missing"] = json!(h.mcp_missing(&o, &status));
+    }
+    // Its connectors may still be on their way: the window asks again until they'd be there.
+    v["filling"] = json!(h.mcp_filling(session_id));
     v["pinned"] = json!(crate::logs::mcp::read_selection(&crate::logs::mcp::selection_path(session_id)).is_some());
     Ok(v)
 }
@@ -57,12 +72,44 @@ pub(crate) async fn mcp_act(hub: State<'_, Arc<Hub>>, session_id: String, server
     with_hub(&hub, move |h| mcp_act_on(h, &session_id, &server, &action, true)).await?
 }
 
+/// Set server `server`, which this Mac has, up on a session's machine too (hub/mcp_there.rs), and start the session again
+/// so it has it: true. False when it's mid-turn: it has it from its next start.
+#[tauri::command]
+pub(crate) async fn mcp_set_up(hub: State<'_, Arc<Hub>>, session_id: String, server: String) -> Result<bool, String> {
+    with_hub(&hub, move |h| {
+        h.mcp_set_up(&session_id, &server)?;
+        if h.session_record(&session_id).is_some_and(|s| s.state == "working") {
+            return Ok(false);
+        }
+        super::chat::restart_session_now(h, &session_id).map(|_| true)
+    })
+    .await?
+}
+
 /// What `mcp_act` does. `browser_here`: the sign-in page opens in a browser on this Mac (Cue's window); not (another
 /// device asked), Claude Code's own page on `localhost` is out of its reach too, so its address is pasted back.
 /// Each step is logged (ipc/mcp_log.rs). Anything but a sign-in answers with the server's state once it's done
 /// (`status`, null when that couldn't be asked), so the switch shows what Claude Code has, not what was asked for;
 /// with `error`, why one that's on doesn't work.
 pub(crate) fn mcp_act_on(h: &Arc<Hub>, session_id: &str, server: &str, action: &str, browser_here: bool) -> Result<Value, String> {
+    let mut done = act(h, session_id, server, action, browser_here)?;
+    if action == "sign-in" {
+        h.mcp_signing(session_id, server);
+        if browser_here && done["paste_back"] == true {
+            let (me, sid, name) = (h.clone(), session_id.to_string(), server.to_string());
+            let caught = super::mcp_catch::catch(done["url"].as_str().unwrap_or_default(), move |url| {
+                let done = mcp_signed_in_now(&me, &sid, &name, url);
+                super::mcp_log::step(&sid, &name, "sign-in", &done.as_ref().map_or_else(|e| format!("the browser came back, not finished: {e}"), |()| "the browser came back here, handed over".into()));
+                done
+            });
+            done["paste_back"] = json!(!caught);
+        }
+    }
+    Ok(done)
+}
+
+/// `mcp_act_on`, before the browser's way back is seen to.
+fn act(h: &Arc<Hub>, session_id: &str, server: &str, action: &str, browser_here: bool) -> Result<Value, String> {
     let machine = h.hosted_origin(session_id).map(|o| o.machine).filter(|m| !m.is_empty());
     let log = |what: &str| super::mcp_log::step(session_id, server, action, what);
     log(&format!("asked, {}", machine.as_deref().map_or("on this Mac".to_string(), |m| format!("on {m}"))));
@@ -94,6 +141,9 @@ pub(crate) fn mcp_act_on(h: &Arc<Hub>, session_id: &str, server: &str, action: &
     act_on_claude(h, session_id, server, action, !browser_here || machine.is_some(), &log)
 }
 
+/// How Claude Code refuses anything asked of a server its session doesn't have (yet).
+const NOT_LISTED: &str = "Server not found";
+
 /// `mcp_act_on` for Claude Code, each step said to `log`. `elsewhere`: the browser can't reach its machine's own pages.
 fn act_on_claude(h: &Arc<Hub>, session_id: &str, server: &str, action: &str, elsewhere: bool, log: &dyn Fn(&str)) -> Result<Value, String> {
     let t = std::time::Instant::now();
@@ -101,7 +151,12 @@ fn act_on_claude(h: &Arc<Hub>, session_id: &str, server: &str, action: &str, els
     let origin = h.hosted_origin(session_id);
     let switch = match action { "on" => Some(true), "off" => Some(false), _ => None };
     let was_on = switch.zip(origin.as_ref()).is_some_and(|(on, o)| h.mcp_project_has_on(o, server, on));
-    let said = ask(h, session_id, body);
+    let mut said = ask(h, session_id, body.clone());
+    // Just started, it may not have listed it yet (a claude.ai connector): done once it has.
+    if said.as_ref().is_err_and(|e| e.starts_with(NOT_LISTED)) && h.mcp_listed(session_id, server) {
+        log("it wasn't listed yet: asked again");
+        said = ask(h, session_id, body);
+    }
     log(&match &said {
         Ok(_) => format!("answered in {} ms", t.elapsed().as_millis()),
         Err(e) => format!("not done after {} ms: {e}", t.elapsed().as_millis()),
@@ -117,7 +172,14 @@ fn act_on_claude(h: &Arc<Hub>, session_id: &str, server: &str, action: &str, els
         Ok(None) => "confirmed: it isn't in the list any more".to_string(),
         Err(e) => format!("its state couldn't be asked after it: {e}"),
     });
-    let after = after.ok().flatten();
+    let mut after = after.ok().flatten();
+    // "connected" isn't so for a claude.ai connector nobody signed in to.
+    if let (Some((s, _)), Some(o)) = (after.as_mut(), &origin) {
+        if matches!(action, "on" | "reconnect") && s == "connected" && h.mcp_waits(o, server) {
+            log("it isn't signed in to on claude.ai");
+            *s = "needs-auth".into();
+        }
+    }
     // Turned on, a server that then fails or wants a sign-in is refused by Claude Code, but it's on all the same.
     let on_anyway = matches!(action, "on" | "reconnect") && after.as_ref().is_some_and(|(s, _)| s != "disabled");
     // Unanswered, it may still do it, and it's what you asked for: kept, so its next start has it.
@@ -236,6 +298,16 @@ pub(crate) fn rows(status: &Value) -> Value {
         })
         .collect();
     json!({ "servers": rows })
+}
+
+/// Claude Code's words for a server whose sign-in it can't read on a Mac reached over SSH, whose keychain stays shut to
+/// it ("If your Mac's keychain is locked, unlock it"), said for `there`: they'd read as this Mac's.
+fn keychain_said(list: &mut Value, there: &str) {
+    for r in list["servers"].as_array_mut().into_iter().flatten() {
+        if r["error"].as_str().is_some_and(|e| e.contains("stored credentials") && e.contains("keychain")) {
+            r["error"] = json!(format!("{there}'s keychain is locked for sessions Cue starts there, so Claude Code can't use this server's sign-in. As a claude.ai connector it would work"));
+        }
+    }
 }
 
 #[cfg(test)]

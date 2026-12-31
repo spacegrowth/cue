@@ -31,6 +31,8 @@ use std::io::{Read, Seek};
 use std::path::{Path, PathBuf};
 
 mod project;
+mod there;
+pub use there::{absent_there, Absent};
 pub use project::{for_new_session, off_in_project, shared_folder, turn_on_picked};
 use project::{mark_off, off_in, project_key};
 

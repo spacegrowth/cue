@@ -63,3 +63,41 @@ it, not the network.
 - Pi doesn't load a `.mcp.json` server nobody approved, though Claude Code run by Cue does. Safer, so left.
 - Claude Code itself still holds everything up to 30 s for a server that hangs; Cue can only say "turning on…".
 - A switch made outside Cue (`/mcp` in a terminal) reaches sessions Cue has no switch of its own for.
+
+## Second round: the machines in real use
+
+The first round was proven on a test machine with no claude.ai account. On two real ones (a Mac and a Linux box reached
+over SSH, Claude Code 2.1.319 and 2.1.337, throwaway sessions only) four more faults showed, none of which that test
+machine could:
+
+1. **Connectors listed late.** A machine's Claude Code lists its claude.ai connectors 0.5 to 6 s after it starts (longest
+   while it renews its own sign-in). A list opened meanwhile showed none and never asked again; a switch was refused
+   ("Server not found"); an "off" sent as it started was refused too, and the connector came on.
+   Now: the list asks again for 15 s after a start; a switch waits for the server to be listed; the session's own
+   switches are given again once it is (`hub/mcp.rs` `mcp_give`).
+2. **"Connected" without a sign-in** (on this Mac as well). A connector nobody signed in to reads "connected", tools and
+   all, once it's turned off and on or reconnected; every call is refused. `claude mcp list` says the same. Only a
+   starting session has it right, so one turned on is checked with a Claude Code started for a moment, with no message
+   (`hosted/connectors.rs`, 2 to 7 s), and stays "needs sign-in" until that finds it signed in to; then it's connected
+   by itself (`hub/mcp_truth.rs`).
+3. **Servers only this Mac has** weren't in a machine's list at all. Now they're last in it, with what's missing. One
+   with no key and no path of this Mac's can be set up there with a click (`claude mcp add` there, then the session
+   starts again); any other says why it's left to you (`logs/mcp/there.rs`, `hub/mcp_there.rs`). One that's there as a
+   claude.ai connector at the same address isn't missing.
+4. **Signing in from here** ended on an address this Mac's browser can't reach, to be copied and pasted. Now Cue answers
+   at that address on this Mac, once, and hands it to the agent there (`ipc/mcp_catch.rs`). Pasting stays where the port
+   is taken, or from another device.
+
+| Case, on both machines | Before | Now | Checked by |
+|---|---|---|---|
+| list opened just after a start | some or all connectors missing | fills by itself | real timing; `mcp_switches`, `mcp-machine` |
+| off as it starts, or a switch at once | refused where it lists late | done once it's listed | the requests, real; `mcp_switches` |
+| off, then on, a signed-in connector | under 1 s | the same, and up to 7 s more to check it, at most every 10 min | real |
+| off, then on, one not signed in to | "connected", calls refused | "needs sign-in" | the check, real; `mcp_switches` |
+| a tool of each connected server | answers | answers | real, one harmless call each |
+| a server only this Mac has | not mentioned | what's missing, Set it up there | `claude mcp add` in a scratch home there; `mcp_switches`, `mcp-machine` |
+| a server's own sign-in on a Mac over SSH | "unlock your Mac's keychain" | says it's that machine's, and what works | real words |
+
+Not checked: a sign-in finished for real, on claude.ai or a server's own page (it's the account's owner to do; a made-up
+answer reached the machine's Claude Code and was refused by it, as it should). `.mcp.json` servers and plugins missing on
+a machine aren't listed as missing: they come with the project's files, or the plugin.

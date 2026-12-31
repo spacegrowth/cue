@@ -50,7 +50,7 @@ pub(crate) fn cue_page(url: &Url, dev: Option<&Url>) -> bool {
 pub(crate) const MINI_REFUSED: &[&str] = &[
     "ext_list", "ext_log", "ext_enable", "ext_activity", "ext_reveal", "ext_git", "ext_program", "ext_settings", "ext_set",
     "machine_add", "machine_remove", "machine_rename", "machine_set", "machine_check", "machine_login", "machine_setup", "machine_install",
-    "mcp_set", "mcp_set_folder",
+    "mcp_set", "mcp_set_folder", "mcp_set_up",
     "update_check", "update_install", "desk_install_now", "quit_check", "quit_now", "host_restart", "connect_agent",
     "new_session", "adopt_session", "move_to_cue", "resume_session", "delete_session",
     "term_write", "term_resume", "term_resize", "term_close", "shell_open", "shell_list", "shell_name", "shell_clear",

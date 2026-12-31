@@ -30,7 +30,7 @@ pub(crate) fn kept_back(rule: &str) -> Option<&'static str> {
 
 /// A path of yours: the home folder in any spelling, or an absolute path (`/x`, Claude Code's `//x`) starting a word.
 /// A web address's slashes don't count.
-fn names_private_path(rule: &str) -> bool {
+pub(crate) fn names_private_path(rule: &str) -> bool {
     if rule.contains('~') || rule.contains("$HOME") || rule.contains("${HOME}") {
         return true;
     }
@@ -39,7 +39,7 @@ fn names_private_path(rule: &str) -> bool {
 }
 
 /// Words a secret goes by, or a long run of letters and digits mixed (a key or a token pasted in).
-fn may_hold_secret(rule: &str) -> bool {
+pub(crate) fn may_hold_secret(rule: &str) -> bool {
     let low = rule.to_ascii_lowercase();
     const WORDS: [&str; 11] = ["token", "secret", "password", "passwd", "api_key", "apikey", "api-key", "bearer", "authorization", "credential", "private_key"];
     if WORDS.iter().any(|w| low.contains(w)) {

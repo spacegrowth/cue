@@ -2,9 +2,11 @@
 // right now (mcp_live), and what Claude Code's own /mcp screen does to them, done from here (mcp_act): sign in,
 // reconnect, turn on or off (at once: nothing restarts), sign out. src-tauri/src/ipc/mcp_live.rs asks Claude Code.
 // Signing in opens the server's page in your browser; a session on another machine asks for the address the browser
-// ended on (mcp_signed_in). A server's state is asked again every few seconds while a sign-in is under way.
+// ended on (mcp_signed_in) when Cue can't catch it here itself (ipc/mcp_catch.rs). A server's state is asked again every few seconds while a sign-in is under way.
 // The list is one line a server (state dot, name, claude.ai tag, tools, a switch); tapping a line opens its tools and
 // what can be done to it. claude.ai connectors never signed in to fold into one "N more from claude.ai" line.
+// On another machine, the servers this Mac has for the project that aren't there come last, each with what's missing
+// and, where Cue can, Set it up there (mcp_set_up: the session restarts with it).
 // A Pi session's list is the same (#1712): Cue's Pi extension runs the servers Claude Code would and says their state
 // (src-tauri/src/ipc/mcp_pi.rs). It turns them on or off, reconnects them, and signs in to and out of them itself
 // (#1714: its own OAuth, its tokens Pi's own): Sign in opens its link, as Claude Code's does.
@@ -19,7 +21,7 @@ const mcplBusy = new Map();    // "<sid>|<server>": { act, since }: something as
 const mcplFail = new Map();    // "<sid>|<server>": why its last change wasn't done
 const mcplWatch = new Map();   // "<sid>|<server>": { act, since, until } while it connects after being turned on
 const MCPL_GIVE_UP = 65000, MCPL_CONNECT_WAIT = 60000;
-const MCPL_DOING = { off: "turning off", on: "turning on", reconnect: "reconnecting", "sign-in": "asking for its sign-in link", "sign-out": "signing out", pasted: "finishing sign-in" };
+const MCPL_DOING = { off: "turning off", on: "turning on", reconnect: "reconnecting", "sign-in": "asking for its sign-in link", "sign-out": "signing out", pasted: "finishing sign-in", setup: "setting it up" };
 const mcplSecs = (since) => Math.floor((now() - since) / 1000);
 /** "turning off…", then with the seconds it's taken, then "still turning off · 25s". */
 function mcplBusyWord(b) {
@@ -56,9 +58,11 @@ function mcplLoad(sid, ifOld = false) {
     .finally(() => { c.loading = false; c.at = now(); if (c.again) return mcplLoad(sid); c.starting = false; mcplSettleSignIns(sid); renderMain(); });
 }
 
-/** Whether servers still connecting (its session just started) are asked about again: for a while, then left. */
+/** Whether it's asked again by itself: its session just started and may not have listed all it has (`filling`: a
+ *  machine's claude.ai connectors come seconds later), or a server is still connecting (for a while, then left). */
 function mcplStillConnecting(sid, servers) {
   const c = mcplCache.get(sid);
+  if (c?.data?.filling) return true;
   if (!servers.some((m) => m.status === "pending")) { if (c) c.connecting = 0; return false; }
   c.connecting ||= now();
   return now() - c.connecting < MCPL_CONNECT_WAIT;
@@ -159,6 +163,29 @@ function mcplFoldHtml(sid, folded) {
   return open ? `${lineHtml}${folded.map((m) => mcplRowHtml(sid, m)).join("")}` : lineHtml;
 }
 
+/** The servers this Mac has that the session's machine doesn't: what's missing, and Set it up there where Cue can. */
+function mcplMissingHtml(sid, missing) {
+  return missing.map((m) => {
+    const k = mcplKey(sid, m.name), busy = mcplBusy.get(k), fail = mcplFail.get(k);
+    const setUpHtml = busy ? `<span class="mcpl-meta">${esc(mcplBusyWord(busy))}</span>`
+      : m.can ? `<span class="grow"></span><button class="btn small mcpl-btn" data-mcpl="setup" data-sid="${esc(sid)}" data-name="${esc(m.name)}">Set it up there</button>` : "";
+    const why = fail || (m.can ? `${m.why}. Setting it up restarts this session` : m.why);
+    return `<div class="mcpl-row mcpl-miss"><span class="mcpl-dot off"></span><span class="mcpl-nm off">${esc(m.name)}</span>${setUpHtml}</div><div class="mcpl-fail${fail ? "" : " quiet"}"><span>${esc(why)}</span></div>`;
+  }).join("");
+}
+/** Set `name` up on `sid`'s machine: its session starts again with it, or has it from its next start mid-turn. */
+async function mcplSetUp(sid, name) {
+  const k = mcplKey(sid, name);
+  mcplFail.delete(k);
+  mcplBusy.set(k, { act: "setup", since: now() });
+  mcplTicking();
+  renderMain();
+  try { if (!(await invoke("mcp_set_up", { sessionId: sid, server: name }))) mcplFail.set(k, "It's set up there. Restart session when this turn ends to use it"); }
+  catch (x) { mcplFail.set(k, String(x?.message || x)); }
+  mcplBusy.delete(k);
+  mcplLoad(sid);
+}
+
 /** ⋯ → MCP servers…: how many it has, and how many are in each state (they add up to the total). */
 function mcplItem(sid) {
   mcplLoad(sid, true);
@@ -173,14 +200,14 @@ function mcplItem(sid) {
 function mcpLivePanel(sid) {
   const c = mcplCache.get(sid);
   if (!c) mcplLoad(sid);
-  const servers = c?.data?.servers || [];
+  const servers = c?.data?.servers || [], missing = c?.data?.missing || [];
   const folded = servers.filter((m) => mcplFolds(sid, m)), shown = servers.filter((m) => !mcplFolds(sid, m));
   const [first, ...rest] = mcplSummary(servers);
   const sumHtml =servers.length ? `<div class="mcpl-sum"><b>${esc(first)}</b>${rest.map((s) => ` · ${esc(s)}`).join("")}</div>` : "";
   const body = c?.err ? `<div class="mcp-none">${esc(c.err)}</div>`
     : !c?.data ? `<div class="mcp-none">${c?.starting ? "It's paused: starting it to ask" : `Asking ${esc(mcplWho(sid))}`}…</div>`
-    : !servers.length ? `<div class="mcp-none">${isPiMcp(sid) ? "No MCP servers are set up for this folder in Claude Code, so Pi has none either" : `No MCP servers are set up in ${esc(mcplWho(sid))}`}</div>`
-    : `${sumHtml}<div class="mcp-list live" data-mcp-key="live:${esc(sid)}">${shown.map((m) => mcplRowHtml(sid, m)).join("")}${mcplFoldHtml(sid, folded)}</div>`;
+    : !servers.length && !missing.length ? `<div class="mcp-none">${c.data.filling ? "Reading its servers…" : isPiMcp(sid) ? "No MCP servers are set up for this folder in Claude Code, so Pi has none either" : `No MCP servers are set up in ${esc(mcplWho(sid))}`}</div>`
+    : `${sumHtml}<div class="mcp-list live" data-mcp-key="live:${esc(sid)}">${shown.map((m) => mcplRowHtml(sid, m)).join("")}${mcplFoldHtml(sid, folded)}${mcplMissingHtml(sid, missing)}</div>`;
   // How many it has, so a list taller than the window (it scrolls) never reads as all of them.
   const count = servers.length ? String(servers.length) : "";
   const workingHtml =sessionOf(sid)?.state === "working" ? "disabled" : "";
@@ -253,6 +280,7 @@ document.addEventListener("click", async (e) => {
   const { mcpl: act, sid, name } = el.dataset;
   if (act === "refresh") { for (const k of mcplFail.keys()) if (k.startsWith(`${sid}|`)) mcplFail.delete(k); return mcplLoad(sid); }
   if (act === "open" || act === "fold") return mcplToggleOpen(el);
+  if (act === "setup") return mcplSetUp(sid, name);
   if (act === "unpin") { mcpClose(sid); renderMain(); mcplCache.delete(sid); return invoke("mcp_apply_clear", { sessionId: sid }).then(toast, (x) => toast(`Couldn't: ${x}`)); }
   if (act === "restart") { mcpClose(sid); renderMain(); return invoke("restart_session", { sessionId: sid }).then(toast, (x) => toast(`Couldn't restart it: ${x}`)); }
   if (act === "pasted") {

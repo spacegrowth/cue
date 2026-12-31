@@ -218,7 +218,7 @@ impl Hub {
     /// its MCP servers is being switched: Claude Code answers nothing else until that's done (mcp.rs, #2070).
     fn cut_off(&self, sid: &str) -> bool {
         let hosted = self.hosted_for(sid);
-        !hosted.connected(sid) || hosted.holding(sid) || self.read(|st| st.mcp_changing.contains_key(sid))
+        !hosted.connected(sid) || hosted.holding(sid) || self.read(|st| st.mcp.changing.contains_key(sid))
     }
 
     /// Session `sid`, closed: each message of yours on its way that its own log says it read (it began a turn with it,

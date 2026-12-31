@@ -570,6 +570,10 @@ impl Hosted for Hosts {
         }
     }
 
+    fn connectors(&self, machine: &str) -> Result<Vec<(String, bool)>, String> {
+        super::connectors::now(machine)
+    }
+
     fn ask_reading(&self, session_id: &str) -> Result<super::running::Answers, String> {
         let r = self.remote(session_id).ok_or("no host runs it")?;
         let asked = r.driver.control(serde_json::json!({ "subtype": "mcp_status" }))?;

@@ -144,6 +144,8 @@
 /* A change that wasn't done (#1530): why, and what to do, under its line until the next change or Refresh. */
 .mcpl-fail { display: flex; align-items: baseline; gap: 8px; padding: 2px 10px 6px 28px; font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--deny); overflow-wrap: anywhere; }
 .mcpl-fail span { flex: 1; min-width: 0; }
+.mcpl-fail.quiet { color: var(--muted); }
+.mcpl-miss, .mcpl-miss:hover { cursor: default; background: none; }
 .mcpl-act { font-size: var(--type-small); line-height: var(--type-small-lh); font-weight: 600; color: var(--accent); white-space: nowrap; padding: 1px 6px; border-radius: var(--radius-qp); }
 .mcpl-act:hover:not(:disabled) { background: var(--panel-2); }
 .mcpl-act:disabled { color: var(--muted); }

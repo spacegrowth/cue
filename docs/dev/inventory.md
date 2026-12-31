@@ -15,12 +15,12 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 
 | What | Count |
 |---|---|
-| `#[tauri::command]` | 238 (3 sync) |
-| Lock declarations (static or field) | 174 |
-| Lock acquisitions | 436 |
+| `#[tauri::command]` | 239 (3 sync) |
+| Lock declarations (static or field) | 175 |
+| Lock acquisitions | 438 |
 | Lock-graph edges | 85 |
-| Spawn sites | 118 |
-| External calls: fs / db / process / notify / login / socket | 818 / 605 / 93 / 4 / 1 / 5 |
+| Spawn sites | 119 |
+| External calls: fs / db / process / notify / login / socket | 818 / 605 / 94 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -180,6 +180,7 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `machine_login` | async | `ipc/machines.rs::machine_login` | ipc::blocking |
 | `mcp_live` | async | `ipc/mcp_live.rs::mcp_live` | ipc::with_hub |
 | `mcp_act` | async | `ipc/mcp_live.rs::mcp_act` | ipc::with_hub |
+| `mcp_set_up` | async | `ipc/mcp_live.rs::mcp_set_up` | ipc::with_hub |
 | `mcp_signed_in` | async | `ipc/mcp_live.rs::mcp_signed_in` | ipc::with_hub |
 | `move_to_terminal` | async | `ipc/move_out.rs::move_to_terminal` | ipc::with_hub |
 | `resume_session` | async | `ipc/sessions.rs::resume_session` | ipc::with_hub |
@@ -332,7 +333,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `hosted/hosts.rs::Hosts.failed_at` | `Mutex<Option<Instant>>` | "hosts: link tried" (3 sites) |
 | `hosted/machine_host.rs::P` | `OnceLock<Mutex<HashSet<String>>>` | — |
 | `hosted/on_machines.rs::OnMachines.links` | `Mutex<HashMap<String,Arc<HostLink>>>` | "machine hosts: links" (4 sites), "machine tails: links" (3 sites) |
-| `hosted/on_machines.rs::OnMachines.looked` | `Mutex<HashSet<String>>` | "machine hosts: looked" (1 sites) |
+| `hosted/on_machines.rs::OnMachines.looked` | `Mutex<HashSet<String>>` | "machine hosts: looked" (1 sites), "programs looked for" (2 sites) |
 | `hosted/pi_models.rs::K` | `std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String,Vec<PiModel>>>>` | — |
 | `hosted/remote.rs::SENT` | `std::sync::Mutex<VecDeque<(String,String)>>` | "hosts: messages sent" (2 sites) |
 | `hosted/remote.rs::RUN` | `std::sync::OnceLock<u128>` | — |
@@ -360,6 +361,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `hub/loops/loop_watch.rs::LIMIT` | `OnceLock<Regex>` | — |
 | `hub/loops/loop_watch.rs::NUM` | `OnceLock<Regex>` | — |
 | `hub/loops/loop_watch.rs::AT` | `OnceLock<Regex>` | — |
+| `hub/mcp_there.rs::L` | `std::sync::OnceLock<std::sync::Mutex<HashMap<(String,String),(bool,u64)>>>` | — |
 | `hub/mod.rs::Hub.typing` | `Mutex<HashMap<String,std::sync::Arc<send::Gate>>>` | "typing gates" (1 sites) |
 | `hub/page_look.rs::WAITING` | `Mutex<Vec<(u64,mpsc::Sender<Value>)>>` | "page looks waiting" (3 sites) |
 | `hub/pi_commands.rs::MENU_ASKS` | `std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String,MenuAsk>>>` | "pi menu asks" (2 sites) |
@@ -598,6 +600,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/shown.rs::Shown::rebuild_at` | Builder::spawn | 1 |
 | `install/self_install.rs::start_in` | thread::spawn | 1 |
 | `ipc/chat.rs::restart_ends_when_running` | thread::spawn | 1 |
+| `ipc/mcp_catch.rs::catch` | thread::spawn | 1 |
 | `ipc/mod.rs::blocking` | async_runtime::spawn_blocking | 1 |
 | `ipc/restore.rs::move_when_between_turns` | thread::spawn | 1 |
 | `ipc/restore.rs::with_timeout` | thread::spawn | 1 |
@@ -1933,7 +1936,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `uploads.rs::save` | db::private_dir | 1 |
 | `uploads.rs::save_kept` | db::private_dir | 1 |
 
-### process (93)
+### process (94)
 
 | In | Call | Times |
 |---|---|---|
@@ -1969,6 +1972,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hook/agent_proc.rs::tty_of_pane` | (program computed) | 1 |
 | `hook/mod.rs::branch_in` | (program computed) | 1 |
 | `hosted/codex_once.rs::command` | (program computed) | 1 |
+| `hosted/connectors.rs::now` | (program computed) | 1 |
 | `hosted/launch.rs::command` | (program computed) | 1 |
 | `hosted/pi_models.rs::read` | (program computed) | 1 |
 | `hosted/running.rs::Running::end_left` | /bin/ps | 1 |

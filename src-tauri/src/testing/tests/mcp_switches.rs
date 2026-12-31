@@ -126,3 +126,113 @@ fn a_switch_and_the_list_are_waited_for_longer_than_a_server_gets_to_connect() {
         assert!(crate::hosted::wait_for(&body).as_secs() > 30, "{body}");
     }
 }
+
+/// Found on a real machine: its claude.ai connectors aren't in the list for seconds after a start, and the switch sent
+/// with the handshake is refused ("Server not found"): it came on all the same.
+#[test]
+fn a_connector_listed_late_is_turned_off_once_it_is_and_the_list_says_its_still_filling() {
+    let w = World::new();
+    let sid = idle(&w, "go");
+    crate::hosted::claude_mcp::set(&sid, "claude.ai Docs", false).unwrap();
+    w.hosted.exits(&sid);
+    has(&w, &[]);
+    w.send_to(&sid, "carry on");
+    w.settle();
+    assert!(switched(&w, &sid).is_empty());
+    assert_eq!(crate::ipc::mcp_live_of(w.hub(), &sid).unwrap()["filling"], true, "asked again by the window");
+    has(&w, &[("claude.ai Docs", "connected")]);
+    w.advance(2_000);
+    assert_eq!(switched(&w, &sid)[0], ("claude.ai Docs".to_string(), false));
+    // One it never lists isn't looked for for ever.
+    has(&w, &[]);
+    w.advance(60_000);
+    assert_eq!(w.waiting_work(), 0);
+    assert_eq!(crate::ipc::mcp_live_of(w.hub(), &sid).unwrap()["filling"], false);
+}
+
+/// Found on every machine: a claude.ai connector nobody signed in to reads "connected" after off and on again, and
+/// refuses every call.
+#[test]
+fn a_connector_nobody_signed_in_to_never_reads_connected_and_is_once_you_have() {
+    let w = World::new();
+    let sid = idle(&w, "go");
+    let list = |status: &str| w.hosted.answers_control("mcp_status", Ok(json!({ "mcpServers": [{ "name": "claude.ai Mail", "status": status, "scope": "claudeai", "tools": [{ "name": "list" }] }] })));
+    let shown = || crate::ipc::mcp_live_of(w.hub(), &sid).unwrap()["servers"][0].clone();
+    list("connected");
+    w.hosted.connectors_are(&[("claude.ai Mail", true)]);
+    assert_eq!(act(&w, &sid, "claude.ai Mail", "on").unwrap()["status"], "needs-auth");
+    assert_eq!((shown()["status"].as_str(), shown()["tools"].clone()), (Some("needs-auth"), json!([])));
+    // Signed in to on claude.ai, from its Sign in: noticed as the list is asked, and connected.
+    w.hosted.answers_control("mcp_authenticate", Ok(json!({ "authUrl": "https://claude.ai/x", "callbackExpected": false })));
+    act(&w, &sid, "claude.ai Mail", "sign-in").unwrap();
+    w.advance(10_000);
+    assert_eq!(shown()["status"], "needs-auth", "not yet");
+    w.hosted.connectors_are(&[("claude.ai Mail", false)]);
+    w.advance(10_000);
+    assert_eq!(shown()["status"], "connected");
+    assert!(w.hosted.controls().iter().any(|(_, b)| b["subtype"] == "mcp_reconnect"));
+}
+
+/// This Mac's own MCP servers for a test, in the tests' Claude Code config: what else it says stays, and it's put back.
+struct ServersHere(std::path::PathBuf, Option<String>);
+
+impl ServersHere {
+    fn are(servers: Value) -> ServersHere {
+        let p = std::path::PathBuf::from(std::env::var("HOME").unwrap()).join(".claude.json");
+        let was = std::fs::read_to_string(&p).ok();
+        let mut c: Value = was.as_deref().and_then(|t| serde_json::from_str(t).ok()).unwrap_or_else(|| json!({}));
+        c["mcpServers"] = servers;
+        std::fs::write(&p, c.to_string()).unwrap();
+        ServersHere(p, was)
+    }
+}
+
+impl Drop for ServersHere {
+    fn drop(&mut self) {
+        let _ = match &self.1 {
+            Some(t) => std::fs::write(&self.0, t),
+            None => std::fs::remove_file(&self.0),
+        };
+    }
+}
+
+/// This Mac's servers a machine lacks: said, and set up there in Claude Code's own settings on your word.
+#[test]
+fn a_server_this_mac_has_and_the_machine_doesnt_is_listed_and_set_up_there_without_any_key() {
+    let w = World::new();
+    let ssh = crate::testing::FakeSsh::new();
+    ssh.host("tools-box", crate::testing::RUNS_IT);
+    crate::machines::add("tools-box", "").unwrap();
+    let m = crate::machines::get("tools-box").unwrap();
+    crate::machines::run(&m.host, "true").unwrap();
+    let home = ssh.home("tools-box");
+    std::fs::create_dir_all(home.join("bin")).unwrap();
+    std::fs::write(home.join("bin/claude"), "#!/bin/sh\necho \"$*\" >>\"$HOME/asked\"\n").unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(home.join("bin/claude"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let env = home.join(".cue/env.sh");
+    let had = std::fs::read_to_string(&env).unwrap_or_default();
+    std::fs::write(&env, format!("{had}PATH=\"{}/bin:/usr/bin:/bin\"; export PATH\n", home.display())).unwrap();
+    let _servers = ServersHere::are(json!({
+        "tracker": { "type": "http", "url": "https://mcp.tracker.example/mcp" },
+        "keyed": { "type": "http", "url": "https://keyed.example/mcp", "headers": { "X-Key": "k" } },
+        "files": { "command": "no-such-program-here", "args": [] },
+        "docs": { "type": "http", "url": "https://docs.example/mcp" },
+    }));
+    let dir = ssh.dir().join("app");
+    std::fs::create_dir_all(&dir).unwrap();
+    w.session("far").claude().hosted().on_machine("tools-box").in_folder(&dir).started();
+    has(&w, &[("docs", "connected")]);
+    // At rest, its list starts it: nothing is called missing while it's still listing its own.
+    assert_eq!(crate::ipc::mcp_live_of(w.hub(), "far").unwrap()["missing"], json!([]));
+    w.advance(20_000);
+    let missing = crate::ipc::mcp_live_of(w.hub(), "far").unwrap()["missing"].clone();
+    let of = |n: &str| missing.as_array().unwrap().iter().find(|m| m["name"] == n).unwrap_or_else(|| panic!("{n}: {missing}")).clone();
+    assert_eq!(of("tracker"), json!({ "name": "tracker", "why": "Not set up on tools-box", "can": true }));
+    assert_eq!(of("files")["why"], "Not on tools-box: it needs no-such-program-here, which isn't installed there");
+    assert!(of("keyed")["why"].as_str().unwrap().contains("uses a key"));
+    assert_eq!(missing.as_array().unwrap().len(), 3, "one that's there isn't missing");
+    w.hub().mcp_set_up("far", "tracker").unwrap();
+    assert_eq!(std::fs::read_to_string(home.join("asked")).unwrap().trim(), "mcp add --transport http --scope user tracker https://mcp.tracker.example/mcp");
+    assert!(w.hub().mcp_set_up("far", "keyed").is_err(), "never one with a key");
+}

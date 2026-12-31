@@ -51,6 +51,8 @@ pub struct FakeHosted {
     controls: Mutex<Vec<(String, serde_json::Value)>>,
     /// What the agent answers a request with, by its subtype (none set: answered `{}`).
     control_answers: Mutex<std::collections::HashMap<String, Result<serde_json::Value, String>>>,
+    /// The claude.ai connectors a new Claude Code would have, and whether each waits for a sign-in (`connectors_are`).
+    connectors: Mutex<Option<Vec<(String, bool)>>>,
     /// How long picking up a session cue-host kept takes (ms), as it does with a round trip to the host.
     reattach_ms: Mutex<u64>,
     /// The sessions being picked up now.
@@ -287,6 +289,11 @@ impl FakeHosted {
         crate::locking::lock(&self.control_answers, "fake hosted control answers").insert(subtype.into(), said);
     }
 
+    /// A Claude Code started now has these claude.ai connectors: (name, whether it waits for a sign-in).
+    pub fn connectors_are(&self, all: &[(&str, bool)]) {
+        *crate::locking::lock(&self.connectors, "fake hosted connectors") = Some(all.iter().map(|(n, w)| (n.to_string(), *w)).collect());
+    }
+
     /// Asked whether it reads its input, `id` says nothing until told to answer here.
     pub fn answers_reading(&self, id: &str) {
         crate::locking::lock(&self.asked_reading, "fake hosted asked reading").retain(|(s, tx)| {
@@ -478,6 +485,10 @@ impl Hosted for FakeHosted {
         let subtype = body["subtype"].as_str().or_else(|| body["method"].as_str()).or_else(|| body["type"].as_str()).unwrap_or_default().to_string();
         crate::locking::lock(&self.controls, "fake hosted controls").push((session_id.into(), body));
         crate::locking::lock(&self.control_answers, "fake hosted control answers").get(&subtype).cloned().unwrap_or_else(|| Ok(serde_json::json!({})))
+    }
+
+    fn connectors(&self, _machine: &str) -> Result<Vec<(String, bool)>, String> {
+        crate::locking::lock(&self.connectors, "fake hosted connectors").clone().ok_or_else(|| "no connectors".into())
     }
 
     fn ask_reading(&self, session_id: &str) -> Result<crate::hosted::Answers, String> {

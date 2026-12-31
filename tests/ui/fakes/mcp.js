@@ -34,6 +34,7 @@ CueBridge.area("mcp", (w) => {
       return action === "sign-in" ? { url: `https://auth.example/${encodeURIComponent(server)}`, paste_back: w.q.get("machine") === "1" } : { status: live.find((x) => x.name === server)?.status ?? null };
     },
     mcp_signed_in: ({ server }) => { liveSet(server, "connected"); return null; },
+    mcp_set_up: ({ server }) => { live.push({ name: server, title: null, status: "connected", scope: "user", error: null, tools: ["open_page"], can_sign_out: false }); return true; },
     mcp_for: session,
     mcp_for_folder: folder,
     mcp_set: ({ name, on }) => { enable(name, on); return session(); },

@@ -328,6 +328,13 @@ fn capped_output(mut cmd: Command) -> Result<std::process::Output, String> {
     wait_capped(child)
 }
 
+/// What `cmd` prints, ended after `cap`: a call on this Mac asking what one to a machine does.
+pub(crate) fn output_within(mut cmd: Command, cap: std::time::Duration) -> Result<String, String> {
+    use std::process::Stdio;
+    let child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
+    wait_capped_for(child, cap).map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+}
+
 /// How long a call's output is still read once its ssh has ended. Output ends (EOF) when every process holding its
 /// pipe has let go, and a process Cue starts for another call at that same moment can hold it too: a child gets each
 /// descriptor open in Cue as it starts, and a pipe just made for this call isn't yet marked as Cue's own (#1216). That

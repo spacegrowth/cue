@@ -99,6 +99,11 @@ pub trait Hosted: Send + Sync {
     fn control(&self, _session_id: &str, _body: serde_json::Value) -> Result<serde_json::Value, String> {
         Err("this session takes no requests of Cue's".into())
     }
+    /// The claude.ai connectors a Claude Code started now on `machine` ("": this Mac) has, and whether each waits for a
+    /// sign-in (connectors.rs). Blocking, 2 to 15 s.
+    fn connectors(&self, _machine: &str) -> Result<Vec<(String, bool)>, String> {
+        Err("it can't be asked here".into())
+    }
     /// Ask its agent something harmless on the input its messages go in by (#2039, hub/not_reading.rs): any answer says
     /// it reads it, a refusal too. Err: it can't be asked, and why.
     fn ask_reading(&self, _session_id: &str) -> Result<Answers, String> {

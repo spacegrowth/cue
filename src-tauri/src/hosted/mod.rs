@@ -26,6 +26,7 @@ pub(crate) mod codex_mcp;
 pub mod codex_models;
 pub(crate) mod codex_once;
 mod conn;
+mod connectors;
 mod driver;
 mod host_key;
 mod host_link;
