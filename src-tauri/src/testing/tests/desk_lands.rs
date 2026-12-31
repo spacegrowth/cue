@@ -360,11 +360,11 @@ fn the_leads_change_applies_at_once_even_when_it_sends_work_off_this_mac() {
     assert!(card(&w).is_none(), "not asked");
     assert_eq!(now(&w)["after"], "nothing");
     assert!(super::desk::sent_to(&w, &l).iter().any(|t| t.starts_with("Not asked: LANDS: after -> command") && t.contains("Steps can't push; a push always asks you first")));
-    // A push after each landing is never the lead's: it's told why.
+    // A push after each landing is never the lead's own call: only on your words (#2097), so it's told why.
     ends(&w, &l, "LANDS: push -> after | why: faster");
     assert!(card(&w).is_none(), "not asked");
     assert_eq!(now(&w)["push"], "ask");
-    assert!(super::desk::sent_to(&w, &l).iter().any(|t| t.starts_with("Not asked: LANDS: push -> after") && t.contains("keeps asking")));
+    assert!(super::desk::sent_to(&w, &l).iter().any(|t| t.starts_with("Not asked: LANDS: push -> after") && t.contains("never on your judgment")));
 }
 
 /// The lead changes any Desk setting for you (#1227, #1258): the model for new sessions, where they start, how many at

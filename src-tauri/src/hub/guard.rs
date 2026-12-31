@@ -107,7 +107,29 @@ impl Hub {
         if on_machine && !kinds.contains(&"main") {
             kinds.push("main");
         }
+        // Deleting files, except what can be rebuilt (#2097): read again with this Mac's folders looked at. On another
+        // machine Cue can't look, so it asks.
+        let hits = if !on_machine && hits.contains(&"data") && kinds.contains(&crate::desk::one_way::REBUILT) { self.rebuilt_hits(&origin, &project, tool_input, branch, hits) } else { hits };
         asked_about(&kinds, &hits).then(|| (origin, hits.iter().filter(|h| kinds.contains(h)).map(|h| h.to_string()).collect()))
+    }
+
+    /// `hits` without a delete when everything the call deletes is a build folder that can be rebuilt (#2097,
+    /// desk/rebuildable.rs): in the project's folder or a copy of it, read from the session's folder on this Mac.
+    fn rebuilt_hits<'a>(&self, origin: &Origin, project: &str, input: &Value, branch: &str, hits: Vec<&'a str>) -> Vec<&'a str> {
+        let sid = origin.session_id.as_str();
+        let desk = self.read(|st| {
+            let held = || st.desk.items.iter().find(|i| i.state != "done" && i.holder.as_ref().is_some_and(|h| h.is(sid))).map(|i| i.project.clone());
+            let d = st.desk.lead_of(sid).or_else(held).or_else(|| st.desk.lead.keys().find(|d| st.desk.project_of(d) == project).cloned())?;
+            Some((d.clone(), crate::desk::hub::core::view::desk_folder(st, &d)))
+        });
+        let Some((desk, folder)) = desk else { return hits };
+        let Some((top, _)) = crate::desk::hub::landing::main_line::main_checkout(&folder) else { return hits };
+        let (b, _) = crate::desk::build_files::now(&desk, &top);
+        let named: Vec<String> = b.clear.into_iter().chain(b.trim).collect();
+        let cwd = origin.cwd.clone();
+        let b = (!branch.is_empty()).then(|| branch.to_string());
+        let again = crate::desk::one_way::call_hits_with(input, &|_| b.clone(), &|p| crate::desk::one_way::rebuildable::can_rebuild(p, &cwd, &top, &named));
+        if again.contains(&"data") { hits } else { hits.into_iter().filter(|h| *h != "data").collect() }
     }
 
     /// The project whose Ask me before a session's tool call is checked by (#1270): the Desk's it leads, or the Desk's

@@ -39,16 +39,24 @@ impl Hub {
         let place = crate::desk::lands::place_of(&folder);
         let c = crate::config::load();
         let machines: Vec<(String, String)> = crate::machines::list().into_iter().map(|m| (m.name, m.label)).collect();
-        let proposed = match &p.way {
-            Some(change) => crate::desk::ways::propose(&c, &project, place, change),
-            None => crate::desk::machine_add::propose(&c, &project, &p.part, &p.to, &machines, p.yours.as_deref())
+        // When Cue asks you (#2097): Ask me before, build folders, clearing them, Lead hands work off.
+        let asks = self.read(|st| st.desk.project_of(&p.desk).to_string());
+        let top = crate::desk::hub::landing::main_line::main_checkout(&folder).map(|(t, _)| t).unwrap_or_default();
+        let mut less = crate::desk::one_way::settings_less::lands_less(&p.part, &p.to).into_iter().collect::<Vec<_>>();
+        let proposed = match (&p.way, crate::desk::one_way::settings_less::propose(&c, (&project, &asks), &p.part, &p.to, &machines, &top)) {
+            (None, Some(r)) => r.map(|x| {
+                less = x.less;
+                (x.set, x.words)
+            }),
+            (Some(change), _) => crate::desk::ways::propose(&c, &project, place, change),
+            (None, None) => crate::desk::machine_add::propose(&c, &project, &p.part, &p.to, &machines, p.yours.as_deref())
                 .or_else(|| crate::desk::settings_ask::propose(&c, &project, place, &p.part, &p.to, &machines, crate::desk::model_pick::listed))
                 .unwrap_or_else(|| crate::desk::lands::propose(&c, &project, place, &p.part, &p.to, &p.steps).map_err(|why| {
                     // A part that's none of them: the lead told every part it can name.
-                    if why.contains("isn't a part") { format!("{why}; or the Desk's {}", crate::desk::settings_ask::PARTS) } else { why }
+                    if why.contains("isn't a part") { format!("{why}; or the Desk's {}; or {}", crate::desk::settings_ask::PARTS, crate::desk::one_way::settings_less::PARTS) } else { why }
                 })),
         };
-        let (set, words) = match proposed {
+        let (set, words) = match proposed.and_then(|x| self.asks_less_ok(&p, &less).map(|_| x)) {
             Ok(x) => x,
             Err(why) => return self.desk_lands_tell(&p.lsid, format!("Not asked: LANDS: {} -> {}: {why}. Nothing changed.", p.part, p.to)),
         };
@@ -60,6 +68,28 @@ impl Hub {
         // a deploy too. What stays yours is refused in propose: a push to main that stops asking, the private-words
         // check, and Looks right / Send back, which no LANDS: reaches.
         self.desk_lands_apply(&p.lsid, &lands);
+    }
+
+    /// Every part of proposal `p` that makes Cue ask you less (`less`, #2097) plainly asked for in your own words, in the
+    /// message its turn answers (desk/asks_less.rs), or why not, for the lead. Unclear words: the lead asks you once, and
+    /// your plain yes to that question is enough. A tap of yours on the settings card is yours already.
+    fn asks_less_ok(&self, p: &Proposal, less: &[crate::desk::one_way::asks_less::Less]) -> Result<(), String> {
+        use crate::desk::one_way::settings_less::{ask_done, ask_open, ask_put};
+        if p.tap {
+            return Ok(());
+        }
+        for l in less {
+            if let Err((said, why)) = crate::desk::one_way::asks_less::check(p.yours.as_deref(), l, ask_open(&p.desk, l)) {
+                if said == crate::desk::one_way::asks_less::Said::Unclear {
+                    ask_put(&p.desk, l);
+                }
+                return Err(why);
+            }
+        }
+        for l in less {
+            ask_done(&p.desk, l);
+        }
+        Ok(())
     }
 
     /// Your answer to a proposed change (`lands`: its card's `desk_lands`), the lead's session `lsid`: `yes` saves it,
@@ -281,6 +311,21 @@ impl Hub {
             "machine_add" => crate::desk::hub::lead::machine_add::save(desk, set),
             // Away keeps its rules as they are; its lead is told as Away goes on or off (desk/hub/away/away.rs).
             "away" => self.desk_away_set(desk, &json!({ "on": set["on"].as_bool().unwrap_or(false), "budget": set["budget"] })).map(|_| ()),
+            // When Cue asks you (#2097, desk/settings_less.rs): Ask me before through its own save, so every session
+            // on the project is told the new rule.
+            "ask_before" => {
+                let kinds: Vec<String> = set["kinds"].as_array().map(|a| a.iter().filter_map(|k| k.as_str().map(str::to_string)).collect()).unwrap_or_default();
+                self.ask_before_set(set["project"].as_str().unwrap_or_default(), Some(&kinds)).map(|_| ())
+            }
+            "build" => {
+                let list = |k: &str| set[k].as_array().map(|a| a.iter().filter_map(|e| e.as_str().map(str::to_string)).collect()).unwrap_or_default();
+                crate::desk::build_files::set(desk, Some(&crate::desk::build_files::BuildFiles { clear: list("clear"), trim: list("trim") }))
+            }
+            "disk_yes" => {
+                crate::desk::hub::landing::disk::allow_set(set["machine"].as_str().unwrap_or_default(), set["on"].as_bool() == Some(true));
+                Ok(())
+            }
+            "hands_off" => crate::desk::hub::lead::lead_guard::set_hands_off(desk, set["on"].as_bool() != Some(false)),
             k => Err(format!("{k} isn't a Desk setting")),
         }
     }
@@ -335,6 +380,7 @@ impl Hub {
             }
         }
         line.push_str(&at_once_lines(desk, &folder, &spread, &p));
+        line.push_str(&asks_line(desk, &self.read(|st| st.desk.project_of(desk).to_string())));
         line
     }
 
@@ -351,6 +397,28 @@ impl Hub {
             }
         });
     }
+}
+
+/// When Cue asks the owner on Desk `desk` (Ask me before kept for project `asks`), as its lead's block says it (#2097),
+/// only when one of them isn't as it usually is: the middle choice for deletes, build folders set, or Lead hands work
+/// off turned off. Each is a LANDS: line too, asking less only on the owner's own words.
+fn asks_line(desk: &str, asks: &str) -> String {
+    use crate::desk::one_way::{KINDS, REBUILT};
+    let kinds = crate::desk::one_way::kinds(asks);
+    let mut on: Vec<String> = KINDS.iter().filter(|k| kinds.contains(&k.key)).map(|k| k.label.to_lowercase()).collect();
+    if kinds.contains(&REBUILT) {
+        on.iter_mut().filter(|k| *k == "deleting files").for_each(|k| k.push_str(" (except what can be rebuilt)"));
+    }
+    let asked = if on.is_empty() { "nothing".to_string() } else { on.join(", ") };
+    let set = crate::desk::build_files::of(desk);
+    let off = !crate::desk::hub::lead::lead_guard::hands_off(desk);
+    if !kinds.contains(&REBUILT) && set.is_none() && !off {
+        return String::new();
+    }
+    let build = set.map_or("suggested from the project".to_string(), |b| if b.clear.is_empty() { "none".into() } else { b.clear.join(", ") });
+    // Your yes to clearing build files isn't read here: its lock is never taken under a turn's.
+    let hands = if off { "off" } else { "on" };
+    format!("When Cue asks the owner (asking less only on their own words): ask before: {asked} · build folders cleared: {build} · lead hands work off: {hands}\n")
 }
 
 /// A change's words ("items at once on box → 4") as a Settings row's name and value ("Items at once on box", "4");
@@ -402,6 +470,10 @@ enum Kept {
     Config(&'static str, Vec<String>),
     /// Away (`desk.away`): on or off and its spending limit, put back through Away's own switch.
     Away,
+    /// Ask me before (`project.oneway`) of this project: put back through its own save, so its sessions are told.
+    AskBefore(String),
+    /// Your yes to clearing build files on this machine (hub/landing/disk.rs).
+    DiskYes(String),
 }
 
 impl Kept {
@@ -410,6 +482,10 @@ impl Kept {
             Some("model") => Kept::Config("project.model", vec![]),
             Some("machines" | "machine_at_once" | "machine_add") => Kept::Config("project.machine", vec![]),
             Some("away") => Kept::Away,
+            Some("ask_before") => Kept::AskBefore(set["project"].as_str().unwrap_or_default().to_string()),
+            Some("disk_yes") => Kept::DiskYes(set["machine"].as_str().unwrap_or_default().to_string()),
+            Some("build") => Kept::Config("project.build", vec![]),
+            Some("hands_off") => Kept::Config("project.lead_hands_off", vec![]),
             _ => Kept::Config("project.lands", vec![]),
         }
     }
@@ -446,6 +522,8 @@ impl Kept {
                 let a = c.pointer("/desk/away").and_then(|m| m.get(desk));
                 json!({ "on": a.and_then(|a| a.get("on")).and_then(Value::as_bool).unwrap_or(false), "budget": a.and_then(|a| a.get("budget")).cloned().unwrap_or(Value::Null) })
             }
+            Kept::AskBefore(project) => json!(crate::desk::one_way::kinds_in(&c, project)),
+            Kept::DiskYes(m) => json!(crate::desk::hub::landing::disk::allowed_yes(m)),
         }
     }
 
@@ -481,6 +559,14 @@ impl Kept {
                 .map(drop)
             }
             Kept::Away => h.desk_away_set(desk, before).map(drop),
+            Kept::AskBefore(project) => {
+                let kinds: Vec<String> = before.as_array().map(|a| a.iter().filter_map(|k| k.as_str().map(str::to_string)).collect()).unwrap_or_default();
+                h.ask_before_set(project, Some(&kinds)).map(drop)
+            }
+            Kept::DiskYes(m) => {
+                crate::desk::hub::landing::disk::allow_set(m, before.as_bool() == Some(true));
+                Ok(())
+            }
         }
     }
 }

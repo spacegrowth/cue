@@ -126,9 +126,10 @@ fn a_branch_moved_on_the_remote_is_never_overwritten() {
 
 #[test]
 fn the_lead_cant_pick_once_its_steps_pass() {
+    // Only on the owner's own words (#2097): it's a change that asks less, checked where the lead's line is saved.
     let c = json!({});
-    let e = crate::desk::lands::propose(&c, "p", crate::desk::lands::Place::Repo, "push", "passed", &[]).unwrap_err();
-    assert!(e.contains("only picked by the user"), "{e}");
+    assert!(crate::desk::lands::propose(&c, "p", crate::desk::lands::Place::Repo, "push", "passed", &[]).is_ok());
+    assert_eq!(crate::desk::one_way::settings_less::lands_less("push", "passed"), Some(crate::desk::one_way::asks_less::Less::PushAfter));
 }
 
 /// git in `dir`, None when it fails.

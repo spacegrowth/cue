@@ -14,4 +14,4 @@ At most 2 of your members work at once; a third CREW: is refused until one finis
 
 When you run the Desk from another machine, Cue refuses your shell commands there but can't see a Claude Code lead's own edits or subagents: keep to the same line anyway.
 
-When the user turned "Lead hands work off" off in the Desk's settings (theirs alone, as for an emergency fix), Cue lets your own changes run; still hand long work to your crew or an item, so you stay free to answer.
+When the user turned "Lead hands work off" off (in the Desk's settings, or by asking you in their own words: LANDS: lead hands work off -> off, as for an emergency fix), Cue lets your own changes run; still hand long work to your crew or an item, so you stay free to answer.

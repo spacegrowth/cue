@@ -12,6 +12,15 @@
 use super::shell_words::{tokens, without_redirects, Tok, Word};
 use serde_json::{json, Value};
 
+/// Changing when Cue asks you from chat (#2097): what your words say, the lines that change it, and the deletes of
+/// build folders "except what can be rebuilt" lets through.
+#[path = "asks_less.rs"]
+pub(crate) mod asks_less;
+#[path = "rebuildable.rs"]
+pub(crate) mod rebuildable;
+#[path = "settings_less.rs"]
+pub(crate) mod settings_less;
+
 /// One kind of step: its key in config, its words in the window, and as the sessions' instructions say it.
 /// `offered`: Cue checks it before the call runs, so the window offers it; else `why` it can't.
 pub struct Kind {
@@ -38,12 +47,34 @@ pub const DEFAULT: &[&str] = &["main"];
 /// What the question ticks for a project never set.
 pub const ASK_DEFAULT: &[&str] = &["main", "release", "data"];
 
+/// Deleting files's middle choice (#2097): with `data`, a delete asks except when everything it deletes is a build
+/// folder that can be rebuilt (desk/rebuildable.rs). Kept in the kinds' list; never a kind of step of its own.
+pub const REBUILT: &str = "rebuilt";
+
+/// `keys` (KINDS's, in their order) with REBUILT after them when `list` has it and they ask before a delete.
+fn with_rebuilt(mut keys: Vec<&'static str>, list: &[&str]) -> Vec<&'static str> {
+    if keys.contains(&"data") && list.contains(&REBUILT) {
+        keys.push(REBUILT);
+    }
+    keys
+}
+
 /// Project `project`'s kinds in config `c`: what you checked, else the default.
 pub fn kinds_in(c: &Value, project: &str) -> Vec<&'static str> {
     match c.pointer("/project/oneway").and_then(|m| m.get(project)).and_then(Value::as_array) {
-        Some(list) => KINDS.iter().map(|k| k.key).filter(|k| list.iter().any(|v| v.as_str() == Some(k))).collect(),
+        Some(list) => {
+            let list: Vec<&str> = list.iter().filter_map(Value::as_str).collect();
+            with_rebuilt(KINDS.iter().map(|k| k.key).filter(|k| list.contains(k)).collect(), &list)
+        }
         None => DEFAULT.to_vec(),
     }
+}
+
+/// Whether any project's Ask me before is "Deleting files, except what can be rebuilt" (#2097): your yes to Cue's own
+/// clearing of build files too (hub/landing/disk.rs `allowed`).
+pub fn rebuilt_anywhere() -> bool {
+    let c = crate::config::load();
+    c.pointer("/project/oneway").and_then(Value::as_object).is_some_and(|m| m.keys().any(|p| kinds_in(&c, p).contains(&REBUILT)))
 }
 
 /// Project `project`'s kinds, as config.json says now.
@@ -82,6 +113,12 @@ pub fn command_one_way(kinds: &[&str], command: &str) -> bool {
 /// deletes a file (Codex's apply_patch). `branch(dir)`: the branch checked out in the session's folder, or in `dir`
 /// under it (`git -C dir`), when the caller can look (the hook, on the session's own machine); None when it can't.
 pub fn call_hits(tool_input: &Value, branch: &dyn Fn(Option<&str>) -> Option<String>) -> Vec<&'static str> {
+    call_hits_with(tool_input, branch, &|_| false)
+}
+
+/// `call_hits`, where a delete of only folders `rebuilt` says can be rebuilt (desk/rebuildable.rs, #2097) isn't one:
+/// Ask me before's "except what can be rebuilt".
+pub fn call_hits_with(tool_input: &Value, branch: &dyn Fn(Option<&str>) -> Option<String>, rebuilt: &dyn Fn(&str) -> bool) -> Vec<&'static str> {
     let text = match tool_input.get("command") {
         Some(Value::String(s)) => s.clone(),
         Some(Value::Array(a)) => {
@@ -94,7 +131,7 @@ pub fn call_hits(tool_input: &Value, branch: &dyn Fn(Option<&str>) -> Option<Str
         }
         _ => ["input", "patch"].iter().find_map(|k| tool_input.get(*k).and_then(Value::as_str)).unwrap_or("").to_string(),
     };
-    let mut out = hits(&text, branch);
+    let mut out = read(&text, &Look { branch, rebuilt }, 0);
     if text.contains("*** Delete File:") && !out.contains(&"data") {
         out.push("data");
     }
@@ -109,13 +146,20 @@ pub fn call_hits(tool_input: &Value, branch: &dyn Fn(Option<&str>) -> Option<Str
 /// nothing when all it deletes is scratch (also named through a variable the command set, or after a `cd` there)
 /// or a file this very command wrote first.
 pub fn hits(command: &str, branch: &dyn Fn(Option<&str>) -> Option<String>) -> Vec<&'static str> {
-    in_order(read(command, branch, 0))
+    in_order(read(command, &Look { branch, rebuilt: &|_| false }, 0))
+}
+
+/// What reading a command may ask the caller: the branch checked out (in a folder), and whether a deleted path can be
+/// rebuilt (#2097: never, unless Ask me before says so).
+struct Look<'a> {
+    branch: &'a dyn Fn(Option<&str>) -> Option<String>,
+    rebuilt: &'a dyn Fn(&str) -> bool,
 }
 
 /// How deep a script inside a script is still read.
 const DEPTH: usize = 4;
 
-fn read(command: &str, branch: &dyn Fn(Option<&str>) -> Option<String>, depth: usize) -> Vec<&'static str> {
+fn read(command: &str, look: &Look<'_>, depth: usize) -> Vec<&'static str> {
     let command = without_written_text(command);
     // A quote that never closes: read without quotes, every word a possible command, as before.
     let toks = tokens(&command, true).or_else(|| tokens(&command, false)).unwrap_or_default();
@@ -128,11 +172,11 @@ fn read(command: &str, branch: &dyn Fn(Option<&str>) -> Option<String>, depth: u
             Tok::W(w) => part.push(w),
             Tok::Op(op) => {
                 if !seen.strict && part.iter().any(|w| !w.quoted && BLOCK.contains(&w.text.as_str())) {
-                    seen = Seen { strict: true, ..Default::default() };
+                    seen = Seen { strict: true, cd_seen: seen.cd_seen, ..Default::default() };
                 }
                 let words: Vec<Word> = std::mem::take(&mut part).into_iter().filter(|w| w.quoted || !w.text.chars().all(|c| c == '{' || c == '}')).collect();
                 if !words.is_empty() {
-                    for k in seen.part(&words, &before, &op, branch, depth) {
+                    for k in seen.part(&words, &before, &op, look, depth) {
                         if !out.contains(&k) {
                             out.push(k);
                         }
@@ -165,6 +209,8 @@ struct Seen {
     outer: Vec<Option<String>>,
     /// The files written anew (`> file`) in the folder the command is still in.
     written: Vec<String>,
+    /// A part changed folder: from then on a path is only where it's said to be when it's whole, or the folder is known.
+    cd_seen: bool,
     /// An earlier part of this chain may have failed (it's joined by `&&`, `||` or a pipe): this one may not run.
     unsure: bool,
 }
@@ -243,6 +289,7 @@ impl Seen {
         if !matches!(w[0], "cd" | "pushd" | "popd") {
             return;
         }
+        self.cd_seen = true;
         self.here = match w {
             ["cd", to] if !self.strict && after == "&&" && plain_path(to) => Some(self.place(to)).filter(|p| p.starts_with('/')),
             _ => None,
@@ -251,7 +298,7 @@ impl Seen {
     }
 
     /// The kinds one part is. `before` and `after`: the operators around it.
-    fn part(&mut self, words: &[Word], before: &str, after: &str, branch: &dyn Fn(Option<&str>) -> Option<String>, depth: usize) -> Vec<&'static str> {
+    fn part(&mut self, words: &[Word], before: &str, after: &str, look: &Look<'_>, depth: usize) -> Vec<&'static str> {
         let mut out = vec![];
         let texts: Vec<String> = words.iter().map(|w| self.expand(&w.text)).collect();
         let all: Vec<&str> = texts.iter().map(String::as_str).collect();
@@ -262,7 +309,7 @@ impl Seen {
         });
         if depth < DEPTH {
             for w in words.iter().filter(|w| w.subst || (shell && w.quoted && w.text.contains(char::is_whitespace))) {
-                out.extend(read(&w.text, branch, depth + 1));
+                out.extend(read(&w.text, look, depth + 1));
             }
         }
         if self.settings(&all, before, after) {
@@ -273,12 +320,15 @@ impl Seen {
             return out;
         }
         self.moved(&w, after);
+        // A build folder that can be rebuilt (#2097): only in the command itself (not a script it hands a shell or
+        // another machine), and only where the folder it's in is known (no cd it can't follow).
+        let sure_here = |t: &str| t.starts_with('/') || self.here.is_some() || !(self.cd_seen || self.strict);
         let safe = |t: &str| {
             let at = self.place(t);
-            scratch(&at) || self.written.contains(&at)
+            scratch(&at) || self.written.contains(&at) || (depth == 0 && sure_here(t) && (look.rebuilt)(&at))
         };
         let said = texts.join(" ").to_lowercase();
-        out.extend(part_hits(&said, &w, &safe, branch));
+        out.extend(part_hits(&said, &w, &safe, look.branch));
         if !self.strict && !self.unsure {
             let wrote: Vec<String> = wrote.iter().filter(|t| !t.contains(['$', '`', '*', '?'])).map(|t| self.place(t)).collect();
             self.written.extend(wrote);
@@ -523,7 +573,8 @@ pub fn ask_first(kinds: &[&str]) -> String {
 
 /// `kinds` as the sessions are told them: "a push to main or master, a release …, or deleting files …".
 fn listed(kinds: &[&str]) -> Option<String> {
-    let said: Vec<&str> = KINDS.iter().filter(|k| kinds.contains(&k.key)).map(|k| k.ask).collect();
+    let rebuilt = |k: &Kind| if k.key == "data" && kinds.contains(&REBUILT) { format!("{} (except a build folder that can be rebuilt: one git ignores with nothing tracked in it, inside the project or an item's copy, not a link: don't stop to ask about that one yourself; Cue checks it and lets it through, or asks the user when it can't be sure)", k.ask) } else { k.ask.to_string() };
+    let said: Vec<String> = KINDS.iter().filter(|k| kinds.contains(&k.key)).map(rebuilt).collect();
     Some(match said.as_slice() {
         [] => return None,
         [one] => one.to_string(),
@@ -551,10 +602,11 @@ pub fn checked(value: &Value) -> Result<Value, String> {
     let mut out = serde_json::Map::new();
     for (p, list) in map {
         let list = list.as_array().ok_or("a project's kinds are a list")?;
-        if let Some(bad) = list.iter().find(|v| !v.as_str().is_some_and(|s| KINDS.iter().any(|k| k.key == s))) {
+        if let Some(bad) = list.iter().find(|v| !v.as_str().is_some_and(|s| s == REBUILT || KINDS.iter().any(|k| k.key == s))) {
             return Err(format!("{bad} isn't a kind of step"));
         }
-        let keys: Vec<&str> = KINDS.iter().map(|k| k.key).filter(|k| list.iter().any(|v| v.as_str() == Some(k))).collect();
+        let names: Vec<&str> = list.iter().filter_map(Value::as_str).collect();
+        let keys = with_rebuilt(KINDS.iter().map(|k| k.key).filter(|k| names.contains(k)).collect(), &names);
         out.insert(p.clone(), json!(keys));
     }
     Ok(Value::Object(out))
@@ -596,7 +648,7 @@ pub fn answer(project: &str, kinds: &[String]) -> Result<Vec<&'static str>, Stri
     if project.trim().is_empty() {
         return Err("no project".into());
     }
-    if let Some(bad) = kinds.iter().find(|k| !KINDS.iter().any(|x| x.key == k.as_str())) {
+    if let Some(bad) = kinds.iter().find(|k| k.as_str() != REBUILT && !KINDS.iter().any(|x| x.key == k.as_str())) {
         return Err(format!("{bad} isn't a kind of step"));
     }
     let mut saved = vec![];
@@ -604,7 +656,8 @@ pub fn answer(project: &str, kinds: &[String]) -> Result<Vec<&'static str>, Stri
         let before = kinds_in(c, project);
         // A kind the window doesn't offer can't be ticked there: what it was is kept.
         let keep = |k: &Kind| if k.offered { kinds.iter().any(|x| x == k.key) } else { before.contains(&k.key) };
-        saved = KINDS.iter().filter(|k| keep(k)).map(|k| k.key).collect();
+        let asked: Vec<&str> = kinds.iter().map(String::as_str).collect();
+        saved = with_rebuilt(KINDS.iter().filter(|k| keep(k)).map(|k| k.key).collect(), &asked);
         let mut map = c.pointer("/project/oneway").cloned().filter(Value::is_object).unwrap_or_else(|| json!({}));
         map[project] = json!(saved);
         Some(map)

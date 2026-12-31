@@ -3,6 +3,7 @@
 //! a hand-off carried on in. Writing to the lead: send.rs. The window's commands are in ipc/desk.rs.
 
 mod send;
+mod ask_offer;
 pub(crate) mod feed;
 pub(crate) mod run;
 pub(crate) mod new_start;

@@ -33,7 +33,7 @@ test("the screen has its parts, Ask me before under When does it stop for you?, 
   await expect(dlg.locator('[data-ld-sec="ask"] [role="switch"]')).toHaveCount(3);
   // No Save or Cancel: each change saves at once, said at the foot of the questions.
   await expect(dlg.locator('[data-ld="save"], [data-ld="cancel"]')).toHaveCount(0);
-  await expect(dlg.locator(".ld-side-note")).toHaveText("Kept in Cue, not in the project. Each change saves at once, with Undo.");
+  await expect(dlg.locator(".ld-side-note")).toHaveText("Kept in Cue, not in the project. Each change saves at once, with Undo. Or just tell the lead what to change.");
   await expect(dlg.locator("[title]")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(dlg).toHaveCount(0);

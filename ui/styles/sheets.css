@@ -299,6 +299,9 @@ kbd { font: 600 var(--type-label)/var(--type-label-lh) var(--mono); padding: 2px
 .ld-way-foot { align-items: flex-start; }
 .ld-ask-row { display: flex; align-items: center; gap: 12px; min-height: 34px; color: var(--ink); }
 .ld-ask-row + .ld-ask-row { border-top: 1px solid var(--line); }
+/* Deleting files's middle choice (#2097), set in under it. */
+.ld-ask-row.ab-sub, .ab-row.ab-sub { padding-left: 22px; font-weight: 500; border-top: 0; }
+.ld-hint.ab-sub { padding-left: 22px; margin: 0 0 6px; }
 .ld-deploy { resize: none; }
 .ld-run-kind { color: var(--muted); }
 .ld-run-kind[data-ld-kind="production"], .ld-run-kind[data-ld-kind="release"] { color: var(--ink); }

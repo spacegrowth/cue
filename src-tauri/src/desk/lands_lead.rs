@@ -56,32 +56,30 @@ pub fn limit_about(part: &str) -> Option<String> {
     limit_named(&part.trim().to_ascii_lowercase().replace(['_', '-'], " ")).map(|l| format!("limit {}", l.key.replace('_', " ")))
 }
 
-/// Why a part is never the lead's to change (#1747), when it names one: Ask me before (a push, a release, a delete),
-/// the private-words check, and Looks right / Send back on a finished item stay the user's.
+/// Why a part is never the lead's to change (#1747), when it names one: the private-words check, and Looks right / Send
+/// back on a finished item stay the user's. Ask me before and Lead hands work off are changed by their own lines
+/// (desk/settings_less.rs, #2097), on the user's own words when they ask less; a part that only names a kind of step
+/// is pointed there.
 fn yours_only(part: &str) -> Option<String> {
     let p = part.trim().to_ascii_lowercase().replace(['_', '-'], " ");
     let named = |ws: &[&str]| ws.iter().any(|w| p.contains(w));
-    if named(&["ask me before", "ask before", "asks you first", "ask first", "one way", "release", "delete"]) {
-        return Some("Ask me before (a push to main, a release, a delete) is only the user's to change, in Settings; Cue keeps asking them".into());
-    }
     if named(&["private"]) {
         return Some("the private-words check is only the user's: Cue runs it before anything leaves this Mac".into());
     }
     if named(&["looks right", "send back", "sent back"]) {
         return Some("Looks right and Send back on a finished item are only the user's".into());
     }
-    // #1864: the lead can't let itself change things.
-    if named(&["hands work off", "hands off", "lead hands", "lead guard"]) {
-        return Some("Lead hands work off is only the user's to turn off, in the Desk's settings".into());
+    if named(&["release", "delete"]) {
+        return Some("Ask me before is changed with LANDS: ask before <kind> -> yes | no (deleting also: except what can be rebuilt); asking less only when the user's own words ask for it".into());
     }
     None
 }
 
 /// The lead's proposed change to `project`'s setting (`LANDS: <part> -> <choice>`, desk/parse.rs), its folder in
 /// `place`: what would be saved (what you saved, with the change) and the change in plain words ("check before it lands → no, land it").
-/// Nothing is saved here: desk/hub/lead/lands.rs saves it, at once (#1747). What stays yours is refused: Ask me before,
-/// the private-words check, Looks right (`yours_only`), and a push after each landing or once its steps pass (#1457):
-/// a push to main keeps asking unless you pick that yourself on the settings screen.
+/// Nothing is saved here: desk/hub/lead/lands.rs saves it, at once (#1747). What stays yours is refused: the
+/// private-words check and Looks right (`yours_only`). A push after each landing or once its steps pass (#1457) is
+/// made only on your own words, checked where it's saved (#2097).
 pub fn propose(c: &Value, project: &str, place: Place, part: &str, to: &str, steps: &[String]) -> Result<(Value, String), String> {
     let part = part.trim().to_ascii_lowercase().replace(['_', '-'], " ");
     let to = to.trim().to_ascii_lowercase();
@@ -104,10 +102,8 @@ pub fn propose(c: &Value, project: &str, place: Place, part: &str, to: &str, ste
         let p = PARTS.iter().find(|p| p.key.replace('_', " ") == part)
             .ok_or(format!("{part} isn't a part: where, how, check, after, after when, push, tests, install, waits, at once, crew split, crew back, crew review, crew at once, crew rounds or limit <name>"))?;
         let ch = p.choices.iter().find(|c| c.key == to || c.label.eq_ignore_ascii_case(&to)).ok_or(format!("{to} isn't a choice for {part}"))?;
-        // Nor once its steps pass (#1457): that pushes without asking too.
-        if p.key == "push" && matches!(ch.key, "after" | "passed") {
-            return Err("a push after each landing, or once its steps pass, is only picked by the user on the settings screen; a push to main keeps asking".into());
-        }
+        // A push after each landing, or once its steps pass (#1457), pushes without asking: made only on the user's own
+        // words (desk/hub/lead/lands.rs asks_less_ok, #2097).
         allowed(p.key, ch.key, place).map_err(|why| format!("{part}: {to} can't be picked ({why})"))?;
         set[p.key] = json!(ch.key);
         let mut w = format!("{} → {}", part_words(p.key), said(ch.label));

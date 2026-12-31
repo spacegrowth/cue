@@ -86,10 +86,11 @@ fn a_lead_and_its_crew_hand_changes_off_and_only_the_user_turns_it_off() {
     assert!(c.guard_tool("Bash", json!({ "command": "git log -1" })).is_none());
     turn_ends(&w, &m, "Files: a.rs.");
 
-    // The lead can't turn it off: a LANDS: line naming it is the user's alone.
+    // The lead can't turn it off on its own (#2097): a LANDS: line naming it, with no words of the user's asking, is refused.
     for part in ["lead hands work off", "lead_hands_off", "lead guard"] {
-        let no = crate::desk::lands::propose(&json!({}), &desk, crate::desk::lands::Place::Repo, part, "off", &[]).unwrap_err();
-        assert!(no.contains("only the user's"), "{part}: {no}");
+        ends(&w, &lead, &format!("LANDS: {part} -> off | why: quicker myself"));
+        assert!(crate::desk::hub::lead::lead_guard::hands_off(&desk), "{part}");
+        assert!(super::desk::sent_to(&w, &lead).iter().any(|t| t.starts_with(&format!("Not asked: LANDS: {part} -> off")) && t.contains("never on your judgment")), "{part}");
     }
 
     // The user turns it off for this Desk: the lead's and its crew's changes run.

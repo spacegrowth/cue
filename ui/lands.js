@@ -465,10 +465,10 @@ function ldfAsk(m, bare = false) {
   // Settings' own row (#1263) names it already: only its switches.
   const head = bare ? "" : `<div class="ld-label">Stop and ask you before</div>`;
   if (!m.askOpen) {
-    const on = offered.filter((k) => m.ab.ticks.includes(k.key)).map((k) => esc(k.label)).join(" · ") || "Nothing";
+    const on = offered.filter((k) => m.ab.ticks.includes(k.key)).map((k) => esc(askBeforeLabel(k, m.ab.ticks))).join(" · ") || "Nothing";
     return `<div class="ld-q" data-ld-sec="ask">${head}<div class="ld-steps ld-ask-line"><span class="ld-steps-t">${on}</span><span class="grow"></span><button type="button" class="ld-lk" data-ld-ask-open>Change</button></div></div>`;
   }
-  const row = (k) => { const on = m.ab.ticks.includes(k.key); return `<div class="ld-ask-row"><span>${esc(k.label)}</span><span class="grow"></span><button type="button" class="toggle${on ? " on" : ""}" role="switch" aria-checked="${on}" aria-label="${esc(k.label)}" data-ab-kind="${esc(k.key)}"><span></span></button></div>`; };
+  const row = (k) => { const on = m.ab.ticks.includes(k.key), subHtml = k.key === "data" && on ? askBeforeRebuiltHtml(m.ab) : ""; return `<div class="ld-ask-row"><span>${esc(k.label)}</span><span class="grow"></span><button type="button" class="toggle${on ? " on" : ""}" role="switch" aria-checked="${on}" aria-label="${esc(k.label)}" data-ab-kind="${esc(k.key)}"><span></span></button></div>${subHtml}`; };
   return `<div class="ld-q" data-ld-sec="ask"${m === lands ? landsLitHtml("ask") : ""}>${head}${bare ? "" : `<div class="ld-hint">The lead and its sessions stop and ask you first.</div>`}${offered.map(row).join("")}
     ${unchecked.length ? `<div class="ld-hint ld-unchecked">Not offered, as Cue can't check them: ${unchecked.map((k) => `${esc(k.label.toLowerCase())} (${esc(k.why)})`).join("; ")}. Sessions on another machine are told, not stopped.</div>` : ""}</div>`;
 }
@@ -635,7 +635,7 @@ function landsHtml() {
   const qHtml = ([k, q]) => `<button type="button" class="ld-side-q${a.q === k ? " on" : ""}" data-ld-q="${k}"${a.q === k ? ' aria-current="true"' : ""}><span class="ld-side-t">${esc(q)}</span><span class="ld-side-a">${esc(landsAnswer(a, k))}</span><span class="ld-side-go" aria-hidden="true">›</span></button>`;
   const oldHtml = `<button type="button" class="ld-side-old${a.q === "old" ? " on" : ""}" data-ld-q="old"${a.q === "old" ? ' aria-current="true"' : ""}>Old working folders</button>`;
   const diskHtml = `<button type="button" class="ld-side-disk${a.q === "disk" ? " on" : ""}" data-ld-q="disk"${a.q === "disk" ? ' aria-current="true"' : ""}>Disk space</button>`;
-  const sideHtml = `<nav class="ld-side" aria-label="Questions">${LD_QS.map(qHtml).join("")}<span class="grow"></span>${diskHtml}${oldHtml}<div class="ld-hint ld-side-note">Kept in Cue, not in the project. Each change saves at once, with Undo.</div></nav>`;
+  const sideHtml = `<nav class="ld-side" aria-label="Questions">${LD_QS.map(qHtml).join("")}<span class="grow"></span>${diskHtml}${oldHtml}<div class="ld-hint ld-side-note">Kept in Cue, not in the project. Each change saves at once, with Undo. Or just tell the lead what to change.</div></nav>`;
   const title = a.q === "old" ? "Old working folders" : a.q === "disk" ? "Disk space" : LD_QS.find(([k]) => k === a.q)?.[1] || "";
   const paneHtml = `<section class="ld-pane sheet-body" data-ld-pane="${esc(a.q)}" aria-labelledby="ld-pane-h"><h4 class="ld-pane-h" id="ld-pane-h">${esc(title)}</h4>${landsConfirmHtml()}${landsUndoHtml()}${landsPlanWarn()}${landsKeptHtml(l)}${landsPaneHtml(a, l)}</section>`;
   const key = landsTellKey(a.desk);
@@ -826,7 +826,7 @@ function landsSaveSet(a) {
 }
 /** landsSave's Ask me before part: the kinds ticked (main always), kept in the window's settings once saved. */
 function landsSaveAsk(a) {
-  const ticks = [...a.ab.ticks], kinds = askBeforeKinds().map((x) => x.key).filter((x) => x === "main" || ticks.includes(x));
+  const ticks = [...a.ab.ticks], kinds = askBeforeKinds().map((x) => x.key).filter((x) => x === "main" || ticks.includes(x)).concat(askBeforeRebuilt(ticks));
   return invoke("ask_before_set", { project: a.ab.project, kinds }).then(
     (kept) => {
       a.was.ticks = ticks;

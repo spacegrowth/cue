@@ -214,7 +214,7 @@ set asks    = desk_asked desk_spec_asks desk_approvals
 set away    = desk_away desk_pause desk_back_at_work
 set stall   = desk_stuck desk_unstick desk_stops desk_not_done desk_lead_land
 set theirs  = desk_theirs desk_theirs_hunks
-set lead    = desk_lead desk_spec_lead_lines desk_to_lead desk_peer_ask desk_spec_handoff desk_check_line desk_spec_check desk_feed desk_lands desk_cleanup
+set lead    = desk_asks_less desk_lead_decides desk_lead desk_spec_lead_lines desk_to_lead desk_peer_ask desk_spec_handoff desk_check_line desk_spec_check desk_feed desk_lands desk_cleanup
 set holds   = desk_hold_check desk_code_holds desk_held
 
 # the lead's skills (its own tests check them)
@@ -364,10 +364,19 @@ src-tauri/src/desk/tell.rs                     rust desk_tell desk_answers_back
 src-tauri/src/desk/unpark_said.rs              rust desk_unstick desk_yours_asked desk::unpark_said::
 src-tauri/src/desk/unpark_said/**              rust desk_unstick desk::unpark_said::
 # Ask me before: what a command is, and your yes to it
-src-tauri/src/desk/one_way.rs                  rust ask_before desk_yes_by_lead desk_held hook::
+src-tauri/src/desk/one_way.rs                  rust ask_before desk_yes_by_lead desk_held hook:: desk_asks_less
+# Changing a setting that asks you less from chat, on your own words (#2097)
+src-tauri/src/desk/asks_less*.rs               rust desk_asks_less desk_lead_decides
+src-tauri/src/desk/settings_less.rs            rust desk_asks_less desk_lead_decides desk_lead_guard
+src-tauri/src/desk/rebuildable*.rs             rust desk_asks_less desk::build_files::
+src-tauri/src/desk/build_files.rs              rust desk_asks_less desk_disk landing::disk
+ui/ask_before.js                               window desk-settings* desk-lead-settings-ask
+ui/styles/sheets.css                           window desk-settings* desk-lead-settings-ask
+src-tauri/src/desk/hub/lead/ask_offer.rs       rust desk_asks_less ask_before
+src-tauri/src/desk/hub/turn/one_way_yes.rs     rust desk_asks_less ask_before desk_yes_by_lead
 src-tauri/src/desk/shell_words.rs              rust desk::one_way ask_before
 src-tauri/src/hub/said_yes.rs                  rust ask_before desk_yes_by_lead desk_held
-src-tauri/src/hub/guard.rs                     rust ask_before desk_yes_by_lead desk_held desk_other_repo desk_tests_guard pi_gate @copies
+src-tauri/src/hub/guard.rs                     rust ask_before desk_yes_by_lead desk_held desk_other_repo desk_tests_guard pi_gate @copies desk_asks_less
 
 # ---- other Rust
 # A message in a chat kept whole (#1762): the thread, and the transcript's copy Earlier messages reads

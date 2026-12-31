@@ -112,9 +112,18 @@ pub fn set(desk: &str, b: Option<&BuildFiles>) -> Result<(), String> {
 
 /// Whether git ignores folder `rel` in checkout `top` (a folder git would keep isn't build output): asked of a file in
 /// it, as a pattern for folders only (`node_modules/`) doesn't match a path that isn't there yet.
-fn ignored(top: &Path, rel: &str) -> bool {
+pub(crate) fn ignored(top: &Path, rel: &str) -> bool {
     let inside = format!("{rel}/x");
     matches!(crate::safe_git::run("", &top.to_string_lossy(), &[], &["check-ignore", "-q", "--no-index", &inside]), Ok((_, 0)))
+}
+
+/// Every folder name a kind of project builds into (`KINDS`): what Ask me before's "except what can be rebuilt" lets go
+/// (desk/rebuildable.rs), where git ignores it.
+pub fn build_names() -> Vec<&'static str> {
+    let mut out: Vec<&'static str> = KINDS.iter().flat_map(|(_, clear, trim)| clear.iter().chain(trim.iter()).copied()).collect();
+    out.sort_unstable();
+    out.dedup();
+    out
 }
 
 /// The lists suggested for the project in checkout `top` (its main folder on this Mac): for each folder within two

@@ -19,6 +19,8 @@ impl Hub {
         if !matches!(d.behavior.as_str(), "allow" | "allow_always") {
             return None;
         }
+        // Your second yes to the same kind: the lead offers once to stop asking (#2097, desk/hub/lead/ask_offer.rs).
+        self.desk_yes_counted(id, d);
         self.read(|st| {
             let ask = st.items.iter().find(|i| i.id == id && i.one_way)?;
             let sid = ask.origin.session_id.as_str();

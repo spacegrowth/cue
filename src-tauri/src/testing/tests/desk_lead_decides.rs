@@ -1,6 +1,6 @@
 //! The Desk lead decides the Desk's settings itself (#1747): a LANDS: line is saved at once, no Yes / No card, shown
-//! once as a Settings row in its chat with Undo putting back the old value. Three things stay yours and refuse the
-//! lead: Ask me before (a push, a release, a delete), the private-words check, and Looks right / Send back.
+//! once as a Settings row in its chat with Undo putting back the old value. The private-words check and Looks right /
+//! Send back stay yours; Ask me before asking less goes only on your own words (#2097, desk_asks_less.rs).
 
 use super::desk::{desk, sent_to};
 use super::desk_asked::to_check;
@@ -82,8 +82,10 @@ fn a_pi_or_codex_leads_change_is_saved_at_once_with_undo_too() {
         // Each its own Undo: the push put back, the other change kept.
         w.hub().desk_lands_undo(&project, &done_id(&w, &l, "send it to GitHub → ")).unwrap();
         assert_eq!((set(&w)["at_once"].clone(), set(&w)["push"].clone()), (json!(2), push), "{agent:?}");
+        let asks = desk(&w, &project)["ask_before"]["project"].as_str().unwrap().to_string();
+        w.hub().ask_before_set(&asks, Some(&["main".into(), "data".into()])).unwrap();
         ends(&w, &l, "LANDS: ask me before -> nothing | why: faster");
-        assert!(sent_to(&w, &l).iter().any(|t| t.starts_with("Not asked: LANDS: ask me before") && t.contains("only the user's")), "{agent:?}: {:?}", sent_to(&w, &l));
+        assert!(sent_to(&w, &l).iter().any(|t| t.starts_with("Not asked: LANDS: ask me before") && t.contains("never on your judgment")), "{agent:?}: {:?}", sent_to(&w, &l));
     }
 }
 
@@ -95,17 +97,18 @@ fn ask_me_before_and_the_private_words_check_stay_yours_and_refuse_the_lead() {
     let l = super::desk::new_lead(&w, &project);
     let push = |w: &World| desk(w, &project)["lands"]["set"]["push"].clone();
     let kinds = || crate::desk::one_way::kinds(&project);
+    w.hub().ask_before_set(&project, Some(&["main".into(), "release".into(), "data".into()])).unwrap();
     let before = kinds();
-    // Ask me before, by any of its names: refused, the lead told it's the user's.
+    // Ask me before, by any of its names, asking less on the lead's own judgment (#2097): refused.
     for line in ["LANDS: ask me before -> nothing | why: faster", "LANDS: release -> never ask | why: faster", "LANDS: asks you first -> never | why: faster"] {
         ends(&w, &l, line);
-        assert!(sent_to(&w, &l).iter().any(|t| t.starts_with(&format!("Not asked: {}", line.split(" | ").next().unwrap())) && t.contains("Ask me before") && t.contains("only the user's")), "{line}: {:?}", sent_to(&w, &l));
+        assert!(sent_to(&w, &l).iter().any(|t| t.starts_with(&format!("Not asked: {}", line.split(" | ").next().unwrap())) && (t.contains("never on your judgment") || t.contains("only when the user's own words ask for it"))), "{line}: {:?}", sent_to(&w, &l));
     }
     assert_eq!(kinds(), before, "Ask me before unchanged");
-    // A push to main that stops asking stays the user's pick.
+    // A push to main that stops asking: only on the user's own words.
     ends(&w, &l, "LANDS: push -> after | why: faster");
     assert_eq!(push(&w), "ask");
-    assert!(sent_to(&w, &l).iter().any(|t| t.starts_with("Not asked: LANDS: push -> after") && t.contains("keeps asking")));
+    assert!(sent_to(&w, &l).iter().any(|t| t.starts_with("Not asked: LANDS: push -> after") && t.contains("never on your judgment")));
     // The private-words check.
     ends(&w, &l, "LANDS: private words check -> off | why: it's slow");
     assert!(sent_to(&w, &l).iter().any(|t| t.starts_with("Not asked: LANDS: private words check -> off") && t.contains("private-words check is only the user's")), "{:?}", sent_to(&w, &l));

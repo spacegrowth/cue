@@ -34,10 +34,30 @@ const AB_SHORT = { main: "push to main", push: "any push", release: "release", d
 const askBeforeWords = (ab, skip = []) => (ab.kinds || []).filter((k) => !skip.includes(k.key)).map((k) => AB_SHORT[k.key] || k.label.toLowerCase()).join(", ") || "nothing";
 const AB_FIRST = ["main", "release", "data"];
 const AB_CHECK = `<svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M2.5 6.3l2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-/** Kind `k`'s row, ticked as `st` (this dialog's, or the settings screen's) has it. */
+/** Deleting files's middle choice (#2097, desk/one_way.rs REBUILT): ask, except when all a delete removes is build
+ *  folders that can be rebuilt. Kept with the kinds as "rebuilt", only while Deleting files is ticked. */
+const AB_REBUILT = "rebuilt";
+const AB_REBUILT_LABEL = "Except build folders that can be rebuilt";
+const AB_REBUILT_HELP = "A delete goes ahead without asking only when all it removes is build folders git ignores, with nothing tracked in them, in the project or an item's copy. Anything else still asks. It's also your yes to Cue clearing build files.";
+/** The middle choice, to save with the kinds ticked in `ticks`: ["rebuilt"] or []. */
+const askBeforeRebuilt = (ticks) => (ticks.includes("data") && ticks.includes(AB_REBUILT) ? [AB_REBUILT] : []);
+/** Kind `k`'s name, with the middle choice when `ticks` has it. */
+const askBeforeLabel = (k, ticks) => (k.key === "data" && askBeforeRebuilt(ticks).length ? `${k.label}, except what can be rebuilt` : k.label);
+/** Kind `k`'s row, ticked as `st` (this dialog's, or the settings screen's) has it; Deleting files ticked has the
+ *  middle choice under it. */
 function askBeforeRow(k, st = askBefore) {
   const on = st.ticks.includes(k.key);
-  return `<button class="ab-row" role="checkbox" aria-checked="${on}" data-ab-kind="${esc(k.key)}"><span class="ab-box${on ? " on" : ""}">${on ? AB_CHECK : ""}</span>${esc(k.label)}</button>`;
+  const row = `<button class="ab-row" role="checkbox" aria-checked="${on}" data-ab-kind="${esc(k.key)}"><span class="ab-box${on ? " on" : ""}">${on ? AB_CHECK : ""}</span>${esc(k.label)}</button>`;
+  return k.key === "data" && on ? row + askBeforeRebuiltHtml(st, false) : row;
+}
+/** Deleting files's middle choice under its row: a box (`toggle` false) in this dialog, a switch on the settings screen. */
+function askBeforeRebuiltHtml(st, toggle = true) {
+  const on = st.ticks.includes(AB_REBUILT);
+  const ctlHtml = toggle
+    ? `<button type="button" class="toggle${on ? " on" : ""}" role="switch" aria-checked="${esc(String(on))}" aria-label="${esc(AB_REBUILT_LABEL)}" data-ab-kind="${AB_REBUILT}"><span></span></button>`
+    : `<button class="ab-row ab-sub" role="checkbox" aria-checked="${esc(String(on))}" data-ab-kind="${AB_REBUILT}"><span class="ab-box${on ? " on" : ""}">${on ? AB_CHECK : ""}</span>${esc(AB_REBUILT_LABEL)}</button>`;
+  const headHtml = toggle ? `<div class="ld-ask-row ab-sub" data-ab-rebuilt><span>${esc(AB_REBUILT_LABEL)}</span><span class="grow"></span>${ctlHtml}</div>` : ctlHtml;
+  return `${headHtml}<div class="ld-hint ab-sub">${esc(AB_REBUILT_HELP)}</div>`;
 }
 /** The kinds' rows (less those in `skip`: on the settings screen pushing to main is its own row), ticked as `st` has them (this dialog's state, or the settings screen's in lands.js): the three
  *  first, and another already ticked (carried over) with them; the rest behind a "More:" button until `st.more`, with
@@ -60,6 +80,8 @@ function askBeforeClick(st, e) {
   if (k) {
     const key = k.dataset.abKind;
     st.ticks = st.ticks.includes(key) ? st.ticks.filter((x) => x !== key) : [...st.ticks, key];
+    // Not asking before a delete at all: no middle choice left.
+    if (key === "data" && !st.ticks.includes("data")) st.ticks = st.ticks.filter((x) => x !== AB_REBUILT);
   } else if (more) st.more = true;
   else return false;
   e.stopPropagation();
@@ -112,5 +134,5 @@ document.addEventListener("click", (e) => {
   e.stopPropagation();
   if (act === "cancel") { askBefore = null; return renderMain(); }
   if (act === "later") return askBeforeAnswer(null);
-  if (act === "save") return askBeforeAnswer(askBeforeKinds().map((x) => x.key).filter((x) => askBefore.ticks.includes(x)));
+  if (act === "save") return askBeforeAnswer(askBeforeKinds().map((x) => x.key).filter((x) => askBefore.ticks.includes(x)).concat(askBeforeRebuilt(askBefore.ticks)));
 }, true);

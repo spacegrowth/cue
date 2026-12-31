@@ -264,7 +264,10 @@ fn the_leads_proposal_says_the_change_and_never_turns_off_the_push_ask() {
     let (set, words) = propose(&c, "web", Place::Repo, "after", "command", &["make deploy".into()]).unwrap();
     assert_eq!(words, "once it's on main → run my steps: make deploy");
     assert_eq!(set["after_steps"], json!(["make deploy"]));
-    assert!(propose(&c, "cue", Place::Cue, "push", "after", &[]).unwrap_err().contains("keeps asking"));
+    // A push after landing is proposed like any change; it's made only on your own words (#2097, settings_less.rs).
+    assert_eq!(propose(&c, "cue", Place::Cue, "push", "after", &[]).unwrap().1, "send it to GitHub → right away");
+    assert_eq!(crate::desk::one_way::settings_less::lands_less("push", "after"), Some(crate::desk::one_way::asks_less::Less::PushAfter));
+    assert_eq!(crate::desk::one_way::settings_less::lands_less("push", "ask"), None);
     assert!(propose(&c, "cue", Place::Cue, "check", "command", &[]).is_err(), "your own steps need steps");
     assert!(propose(&c, "web", Place::Repo, "after", "install", &[]).is_err(), "not a choice");
     assert!(propose(&c, "web", Place::Repo, "after", "command", &app_steps()).is_err(), "the app's own steps, on its own source only");

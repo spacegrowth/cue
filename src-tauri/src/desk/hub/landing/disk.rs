@@ -320,15 +320,27 @@ fn with_ok<T>(f: impl FnOnce(&std::path::Path, &mut BTreeSet<String>) -> T) -> T
     f(&file, set)
 }
 
-/// Whether you said yes to clearing build files on `machine` ("" for this Mac).
+/// Whether Cue may clear build files on `machine` ("" for this Mac): you said yes there, or a project's Ask me before
+/// lets deletes of what can be rebuilt go ahead (#2097: that choice is your yes to Cue's own clearing too).
 pub(crate) fn allowed(machine: &str) -> bool {
+    allowed_yes(machine) || crate::desk::one_way::rebuilt_anywhere()
+}
+
+/// Whether you said yes to clearing build files on `machine` itself.
+pub(crate) fn allowed_yes(machine: &str) -> bool {
     with_ok(|_, set| set.contains(line_of(machine)))
 }
 
 /// You said yes on `machine`: kept from now on.
 pub(crate) fn allow(machine: &str) {
+    allow_set(machine, true)
+}
+
+/// Your yes on `machine` kept (`on`), or taken back (#2097: from chat, or Undo of that).
+pub(crate) fn allow_set(machine: &str, on: bool) {
     with_ok(|file, set| {
-        if set.insert(line_of(machine).to_string()) {
+        let changed = if on { set.insert(line_of(machine).to_string()) } else { set.remove(line_of(machine)) };
+        if changed {
             let text: String = set.iter().map(|m| format!("{m}\n")).collect();
             if let Err(e) = std::fs::write(file, text) {
                 eprintln!("cue: desk: couldn't keep your yes to clearing build files: {e}");
