@@ -202,7 +202,7 @@ function deskCItemChat(i, d, foot) {
 function deskCItemAdded(i) {
   const pics = thumbs(i.images), pts = deskDoneWhenPoints(i.see);
   const see = pts.length ? `<div class="dkn-isee-h">You'll see</div><ul class="dkn-isee">${pts.map((p) => `<li>${linkify(esc(p))}</li>`).join("")}</ul>` : "";
-  const at = i.created ? ` · ${esc(typeof deskTopWhen === "function" ? deskTopWhen(i.created) : deskEarlierHm(i.created * 1000))}` : "";
+  const at = i.created ? ` · ${esc(deskEarlierHm(i.created * 1000))}` : "";
   return `<div class="cv-you mg-you dkn-iadded" data-key="added:${esc(i.id)}"><div class="cv-you-text mg-text"><div class="dk-md">${deskMd(i.words || i.title)}</div>${see}</div>${pics ? `<div class="dk-tpics">${pics}</div>` : ""}<div class="mg-f"><span class="mg-st">Added it${at}</span></div></div>`;
 }
 /** What you asked, at the very top of item `i`'s chat (#1634): your message the lead filed it from (its `filed_from`:
@@ -212,7 +212,7 @@ function deskCItemFirstHtml(i) {
   if (!i) return "";
   const m = i.filed_from;
   if (!m) return !i.from || i.from === "you" ? deskCItemAdded(i) : "";
-  const picsHtml = thumbs(m.images), textHtml = deskMd(m.text || ""), at = m.at ? (typeof deskTopWhen === "function" ? deskTopWhen(m.at) : deskEarlierHm(m.at)) : "";
+  const picsHtml = thumbs(m.images), textHtml = deskMd(m.text || ""), at = m.at ? deskEarlierHm(m.at) : "";
   return `<div class="cv-you mg-you dkn-iadded dkn-iasked" data-key="asked:${esc(i.id)}"><div class="cv-you-text mg-text"><div class="dk-md">${textHtml}</div></div>${picsHtml ? `<div class="dk-tpics">${picsHtml}</div>` : ""}<div class="mg-f"><span class="mg-st">You asked${at ? ` · ${esc(at)}` : ""} · filed as ${esc(deskNum(i))}</span></div></div>`;
 }
 /** What you wrote in item `i`'s chat while nobody held it (#1260), kept on it for the session that takes it: your
@@ -247,8 +247,7 @@ function deskCItemNoSess(i, d, foot) {
     // Sessions had it but Cue's logs of them hold nothing (read, and empty): what it was added with is still its start.
     // Your message it was filed from is first always (#1634).
     const said = before.some((x) => { const l = deskItemHeldLog(x.sid); return !l || l.length; });
-    // What it is and its story, first always (#2088), your words it was filed from under it.
-    const firstHtml = deskItemTopHtml(i, { words: !!i.filed_from || !said });
+    const firstHtml = i.filed_from ? deskCItemFirstHtml(i) : said ? "" : deskCItemAdded(i);
     // Notes on it from another Desk (#1123) and the lead's questions about it you answered (#1124), oldest first.
     const notes = deskItemNotes(d, i).concat(deskItemAsked(d, i)).sort((a, b) => (a.at || 0) - (b.at || 0)).map((n) => n.html).join("");
     const now = before.length ? `<div class="dk-quiet dkn-inow" data-key="inow">${esc(deskCHeadState(i) || "Paused")} · no session on it now</div>` : "";
@@ -330,6 +329,8 @@ function deskCSessChat(sid, from, d, foot, itemHead = "", item = null) {
   const went = item && deskItemWentOn(item, d);
   const head = item ? "" : deskHead({ kind: k, mark: DESK_MARKS[k], name: esc(deskHolderName(sid)), state: word === "Idle" ? "" : word, sid, s,
     noHtml: on ? `<button class="item-no dkh-no" data-desk-chk-item="${esc(on.id)}">#${esc(on.id)}</button>` : null, meta: chatMetaLine(sid), cls: "dkh-sess" });
+  // No strip under it (#865): the header is all, as the lead's chat; where it stands is the header's state word.
+  const track = "";
   // Chat · Activity · Decisions · Agents · Scripts · Files, the one tab row (chat/tabs.js) in the Board's order:
   // Activity is the item's moves, or the session's (#789); Decisions its judgment calls (the item's, on an item's page); Agents and Scripts its background work, as the Board's tabs list it
   // (background.js bgPage); Files counts this turn's files and each of its items' (its tab lists them all). Chat is its
@@ -352,9 +353,8 @@ function deskCSessChat(sid, from, d, foot, itemHead = "", item = null) {
     // Its session gone on to its next item (#1903): its chat up to then, as it stood (nothing live), then where it went.
     const cs = went ? { ...s, state: "idle", doing: "", queued: null, held: null } : s;
     const drawn = deskChatRows(cs, { ...(lead ? { you: deskLeadNote } : { chat: item ? "item" : "session" }), ...(pending.length ? { pending } : {}), ...(notes.length ? { extra: notes } : {}), ...(start ? { noOlder: true } : {}), ...(since ? { since } : {}), ...(went ? { until: went.until } : {}) });
-    // What it is, its story and what you asked, above all of it (#1634, #2088): the item's, or, opened from the left,
-    // the item it's on. However far back its chat goes, this is its first row.
-    const first = deskItemTopHtml(item || on || (lead ? null : deskSessLastItem(d, sid)), { s });
+    // What you asked, above all of it (#1634): the item's, or, opened from the left, the item it's on.
+    const first = deskCItemFirstHtml(item || on);
     const rows = first + held + ((s.thread || []).length ? drawn : notes.map((n) => n.html).join("") + drawn) + (went ? deskItemWentOnLine(item, went) : ""), where = went ? "" : !notYet || asks ? statusLine(null, s) : "";
     const empty = !rows && !where ? `<div class="dk-empty" data-key="empty">Nothing said yet.</div>` : "";
     // By the way's panel over the chat, as on the Board (its button is in the head above, #832); the status line under
@@ -374,7 +374,7 @@ function deskCSessChat(sid, from, d, foot, itemHead = "", item = null) {
   const coverHtml = restartCoverOf(sid, deskHolderName(sid));
   // An item's page: the item's head first, then its session's (#865); what to try at the chat's foot, over the box.
   return item
-    ? `<div class="dkn-sp" data-desk-page="session"><div class="dkn-sback">${deskBack("")}</div>${itemHead}${tabs}<div class="dkn-spm">${main}${tab === "chat" ? deskCHowTo(item, s) : ""}${strip}${foot}${coverHtml}</div></div>`
+    ? `<div class="dkn-sp" data-desk-page="session"><div class="dkn-sback">${deskBack("")}</div>${itemHead}${track}${tabs}<div class="dkn-spm">${main}${tab === "chat" ? deskCHowTo(item, s) : ""}${strip}${foot}${coverHtml}</div></div>`
     // Opened from an item (#865): no ‹ back to it, the item list beside it is the way back.
-    : `<div class="dkn-sp" data-desk-page="session"><div class="dkn-sback">${from?.kind === "item" ? "" : deskChatBack(from, d)}</div>${head}${tabs}<div class="dkn-spm">${main}${strip}${foot}${coverHtml}</div></div>`;
+    : `<div class="dkn-sp" data-desk-page="session"><div class="dkn-sback">${from?.kind === "item" ? "" : deskChatBack(from, d)}</div>${head}${track}${tabs}<div class="dkn-spm">${main}${strip}${foot}${coverHtml}</div></div>`;
 }

@@ -189,11 +189,8 @@ function deskLeadNoteRow(sid, e) {
   const lsid = n.d && deskLead(n.d)?.sid, lead = (n.d && deskLeadName(n.d)) || "the lead";
   const me = nameOf(sid, sessionOf(sid)?.project) || "This session";
   const open = lsid && lsid !== sid && sessionOf(lsid) ? `<button class="dk-band-open" data-peer-open="${esc(lsid)}">Open its chat</button>` : "";
-  // What Cue sent (#2088): the exact text the session got, Cue's own lines after the lead's words too.
-  const key = `note:${sid}:${e.at_ms || 0}`, shown = openAsks.has(key);
-  const foot = `<span class="dk-band-st">${esc(me)} answers it below</span>${deskTopFoldHtml(key, shown ? "Hide what Cue sent" : "What Cue sent")}`;
-  const band = deskBand({ d: n.d, label: lead, bare: true, from: true, id: n.id, title: n.title, at: e.at_ms, text: n.words, foot, dest: `<b>${esc(me)}</b>`, openBtn: open, tone: "lead", attrsHtml: ' data-lead-note="got"' });
-  return shown ? band.replace(/<\/div>$/, `<div class="mg-full dk-note-full">${esc(String(e.text || ""))}</div></div>`) : band;
+  const foot = `<span class="dk-band-st">${esc(me)} answers it below</span>`;
+  return deskBand({ d: n.d, label: lead, bare: true, from: true, id: n.id, title: n.title, at: e.at_ms, text: n.words, foot, dest: `<b>${esc(me)}</b>`, openBtn: open, tone: "lead", attrsHtml: ' data-lead-note="got"' });
 }
 /** One session's words Cue passed on to Desk `own`'s lead (deskRelayBands). */
 function deskRelayBand(own, { who, id, said, words }, e) {
@@ -785,10 +782,9 @@ function deskHandHtml(e, meta) {
   let cur = null;
   for (const l of rest) {
     // "Filed from the owner's message:" (#1634): your words, quoted; the chat shows them at its top (deskCItemFirstHtml).
-    // "About:" (#2088): what it's about in plain words, the lead's, right after the title.
-    const m = /^(About|You'll see|Done when|Pictures with it \(open each to see it\)|Filed from the owner's message|Why you): ?(.*)$/.exec(l);
+    const m = /^(You'll see|Done when|Pictures with it \(open each to see it\)|Filed from the owner's message|Why you): ?(.*)$/.exec(l);
     if (m) { cur = m[1] === "You'll see" ? "S" : m[1][0]; parts[cur] = m[2]; continue; }
-    if (/^(Fixes and next steps for it stay in|If you put its designs on a canvas|If what you build opens in a browser|Say DONE: #|PLAN: #)/.test(l)) { cur = null; continue; }
+    if (/^(Fixes and next steps for it stay in|If you put its designs on a canvas|If what you build opens in a browser|Say DONE: #)/.test(l)) { cur = null; continue; }
     if (cur) parts[cur] += `\n${l}`;
   }
   const projects = state.desk?.projects || [];
@@ -800,18 +796,13 @@ function deskHandHtml(e, meta) {
   // Its pictures went as pictures (#1634): shown on it, opening full size; an older one named them by path, counted.
   const shownHtml = thumbs(e.images);
   const pics = shownHtml ? 0 : (parts.P || "").split(",").map((x) => x.trim()).filter(Boolean).length;
-  // The family's card (#501), short (#2088): "web-lead HAND-OFF Bug #d5 for x", the title, what it's about in one
-  // line, the pictures; the item's own story is at the top of its chat (desk/item_top.js). What Cue sent opens the
-  // exact text the session got, nothing left out.
-  const about = parts.A?.trim() || (it && typeof deskTopAbout === "function" ? deskTopAbout(it) : "") || "";
-  const key = `hand:${id}:${e.at_ms || 0}`, open = openAsks.has(key);
-  const lkHtml = deskTopFoldHtml(key, open ? "Hide what Cue sent" : "What Cue sent");
-  const card = deskMg({ kind: "hand", cls: open ? "open" : "", cue: !lead, who: esc(lead || "The Desk"), tag: "HAND-OFF", id: ref, to: mate ? esc(mate) : "",
+  // The family's card (#501): "web-lead HAND-OFF Bug #d5 for x", the title, You'll see, Why, the pictures counted.
+  const card = deskMg({ kind: "hand", cue: !lead, who: esc(lead || "The Desk"), tag: "HAND-OFF", id: ref, to: mate ? esc(mate) : "",
     body: `<div class="mg-t whole dk-hand-t"><b>${esc(title)}</b></div>`
-      + (about ? `<div class="mg-t dk-hand-a">${esc(about)}</div>` : "")
-      + (shownHtml ? `<div class="dk-tpics">${shownHtml}</div>` : "")
-      + (open ? `<div class="mg-full dk-hand-full">${esc(text)}</div>` : ""),
-    foot: `${pics ? `<span class="mg-st dk-hand-p">${pics} picture${pics === 1 ? "" : "s"} with it</span>` : ""}<span class="mg-acts">${lkHtml}</span>` });
+      + (parts.S?.trim() ? `<div class="mg-f">You'll see</div>${deskDoneWhenHtml(parts.S.trim())}` : "")
+      + (parts.W?.trim() ? `<div class="mg-f">Why</div><div class="mg-t whole dk-hand-w">${esc(parts.W.trim())}</div>` : "")
+      + (shownHtml ? `<div class="dk-tpics">${shownHtml}</div>` : ""),
+    foot: pics ? `<span class="mg-st dk-hand-p">${pics} picture${pics === 1 ? "" : "s"} with it</span>` : "" });
   return `<div class="mg-you mg-hand">${pre ? `<div class="mg-f dk-hand-pre">${esc(pre)}</div>` : ""}${card}`
     + `${/^<div /.test(meta || "") ? meta : `<div class="mg-f"><span class="mg-st">${meta ?? `Cue · ${ago(e.at_ms)} ago`}</span></div>`}</div>`;
 }

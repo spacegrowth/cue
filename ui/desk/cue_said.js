@@ -269,11 +269,10 @@ function cueMsgHtml(e, s, key, m = null) {
   const head = `${cueMark()}<span class="mg-who">Cue</span>${who ? `<span class="mg-to">→ ${esc(who)}</span>` : ""}<span class="mg-tag">${esc(c.tag)}</span>${num}${e.at_ms ? `<span class="mg-age">${ago(e.at_ms)}</span>` : ""}`;
   const what = c.what || c.verb;
   const words = `${esc(what[0].toUpperCase() + what.slice(1))}${c.more ? ` <span class="cue-more">· ${esc(c.more)}</span>` : ""}`;
-  // One quiet button (#2088): what matters to you, then the exact text Cue sent, nothing left out.
-  const lk = `<button class="mg-lk" data-ask-open="${esc(key)}" aria-expanded="${open}">${open ? "Hide what Cue sent" : "What Cue sent"}</button>`;
+  const lk = `<button class="mg-lk" data-ask-open="${esc(key)}" aria-expanded="${open}">${open ? "Less" : "More"}</button>`;
   const foot = m ? msgLine({ ...m, by: "", acts: `${m.acts ? `${m.acts} ` : ""}${lk}` }) : `<div class="mg-f"><span class="mg-acts">${lk}</span></div>`;
   return `<div class="mg cue-msg${open ? " open" : ""}${m && m.st !== "delivered" ? ` ${m.st}` : ""}"><div class="mg-h">${head}</div><div class="mg-t">${words}</div>`
-    + `${open ? cueFoldHtml(c, full, who, it?.title || "") + `<div class="mg-full cue-sent">${esc(String(e.text ?? ""))}</div>` : ""}${foot}</div>`;
+    + `${open ? cueFoldHtml(c, full, who, it?.title || "") : ""}${foot}</div>`;
 }
 
 /** A few of Cue's messages to a session in Cue's words for you, for its quiet line (#836): [pattern on its text, its

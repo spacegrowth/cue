@@ -5,7 +5,7 @@
 
 mod peer;
 mod work;
-use work::{designs, install, preview, work_line};
+use work::{install, work_line};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Line {
@@ -14,8 +14,7 @@ pub enum Line {
     /// `way`: the way it lands by, when the lead names one (`| way: <name>`, desk/ways.rs); empty: the Desk's default.
     /// `loop`: the loop run its words came from (`| loop: <run id>`, #994): the item links back to it.
     /// `checks`: the loop checks its cause covers (`| check: <name>, <name>`, #1404), comma apart; "" none named.
-    /// `about`: the lead's plain description of it (`| about: …`, #2088, desk/summary.rs); "" when not said.
-    Item { kind: String, title: String, see: String, done_when: String, why: String, follows: String, picked: String, way: String, from_loop: String, checks: String, about: String },
+    Item { kind: String, title: String, see: String, done_when: String, why: String, follows: String, picked: String, way: String, from_loop: String, checks: String },
     /// Item `id` ("new": the reply's last ITEM) to the session named `to`, now or `after` another item; `kind`, when
     /// said: the lead's call on what it is ("bug" | "feature" | "task"; an item you add has none till then); `crew`,
     /// when said: the lead's teammate doing it (with `to` "me").
@@ -46,10 +45,6 @@ pub enum Line {
     /// Item `id`'s two lines, from the lead (#382): what you'll see when it's done, in plain words, and (when said)
     /// the technical check its session runs: `SEE: #<id> | <what you'll see> | done when: <check>`.
     See { id: String, see: String, done_when: String },
-    /// Item `id`'s plain description, from the lead (#2088, desk/summary.rs): `ABOUT: #<id> | <words>`.
-    About { id: String, text: String },
-    /// Item `id`'s plan, from the session holding it (#2088): `PLAN: #<id> | <two to four plain sentences>`.
-    Plan { id: String, text: String },
     /// Item `id` retitled by the lead: a short plain `title` for the words it was added with.
     Title { id: String, title: String },
     /// Item `id` holds more than one problem: it takes the first of `titles`, and each of the rest becomes an item of
@@ -336,7 +331,7 @@ pub fn unmarked(line: &str) -> &str {
 /// read in full there (#1597), as written: the lead is told each did nothing. A form shown with a blank (`<title>`,
 /// `…`) is an example and stays quiet; so does a holder's line it quotes (DONE, CHECK…) and INSTALL.
 pub fn blocked_lines(text: &str) -> Vec<String> {
-    const NOT_THE_LEADS: &[&str] = &["PLAN", "DONE", "NOT DONE", "CHECK", "DESIGNS", "PREVIEW", "IF PICKED", "PICKED", "TO LEAD", "INSTALL", "ASK ITEM", "REPLY ITEM", "CHOICE"];
+    const NOT_THE_LEADS: &[&str] = &["DONE", "NOT DONE", "CHECK", "DESIGNS", "PREVIEW", "IF PICKED", "PICKED", "TO LEAD", "INSTALL", "ASK ITEM", "REPLY ITEM", "CHOICE"];
     let mut fenced = false;
     let mut out = Vec::new();
     for line in text.lines() {
@@ -402,7 +397,6 @@ fn said_line(word: &str, body: &str) -> Option<Line> {
         "PICKED" => picked(body),
         "TITLE" => title(body),
         "SEE" => see(body),
-        "ABOUT" | "PLAN" => crate::desk::summary::id_words(body).map(|(id, text)| if word == "PLAN" { Line::Plan { id, text } } else { Line::About { id, text } }),
         "SPLIT" => split(body),
         "CUT" => cut(body),
         "MERGE" => merge(body),
@@ -477,7 +471,7 @@ fn item(body: &str) -> Option<Line> {
         let names: Vec<&str> = v.split(',').map(|n| n.trim().trim_matches(['`', '*'])).filter(|n| !n.is_empty()).collect();
         (!names.is_empty() && names.iter().all(|n| !n.contains(' '))).then(|| names.join(", "))
     }
-    let title = rest.iter().find(|s| labelled(s, "done when").is_none() && why_of(s).is_none() && see_of(s).is_none() && from_of(s).is_none() && picked_of(s).is_none() && way_of(s).is_none() && loop_of(s).is_none() && checks_of(s).is_none() && crate::desk::summary::about_of(s).is_none()).map(|s| s.to_string()).unwrap_or_default();
+    let title = rest.iter().find(|s| labelled(s, "done when").is_none() && why_of(s).is_none() && see_of(s).is_none() && from_of(s).is_none() && picked_of(s).is_none() && way_of(s).is_none() && loop_of(s).is_none() && checks_of(s).is_none()).map(|s| s.to_string()).unwrap_or_default();
     let see = rest.iter().find_map(|s| see_of(s)).unwrap_or("").to_string();
     let done_when = rest.iter().find_map(|s| labelled(s, "done when")).unwrap_or("").to_string();
     let why = rest.iter().find_map(|s| why_of(s)).unwrap_or("").to_string();
@@ -486,8 +480,7 @@ fn item(body: &str) -> Option<Line> {
     let way = rest.iter().find_map(|s| way_of(s)).map(|w| w.trim().trim_matches('"').trim().to_string()).unwrap_or_default();
     let from_loop = rest.iter().find_map(|s| loop_of(s)).unwrap_or_default();
     let checks = rest.iter().find_map(|s| checks_of(s)).unwrap_or_default();
-    let about = rest.iter().find_map(|s| crate::desk::summary::about_of(s)).unwrap_or("").to_string();
-    (!title.is_empty()).then_some(Line::Item { kind, title, see, done_when, why, follows, picked, way, from_loop, checks, about })
+    (!title.is_empty()).then_some(Line::Item { kind, title, see, done_when, why, follows, picked, way, from_loop, checks })
 }
 
 /// "#12 | B | feature | <title> | you'll see: … | done when: … | by: me" (#543): what follows option B of item 12. Its
@@ -870,7 +863,7 @@ fn id_and_titles(body: &str) -> Option<(String, Vec<String>)> {
 /// `t` without the quotes, backticks or bold wrapped around the whole of it (`"a"`, `**a**`): a mark only at one end
 /// is the title's own (`"Looks right" is loud` keeps its opening quote). Bold may have lost its close already (lines()
 /// takes stars off the line's end), so opening stars go on their own.
-pub(crate) fn unwrapped(t: &str) -> &str {
+fn unwrapped(t: &str) -> &str {
     let mut t = t.trim();
     if !t.ends_with('*') {
         t = t.trim_start_matches('*').trim();
@@ -882,6 +875,40 @@ pub(crate) fn unwrapped(t: &str) -> &str {
         }
         t = t[1..t.len() - 1].trim();
     }
+}
+
+/// "#107 5173", "#107 http://localhost:5173/ and 8080", "#107 stopped": the item and the ports its app answers on, the
+/// first one to open (up to three); a word like stopped and no port: none. Anything else says nothing.
+fn preview(body: &str) -> Option<Line> {
+    let (id, rest) = body.split_once(char::is_whitespace).unwrap_or((body, ""));
+    if !id.starts_with('#') {
+        return None;
+    }
+    let id = id_of(id)?;
+    let port = |w: &str| -> Option<u16> {
+        let w = w.rsplit(':').next().unwrap_or(w);
+        let digits: String = w.trim_start_matches(|c: char| !c.is_ascii_digit()).chars().take_while(char::is_ascii_digit).collect();
+        digits.parse::<u16>().ok().filter(|p| *p > 0)
+    };
+    // A word as "port" or "and" carries no number; a host's dots (127.0.0.1) are part of a word with a colon after.
+    let mut ports: Vec<u16> = rest.split(|c: char| c.is_whitespace() || c == ',').filter(|w| !w.contains('.') || w.contains(':')).filter_map(port).collect();
+    ports.dedup();
+    ports.truncate(3);
+    let gone = ["stopped", "stop", "none", "gone", "off"].iter().any(|w| rest.trim().trim_end_matches('.').eq_ignore_ascii_case(w));
+    (!ports.is_empty() || gone).then_some(Line::Preview { id, ports })
+}
+
+/// "#107 https://…" (the link may be in <> or (), or a markdown link): the item and its first web link.
+fn designs(body: &str) -> Option<Line> {
+    let (id, rest) = body.split_once(char::is_whitespace)?;
+    if !id.starts_with('#') {
+        return None;
+    }
+    let id = id_of(id)?;
+    let at = rest.find("https://").or_else(|| rest.find("http://"))?;
+    let url: String = rest[at..].chars().take_while(|c| !c.is_whitespace() && !matches!(c, '>' | ')' | ']' | '"' | '`' | '*')).collect();
+    let url = url.trim_end_matches(['.', ',', ';']).to_string();
+    (url.len() > "https://".len()).then_some(Line::Designs { id, url })
 }
 
 fn context(body: &str) -> Option<Line> {

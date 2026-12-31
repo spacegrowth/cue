@@ -36,7 +36,7 @@ fn named_ids(line: &mut Line) -> Vec<&mut String> {
         Line::Done { ids } | Line::Show { ids, .. } => ids.iter_mut().collect(),
         Line::Cut { id, on, .. } => vec![id, on],
         Line::Merge { id, into, .. } => vec![id, into],
-        Line::See { id, .. } | Line::About { id, .. } | Line::Title { id, .. } | Line::Split { id, .. } | Line::Note { id, .. } | Line::Unstick { id, .. } | Line::Answer { id, .. }
+        Line::See { id, .. } | Line::Title { id, .. } | Line::Split { id, .. } | Line::Note { id, .. } | Line::Unstick { id, .. } | Line::Answer { id, .. }
         | Line::Pass { id, .. } | Line::Way { id, .. } | Line::Copy { id, .. } | Line::Hold { id, .. } | Line::Unhold { id } | Line::Move { id, .. } | Line::RunAgain { id } | Line::Stop { id } | Line::PutBack { id, .. } => vec![id],
         _ => Vec::new(),
     }
@@ -53,7 +53,6 @@ fn line_word(line: &Line) -> &'static str {
         Line::Cut { .. } => "CUT",
         Line::Merge { .. } => "MERGE",
         Line::See { .. } => "SEE",
-        Line::About { .. } => "ABOUT",
         Line::Title { .. } => "TITLE",
         Line::Split { .. } => "SPLIT",
         Line::Note { .. } => "NOTE",

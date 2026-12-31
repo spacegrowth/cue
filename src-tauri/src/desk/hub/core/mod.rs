@@ -1,7 +1,6 @@
 //! A Desk's own record in the hub: the store's Desks, the window's view of them, what items wait on, members, steps and spaces.
 
 pub(crate) mod desk;
-pub(crate) mod briefs;
 pub(crate) mod cue_cards;
 pub(crate) mod card_words;
 pub(crate) mod chat_answers;

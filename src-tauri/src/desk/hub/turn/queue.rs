@@ -114,7 +114,7 @@ pub(crate) fn queue_for(st: &mut Store, project: &str, by: &crate::desk::hub::tu
                 let words = format!("{crew}Desk item #{} ({}) has moved to {}: stop work on it.{}", it.id, it.title, h.name, crate::desk::hub::turn::route::stopped_words(&b));
                 crate::desk::hub::turn::route::tell_moved(&b, (b.to().to_string(), words), fx);
             }
-            it.moved_on("moved", &h.name, why, now);
+            it.remember_holder();
             it.moved_from = Some(b);
         }
         (it.holder, it.state, it.paused, it.done_at) = (None, "queued".into(), None, None);
@@ -305,7 +305,7 @@ fn move_off_full_mac(st: &mut Store, now: u64, fx: &mut Effects) {
         let Some(it) = st.desk.item_mut(&id) else { continue };
         if let Some(h) = it.holder.clone() {
             fx.sends.push(crate::desk::hub::core::desk::kinded((h.to().to_string(), format!("Desk item #{} ({}) has moved to a new session on {name}, which has room: this Mac's folders are all in use. Leave it; don't start on it.", it.id, it.title)), crate::sessions::Kind::Route));
-            it.moved_on("moved", "", &format!("Moved to {name}: this Mac's folders for this Desk were all in use."), now);
+            it.remember_holder();
             it.moved_from = Some(h);
         }
         (it.holder, it.state, it.updated) = (None, "new".into(), secs(now));

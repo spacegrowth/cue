@@ -156,7 +156,7 @@ impl<'a> Reading<'a> {
 fn item_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, loops: &[(String, Option<String>)], fx: &mut Effects) -> Option<Line> {
     let (project, now, by) = (r.project, r.now, r.by());
     match line {
-        line @ (Line::Item { .. } | Line::About { .. }) => item_said::about_line(st, r, line, loops, fx),
+        Line::Item { kind, title, see, done_when, follows, picked, way, from_loop, checks, .. } => new_item_said(st, r, (&kind, &title, &see, &done_when), (&follows, &picked, &way), (&from_loop, &checks, loops), fx),
         Line::Done { ids } => lead_done(st, project, &by, &ids, now, fx),
         Line::Title { id, title } => r.answers.extend(retitle(st, project, &by, &id, &title, now, fx)),
         Line::See { id, see, done_when } => {
@@ -309,9 +309,9 @@ fn work_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, (repos, loops
         Line::Stop { id } => r.answers.extend(stop_said::stop_said(st, project, &id, fx)),
         Line::PutBack { id, files, drop } => r.answers.extend(crate::desk::hub::landing::put_back::said(st, project, name, lsid, &id, files, drop, fx)),
         // Read for any session (any_session_said), or a holder's (heard.rs).
-        Line::Designs { .. } | Line::Plan { .. } | Line::Preview { .. } | Line::IfPicked { .. } | Line::Picked { .. } | Line::ToLead { .. } | Line::Check { .. } | Line::NotDone { .. } | Line::PeerAsk { .. } | Line::PeerReply { .. } | Line::PeerChoice { .. } => {}
+        Line::Designs { .. } | Line::Preview { .. } | Line::IfPicked { .. } | Line::Picked { .. } | Line::ToLead { .. } | Line::Check { .. } | Line::NotDone { .. } | Line::PeerAsk { .. } | Line::PeerReply { .. } | Line::PeerChoice { .. } => {}
         // Read already (item_line_said).
-        Line::Item { .. } | Line::Done { .. } | Line::Title { .. } | Line::See { .. } | Line::About { .. } | Line::Split { .. } | Line::Cut { .. } | Line::Merge { .. } | Line::Note { .. } | Line::Unstick { .. } | Line::Feature { .. } | Line::Way { .. } | Line::Show { .. } | Line::Rules { .. } => {}
+        Line::Item { .. } | Line::Done { .. } | Line::Title { .. } | Line::See { .. } | Line::Split { .. } | Line::Cut { .. } | Line::Merge { .. } | Line::Note { .. } | Line::Unstick { .. } | Line::Feature { .. } | Line::Way { .. } | Line::Show { .. } | Line::Rules { .. } => {}
     }
 }
 

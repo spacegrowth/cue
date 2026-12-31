@@ -37,7 +37,7 @@ for (const scheme of ["light", "dark"]) {
     const cards = page.locator(".dk-moves .mg.cue-msg");
     await expect(cards).toHaveCount(1);
     await expect(cards.first().locator(".mg-tag")).toHaveCSS("text-transform", "none");
-    await cards.first().locator(".mg-lk", { hasText: "What Cue sent" }).click();
+    await cards.first().locator(".mg-lk", { hasText: "More" }).click();
     await expect(cards.first().locator(".cue-fold-k")).toHaveText(["The lead said", "Item", "Next"]);
     await expect(cards.first().locator(".cue-fold-v").first()).toHaveText("“Check the dark theme too”");
     await expect(cards.first().locator(".cue-fold-v").last()).toHaveText("host-lead reads it and carries on");

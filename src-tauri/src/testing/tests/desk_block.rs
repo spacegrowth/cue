@@ -85,8 +85,8 @@ fn a_busy_desk_of_forty_items_and_seventy_sessions_fits_in_about_twelve_thousand
     }
     let m = say(&w, &project, &d, "What's next?");
     let b = block(&m);
-    // 12,100 since How they write (#1741) put its line in every block; 12,200 since ABOUT (#2088) is one of the basic lines.
-    assert!(b.len() < 12_200, "{} characters:\n{b}", b.len());
+    // 12,100 since How they write (#1741) put its line in every block.
+    assert!(b.len() < 12_100, "{} characters:\n{b}", b.len());
     // To route and at work: in full. Queued and to check: one line.
     for id in &ids[0..5] {
         let line = b.lines().find(|l| l.starts_with(&format!("- #{id} "))).unwrap_or_else(|| panic!("no #{id}: {b}"));

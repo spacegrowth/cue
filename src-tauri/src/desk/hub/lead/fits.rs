@@ -49,7 +49,6 @@ const BASIC: &[(&str, &str)] = &[
     ("note", "NOTE: #<id> | <words>"),
     ("item", "ITEM: <bug|feature|task> | <title> | you'll see: <…> | done when: <…>   (one open already: none filed, Cue names it; in a code block or > quote: skipped)"),
     ("see", "SEE: #<id> | <what the owner sees when it's done> | done when: <the check>"),
-    ("about", "ABOUT: #<id> | <2-3 plain sentences: what's wrong or wanted, what will change>"),
     ("done", "DONE: #<id>"),
     ("ask", "ASK: <question> | choices: <A> / <B>"),
 ];
@@ -128,13 +127,13 @@ mod tests {
         forms(m).into_iter().map(|(k, _)| k).collect()
     }
 
-    const ALWAYS: [&str; 7] = ["route", "note", "item", "see", "about", "done", "ask"];
+    const ALWAYS: [&str; 6] = ["route", "note", "item", "see", "done", "ask"];
 
     #[test]
     fn a_quiet_desk_gets_only_the_basic_lines() {
         assert_eq!(keys(&Moment::default()), ALWAYS.to_vec());
         let lines: Vec<String> = forms(&Moment::default()).into_iter().map(|(_, l)| l).collect();
-        for word in ["ROUTE: #<id>", "NOTE: #<id>", "ITEM: ", "SEE: #<id>", "ABOUT: #<id>", "DONE: #<id>", "ASK: "] {
+        for word in ["ROUTE: #<id>", "NOTE: #<id>", "ITEM: ", "SEE: #<id>", "DONE: #<id>", "ASK: "] {
             assert!(lines.iter().any(|l| l.starts_with(&format!("- {word}"))), "{word} in {lines:?}");
         }
     }

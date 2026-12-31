@@ -140,25 +140,6 @@ pub(crate) fn designs_said(st: &mut Store, sid: &str, text: &str, fx: &mut Effec
     }
 }
 
-/// Session `sid` said its plan for an item (PLAN: #id | …, #2088): only for an item it holds (or its crew does), kept
-/// with when and its name; the plan it replaces goes to `plans_was`.
-pub(crate) fn plan_said(st: &mut Store, sid: &str, text: &str, now: u64, fx: &mut Effects) {
-    for line in parse::lines(text) {
-        let Line::Plan { id, text } = line else { continue };
-        let id = st.desk.canon(&id);
-        let held = |i: &&mut DeskItem| i.holder.as_ref().is_some_and(|h| h.is(sid));
-        let name = st.sessions.get(sid).map(shown_name).filter(|n| !n.is_empty());
-        let Some(it) = st.desk.item_mut(&id).filter(held) else { continue };
-        // A crew member's plan, said through its lead's session, goes by the member's name.
-        let crew = it.holder.as_ref().filter(|h| h.kind == "crew").map(|h| h.name.clone());
-        let by = crew.or(name).or_else(|| it.holder.as_ref().map(|h| h.name.clone())).unwrap_or_default();
-        if it.plan_is(&text, &by, now) {
-            it.updated = secs(now);
-            fx.items.push(id);
-        }
-    }
-}
-
 /// Session `sid` said where its item's app answers (PREVIEW: #id <ports>, #1484): only for an item it holds, and only
 /// while that item is open; its ports replace the last ones (none: it stopped).
 pub(crate) fn preview_said(st: &mut Store, sid: &str, text: &str, fx: &mut Effects) {
@@ -229,11 +210,10 @@ pub(crate) fn to_lead_said(st: &mut Store, sid: &str, text: &str, now: u64, fx: 
     }
 }
 
-/// The lines any session's turn may say, lead or not: DESIGNS:, PREVIEW: (#1484, its holder's), PLAN: (#2088, its holder's), IF PICKED: (#543), PICKED: (#864) and TO LEAD:.
+/// The lines any session's turn may say, lead or not: DESIGNS:, PREVIEW: (#1484, its holder's), IF PICKED: (#543), PICKED: (#864) and TO LEAD:.
 pub(crate) fn any_session_said(st: &mut Store, sid: &str, text: &str, now: u64, fx: &mut Effects) {
     designs_said(st, sid, text, fx);
     preview_said(st, sid, text, fx);
-    plan_said(st, sid, text, now, fx);
     next_said(st, sid, text, fx);
     picked_said(st, sid, text, now, fx);
     to_lead_said(st, sid, text, now, fx);
@@ -531,7 +511,7 @@ pub(crate) fn new_item(st: &Store, project: &str, kind: &str, title: &str, done_
 pub(crate) const DESK_WORDS: &[&str] = &[
     "ITEM", "ROUTE", "ASK", "DONE", "NOT DONE", "CHECK", "CONTEXT", "DESIGNS", "IF PICKED", "PICKED", "TITLE", "SEE", "SPLIT", "CUT", "MERGE", "NOTE", "FEATURE", "CLOSE", "LOOKS RIGHT", "TAKE COPY",
     "LAND FIRST", "LAND", "COPY FIRST", "START", "PARK", "HOLD", "UNHOLD", "TELL DESK", "TELL DESKS", "FINDING", "DISAGREE", "UNPARK", "DROP", "PAUSE", "RESUME", "ANSWER", "PASS", "LANDS", "TO LEAD",
-    "COPY", "LOOP", "MOVE", "SHOW", "INSTALL", "RUN AGAIN", "PREVIEW", "ASK ITEM", "REPLY ITEM", "CHOICE", "RENAME", "STOP", "PUT BACK", "ABOUT", "PLAN",
+    "COPY", "LOOP", "MOVE", "SHOW", "INSTALL", "RUN AGAIN", "PREVIEW", "ASK ITEM", "REPLY ITEM", "CHOICE", "RENAME", "STOP", "PUT BACK",
 ];
 
 /// Whether `line` starts as one of the Desk's lines would (DESK_WORDS, or DECIDED:), after list marks and bold: a cheap

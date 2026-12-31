@@ -91,7 +91,7 @@ pub(crate) fn move_said(st: &mut Store, desk: &str, by: &str, sid: &str, id: &st
             crate::desk::hub::turn::route::tell_moved(&b, (b.to().to_string(), words), fx);
         }
         handoff = format!(" {} worked on it: route it to new and the session Cue starts is sent {}'s hand-off.", b.name, b.name);
-        it.moved_on("moved", "", &format!("Moved to the {to_name} Desk: {}", why.trim()), now);
+        it.remember_holder();
         it.moved_from = Some(b);
         (it.holder, it.state) = (None, "new".into());
     }

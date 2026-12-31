@@ -283,7 +283,7 @@ const MD_JOIN_G = /\u001f/g;
 const MD_JOINS = /^[-*+ ]*(?:\d+[.)]\s+)?\**(TO LEAD|NOTE|TELL DESKS?|ASK ITEM|REPLY ITEM|CHOICE)\**\s*:/;
 /** The words that start one of the Desk's lines (desk/hub/turn/heard.rs DESK_WORDS, kept the same by its test): where a
  *  line's words stop, and what the lead's chat never shows as written (desk/lead_lines.js deskLineHtml, #1203). */
-const MD_DESK_WORDS = new Set(["ITEM", "ROUTE", "ASK", "DONE", "NOT DONE", "CHECK", "CONTEXT", "DESIGNS", "IF PICKED", "PICKED", "TITLE", "SEE", "SPLIT", "CUT", "MERGE", "NOTE", "FEATURE", "CLOSE", "LOOKS RIGHT", "TAKE COPY", "LAND FIRST", "LAND", "COPY FIRST", "START", "PARK", "HOLD", "UNHOLD", "TELL DESK", "TELL DESKS", "FINDING", "DISAGREE", "UNPARK", "DROP", "PAUSE", "RESUME", "ANSWER", "PASS", "LANDS", "TO LEAD", "COPY", "LOOP", "MOVE", "SHOW", "INSTALL", "RUN AGAIN", "PREVIEW", "ASK ITEM", "REPLY ITEM", "CHOICE", "RENAME", "STOP", "PUT BACK", "ABOUT", "PLAN"]);
+const MD_DESK_WORDS = new Set(["ITEM", "ROUTE", "ASK", "DONE", "NOT DONE", "CHECK", "CONTEXT", "DESIGNS", "IF PICKED", "PICKED", "TITLE", "SEE", "SPLIT", "CUT", "MERGE", "NOTE", "FEATURE", "CLOSE", "LOOKS RIGHT", "TAKE COPY", "LAND FIRST", "LAND", "COPY FIRST", "START", "PARK", "HOLD", "UNHOLD", "TELL DESK", "TELL DESKS", "FINDING", "DISAGREE", "UNPARK", "DROP", "PAUSE", "RESUME", "ANSWER", "PASS", "LANDS", "TO LEAD", "COPY", "LOOP", "MOVE", "SHOW", "INSTALL", "RUN AGAIN", "PREVIEW", "ASK ITEM", "REPLY ITEM", "CHOICE", "RENAME", "STOP", "PUT BACK"]);
 /** A lead's crew lines (hub/team/members.rs reads them, not the Desk's parser, #1864): Desk lines in the chat all the same,
  *  where a line's words stop and never shown as written. */
 const MD_CREW_WORDS = new Set(["CREW", "CREW TO", "CREW STOP"]);
