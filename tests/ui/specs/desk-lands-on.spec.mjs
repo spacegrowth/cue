@@ -1,6 +1,6 @@
 // Which branch a Desk's finished work goes on (#1190, lands.js ldfOnto): on Settings → How does it land? (#1354): main,
 // or Another branch with a box for its name, saved as you leave the box or press Enter. An item landed there says
-// "Committed on <branch>" on its header's quiet line (desk/c.js deskLandsTag).
+// "Committed on <branch>" in How it lands at the top of its Activity (desk/c.js deskLandsTag, #1788).
 import { test, expect, openDesk } from "./cue.mjs";
 
 const openLand = (page) => page.evaluate(() => landsChange(deskSelection(), "land"));
@@ -78,7 +78,11 @@ test("an item landed on the Desk's branch says where it was committed; one at wo
   await page.evaluate((id) => deskShow({ kind: "item", id }), id);
   const head = page.locator('.dkh:not([data-desk-head="desk"])').first();
   await expect(head).toBeVisible();
-  await expect(head.locator(".dk-lands")).toHaveCount(0);
+  // At the top of its Activity, in How it lands (#1788), not on its header's quiet line.
+  await page.locator(".dk-right .dkn-stab", { hasText: "Activity" }).click();
+  const act = page.locator(".dk-right .dkn-sact");
+  await expect(act.locator(".dk-lands")).toHaveCount(0);
   await cue.change((st, id) => { Object.assign(st.desk.projects.flatMap((d) => d.items).find((i) => i.id === id), { state: "to_check", committed_on: "next" }); }, id);
-  await expect(head.locator(".dk-lands")).toHaveText("Committed on next");
+  await expect(act.locator(".dkn-iblands .dk-lands")).toHaveText("Committed on next");
+  await expect(head.locator(".dk-lands")).toHaveCount(0);
 });

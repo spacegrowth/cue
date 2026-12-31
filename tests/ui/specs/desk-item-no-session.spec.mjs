@@ -26,7 +26,9 @@ test("a paused item with no session: its header, Resume in its ⋯, the six tabs
   await openDesk(page);
   await page.locator('.dkn-items [data-desk-item="d5"]').first().click();
   const right = page.locator(".dk-right .dkn-sp[data-desk-page=\"item\"]");
-  await expect(right.locator(".dkh-st")).toHaveText("Paused");
+  // Where it stands on the quiet line under the title (#1788), not beside it.
+  await expect(right.locator(".dkh-r .dkh-st")).toHaveCount(0);
+  await expect(right.locator(".dkh-m")).toContainText("Paused");
   await expect(right.locator(".dkn-stab")).toHaveText(TABS);
   // Drop this item and Resume in its ⋯, not big buttons beside the title.
   await expect(right.locator('.dkh-acts > .dk-acts > [data-desk-act="drop"]')).toHaveCount(0);
@@ -90,7 +92,10 @@ test("a dropped item's kept copy with its session ended: the same page, Reopen a
   const right = page.locator(".dk-c > .dk-right");
   await expect(right.locator(".dkn-stab")).toHaveText(TABS);
   await expect(right.locator(".dk-chat")).toContainText("Kept copy's work.");
-  await expect(right).toContainText("/r/cue/.claude/worktrees/kept-k1 on desk/k1");
+  // Where its work is kept, at the top of its Activity (#1788).
+  await right.locator(".dkn-stab", { hasText: "Activity" }).click();
+  await expect(right.locator(".dkn-sact .dkn-ibkept")).toContainText("/r/cue/.claude/worktrees/kept-k1 on desk/k1");
+  await right.locator(".dkn-stab", { hasText: "Chat" }).click();
   await expect(right.locator('.dk-closed [data-desk-act="pickup_kept"]')).toHaveText("Reopen");
   const remove = right.locator('.dkh-acts [data-desk-act="remove_kept"]');
   await expect(remove).toHaveText("Remove");

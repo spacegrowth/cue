@@ -71,9 +71,12 @@ test("Looks right on an opened item: Done · Undo for 1.2 s with nothing round i
   await cue.called("desk_looks_right", { id: "d2" });
   await expect(row).toHaveCount(0);
   expect((await under.boundingBox()).y).toBeCloseTo(below - tall, 0);
-  // The opened item's bar kept its height as it turned done; how it went is where what to try was.
-  await expect(page.locator(".dk-right .dkn-sp .dkn-ibsee")).toHaveText("Looked right · Undo · back to check");
+  // The opened item's bar kept its height as it turned done; how it went is on its Activity (#1788), not under its head.
+  await expect(page.locator(".dk-right .dkn-sp .dkh")).toBeVisible();
+  await expect(page.locator(".dk-right .dkn-sp .dkn-ibsee")).toHaveCount(0);
   expect((await around(page, "d2")).bar).toBe(opened.bar);
+  await page.locator(".dk-right .dkn-stab", { hasText: "Activity" }).click();
+  await expect(page.locator(".dk-right .dkn-sact .dkn-ibsee")).toHaveText("Looked right · Undo · back to check");
 });
 
 test("a list scrolled to its end: as the row folds shut the rows over it come down with it, a little each frame, never in a jump", async ({ page, cue }) => {

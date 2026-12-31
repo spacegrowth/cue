@@ -50,7 +50,9 @@ const CHAT_TABS = {
     label: () => "Activity",
     page: (c) => {
       const rows = c.item ? deskItemActivity(c.d, c.item) : deskSessActivity(c.sid, c.d);
-      return `<div class="dk-pane dk-moves dkn-sact" data-scroll-key="sact:${esc(c.sid)}:${esc(c.item?.id || "")}">${rows.length ? rows.map((r) => deskActRowHtml(r, c.d)).join("") : `<div class="dk-quiet">Nothing yet.</div>`}</div>`;
+      // An item's doing now, how it went and how it lands at its top (#1788: no longer under its header).
+      const aboutHtml = c.item ? deskCAboutHtml(c.item) : "";
+      return `<div class="dk-pane dk-moves dkn-sact" data-scroll-key="sact:${esc(c.sid)}:${esc(c.item?.id || "")}">${aboutHtml}${rows.length ? rows.map((r) => deskActRowHtml(r, c.d)).join("") : `<div class="dk-quiet">Nothing yet.</div>`}</div>`;
     },
   },
   // Agents: every agent of the session, any kind, grouped by who started it (background.js, agents.js agentsPage). A

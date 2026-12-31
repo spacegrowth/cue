@@ -19,10 +19,10 @@ function deskCHeadState(i) {
   return /</.test(w) ? "" : w;
 }
 /** The head of an opened item (#865, the headers' option B with #851's D3): its kind's icon and word, its number, where it
- *  stands and its title on one line at the Dispatcher's size, what you can do with it at that line's right (Looks right
- *  and Send back when it's ready to check; else its own buttons: Give to…, what it waits on and what clears it, Start,
- *  its ⋯), then a line of what it is. Under that, only when there is one: how a finished item went, where its work is
- *  kept, its mocks, Send back's box, what it waits for before it starts, a failed build's output. What to try (and the
+ *  and its title on one line at the Dispatcher's size, what you can do with it at that line's right (its own buttons:
+ *  Give to…, what it waits on and what clears it, Start, its ⋯, and its session's Stop), then one quiet line: who has
+ *  it and where it stands (#1788). Under that, only what asks for a click: Send back's box while you write it, Start
+ *  now while it waits for its session. The rest is at the top of its Activity (deskCAboutHtml). What to try (and the
  *  options to pick) sit at the chat's foot instead (deskCHowTo). With no session (`bare`) also Drop this item in its ⋯, or for a
  *  dropped item's kept copy Pick up again and Remove. The class stays dkn-ib: what's under it is the item's bar. */
 function deskCItemBar(i, bare = false) {
@@ -37,31 +37,57 @@ function deskCItemBar(i, bare = false) {
     : mocksBtn && deskPickOptions(i).length ? `${mocksBtn}<button class="btn small" data-desk-act="send_back" data-id="${id}">Send back</button>`
     // Ready to check: Looks right and Send back are in the Try bar at the chat's foot (#883), so the title has the width.
     : "";
-  const see = done ? `<div class="dkn-ibsee">${deskCommitLine(i)}</div>` : "";
-  // How it lands, as worked out when it said done (#1333): kept for it, whatever the Desk's settings say since.
-  const lands = i.landing?.words && ["finishing", "to_check"].includes(i.state) && !backing ? `<div class="dkn-iblands"><b>How it lands</b>${esc(i.landing.words)}</div>` : "";
   const back = backing ? `<div class="dkn-ibback">${deskBackHtml(i.id)}</div>` : "";
   // Queued for its session, which is still on something else: what it waits for and Start now, over that chat.
-  const log = deskFinLog(i), ns = bare ? "" : deskNotStarted(i);
-  const kept = i.kept ? `<div class="dkn-ibkept">Its work is kept in ${esc(i.kept.path)} on ${esc(i.kept.branch)}. Reopen puts it back on the Desk with this copy, for ${esc(deskLeadName(deskOf(i.project)) || "the lead")} to give out.</div>` : "";
+  const ns = bare ? "" : deskNotStarted(i);
   const kind = ["bug", "feature", "task"].includes(i.kind) ? `${i.kind[0].toUpperCase()}${i.kind.slice(1)} ` : "";
   // Who has it, on the header's quiet line; its session's Stop with the item's own buttons, faded while it isn't working
   // (#1200: always in its place, as every chat header's Stop is).
   const sid = deskHolderSid(i), hs = sid && sessionOf(sid), d = deskOf(i.project);
   // Its session gone on to its next item (#1903): what it's doing now, and its Stop, are that item's.
   const went = hs && deskItemWentOn(i, d);
-  const meta = hs ? `with ${deskChatLink(sid, deskHolderName(sid), d)}${deskItemNow(i) || went ? "" : ` · ${esc(deskHeadWord(hs).toLowerCase())}`}` : i.holder?.name ? `with <b>${esc(i.holder.name)}</b>` : bare ? deskB2Status(i)[0] : "";
+  // Where it stands, on that quiet line, not beside the title (#1788): the title row is its kind, number, title and
+  // Stop. Not when it's ready to check (the Try bar at the chat's foot says so) or has options to pick (they're there).
+  const stWord = (check && !backing && !deskLooksSoon.has(i.id)) || deskPickOptions(i).length ? "" : deskCHeadState(i);
+  const stHtml = stWord ? `<span class="dkh-st">${esc(stWord)}${i.giving_out || deskLandMoves(i) ? DESK_TURN : ""}</span>` : "";
+  const by = bare ? deskB2Status(i)[0] : "";
+  const word = stHtml || (went ? "" : esc(deskHeadWord(hs).toLowerCase()));
+  const meta = hs ? `with ${deskChatLink(sid, deskHolderName(sid), d)}${word ? ` · ${word}` : ""}`
+    : i.holder?.name ? [`with <b>${esc(i.holder.name)}</b>`, stHtml].filter(Boolean).join(" · ") : by || stHtml;   // its status says where it stands
   const stop = hs && !bare && !done && !went ? chatHeadStop(sid, hs, "small") : "";
   // Its way to land after that, on a Desk with more than one (#954).
-  const head = deskHead({ kind: i.kind || "task", mark: `${kind}#${id}`, name: deskRowBellHtml(i) + esc(i.title), state: check && !backing && !deskLooksSoon.has(i.id) && !deskPickOptions(i).length ? "" : deskCHeadState(i), turn: !!i.giving_out || deskLandMoves(i), meta: chatMetaLine(hs ? sid : "", [deskRepeatedHtml(i), deskFromLoop(i), meta, deskCRepoTag(i), deskWayTag(i), deskLandsTag(i)].filter(Boolean).join(" · "), undefined, i.machine ?? sessionOf(sid)?.machine), side: done ? "" : deskCWorksIn(i), acts: acts + stop, item: true });
-  // What's under the header, only when there is some: how a finished item went, where its work is kept, Send back's
-  // box, what it waits for before it starts, a failed build's output. Its words and you'll-see aren't here: what to try
-  // is the bar at the chat's foot (deskCHowTo), what it was added with in its Activity.
-  // What its session is doing on it right now, in its own words (#1350), read from its log.
-  const nw = backing ? "" : deskCNowWords(i);
-  const now = nw ? `<div class="dkn-ibnow"><b>Doing now</b>${esc(nw)}</div>` : "";
-  const more = `${now}${see}${deskCChecks(i)}${lands}${kept}${back}${ns}${log ? `<div class="dkn-iblog">${log}</div>` : ""}`;
+  const head = deskHead({ kind: i.kind || "task", mark: `${kind}#${id}`, name: deskRowBellHtml(i) + esc(i.title), meta: chatMetaLine(hs ? sid : "", [deskRepeatedHtml(i), deskFromLoop(i), meta, deskCRepoTag(i)].filter(Boolean).join(" · "), undefined, i.machine ?? sessionOf(sid)?.machine), side: done ? "" : deskCWorksIn(i), acts: acts + stop, item: true });
+  // Under the header only what asks for a click (#1788: the header is its title and one line): Send back's box while
+  // you write it, and Start now while it waits for its session. What it's doing, how it went and lands, its checks,
+  // where its work is kept and a failed build's output are at the top of its Activity (deskCAboutHtml).
+  const more = `${back}${ns}`;
   return head + (more ? `<div class="dkn-ib${check ? " check" : ""}">${more}</div>` : "");
+}
+/** What item `i` is doing and how it went, at the top of its Activity tab (#1788), not under its header: what its
+ *  session is doing on it now in its own words (#1350), how a finished one went, how it lands (deskCLandsHtml), its loop
+ *  checks, where a dropped one's work is kept, a failed build's output. "" when there's none. */
+function deskCAboutHtml(i) {
+  if (!i) return "";
+  const nw = deskBackFor === i.id ? "" : deskCNowWords(i), log = deskFinLog(i);
+  const now = nw ? `<div class="dkn-ibnow"><b>Doing now</b>${esc(nw)}</div>` : "";
+  const see = i.state === "done" && !i.picked ? `<div class="dkn-ibsee">${deskCommitLine(i)}</div>` : "";
+  const kept = i.kept ? `<div class="dkn-ibkept">Its work is kept in ${esc(i.kept.path)} on ${esc(i.kept.branch)}. Reopen puts it back on the Desk with this copy, for ${esc(deskLeadName(deskOf(i.project)) || "the lead")} to give out.</div>` : "";
+  const aboutHtml = `${now}${see}${deskCLandsHtml(i)}${deskCChecks(i)}${kept}${log ? `<div class="dkn-iblog">${log}</div>` : ""}`;
+  return aboutHtml ? `<div class="dkn-ib dkn-about">${aboutHtml}</div>` : "";
+}
+/** Item `i` changes nothing in its repository (#1788): its done when says so ("nothing in the repo changes", "no code
+ *  change", "changes nothing"). How it lands isn't said for it: it never builds or installs anything. */
+const deskNoRepoChange = (i) => /\b(nothing|no files?)\b[^.]*\b(repo|repository|code)\b[^.]*\bchang|\bno (code|repo|repository) chang|\bchanges nothing\b/i.test(i?.done_when || "");
+/** How item `i` lands, at the top of its Activity tab (#1788), nothing of it in its header: the way it lands by (a menu
+ *  to change it until it has gone in, deskWayTag), where it was committed (deskLandsTag), and the words worked out when
+ *  it said done (#1333), kept whatever the Desk's settings say since, while it lands and is to check. "" when there's
+ *  none of these, and for an item that changes nothing in the repository. */
+function deskCLandsHtml(i) {
+  if (!i || deskNoRepoChange(i)) return "";
+  const tagsHtml = [deskWayTag(i), deskLandsTag(i)].filter(Boolean).join(" ");
+  const words = i.landing?.words && ["finishing", "to_check"].includes(i.state) ? i.landing.words : "";
+  if (!tagsHtml && !words) return "";
+  return `<div class="dkn-iblands dkn-alands"><b>How it lands</b>${tagsHtml ? `<span class="dkn-altags">${tagsHtml}</span>` : ""}${esc(words)}</div>`;
 }
 /** The loop checks an item's one cause covers (#1404), and a line per later run in which one failed again, with its
  *  date: "" when it holds none. */

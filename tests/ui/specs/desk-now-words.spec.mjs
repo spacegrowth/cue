@@ -18,6 +18,10 @@ test("an item at work shows what its session is doing now under its row and on i
   // Its row's sentence stays as it was above it.
   await expect(page.locator('.dkn-items [data-desk-item="d5"] .dkn-full')).not.toHaveText("");
   await page.locator('.dkn-items [data-desk-item="d5"]').first().click();
+  // On its page at the top of its Activity (#1788), not under its header.
+  await expect(page.locator(".dk-right .dkh")).toBeVisible();
+  await expect(pageNow(page)).toHaveCount(0);
+  await page.locator(".dk-right .dkn-stab", { hasText: "Activity" }).click();
   await expect(pageNow(page)).toHaveText("Doing nowRun the sending tests");
   // The session moves on: both lines follow, with nothing sent to it.
   await atWork(cue, "Now wiring the receipts into the chat bubble");

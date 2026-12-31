@@ -134,7 +134,9 @@ test("a failed build waits on you; its bar has the log's last lines in mono, Sho
   await expect(row).toHaveClass(/\bask\b/);
   await expect(page.locator('.dkn-items .dkn-gh[data-desk2b-group="blocked"] > span:not(.dkn-fa)')).toHaveText("2");
   await row.locator(".dkn-tt").click();
-  const bar = page.locator(".dk-right .dkn-sp .dkn-ib");   // the item's bar over its session's chat (#744)
+  // The log at the top of its Activity (#1788: the header is its title and one line).
+  await page.locator(".dk-right .dkn-stab", { hasText: "Activity" }).click();
+  const bar = page.locator(".dk-right .dkn-sact .dkn-about");
   const pre = bar.locator(".dk-flog");
   await expect(pre).toHaveText(Array.from({ length: 6 }, (_, n) => `line ${n + 15}`).join("\n"));
   await expect(pre).toHaveCSS("font-family", /mono|Menlo|Courier/i);

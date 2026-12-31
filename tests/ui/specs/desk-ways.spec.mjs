@@ -1,7 +1,7 @@
 // Ways to land (#954, lands.js ldwPane, desk/c.js deskWayTag): a Desk can hold several named ways to land, each with
 // its steps before an item goes in and after; one is the default and every item lands by one. Settings has them on
-// How does it land? (#1354), each change saved at once; an item on a Desk with more than one says its way on its header's
-// quiet line, yours to change until it has gone in; a finished item says the way it went in by first.
+// How does it land? (#1354), each change saved at once; an item on a Desk with more than one says its way in How it lands
+// at the top of its Activity (#1788), yours to change until it has gone in; a finished item says the way it went in by first.
 import { test, expect, openDesk } from "./cue.mjs";
 
 /** The Desk's own setting with its steps, and (with `more`) a Quick way beside it, as the hub's view gives them. */
@@ -110,12 +110,15 @@ test("an item says its way to land only on a Desk with more than one; its tag op
   await withWays(cue, false);
   const ids = await itemIds(page);
   await showItem(page, ids.open);
-  const head = page.locator('.dkh:not([data-desk-head="desk"])').first(), tag = head.locator(".dk-way");
+  // In How it lands at the top of its Activity (#1788), not on its header.
+  const head = page.locator('.dkh:not([data-desk-head="desk"])').first(), tag = page.locator(".dk-right .dkn-sact .dkn-iblands .dk-way");
   await expect(head).toBeVisible();
+  await page.locator(".dk-right .dkn-stab", { hasText: "Activity" }).click();
   await expect(tag).toHaveCount(0);
   await withWays(cue);
   // The Desk's default until one is picked: outlined as the machine tags are, no fill, no hover words.
   await expect(tag).toHaveText("Standard ▾");
+  await expect(head.locator(".dk-way")).toHaveCount(0);
   expect(await tag.evaluate((el) => { const s = getComputedStyle(el); return [el.localName, s.borderTopWidth, s.borderTopLeftRadius, s.backgroundColor, el.title]; })).toEqual(["button", "1px", "5px", "rgba(0, 0, 0, 0)", ""]);
   await tag.click();
   const menu = page.locator(".dk-waymenu");
@@ -148,7 +151,10 @@ test("an item that has gone in says the way it used, as words: on its head and f
   const ids = await itemIds(page);
   await cue.change((st, id) => { Object.assign(st.desk.projects.flatMap((d) => d.items).find((i) => i.id === id), { landed_way: "Quick", way: "" }); }, ids.done);
   await showItem(page, ids.done);
-  const head = page.locator('.dkh:not([data-desk-head="desk"])').first(), tag = head.locator(".dk-way");
+  // In How it lands at the top of its Activity (#1788), not on its header.
+  await expect(page.locator('.dkh:not([data-desk-head="desk"])').first()).toBeVisible();
+  await page.locator(".dk-right .dkn-stab", { hasText: "Activity" }).click();
+  const tag = page.locator(".dk-right .dkn-sact .dkn-iblands .dk-way");
   await expect(tag).toHaveText("Quick");
   expect(await tag.evaluate((el) => el.localName)).toBe("span");
   await expect(page.locator(".dkn-ibsee .dk-cmt")).toHaveText(/^Quick · (Committed|Looked right|Commit )/);

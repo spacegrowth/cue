@@ -43,7 +43,10 @@ test("clicking a kept copy opens its item: the chat of the session that held it,
   const right = page.locator(".dk-c > .dk-right");
   await expect(right.locator(".dkn-sp")).toHaveCount(1);
   await expect(right).toContainText("Old idea, dropped");
-  await expect(right).toContainText("/r/cue/.claude/worktrees/kept-k1 on desk/k1");
+  // Where its work is kept, at the top of its Activity (#1788: not under its header).
+  await right.locator(".dkn-stab", { hasText: "Activity" }).click();
+  await expect(right.locator(".dkn-sact .dkn-ibkept")).toContainText("/r/cue/.claude/worktrees/kept-k1 on desk/k1");
+  await right.locator(".dkn-stab", { hasText: "Chat" }).click();
   // Closed (#955): no box, a Closed line with Reopen (Pick up again) in its place; Remove in its bar.
   const bar = right.locator(".dkh-acts");
   await expect(right.locator(".composer textarea")).toHaveCount(0);

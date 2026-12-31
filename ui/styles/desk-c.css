@@ -455,6 +455,9 @@ body.dk-dragging .dkn-nx:not(.dk-drag):hover { background: none; }
 /* How a finishing item lands, as worked out at its done (#1333): a quiet line, its label as Done's. */
 .dkn-iblands { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
 .dkn-iblands b { font-weight: 600; margin-right: 4px; color: var(--ink); }
+/* What an item is doing, how it went and lands, at the top of its Activity (#1788), set off from the moves under it. */
+.dk-pane > .dkn-ib.dkn-about { padding: 0 0 12px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
+.dkn-altags { margin-right: 6px; }
 .dkn-ibagain { margin-top: 2px; }
 /* A check failed again after its item's fix landed (#1405): a quiet word beside its number, in the warning colour. */
 .dkn-repeat { flex: none; margin-left: 6px; font-weight: 600; color: var(--amber); }
@@ -617,6 +620,8 @@ body.dk-dragging .dkn-nx:not(.dk-drag):hover { background: none; }
 .dkh-t > .rename-btn { flex: none; font-weight: 400; }
 .dkh-t > .rename-in { flex: 0 1 240px; min-width: 0; font: inherit; color: var(--ink); }
 .dkh-st { flex: none; margin-left: 4px; font: 500 var(--type-small)/var(--type-small-lh) var(--sans); letter-spacing: 0; color: var(--muted); }
+/* On the quiet line under the title (#1788): in the line's own words, no gap of its own. */
+.dkh-m .dkh-st { margin-left: 0; font-weight: inherit; }
 .dkh-acts { flex: none; display: flex; align-items: center; gap: 8px; }
 .dkh-acts:empty { display: none; }
 .dkh-acts .dk-acts { padding: 0; margin: 0; display: flex; align-items: center; gap: 8px; }
