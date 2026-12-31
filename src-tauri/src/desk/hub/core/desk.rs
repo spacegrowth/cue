@@ -806,6 +806,7 @@ impl Hub {
             for (project, id) in std::mem::take(&mut fx.news) {
                 crate::desk::hub::lead::feed::new_item(st, &project, &id, now);
             }
+            super::briefs::keep(st, fx, now);
             let (items, decisions) = stamp_sends(st, fx, now);
             // A hold whose item is now done, dropped or parked ends with it (#540).
             let ended = crate::desk::holds::ended(st);
@@ -935,8 +936,6 @@ pub(crate) fn as_delivered(text: &str) -> String {
     if pictures.is_empty() { words } else { crate::uploads::with_paths(&words, &pictures) }
 }
 
-/// In the store: each send kept as sent to its session, and items at work stamped for their holder; then the items
-/// and steps to save.
 /// A message the Desk sends a session: to whom, its words, and what kind of Cue's message it is (#837). Your notes
 /// and send-backs among them go as yours (`desk_send_out`).
 pub(crate) type DeskSend = (String, String, Kind);
@@ -946,6 +945,7 @@ pub(crate) fn kinded((to, text): (String, String), kind: Kind) -> DeskSend {
     (to, text, kind)
 }
 
+/// In the store: each send kept as sent to its session, items at work stamped for their holder; the items, steps to save.
 fn stamp_sends(st: &mut Store, fx: &Effects, now: u64) -> (Vec<DeskItem>, Vec<DeskDecision>) {
     for (to, text, _) in &fx.sends {
         let sent = st.desk.run.sent.entry(to.clone()).or_default();

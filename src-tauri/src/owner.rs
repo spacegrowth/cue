@@ -55,13 +55,14 @@ pub(crate) fn told_line() -> String {
 }
 
 /// Every string in `v` as the screen shows it (on_screen), but commands (`VERBATIM`): a held step's own text, a tool
-/// call's input and landing steps are shown and matched word for word (#655).
+/// call's input and landing steps are shown and matched word for word (#655); so are an item's briefs, as its sessions
+/// got them (#2088).
 pub(crate) fn on_screen_json(v: &mut Value) {
     let name = first_name();
     walk(v, name.as_deref());
 }
 
-const VERBATIM: [&str; 5] = ["command", "tool_input", "input", "check_steps", "after_steps"];
+const VERBATIM: [&str; 6] = ["command", "tool_input", "input", "check_steps", "after_steps", "briefs"];
 
 fn walk(v: &mut Value, name: Option<&str>) {
     match v {

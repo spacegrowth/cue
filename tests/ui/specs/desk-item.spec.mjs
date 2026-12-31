@@ -922,8 +922,10 @@ test("the Desk's hand-off shows in the session's chat as a card: from the lead a
   await expect(card.locator("xpath=following-sibling::*[contains(@class,'dk-act-why')]")).toHaveText("Cue to host-lead");
   await expect(card.locator(".mg-h")).toHaveText(/^web-lead\s*Hand-off\s*Bug #d5/);
   await expect(card.locator(".dk-hand-t")).toHaveText("Hosted sessions can't open the canvas");
-  await expect(card.locator(".dk-dwl li")).toHaveText(["the canvas opens from a hosted session", "it says why when it can't", "light and dark", "Installed and committed"]);
-  await expect(card.locator(".dk-hand-w")).toHaveText("you know the host side");
+  // Short (#2088): what it's about in a line; You'll see and Why are in the item's summary at its chat's top, and the
+  // whole text behind What Cue sent.
+  await expect(card.locator(".dk-dwl li")).toHaveCount(0);
+  await expect(card.locator(".dk-hand-a")).toHaveText("A hosted session opens the canvas like any other.");
   // Its Done when is the session's check, in its message only (#382).
   await expect(card).not.toContainText("host.spec");
   await expect(card.locator(".dk-hand-pre")).toHaveText("Done? Write DONE: #d5, or say what's left");

@@ -352,7 +352,7 @@ fn reopen_fresh(st: &mut Store, project: &str, by: &By, id: &str, h: &Holder, le
     let left = left.to_string();
     let it = st.desk.item_mut(id)?;
     let hand = crate::desk::hub::turn::act::reopen_handoff(it, h, &left, why, "the Desk lead's");
-    it.reopens_where_held(h);
+    it.sent_back_from(h, "", why, now);
     (it.moved_from, it.reopen_note) = (Some(h.clone()), hand);
     (it.holder, it.state, it.after, it.next_for) = (None, "new".into(), None, None);
     (it.done_at, it.finish, it.close_on_check, it.check, it.asked) = (None, None, false, None, None);
@@ -444,6 +444,7 @@ fn route_to_holder(st: &mut Store, project: &str, by: &By, id: &str, to: &str, h
         tell_moved(&b, moved_words(&b, it, &h), fx);
     }
     fx.items.push(it.id.clone());
+    if reopen && same && !unfinished { it.moved("sent_back", &h.name, &h.name, why, now) } // Sent back by the lead, kept (#2088).
     held_by(it, &h, refused, waits.clone(), why, now);
     // Sent back by the lead (#779): its card says so, not that you did.
     if reopen {
@@ -674,14 +675,14 @@ fn unfinish(st: &mut Store, id: &str, h: Option<&Holder>, why: &str, now: u64) -
         return Err(format!("Refused: #{id} stopped while finishing ({question}), and sending it back to {name} needs a why. You can send it back with one (ROUTE: #{id} -> {name} | why: what to fix), hand it to another session, or ask the user (ASK: #{id} | …)."));
     }
     // Kept on the DONE it answers, as Send back keeps yours: its card says why it went back.
-    if let Some(c) = it.checks.last_mut() {
-        c.back = if why.trim().is_empty() { question } else { why.trim().to_string() };
-    }
+    let said = if why.trim().is_empty() { question } else { why.trim().to_string() };
+    if let Some(c) = it.checks.last_mut() { c.back = said.clone(); }
     (it.state, it.done_at, it.finish) = ("working".into(), None, None);
     it.check = None;
+    if let Some(b) = back { it.moved("sent_back", &b.name, &b.name, &said, now) } // Back to its holder, kept (#2088).
     // To a new session: nobody holds it till it starts (start_fresh takes only an item nobody holds).
     if h.is_none() {
-        it.remember_holder();
+        it.moved_on("sent_back", "", &said, now);
         it.moved_from = it.holder.clone();
         (it.holder, it.state) = (None, "new".into());
         it.crew.clear();
@@ -739,7 +740,7 @@ fn move_off(st: &mut Store, by: &By, id: &str, why: &str, now: u64, fx: &mut Eff
         let to = Holder { kind: "session".into(), sid: String::new(), name: "a new session".into(), ..Default::default() };
         tell_moved(&b, moved_words(&b, it, &to), fx);
     }
-    it.remember_holder();
+    it.moved_on("moved", "", why, now);
     it.moved_from = Some(b);
     (it.holder, it.state, it.after) = (None, "new".into(), None);
     it.crew.clear();
@@ -755,7 +756,7 @@ pub(crate) fn held_by(it: &mut DeskItem, h: &Holder, refused: String, waits: Opt
     it.reopen_refused.clear();
     it.after_refused = refused;
     if it.holder.as_ref().is_some_and(|old| old.to() != h.to()) {
-        it.remember_holder();
+        it.moved_on("moved", &h.name, why, now);
     }
     it.holder = Some(h.clone());
     // To this session by name (#1240): it stays with it.
@@ -952,7 +953,7 @@ fn give_to(st: &mut Store, id: &str, sid: &str, by: (&str, &str, &str), started:
         tell_moved(&b, moved_words(&b, it, &h), fx);
     }
     if it.holder.as_ref().is_some_and(|old| old.to() != h.to()) {
-        it.remember_holder();
+        it.moved_on("moved", &h.name, by.2, now);
     }
     it.holder = Some(h.clone());
     // Your Give names its session (#1240); a session Cue started for it doesn't.
