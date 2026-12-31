@@ -610,6 +610,8 @@ function deskClick(e) {
   if (e.target.closest?.(".dk-board .rename-in")) { e.stopPropagation(); return; }
   // A link in a row (an item's canvas, #436): it opens, not the row.
   if (e.target.closest?.(".dk-board a[data-href]")) return;
+  // Hands-free's headset and speaker on a box's band (#2091): theirs, not the band's (its click puts you in the box).
+  if (e.target.closest?.(".hf-pair")) return;
   if (deskTake(e.target.closest?.(deskSel()))) e.stopPropagation();
 }
 /** The Desk's box on screen that sends to session `sid` itself (a session's or holder's page, or the lead's chat for its

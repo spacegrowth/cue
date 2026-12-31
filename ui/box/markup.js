@@ -8,12 +8,14 @@ const leadLineHtml = (name, iconHtml = typeof deskKindIcon === "function" ? desk
 /** Who a box goes to, as the grey band that is its top edge (#2066, shaped as the lead's band above): who gets it, cut
  *  with … when long, then the item ("#131", "Lead"), which always shows. `pre`: [who, item, kind] or one string; "" for none.
  *  `kind`: the item's (bug, feature, task): its icon at the band's left end, as the lead's band has the Desk's; none, no
- *  icon. `cls`: its classes ("field-to dk-pre" in Away's small box, desk/view.js deskPreHtml). */
-const preLineHtml = (pre, cls = "field-to") => {
+ *  icon. `cls`: its classes ("field-to dk-pre" in Away's small box, desk/view.js deskPreHtml). `key`: the box's, for
+ *  hands-free's headset and Read only's speaker at the band's right end, as on the lead's (#2091, chat/handsfree.js). */
+const preLineHtml = (pre, cls = "field-to", key = "") => {
   if (!pre) return "";
   const [who, what, kind] = [].concat(pre);
   const iconHtml = kind && typeof deskKindIcon === "function" ? deskKindIcon(kind) : "";
-  return `<div class="${esc(cls)}" data-desk-pre="">${iconHtml}<span class="field-to1">${esc(who)}</span>${what ? `<span class="field-to2">${esc(what)}</span>` : ""}</div>`;
+  const hfHtml = key && typeof handsFreeBtnHtml === "function" ? handsFreeBtnHtml(key) : "";
+  return `<div class="${esc(cls)}${hfHtml ? " has-hf" : ""}" data-desk-pre="">${iconHtml}<span class="field-to1">${esc(who)}</span>${what ? `<span class="field-to2">${esc(what)}</span>` : ""}${hfHtml ? `<span class="hf-pair">${hfHtml}</span>` : ""}</div>`;
 };
 /** Draft keys of banded boxes whose text has grown past one line (chat/patch.js grow): their buttons sit in a row of
  *  their own under the text, so the text runs the box's full width. Kept by key so a redraw keeps the layout. */
@@ -51,7 +53,10 @@ function boxHtml(o) {
     const mic = o.mic === false ? "" : `<button class="icon-btn mic ${on ? "on" : ""}" data-mic="${k}" aria-label="Dictate">${MIC_ICON}</button>`;
     const attach = o.drop && o.attach !== false ? `<button class="icon-btn" data-attach="${k}" aria-label="${ATTACH_LABEL}">${ATTACH_ICON}</button>` : "";
     const leadHtml = o.lead == null ? "" : leadLineHtml(o.lead, undefined, key);
-    const preHtml = leadHtml ? "" : preLineHtml(o.pre);
+    // A box with no band of its own (the Board's chat, a loop's) gets the grey one while hands-free can sit on it, so
+    // the headset and the speaker are in the same place in every chat (#2091, chat/handsfree_chats.js hfOwnPre).
+    const pre = o.pre || (!leadHtml && typeof hfOwnPre === "function" ? hfOwnPre(key) : "");
+    const preHtml = leadHtml ? "" : preLineHtml(pre, "field-to", key);
     return `<div class="composer${o.held ? " held" : ""}${leadHtml ? " to-lead" : preHtml ? " to-pre" : ""}"${o.held ? " inert" : ""}>${leadHtml}${preHtml}<div class="field ${o.drop ? "drop" : ""} ${o.bang ? "bang" : ""}${leadHtml ? " to-lead" : preHtml ? " to-pre" : ""}" data-drop="${o.drop ? k : ""}"${leadHtml ? ' role="group" aria-label="Message the Desk lead"' : ""}>${o.cmd || ""}${o.top || ""}${o.drop ? chips : ""}<div class="field-row${preHtml && text && boxWide.has(key) ? " wide" : ""}">
     <div class="ta-wrap">${ta}${sugLineHtml(sug)}${typeof hfvLiveHtml === "function" ? hfvLiveHtml(key) : ""}</div>
     ${mic}

@@ -17,7 +17,9 @@ const handsFreeOn = async (page) => {
   await expect(sw).toHaveAttribute("aria-checked", "false");
   // Its About says how to send: stopping (the end-of-turn model, on until turned off, #1921) or the send phrase,
   // "send it" until another is set.
-  await expect(page.locator(".set-row", { has: sw })).toContainText("Reads the lead's replies aloud and listens; stop talking or say “send it” to send.");
+  // Every chat has it since #2091: the row says so.
+  await expect(page.locator(".set-row", { has: sw })).toContainText("Hands-free and Read only");
+  await expect(page.locator(".set-row", { has: sw })).toContainText("A headset and a speaker over each chat's box. The headset reads that chat's replies aloud and listens; stop talking or say “send it” to send. The speaker only reads.");
   await expect(page.locator("[data-hf-phrase]")).toHaveValue("send it");
   await sw.click();
   await expect(sw).toHaveAttribute("aria-checked", "true");

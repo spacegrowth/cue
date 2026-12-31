@@ -960,7 +960,14 @@ function quietPane() {
       ${moveBtn(q.session_id, q.harness, busy ? "working" : "idle", "btn primary")}<button class="btn" data-sv="tab" data-sid="${esc(q.session_id)}">${openInLabel(null)}</button></div>
     ${subHead(q.cwd, "", q.session_id)}
     <div class="quiet-note">It started before Cue was connected, so Cue can show what it's doing but can't answer it yet. In its terminal, type <code>/hooks</code> once to pick up Cue's hooks (or restart it with <code>claude --resume</code>; the conversation carries on), and you can reply, allow and answer from Cue.</div>
-    ${chatBox(`q|${q.session_id}`, chat || `<div class="dim cv-empty" data-key="empty">${f ? "Nothing in its transcript yet." : "Reading its transcript…"}</div>`)}</div>`;
+    ${chatBox(`q|${q.session_id}`, chat || `<div class="dim cv-empty" data-key="empty">${f ? "Nothing in its transcript yet." : "Reading its transcript…"}</div>`)}${quietReadLineHtml(q)}</div>`;
+}
+/** Under a quiet session's chat, while hands-free is turned on in Settings: a chat you can only read, so the slim grey
+ *  line of every chat's box with Read only's speaker alone at its end (#2091, chat/handsfree_chats.js); "" otherwise. */
+function quietReadLineHtml(q) {
+  const key = `q:${q.session_id}`;
+  if (typeof handsFreeBtnHtml !== "function" || !handsFreeBtnHtml(key)) return "";
+  return `<div class="foot quiet-foot"><div class="composer to-pre">${preLineHtml(["Only to read here: Cue can't write to it yet", ""], "field-to quiet-to", key)}</div></div>`;
 }
 /** One turn of a quiet session: your message, its steps, its reply (all from the transcript). */
 function quietTurn(sid, t, live, latest, harness = "claude") {

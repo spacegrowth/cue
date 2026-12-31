@@ -43,7 +43,7 @@ the reply window) and talk_tests (picking by name, the switch).
 
 "Hey Cue" is gone from Settings → Voice, and Cue turns a saved one off when it starts. Hands-free is now a headset at
 the right end of the "To the Desk lead" line over the lead's box (ui/chat/handsfree.js), shown only once Settings →
-Voice → Hands-free with the Desk lead is on (off by default). On, it reads each reply of the lead aloud, then listens:
+Voice → Hands-free with the Desk lead (since #2091 "Hands-free and Read only", on every chat) is on (off by default). On, it reads each reply of the lead aloud, then listens:
 your words come into the box, and it keeps listening through any pauses. Ending what you say with "send it to Cue" sends
 what came before it (without those words); then the reply is read and it listens again. "Send it to Cue" alone sends
 nothing. Only a tap on the headset ends it, with a "Hands-free ended" line in the chat; a silence never does (#1935). It
@@ -443,3 +443,65 @@ a loud sound in the first second of the third try, and nothing playing on the Ma
 **Tests.** HeardTests (clicks, reading early, a TV checked every 0.6 s, both rates, a bad print told, learned again you're
 kept and others aren't, the log's reasons),
 desk-handsfree-voice.spec.mjs for the window.
+
+## In every chat, not just the lead's (#2091)
+
+The headset and the Read only speaker now sit over every chat's box in the main window, at the same place: the right
+end of the slim line on the box's top edge that says who gets your message. Settings → Voice → Hands-free and Read only
+turns them on (off by default; its line now says they're on each chat's box). The lead's chat is as it was.
+
+**Which chats, and what was tied to the lead.** Before, everything assumed the lead: the headset was drawn only in the
+lead's band (box/markup.js leadLineHtml); the replies read were the lead's chat's (hfReplies, through deskChatRows);
+turning it on without a lead said "No Desk lead to talk to"; its end said "the lead ended"; the note went with every
+hands-free send (box/send.js asks handsFreeNoted); this file and the Settings line spoke only of the lead. Now
+ui/chat/handsfree_chats.js says which chat a box is, by its key, and handsfree.js works on that chat:
+
+| Chat | Its box's line | Whose replies are read | Where words go |
+|---|---|---|---|
+| The Desk lead's (Desk, B2 card) | the moss "To the Desk lead" band | the lead's answers to you, as before | the lead, with the note |
+| A Desk session's, a session's own chat on the Desk | grey "To <session>" band | that session's answers to you | that session, with the note |
+| An item's page | grey "To <holder> · #131" band | its holder's (the lead's when it goes to the lead) | as the page's Send sends it, with the note |
+| A crew member's | grey "To <lead> · Lead" band | the crew member's own words, and its last words when done | its lead, "About <name>: …", no note |
+| A Board session's, a loop's | a grey "To <session>" band, drawn only while Settings has it on | that session's answers to you | that session, with the note |
+| A quiet session (started before Cue was connected) | a grey line alone under its chat | its transcript's replies | none: the speaker alone |
+| An item nobody holds yet | its band, no buttons | nobody answers | — |
+
+A reply to a message only Cue sent is in Activity, so it isn't read, in any chat. Codex's and Pi's replies, and
+sessions on other machines, come through the same thread and are read the same way.
+
+**One chat at a time.** Turning it on in another chat moves it there: the first chat gets a "Hands-free ended · moved
+to <chat>" line. The headset and the speaker of one chat still take over from each other quietly.
+
+**It stays with its chat.** As you go to other pages it carries on: what it hears goes only into its own chat's box
+(never the box on screen, never a draft you half typed elsewhere), and its sends go from there. A small sign in the top
+bar names the chat (an icon and its name; in a narrow window the icon alone, its name in its label): a press opens that
+chat where you turned it on, × ends it with the line in that chat. A Desk box remembers where it sends while its page
+is closed, so it still sends and still follows its item.
+
+**Ends and follows, never silently.** Its session ending or the chat closing ends it with "… ended · its session ended"
+in that chat, and the same as a toast when you're elsewhere. An item taken by another session (or a Desk handed to a new
+lead) is followed: "Hands-free went with #131 to <session>" in the old chat, "… followed #131 here" in the new, and only
+the new session's replies are read from then on. A crew member that leaves its lead's crew ends it.
+
+**The note.** HF_NOTE ("I said this aloud…") goes only to a session that answers it and whose reply is read: not with a
+"/" command or a "!" line, and not through a crew member's lead, who passes the words on.
+
+**Narrow windows.** The grey band keeps its words with … and the pair at its end; when the band is under 300px the pills
+drop their words and keep their icon and bars. The new buttons have no hover text; the lead's speaker keeps its own.
+
+**Unchanged:** the send phrase, "send when I've finished", "hold on", Only my voice, permission prompts read and
+answered by voice, pausing a video, Listen's stop square and the highlight work in each chat as with the lead (the
+highlight follows a reply in a chat that draws it with Listen's marks; a crew member's chat draws its words otherwise,
+so nothing is lit there). A quiet session's transcript is read only while Cue is reading it, which is while its chat is
+open.
+
+**For the add-on's screens:** a chat there gets the same by drawing its box with boxHtml (look "composer") under a key
+whose session BOX_OWNERS gives (its `sid`), and its own Send through BOX_OWNERS `owns`/`send` so a send works with the
+page closed; a `pre` band, or none and the grey one is drawn; and `addOn.place`/`goPlace` for its page, so the top bar's
+sign opens it. Replies come from that session's thread, so nothing more is needed unless its chat shows something else
+(then hfChatOf needs a kind for it).
+
+**Tests.** tests/ui/specs/desk-handsfree-chats.spec.mjs: each kind of chat (the pair at its line's right end, no hover
+text), a loop's, an item nobody holds and a quiet session, a Board session's send and reading (Cue's own turns left
+out, read once), Codex and Pi, one chat at a time, staying with its chat across pages (its box only, the sign opens and
+ends it), the note, a session ending, an item followed, a narrow window. They failed on the code before this change.
