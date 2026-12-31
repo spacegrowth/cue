@@ -5,7 +5,7 @@
 //! holder committed it itself), or a commit whose message names it. And none of its files may be
 //! left uncommitted, but those Cue leaves for another session at work on them (an item's commit never waits on
 //! another's). Otherwise it goes back to its holder to commit its own lines. An item whose "done when" says the
-//! repository doesn't change (mocks, plans, decisions: desk/hub/landing/unlanded.rs `rules_out_code`) isn't held to it.
+//! repository doesn't change (mocks, plans, decisions: desk/hub/landing/no_code.rs `rules_out`) isn't held to it.
 //!
 //! Sent back for no commit alone (nothing of it uncommitted), its next DONE goes on as it is: its holder looked again
 //! and it needed no change in the repository. Files still uncommitted send it back every time.
@@ -117,7 +117,7 @@ impl Hub {
             return true;
         }
         // You said it's done (#967): nothing of it on main isn't sent back for.
-        if it.close_on_check || crate::desk::hub::landing::unlanded::rules_out_code(&it.done_when) {
+        if it.close_on_check || crate::desk::hub::landing::no_code::rules_out(&it) {
             return false;
         }
         if self.desk_nothing_new(id) || self.desk_unlanded(id) > 0 || !self.holder_work(&it).off.is_empty() {

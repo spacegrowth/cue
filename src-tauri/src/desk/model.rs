@@ -400,8 +400,7 @@ pub struct DeskItem {
     /// The repository whose copy it's queued for (with `tree_wait`).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub tree_wait_repo: String,
-    /// Your Send back's message to its holder, kept while it waits for a copy (#396): it goes with the item's words
-    /// once one is free (desk/hub/landing/trees.rs).
+    /// Your Send back's message to its holder, kept while it waits for a copy (#396, landing/trees.rs).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub back_waiting: String,
     /// Given to its holder by name (#1240): the lead's ROUTE to a session, or your Give, not a new session Cue started
@@ -424,12 +423,10 @@ pub struct DeskItem {
     /// the window is shown (desk/hub/core/view.rs `shown`), never saved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fresh_at: Option<u64>,
-    /// Started now by the lead (START, #347) while it waited: it works where its holder is when no copy is free,
-    /// rather than queue for one again.
+    /// Started now by the lead (START, #347) while it waited: with no copy free it works where its holder is.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_copy_wait: bool,
-    /// Its copy couldn't be made (its branch out in a worktree of its holder's, say; desk/hub/landing/trees.rs
-    /// `desk_tree_failed`): it works where its holder is, not queued or lined up for another, till a copy is its.
+    /// Its copy couldn't be made (trees.rs `desk_tree_failed`): it works where its holder is, not queued for another.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub copy_failed: bool,
     /// Files its holder changed in the main folder, not in its copy, that a landing sent it back over
@@ -443,6 +440,9 @@ pub struct DeskItem {
     /// Files its helpers left uncommitted in their own copies, each named to its holder once (landing/helper_files.rs).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub helpers_left: Vec<String>,
+    /// Project files changed for it though it changes nothing in the repository (landing/no_code.rs).
+    #[serde(default, skip_serializing_if = "crate::desk::hub::landing::no_code::NoCode::none")]
+    pub no_code: crate::desk::hub::landing::no_code::NoCode,
     /// Where each of its commits is: (folder, short hash), for its Files changed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub commit_in: Vec<(String, String)>,

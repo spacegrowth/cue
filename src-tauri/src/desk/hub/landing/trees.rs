@@ -124,7 +124,7 @@ impl Hub {
                     let s = st.sessions.get(h.to()).filter(|s| s.origin.machine.is_empty() && !s.origin.cwd.is_empty())?;
                     // No code at all (its "done when" says so: a plan, a doc, mocks): no copy, nor a wait for one; it
                     // works where its holder is (#543). A copy the lead gave still goes.
-                    if it.copy_on.is_none() && it.in_repo.is_none() && crate::desk::hub::landing::unlanded::rules_out_code(&it.done_when) {
+                    if it.copy_on.is_none() && it.in_repo.is_none() && crate::desk::hub::landing::no_code::rules_out(it) {
                         return None;
                     }
                     // Routed to another repository (#635): a copy of it, by its project's settings, wherever its holder works.

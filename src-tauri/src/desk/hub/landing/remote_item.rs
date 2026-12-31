@@ -107,7 +107,7 @@ fn direct_line(r: &RemoteWork, id: &str, from: Option<&RemoteWork>) -> String {
 
 /// Whether `folder` on a machine is item `id`'s own copy there (#679, remote_setup.rs `own_copy`), not a clone that
 /// other sessions work in too.
-fn is_own_copy_there(folder: &str, id: &str) -> bool {
+pub(super) fn is_own_copy_there(folder: &str, id: &str) -> bool {
     folder.trim_end_matches('/').ends_with(&format!("/{TREES}/desk-{id}"))
 }
 
@@ -246,6 +246,7 @@ impl Hub {
                 h.desk_sync_then_send((id, desk, m, f, to, text));
             });
         }
+        self.desk_reads_main(fx);
     }
 
     /// What a holder on another machine is told of testing when the item lands in Cue's own source on this Mac
@@ -316,7 +317,7 @@ impl Hub {
     /// machine never share a folder, so one's work can't land under the other's name. Copies there of closed items
     /// whose sessions are gone are cleared as it's made. Err: why it can't start, as the item says.
     pub(crate) fn remote_start_dir(&self, project: &str, id: &str, machine: &str, folder: &str) -> Result<String, String> {
-        let code = self.read(|st| st.desk.item(id).is_some_and(|i| !crate::desk::hub::landing::unlanded::rules_out_code(&i.done_when)));
+        let code = self.read(|st| st.desk.item(id).is_some_and(|i| !crate::desk::hub::landing::no_code::rules_out(i)));
         if !code {
             return Ok(folder.to_string());
         }
@@ -361,17 +362,21 @@ impl Hub {
     pub(crate) fn remote_adopt(&self, id: &str) {
         let found = self.read(|st| {
             let it = st.desk.item(id).filter(|i| i.remote.is_none() && i.tree.is_none() && i.copy_on.is_none() && i.state == "finishing")?;
-            if crate::desk::hub::landing::unlanded::rules_out_code(&it.done_when) {
+            if crate::desk::hub::landing::no_code::rules_out(it) {
                 return None;
             }
             let s = st.sessions.get(it.holder.as_ref()?.to()).filter(|s| !s.origin.machine.is_empty() && !s.origin.cwd.is_empty())?;
-            let said = it.said.iter().rev().find_map(|x| crate::desk::parse::done_names(&x.text, id)).unwrap_or_default();
+            let said = it.no_code.names.clone().or_else(|| it.said.iter().rev().find_map(|x| crate::desk::parse::done_names(&x.text, id))).unwrap_or_default();
             Some((it.project.clone(), it.in_repo.clone(), s.origin.machine.clone(), s.origin.cwd.clone(), said))
         });
         let Some((project, repo, machine, folder, (said_branch, said_commit))) = found else { return };
         // It said DONE: as its answer says (#1334).
         let Some((onto, remote, _)) = self.remote_branch_by(&project, repo.as_ref(), Some(id)) else { return };
-        let r = RemoteWork { machine, folder, branch: format!("desk/{id}"), remote, onto, said_branch, said_commit, ..Default::default() };
+        // From the main Cue sent there (#1020), when its session said its files land after all (no_code.rs).
+        let landed = crate::desk::hub::landing::lands_on::landed_ref(&onto);
+        let sent = self.read(|st| st.desk.item(id).is_some_and(|i| i.no_code.land)) && !self.remote_by_pr(&project, repo.as_ref(), Some(id));
+        let base = if sent && git(&machine, &folder, &[], &["rev-parse", "-q", "--verify", &landed]).is_some() { landed } else { String::new() };
+        let r = RemoteWork { machine, folder, branch: format!("desk/{id}"), remote, onto, said_branch, said_commit, base, ..Default::default() };
         let it = self.desk_saving(|| {
             let it = self.write(|st| {
                 let i = st.desk.item_mut(id).filter(|i| i.remote.is_none())?;
@@ -950,7 +955,7 @@ fn remote_starts_of(st: &Store, ids: &[String]) -> Vec<(String, String, String, 
     ids.iter()
         .filter_map(|id| {
             let it = st.desk.item(id).filter(|i| i.state == "working" && i.tree.is_none() && i.remote.is_none() && i.copy_on.is_none())?;
-            if crate::desk::hub::landing::unlanded::rules_out_code(&it.done_when) {
+            if crate::desk::hub::landing::no_code::rules_out(it) {
                 return None;
             }
             let h = it.holder.as_ref()?;

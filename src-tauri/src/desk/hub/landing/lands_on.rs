@@ -459,7 +459,7 @@ pub(crate) fn here_starts_of(st: &Store, fx: &Effects) -> Vec<(String, String, S
         .iter()
         .filter_map(|id| {
             let it = st.desk.item(id).filter(|i| i.state == "working" && i.tree.is_none() && i.remote.is_none() && i.copy_on.is_none() && i.in_repo.is_none())?;
-            if !lands_elsewhere(st, &it.project) || crate::desk::hub::landing::unlanded::rules_out_code(&it.done_when) {
+            if !lands_elsewhere(st, &it.project) || crate::desk::hub::landing::no_code::rules_out(it) {
                 return None;
             }
             let h = it.holder.as_ref()?;

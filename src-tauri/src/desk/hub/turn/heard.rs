@@ -392,6 +392,10 @@ fn dones(st: &mut Store, sid: &str, text: &str, now: u64, fx: &mut Effects) -> O
             }
             let Some(it) = st.desk.item_mut(&id).filter(|i| i.holder.as_ref().is_some_and(|h| h.is(sid)) && (matches!(i.state.as_str(), "working" | "queued") || again(i))) else { continue };
             it.made = parse::made_in(text, here);
+            // Files it changed for an item that said it changes nothing go into the project (#2101).
+            if crate::desk::hub::landing::no_code::said_land(text, &said) {
+                (it.no_code.land, it.no_code.names, it.mocks_only) = (true, parse::done_names(text, &said), false);
+            }
             // Work on another machine: the branch and commit its DONE names are the ones Cue lands (#596).
             if let Some(r) = it.remote.as_mut() {
                 (r.said_branch, r.said_commit) = parse::done_names(text, &said).unwrap_or_default();

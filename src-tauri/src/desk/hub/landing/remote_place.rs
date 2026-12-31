@@ -171,7 +171,7 @@ pub(crate) fn takes_slot(it: &DeskItem, machine: &str) -> bool {
         return true;
     }
     let elsewhere = crate::desk::hub::answer::desk_machines(&it.project).spread().iter().any(|m| !m.is_empty());
-    elsewhere && !(it.no_copy_wait || it.in_repo.is_some() || (it.copy_on.is_none() && crate::desk::hub::landing::unlanded::rules_out_code(&it.done_when)))
+    elsewhere && !(it.no_copy_wait || it.in_repo.is_some() || (it.copy_on.is_none() && crate::desk::hub::landing::no_code::rules_out(it)))
 }
 
 /// Whether one more of Desk `project`'s items may start on `machine` (#711): fewer than its number are at work there.

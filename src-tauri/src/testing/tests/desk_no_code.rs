@@ -163,11 +163,28 @@ fn an_item_done_off_the_repo_takes_no_copy_and_goes_to_check_with_no_commit() {
 
 #[test]
 fn done_whens_that_keep_the_repo_unchanged_are_read_and_others_are_not() {
-    use crate::desk::hub::landing::unlanded::rules_out_code;
-    for w in ["three rows on the canvas; no code changes", "a plan, no commit", "nothing in the repo changes", "No changes to the repository.", "the repo stays unchanged", "it doesn't change the repo"] {
+    use crate::desk::hub::landing::no_code::rules_out_code;
+    for w in ["three rows on the canvas; no code changes", "a plan, no commit", "nothing in the repo changes", "No changes to the repository.", "the repo stays unchanged", "it doesn't change the repo", "a plan (no code changes)", "Research only: nothing in the repo changes. Covers v1.2 and later", "three rows, e.g. a tint; its page gets a row; nothing in the repo changes", "Nothing in the repo changes; it tests each case: a, b"] {
         assert!(rules_out_code(w), "{w}");
     }
     for w in ["the header stays put when you scroll", "fix the code so nothing in the list changes order", "no code path panics on an empty list", "commit the change to the repo"] {
+        assert!(!rules_out_code(w), "{w}");
+    }
+    // Said of something else: a case it lists, a quote, an example, a condition, an exception (#2101).
+    for w in [
+        "find why (first look at a DONE while finishing, and an item with no code), then fix it",
+        "tests cover an item with code, no code, sent back twice",
+        "tests cover these cases: code changed; no code changes; nothing in the repo changes",
+        "the message says \"nothing in the repo changes\"",
+        "the message shows “no code changes”, then its title",
+        "the line shows only for items that change the repo (an item whose done when says nothing in the repo changes shows none)",
+        "the lead's rules, the block and the opening message ask for both and say no code, file or function names; an item without them falls back to its title",
+        "handles odd words, e.g. no code changes",
+        "if the window has it, it's removed; if it doesn't, nothing in the repo changes",
+        "nothing in the repo changes except the plan",
+        "nothing in the repo changes unless a clear fix follows",
+        "nothing in the repo changes until one is picked",
+    ] {
         assert!(!rules_out_code(w), "{w}");
     }
 }

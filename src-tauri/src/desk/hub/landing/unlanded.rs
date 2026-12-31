@@ -186,37 +186,6 @@ fn branch_landed_since(top: &str, id: &str, at: u64, lines: &[String]) -> bool {
     })
 }
 
-/// Whether an item's "done when" says it won't change the repository: "no code changes", "no commit", "nothing in
-/// the repo changes". The lead says so for mocks, docs and plans, and for work done elsewhere (another machine, a
-/// service): none of it takes or waits for a copy, and its DONE with no commit goes to you to check.
-pub(crate) fn rules_out_code(done_when: &str) -> bool {
-    // Clause by clause, so "no code" means no code there, not "no code path panics".
-    done_when.split([';', ',', '.', ':', '\n']).any(|clause| {
-        let w: String = clause.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
-        let w = format!(" {} ", w.split_whitespace().map(|x| if x == "repository" { "repo" } else { x }).collect::<Vec<_>>().join(" "));
-        w.ends_with(" no code ") || w.ends_with(" no commit ") || w.ends_with(" no commits ") || KEEPS_THE_REPO.iter().any(|p| w.contains(p))
-    })
-}
-
-/// Words in a "done when" that say the repository won't change, wherever they sit in a clause.
-const KEEPS_THE_REPO: [&str; 15] = [
-    " no code at all ",
-    " no code needed ",
-    " no code change ",
-    " no code changes ",
-    " nothing in the repo changes ",
-    " nothing in the repo is changed ",
-    " no repo changes ",
-    " no changes to the repo ",
-    " no change to the repo ",
-    " repo is unchanged ",
-    " repo stays unchanged ",
-    " repo unchanged ",
-    " doesn t change the repo ",
-    " does not change the repo ",
-    " nothing is committed ",
-];
-
 /// What a reopened item's DONE with nothing new landed says, back to its session.
 pub(crate) const NOTHING_NEW: &str = "Nothing of it landed on main since it was reopened, so it isn't done: what it was sent back for still needs a change. Make it, then say DONE. If you've looked again and it truly needs no change (its work is all on main already), say DONE again with its CHECK line: it goes to check as it is";
 
@@ -325,7 +294,7 @@ impl Hub {
             return false;
         }
         let result_elsewhere = !it.designs.trim().is_empty() || !it.next.is_empty();
-        (it.mocks_only || rules_out_code(&it.done_when) || result_elsewhere) && self.desk_unlanded(&it.id) == 0
+        (it.mocks_only || crate::desk::hub::landing::no_code::rules_out(it) || result_elsewhere) && self.desk_unlanded(&it.id) == 0
     }
 
     /// How many of item `id`'s changes on its own branch aren't on main (none for a project that lands by pull

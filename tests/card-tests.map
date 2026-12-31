@@ -287,7 +287,11 @@ src-tauri/src/desk/hub/landing/steps_queue.rs  rust desk_steps_queue desk_combos
 src-tauri/src/desk/hub/landing/other_repo.rs   rust desk_other_repo other_repo::tests
 src-tauri/src/desk/hub/landing/other_repo_tests.rs rust other_repo::tests
 src-tauri/src/desk/hub/landing/own_work.rs     rust desk_own_work desk_put_back desk_others_copies
-src-tauri/src/desk/hub/landing/helper_files.rs rust desk_helper_files helper_files::tests desk_copies desk_finish desk_no_code
+src-tauri/src/desk/hub/landing/helper_files.rs rust desk_helper_files helper_files::tests desk_copies desk_finish desk_no_code desk_no_code_files
+src-tauri/src/desk/hub/landing/no_code.rs     rust desk_no_code desk_no_code_files no_code::tests desk_helper_files desk_remote desk_lands_on desk_committed desk_pick desk_unstick
+src-tauri/src/desk/hub/landing/committed.rs    rust desk_committed desk_no_code desk_commit
+src-tauri/src/desk/hub/landing/fit.rs          rust desk_fit desk_machine_slots desk_machine_add
+src-tauri/src/desk/hub/landing/remote_place.rs rust desk_machine_slots desk_machine_none desk_remote desk_fit
 src-tauri/src/desk/hub/landing/put_back.rs     rust desk_put_back put_back::tests desk_lead_lines
 src-tauri/src/desk/hub/landing/pr.rs           rust desk_pr desk_landed_before_pr desk_push_passed desk_pr_queue desk_pr_trouble desk_remote_pr desk_main_same desk_pr_auto
 src-tauri/src/desk/hub/landing/pr_auto.rs      rust desk_pr_auto pr_auto::tests desk_pr desk_remote_pr

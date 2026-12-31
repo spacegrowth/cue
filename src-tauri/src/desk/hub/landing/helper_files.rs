@@ -2,7 +2,7 @@
 //! at its DONE each file its helpers had left uncommitted in copies of their own (throwaway tests) was committed there
 //! and merged into main, as its crew's work was.
 //!
-//! An item whose "done when" says the repository doesn't change (unlanded.rs `rules_out_code`) lands nothing: nothing in
+//! An item whose "done when" says the repository doesn't change (no_code.rs `rules_out`) lands nothing: nothing in
 //! its own copy, its holder's folder or a helper's copy is committed or merged, and it goes to check with no commit
 //! (`desk_report_done`). Its own copy, with something in it, is set aside as a kept copy.
 //!
@@ -17,7 +17,6 @@ use crate::desk::hub::landing::git::git;
 use crate::desk::hub::landing::main_line::main_checkout;
 use crate::desk::hub::landing::own_work::rel_in;
 use crate::desk::hub::landing::tree_files::{has_work, is_handoff_file, not_its_own, other_copies, remove};
-use crate::desk::hub::landing::unlanded::rules_out_code;
 use crate::desk::hub::prelude::*;
 use crate::desk::{DeskItem, ItemTree, KeptTree};
 
@@ -56,7 +55,7 @@ fn left_words(left: &[Left]) -> String {
 
 /// Whether item `it` only reports: nothing of it is ever committed or landed.
 pub(crate) fn only_reports(it: &DeskItem) -> bool {
-    rules_out_code(&it.done_when)
+    crate::desk::hub::landing::no_code::rules_out(it)
 }
 
 impl Hub {
@@ -163,11 +162,16 @@ impl Hub {
         ));
     }
 
-    /// Item `id`, said DONE, only reports (`only_reports`): to check with nothing committed, merged or fetched, from
+    /// Item `id`, said DONE, only reports (`only_reports`): back to its session once when that changed project files
+    /// (no_code.rs), else to check with nothing committed, merged or fetched, from
     /// its own copy or a helper's, its holder told which copies hold files. False: not such an item. Run with the
     /// item's or the landing line's claim held; its copy is taken off it once, whichever gets here first.
     pub(crate) fn desk_report_done(&self, id: &str) -> bool {
         let Some(it) = self.read(|st| st.desk.item(id).filter(|i| i.state == "finishing" && only_reports(i)).cloned()) else { return false };
+        // Its own session changed project files: asked first whether they land (#2101).
+        if self.code_unread(&it) || self.code_asked(&it) {
+            return true;
+        }
         let copy = self.write(|st| st.desk.item_mut(id).and_then(|i| i.tree.take()));
         let kept = copy.as_ref().and_then(|t| self.report_copy_gone(&it, t));
         let mut left: Vec<Left> = kept.iter().map(|k| (k.path.clone(), loose_in(&k.path))).filter(|(_, files)| !files.is_empty()).collect();

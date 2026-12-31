@@ -114,7 +114,7 @@ pub(crate) fn lacks(st: &Store, it: &DeskItem, machine: &str) -> Option<String> 
     } else if let Some(w) = clone_lacks(f) {
         out.push(w);
     }
-    let code = !crate::desk::hub::landing::unlanded::rules_out_code(&it.done_when);
+    let code = !crate::desk::hub::landing::no_code::rules_out(it);
     let (build, tests, after) = steps(&it.project, &it.way);
     let landing = machine == lands_on(st, &it.project);
     let miss = |cmds: &[String]| programs(cmds).into_iter().filter(|p| f.asked.contains(p) && !f.has.contains(p)).collect::<Vec<_>>();

@@ -245,7 +245,7 @@ impl Hub {
                 .iter()
                 .filter(|i| i.state == "working" && i.tree.is_none() && !i.tree_wait && !i.copy_failed && i.remote.is_none())
                 .filter(|i| i.holder.as_ref().is_some_and(|h| h.sid == sid))
-                .filter(|i| i.copy_on.is_some() || i.in_repo.is_some() || !crate::desk::hub::landing::unlanded::rules_out_code(&i.done_when))
+                .filter(|i| i.copy_on.is_some() || i.in_repo.is_some() || !crate::desk::hub::landing::no_code::rules_out(i))
                 .map(|i| match (&i.copy_on, &i.in_repo) {
                     (Some(c), _) => (i.id.clone(), i.project.clone(), c.repo.clone(), true),
                     (None, Some(r)) => (i.id.clone(), r.project.clone(), r.repo.clone(), true),
