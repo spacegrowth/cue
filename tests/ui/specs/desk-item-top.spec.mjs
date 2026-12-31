@@ -176,10 +176,12 @@ const atTop = async (page, loc) => {
   await page.waitForTimeout(300);
   await loc.evaluate((el) => el.scrollIntoView({ block: "start" }));
 };
-// The after shots for #2088's review: each state on the item's page and in its session's chat, light and dark.
+// The after shots for #2088's review: each state on the item's page and in its session's chat, light and dark. An
+// ordinary run saves them in its own output folder, so it changes nothing git keeps; the review's pictures in
+// docs/reviews/2088-after change only when asked for on purpose (CUE_REVIEW_SHOTS=1).
 for (const scheme of ["light", "dark"]) {
   test(`after shots (${scheme})`, async ({ page, cue }) => {
-    const dir = "docs/reviews/2088-after";
+    const dir = process.env.CUE_REVIEW_SHOTS === "1" ? "docs/reviews/2088-after" : test.info().outputPath("2088-after");
     mkdirSync(dir, { recursive: true });
     await page.emulateMedia({ colorScheme: scheme });
     await page.setViewportSize({ width: 1400, height: 1000 });
