@@ -49,11 +49,13 @@ impl Hub {
                 (x.set, x.words)
             }),
             (Some(change), _) => crate::desk::ways::propose(&c, &project, place, change),
-            (None, None) => crate::desk::machine_add::propose(&c, &project, &p.part, &p.to, &machines, p.yours.as_deref())
+            // Where it runs (#2106): its project folder, the machine it lands on and the one its lead runs on.
+            (None, None) => self.desk_place_propose(&project, &p.part, &p.to)
+                .or_else(|| crate::desk::machine_add::propose(&c, &project, &p.part, &p.to, &machines, p.yours.as_deref()))
                 .or_else(|| crate::desk::settings_ask::propose(&c, &project, place, &p.part, &p.to, &machines, crate::desk::model_pick::listed))
                 .unwrap_or_else(|| crate::desk::lands::propose(&c, &project, place, &p.part, &p.to, &p.steps).map_err(|why| {
                     // A part that's none of them: the lead told every part it can name.
-                    if why.contains("isn't a part") { format!("{why}; or the Desk's {}; or {}", crate::desk::settings_ask::PARTS, crate::desk::one_way::settings_less::PARTS) } else { why }
+                    if why.contains("isn't a part") { format!("{why}; or the Desk's {}; or {}; or project folder, lands on, lead runs on", crate::desk::settings_ask::PARTS, crate::desk::one_way::settings_less::PARTS) } else { why }
                 })),
         };
         let (set, words) = match proposed.and_then(|x| self.asks_less_ok(&p, &less).map(|_| x)) {
@@ -158,7 +160,7 @@ impl Hub {
         let words = lands["words"].as_str().unwrap_or_default().to_string();
         let what = what_of(lands);
         let key = Kept::of(&lands["set"]);
-        let whole_before = key.look_whole(&project);
+        let whole_before = key.look_whole_in(self, &project);
         // The settings card's rows before and after (#1314): the ones it changed say "you said", with Undo.
         let rows_before = self.card_now(&project);
         let tap = lands["tap"].as_bool() == Some(true);
@@ -172,7 +174,7 @@ impl Hub {
                 }
                 self.changed();
                 let id = format!("lands-{}", crate::focus::new_session_id());
-                let whole_after = key.look_whole(&project);
+                let whole_after = key.look_whole_in(self, &project);
                 let key = key.narrowed(&whole_before, &whole_after);
                 let (before, after) = (key.pick(whole_before), key.pick(whole_after));
                 let at = crate::clock::now_ms();
@@ -180,9 +182,17 @@ impl Hub {
                 if lands["set"]["kind"] == "machine_add" {
                     self.desk_machine_added(&project, lsid, &words, lands["why"].as_str().unwrap_or_default(), &id);
                 }
+                let back = before.as_str().unwrap_or_default().to_string();
+                let moves = matches!(key, Kept::Space("lead_machine"));
                 let mut all = crate::locking::lock(undos(), "desk: lands undos");
-                all.insert(id.clone(), Applied { desk: project, lsid: lsid.to_string(), words: words.clone(), key, before, after, rows, at });
+                all.insert(id.clone(), Applied { desk: project.clone(), lsid: lsid.to_string(), words: words.clone(), key, before, after, rows, at });
                 drop(all);
+                if moves {
+                    // The lead moves once its turn ends (#2106): this goes to the lead there, with its hand-off.
+                    let said = format!("Done: {words}. Saved at once, as the user asked: you run there from now, and they can undo it in the Desk's Activity (change {id}).");
+                    self.changed();
+                    return self.desk_lead_move(&project, Some(said), back);
+                }
                 if tap {
                     format!("The user changed it themselves, in the Desk's Settings: {words}. Saved and shown there; nothing for you to do (change {id}).")
                 } else {
@@ -207,7 +217,7 @@ impl Hub {
             all.remove(id).expect("found above")
         };
         // Changed since: never undoable again, so it stays out.
-        if a.key.look(&a.desk) != a.after {
+        if a.key.look_in(self, &a.desk) != a.after {
             return Err("That setting has changed since: change it again instead.".into());
         }
         if let Err(e) = a.key.put_back(self, &a.desk, &a.before) {
@@ -221,7 +231,9 @@ impl Hub {
             self.desk_done(crate::desk::hub::core::desk::Effects { decisions: calls, ..Default::default() });
         }
         self.changed();
-        self.desk_lands_tell_as(&a.lsid, format!("The user undid: {}. It's back as it was (change {id}). Don't change it again unless they ask.", a.words), crate::sessions::Kind::Saved);
+        // Told to the Desk's lead now: the one that said it may have moved since (#2106).
+        let lsid = self.desk_lead_sid(&a.desk).unwrap_or_else(|| a.lsid.clone());
+        self.desk_lands_tell_as(&lsid, format!("The user undid: {}. It's back as it was (change {id}). Don't change it again unless they ask.", a.words), crate::sessions::Kind::Saved);
         Ok(a.words)
     }
 
@@ -326,7 +338,8 @@ impl Hub {
                 Ok(())
             }
             "hands_off" => crate::desk::hub::lead::lead_guard::set_hands_off(desk, set["on"].as_bool() != Some(false)),
-            k => Err(format!("{k} isn't a Desk setting")),
+            // Where it runs (#2106, lands_place.rs).
+            k => self.desk_place_save(desk, k, set).unwrap_or_else(|| Err(format!("{k} isn't a Desk setting"))),
         }
     }
 
@@ -381,6 +394,7 @@ impl Hub {
         }
         line.push_str(&at_once_lines(desk, &folder, &spread, &p));
         line.push_str(&asks_line(desk, &self.read(|st| st.desk.project_of(desk).to_string())));
+        line.push_str(&self.desk_place_line(desk, &lands));
         line
     }
 
@@ -474,6 +488,9 @@ enum Kept {
     AskBefore(String),
     /// Your yes to clearing build files on this machine (hub/landing/disk.rs).
     DiskYes(String),
+    /// A part of the Desk's own record in the store (#2106): its project folder ("folder") or where its lead runs
+    /// ("lead_machine"), put back through their own changes. Read with the store's lock free (`look_whole_in`).
+    Space(&'static str),
 }
 
 impl Kept {
@@ -486,6 +503,9 @@ impl Kept {
             Some("disk_yes") => Kept::DiskYes(set["machine"].as_str().unwrap_or_default().to_string()),
             Some("build") => Kept::Config("project.build", vec![]),
             Some("hands_off") => Kept::Config("project.lead_hands_off", vec![]),
+            Some("lands_on") => Kept::Config("project.machine", vec![]),
+            Some("folder") => Kept::Space("folder"),
+            Some("lead_machine") => Kept::Space("lead_machine"),
             _ => Kept::Config("project.lands", vec![]),
         }
     }
@@ -524,7 +544,25 @@ impl Kept {
             }
             Kept::AskBefore(project) => json!(crate::desk::one_way::kinds_in(&c, project)),
             Kept::DiskYes(m) => json!(crate::desk::hub::landing::disk::allowed_yes(m)),
+            // Only `look_whole_in` reads the store: as seen here, it never changed.
+            Kept::Space(_) => Value::Null,
         }
+    }
+
+    /// `look_whole`, the Desk's own record read from `h` (never with the store held).
+    fn look_whole_in(&self, h: &Hub, desk: &str) -> Value {
+        match self {
+            Kept::Space(part) => h.read(|st| {
+                let d = st.desk.spaces.get(desk);
+                json!(if *part == "folder" { d.map(|d| d.folder.clone()) } else { Some(crate::desk::hub::lead::lead_place::lead_machine(st, desk)) })
+            }),
+            k => k.look_whole(desk),
+        }
+    }
+
+    /// `look`, read from `h`.
+    fn look_in(&self, h: &Hub, desk: &str) -> Value {
+        self.pick(self.look_whole_in(h, desk))
     }
 
     /// What's kept for Desk `desk` now.
@@ -567,6 +605,13 @@ impl Kept {
                 crate::desk::hub::landing::disk::allow_set(m, before.as_bool() == Some(true));
                 Ok(())
             }
+            Kept::Space("folder") => h.desk_set_folder(desk, before.as_str().unwrap_or_default()).map(drop),
+            Kept::Space(_) => {
+                let (m, was) = (before.as_str().unwrap_or_default(), h.read(|st| crate::desk::hub::lead::lead_place::lead_machine(st, desk)));
+                crate::desk::hub::lead::lead_place::prepare(h, desk, m, "")?;
+                h.desk_lead_move(desk, None, was);
+                Ok(())
+            }
         }
     }
 }
@@ -603,7 +648,7 @@ pub(crate) fn undo_ids(desk: &str) -> Vec<String> {
     let all = crate::locking::lock(undos(), "desk: lands undos");
     let mine: Vec<(String, Kept, Value)> = all.iter().filter(|(_, a)| a.desk == desk).map(|(id, a)| (id.clone(), a.key.clone(), a.after.clone())).collect();
     drop(all);
-    let (live, gone): (Vec<_>, Vec<_>) = mine.into_iter().partition(|(_, key, after)| key.look(desk) == *after);
+    let (live, gone): (Vec<_>, Vec<_>) = mine.into_iter().partition(|(_, key, after)| matches!(key, Kept::Space(_)) || key.look(desk) == *after);
     if !gone.is_empty() {
         let mut all = crate::locking::lock(undos(), "desk: lands undos");
         for (id, _, _) in &gone {

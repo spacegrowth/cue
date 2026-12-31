@@ -214,7 +214,7 @@ set asks    = desk_asked desk_spec_asks desk_approvals
 set away    = desk_away desk_pause desk_back_at_work
 set stall   = desk_stuck desk_unstick desk_stops desk_not_done desk_lead_land
 set theirs  = desk_theirs desk_theirs_hunks
-set lead    = desk_asks_less desk_lead_decides desk_lead desk_spec_lead_lines desk_to_lead desk_peer_ask desk_spec_handoff desk_check_line desk_spec_check desk_feed desk_lands desk_cleanup
+set lead    = desk_asks_less desk_place_said desk_lead_decides desk_lead desk_spec_lead_lines desk_to_lead desk_peer_ask desk_spec_handoff desk_check_line desk_spec_check desk_feed desk_lands desk_cleanup
 set holds   = desk_hold_check desk_code_holds desk_held
 
 # the lead's skills (its own tests check them)
@@ -248,7 +248,7 @@ src-tauri/src/desk/hub/landing/push_check.rs   rust @land
 src-tauri/src/desk/hub/landing/push_main.rs    rust @land
 src-tauri/src/desk/hub/landing/clear_land.rs   rust desk_clear_land desk_land
 src-tauri/src/desk/lands.rs                    rust @land
-src-tauri/src/desk/lands_lead.rs               rust @land @lead
+src-tauri/src/desk/lands_lead.rs               rust @land @lead desk_place_said
 src-tauri/src/desk/lands_kept.rs               rust @land @lead
 src-tauri/src/desk/lands_words.rs              rust @land @lead
 src-tauri/src/desk/lands_tests.rs              rust @land
@@ -343,6 +343,7 @@ src-tauri/src/desk/hub/lead/inbox_rule.rs      rust inbox_desk inbox_desk_risk i
 src-tauri/src/hub/inbox_screen.rs              rust inbox_rule
 src-tauri/src/screen_locked.rs                 rust inbox_rule screen_locked::
 src-tauri/src/desk/hub/lead/send.rs            rust inbox_desk_risk desk_notify
+src-tauri/src/desk/hub/lead/lands_place.rs     rust desk_place_said desk_remote_lead desk_lands_on desk_spaces
 src-tauri/src/desk/hub/lead/notify.rs          rust desk_notify inbox_desk
 src-tauri/src/desk/notify_ask.rs               rust desk_notify desk_done desk::notify_desk
 src-tauri/src/desk/notify_desk.rs              rust desk_notify desk_done
