@@ -43,6 +43,24 @@ test("Each way asks When do you check?, the Desk's own too; a change is saved in
   await expect(q(0).locator('button[aria-checked="true"]')).toHaveText("Once it's finished");
 });
 
+test("In the shared folder Before it lands can't be picked and says why; picking it turns that off (#2109)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await withWays(cue);
+  await page.evaluate(() => landsChange(deskSelection(), "run"));
+  const dlg = page.locator(".ld-dialog");
+  await dlg.locator('[data-ld-part="where"][data-ld-pick="shared"]').click();
+  await expect.poll(async () => (await lastSet(cue))?.where).toBe("shared");
+  expect((await lastSet(cue)).ways).toMatchObject([{ base: true, check_first: false }, { name: "Try first", check_first: false }]);
+  await openWays(page);
+  const q = (n) => dlg.locator(".ld-way").nth(n).locator('[data-ld-key="check_first"]');
+  for (const n of [0, 1]) {
+    await expect(q(n).locator('button[aria-checked="true"]')).toHaveText("Once it's finished");
+    await expect(q(n).locator("button[disabled]")).toHaveText("Before it lands needs each item in its own copy");
+    await expect(q(n).locator(".ld-hint")).toHaveText("Before it lands needs each item in its own copy: in the shared folder its changes would wait among everyone else's.");
+  }
+});
+
 test("An item to try before it lands is in Ready to check with a not on main yet tag, counted, with Looks right and Send back", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);

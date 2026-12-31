@@ -394,6 +394,10 @@ CueBridge.area("settings", (w) => {
     ["finished", "Once it's finished", "", "It lands and its steps after run; then it's with you to check."],
     ["before", "Before it lands", "", "It waits on its own copy for your Looks right; then it lands and its steps after run."],
   ], "When do you check?"]);
+  // Before it lands where it can't wait (#2109, desk/lands_try.rs): its few words and why for each place.
+  const CF_OFF = { off_why: "needs each item in its own copy", off_where: {
+    branch: "on a branch the waiting item would keep the project's folder and hold up every other item",
+    shared: "in the shared folder its changes would wait among everyone else's" } };
   const CREW_DEFAULT = { crew_split: "auto", crew_at_once: 3, crew_back: "auto", crew_review: "code", crew_rounds: 1, install_wait: 5, install: "now" };
   // A Desk's limits (#1551, desk/lands_limits.rs ALL), each at today's value.
   const LIMITS = [
@@ -432,7 +436,7 @@ CueBridge.area("settings", (w) => {
     const words = (p) => ({ ...p, choices: p.choices.map((c) => ({ ...c, ok: true, why: "" })) });
     return {
       project, place, set, summary: `${short("where", set.where)}, ${set.check === "none" ? "not checked" : "checked"}, ${short("how", set.how)}`,
-      parts: LANDS_PARTS.map(([key, label, cs, ask]) => ({ key, label, ask, now: set[key], choices: cs.map(([k, l, hint, help]) => { const why = landsWhy(key, k, place); return { key: k, label: l, help: help || "", hint: hint || "", ok: !why, why }; }) })),
+      parts: LANDS_PARTS.map(([key, label, cs, ask]) => ({ key, label, ask, now: set[key], choices: cs.map(([k, l, hint, help]) => { const why = landsWhy(key, k, place); return { key: k, label: l, help: help || "", hint: hint || "", ok: !why, why, ...(key === "check_first" && k === "before" ? CF_OFF : {}) }; }) })),
       crew_commit: WORDS.crew_commit && words(WORDS.crew_commit), deploy: WORDS.deploy,
       at_once: { min: 1, max: 9 }, install_wait: { min: 0, max: 120 }, limits: LIMITS, crew_at_once: { min: 1, max: 9 }, crew_rounds: { min: 0, max: 5 },
       why: place === "folder" ? "This folder isn't a git repository, so items work in it directly, nothing is checked, and you commit their work yourself." : "",

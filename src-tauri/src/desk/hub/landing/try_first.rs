@@ -66,6 +66,8 @@ impl Hub {
     /// Item `id` (in copy `t`, its work the tree `work`), checked on main as it is: Some when it waits for your Looks
     /// right instead of landing now. Its way checks first and you haven't said yes this round. Main isn't touched.
     pub(super) fn land_try_first(&self, id: &str, it: &DeskItem, t: &ItemTree, work: &str) -> Option<Landed> {
+        // Only an item's own copy waits: on a branch (`in_place`) or in the shared folder the setting can't say so
+        // (desk/lands_try.rs, #2109); one answered so before that lands, as its Desk's settings say.
         if t.in_place || self.read(|st| st.desk.item(id).and_then(|i| i.finish.as_ref()).is_none_or(|f| f.approved)) {
             return None;
         }

@@ -29,6 +29,9 @@ pub use wait::{INSTALL_WAIT, INSTALL_WAIT_DEFAULT};
 #[path = "lands_limits.rs"]
 pub mod limits;
 
+#[path = "lands_try.rs"]
+pub mod try_where;
+
 /// After landing's old choice, before it was steps: read as the app's built-in steps (`app_steps`).
 const OLD_INSTALL: &str = "install";
 
@@ -576,6 +579,8 @@ pub(super) fn settle_ways(l: &mut Lands, place: Place) {
             l.check = "none";
         }
     }
+    // Before it lands waits only on an item's own copy (#2109): elsewhere once it's finished, as lands_kept.rs says.
+    try_where::settle(l);
 }
 
 /// What Desk `project`'s sessions test (#780), its items working in `folder` (`cue`: a copy of Cue's own source, as
@@ -779,7 +784,11 @@ fn part_json(p: &Part, place: Place, now: &str) -> Value {
         .map(|c| {
             // Who commits crew work is Review's choices again: what can be picked is Review's to say.
             let why = if p.key == CREW_COMMIT.key { "" } else { allowed(p.key, c.key, place).err().unwrap_or("") };
-            json!({ "key": c.key, "label": c.label, "help": c.help, "hint": c.hint, "ok": why.is_empty(), "why": why })
+            let mut v = json!({ "key": c.key, "label": c.label, "help": c.help, "hint": c.hint, "ok": why.is_empty(), "why": why });
+            if p.key == "check_first" {
+                try_where::choice_json(&mut v);
+            }
+            v
         })
         .collect();
     json!({ "key": p.key, "label": p.label, "ask": p.ask, "choices": choices, "now": now })
@@ -815,6 +824,8 @@ pub fn save(project: &str, place: Place, value: &Value) -> Result<Lands, String>
     for (key, kept) in crate::desk::ways::to_save(value, stored(&crate::config::load(), project), place)? {
         out.insert(key.into(), kept);
     }
+    // Before it lands only where an item can wait for you (#2109).
+    try_where::refused(&out, stored(&crate::config::load(), project), place)?;
     crate::config::update("project.lands", |c| {
         let mut map = c.pointer("/project/lands").cloned().filter(Value::is_object).unwrap_or_else(|| json!({}));
         // Where its full run goes isn't on the screen: kept as it is unless given.

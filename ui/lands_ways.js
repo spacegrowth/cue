@@ -28,10 +28,25 @@ function ldwNewName(w) {
 function ldwCheckFirstHtml(m, on) {
   const p = ldfPart(m, "check_first");
   if (!p.ask || !p.choices.length) return "";
-  const now = on ? "before" : "finished", key = (c) => c.key ?? c.value;
-  const segHtml = p.choices.map((c) => `<button type="button" role="radio" aria-checked="${esc(String(key(c) === now))}" class="${key(c) === now ? "on" : ""}" data-ld-way-act="check_first" data-ld-cf="${esc(key(c))}">${esc(c.label)}</button>`).join("");
-  const help = p.choices.find((c) => key(c) === now)?.help || "";
+  const now = on ? "before" : "finished", key = (c) => c.key ?? c.value, at = ldwAt(m);
+  // Before it lands waits on the item's own copy (#2109): with items on a branch or in the shared folder it can't be
+  // picked, its few words on it and why in full under the row.
+  const off = (c) => c.off_where?.[at] || "";
+  const segHtml = p.choices.map((c) => off(c)
+    ? `<button type="button" role="radio" aria-checked="false" disabled>${esc(c.label)} <span class="ld-not">${esc(c.off_why || "")}</span></button>`
+    : `<button type="button" role="radio" aria-checked="${esc(String(key(c) === now))}" class="${key(c) === now ? "on" : ""}" data-ld-way-act="check_first" data-ld-cf="${esc(key(c))}">${esc(c.label)}</button>`).join("");
+  const offed = p.choices.find(off);
+  const help = offed ? `${offed.label} ${offed.off_why}: ${off(offed)}.` : p.choices.find((c) => key(c) === now)?.help || "";
   return ldfRow(p.ask, `<div class="seg ld-seg" role="radiogroup" aria-label="${esc(p.ask)}">${segHtml}</div>`, help, "", ` data-ld-key="check_first"`);
+}
+/** Where model `m`'s items work, as its screen has it now: "I commit it" works only in the shared folder. */
+const ldwAt = (m) => (m.set?.how === "owner" ? "shared" : m.set?.where || "copy");
+/** Where an item works changed on model `m` (#2109): no way waits before it lands where it can't. */
+function ldwWhereSet(m) {
+  const w = m.ways, before = ldfPart(m, "check_first").choices.find((c) => c.off_where);
+  if (!w || !before?.off_where?.[ldwAt(m)]) return;
+  w.baseCf = false;
+  for (const x of w.list) x.cf = false;
 }
 /** Which ways wait for you before they land, in a few words for How does it land?'s answer: "you check before it
  *  lands", naming the ways when only some do; "" when none does. */

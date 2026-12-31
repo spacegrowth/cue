@@ -81,6 +81,7 @@ mod desk_run_again;
 mod desk_combos;
 mod desk_check_first;
 mod desk_try_matrix;
+mod desk_try_where;
 mod desk_try_preview;
 mod desk_machine_slots;
 mod desk_machine_none;

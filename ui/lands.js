@@ -509,6 +509,7 @@ function ldfPick(m, part, key) {
   if (part === "where" && s.where === "shared" && s.how === "merge") s.how = "squash";
   // Another branch for finished work needs copies Cue lands (#1190): back to main otherwise.
   if (!ldfOntoCan(m)) { s.onto = ""; m.ontoOpen = false; }
+  ldwWhereSet(m);
 }
 /** The model a click or a key in `t` is on: this screen's. */
 const ldfOf = (t) => (lands && t.closest?.(".ld-dialog") ? lands : null);

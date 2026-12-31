@@ -30,6 +30,8 @@ pub fn kept_off(c: &Value, project: &str, place: Place) -> Vec<String> {
         let instead = if l.after == "command" { "Only your other steps run" } else { "Nothing runs after landing" };
         out.push(format!("You saved Cue's build, install and restart after landing. {instead}: {why}."));
     }
+    // Before it lands where an item can't wait for you (#2109).
+    out.extend(super::try_where::kept(s, &l));
     out
 }
 
