@@ -8,6 +8,7 @@ pub(crate) mod partial_build;
 pub(crate) mod trees;
 pub(crate) mod left_over;
 pub(crate) mod went_on;
+pub(crate) mod late;
 pub(crate) mod land_check;
 pub(crate) mod code_first;
 pub(crate) mod copies;

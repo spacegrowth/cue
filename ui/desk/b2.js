@@ -44,6 +44,7 @@ function deskB2CheckStatus(i) {
   // When the next install takes it (#999), counting down, once one is due.
   if (deskInstallWait(i)) { const w = deskInstallWhen(state.desk?.install_at || 0); return `Waiting for install${w ? ` · ${w}` : ""}`; }
   if (deskUncommitted(i)) return "Not on main yet";
+  if (i.late?.off) return esc(i.late.off);
   // Changes left on its branch, its mocks' canvas, or in the app since Cue checked it there with what to try: the
   // old row's check line (#436, #448, #526).
   if (i.finish?.unlanded || deskCanvas(i) || i.finish?.mocks || i.finish?.step === "checked") return deskWhereLine(i).html;
@@ -74,7 +75,7 @@ function deskB2Status(i) {
     return [esc(ask ? `Asks: ${deskOneLine(ask)}` : "Asks you something") + since(deskMs(i.updated)) + (canvas ? ` · ${canvas}` : ""), false];
   }
   // Done, with what carries it on or what it came from (#606): "You picked B2 on #652; #666 builds it".
-  if (i.state === "done") { const b = deskBuiltWords(i); return [`Done · ${clockAt(deskMs(i.done_at || i.updated))}${b ? ` · <span class="dk-built">${b}</span>` : ""}`, false]; }
+  if (i.state === "done") { const b = deskBuiltWords(i); return [`Done · ${clockAt(deskMs(i.done_at || i.updated))}${i.late?.off ? ` · ${esc(i.late.off)}` : ""}${b ? ` · <span class="dk-built">${b}</span>` : ""}`, false]; }
   if (i.state === "held") return ["Parked: starts when you press Start", false];
   if (i.state === "paused") return [deskPausedWithDesk(i) ? "Paused with the Desk: carries on when you press Resume" : deskPausedByYou(i) ? "Paused by you: Resume in its ⋯ carries on" : "Paused by the Desk lead", false];
   if (i.state === "needs_resume") return ["Stopped before it was done", false];

@@ -79,6 +79,23 @@ fn an_item_on_another_machine_is_pushed_from_there_and_its_pull_request_opened_b
     assert_eq!(git(&dir, &["rev-parse", "HEAD"]).trim(), sha, "main here brought up to the merge");
 }
 
+/// A commit named while its pull request is open (#2103, landing/late.rs): pushed to the same branch, the same pull
+/// request, never left out of what's merged.
+#[test]
+fn a_commit_named_while_its_pull_request_is_open_goes_into_it() {
+    let w = World::new();
+    let ((_, bare, there, project, id, h, fake), _ssh) = routed(&w, "pr", true);
+    works_there(&there, &id, "a.txt", "a\n", "first go");
+    ends(&w, &h, &done_there(&there, &id));
+    std::fs::write(fake.join("open"), r#"[{"url":"https://example.test/o/r/pull/7"}]"#).unwrap();
+    works_there(&there, &id, "a.txt", "fixed\n", "the fix");
+    let fix = git(&there, &["rev-parse", &format!("desk/{id}")]).trim().to_string();
+    ends(&w, &h, &done_there(&there, &id));
+    let it = item(&w, &project, "Header jumps");
+    assert_eq!((on_remote(&bare, &id), it["finish"]["step"].as_str(), it["finish"]["commit"].as_str()), (fix.clone(), Some("review"), Some(fix.as_str())), "{it}");
+    assert_eq!(asked(&fake).matches("pr create").count(), 1, "one pull request");
+}
+
 #[test]
 fn through_the_merge_queue_a_failed_check_goes_back_to_the_machine_and_the_fix_goes_to_the_same_pull_request() {
     let w = World::new();

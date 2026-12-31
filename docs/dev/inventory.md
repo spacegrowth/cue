@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 441 |
 | Lock-graph edges | 85 |
 | Spawn sites | 119 |
-| External calls: fs / db / process / notify / login / socket | 828 / 606 / 94 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 829 / 606 / 94 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -668,7 +668,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (828)
+### fs (829)
 
 | In | Call | Times |
 |---|---|---|
@@ -808,6 +808,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/land_keep.rs::write_own` | OpenOptions::new | 1 |
 | `desk/hub/landing/lands_on.rs::with_relay` | Path::exists | 1 |
 | `desk/hub/landing/lands_on.rs::with_relay` | create_dir_all | 1 |
+| `desk/hub/landing/late.rs::Hub::late_copy` | Path::exists | 1 |
 | `desk/hub/landing/left_over.rs::Hub::desk_left_over_copies` | Path::exists | 1 |
 | `desk/hub/landing/left_over.rs::Hub::desk_waiting_copies` | Path::exists | 1 |
 | `desk/hub/landing/line_folder.rs::steps_folder` | Path::exists | 1 |

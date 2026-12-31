@@ -180,6 +180,10 @@ pub struct KeptTree {
     /// The main line's commit it started from ("" before #608: read from its branch then), so what it changed can be shown.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub base: String,
+    /// What of it had landed when it was kept (a tree), its session having gone on in it (#1369): what's past that is a
+    /// late change (landing/late.rs).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub landed: String,
     /// The item as it was when dropped (#608): its page opens on it, with its holder's chat, and Pick up again brings
     /// it back. None for one kept before then.
     #[serde(default, skip_serializing_if = "Option::is_none")]

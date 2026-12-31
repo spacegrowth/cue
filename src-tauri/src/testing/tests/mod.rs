@@ -64,6 +64,7 @@ mod desk_put_back;
 mod desk_remote;
 mod desk_remote_back;
 mod desk_remote_moved;
+mod desk_late_commit;
 mod desk_remote_pr;
 mod desk_remote_pr_line;
 mod desk_landed_before_pr;

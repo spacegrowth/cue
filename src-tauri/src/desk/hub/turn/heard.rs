@@ -410,6 +410,12 @@ fn dones(st: &mut Store, sid: &str, text: &str, now: u64, fx: &mut Effects) -> O
                     (r.said_branch, r.said_commit) = names;
                 }
             }
+            // The commit it names, or a DONE again after the item landed or closed (#2103): never left behind unsaid.
+            if let Some(i) = st.desk.item_mut(&id).filter(|i| i.state != "dropped" && i.holder.as_ref().is_some_and(|h| h.is(sid))) {
+                crate::desk::hub::landing::late::heard(i, text, &said);
+                fx.items.push(id.clone());
+                fx.late.push(id.clone());
+            }
             let Some(it) = st.desk.item_mut(&id).filter(|i| i.holder.as_ref().is_some_and(|h| h.is(sid)) && (matches!(i.state.as_str(), "working" | "queued") || again(i))) else { continue };
             it.made = parse::made_in(text, here);
             // Files it changed for an item that said it changes nothing go into the project (#2101).

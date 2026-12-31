@@ -37,3 +37,9 @@ function deskWlHtml(g) {
   const on = working.length > 0, partsHtml = parts.join(" · ");
   return `<div class="dk-wl${on ? " on" : ""}" data-desk-where><i class="dk-wl-ring" aria-hidden="true"></i><span class="dk-wl-t">${partsHtml}</span></div>`;
 }
+/** A last change of item `i`'s session that isn't in the project, and why (#2103): over its bar, in place of "Done:",
+ *  while the item is to check or closed; "" when there's none. */
+function deskLeftOutLine(i) {
+  if (!i?.late?.off || !(deskToCheck(i) || i.state === "done")) return "";
+  return `<div class="dk-landok" data-desk-leftout="${esc(i.id)}"><b>Not all in:</b><span> ${esc(i.late.off)}</span></div>`;
+}

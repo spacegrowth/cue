@@ -108,6 +108,7 @@ in `ui/`.
 | `landing/main_line.rs` | The main line for a finishing item: which branch is main, merging a worktree or branch into it, later commits that take work back out |
 | `landing/install.rs` | A finishing item's install: the installer, the tick that starts the next, Install now, Run again |
 | `landing/unlanded.rs` | An item is done only once every commit on its own branch (`desk/<item>`) is on main |
+| `landing/late.rs` | A last change its session names after its item landed: landed as another round, told to the lead on a closed item, or said on the item's page (#2103) |
 | `landing/own_work.rs` | Work its holder did outside its copy (its own worktrees and branches), found in its log and landed |
 | `landing/pr.rs` | Landing by pull request (push the item's branch, open and watch the PR), and the push-to-main choices |
 | `landing/pr_line.rs` | A pull-request Desk's line as the remote has it: copies cut from it, work squashed onto it fetched again, an in-place item's folder put back once merged |

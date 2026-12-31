@@ -144,7 +144,7 @@ function deskCHowTo(i, s = null) {
   // "Landed ✓" line over whatever else the foot shows.
   const wo = deskWaitsOn(i);
   if (wo.includes("dk-landbar")) return wo;
-  return deskLandedLine(i, s) + deskCHowBar(i);
+  return (deskLeftOutLine(i) || deskLandedLine(i, s)) + deskCHowBar(i);
 }
 /** deskCHowTo's bar: what to try, or the options to pick. */
 function deskCHowBar(i) {

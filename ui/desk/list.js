@@ -109,6 +109,8 @@ function deskWhereLine(i) {
   // Changes left on its own branch, not on main (#448): it isn't closed till they land.
   // Before it lands (#1483): on its own copy, what to try after it.
   if (deskTrying(i)) return plainLine(`${deskTryLine(i)} · ${deskCheckText(deskToCheckLine(i))}`, true);
+  // A last change its session made after it landed, not in the project (#2103): said before anything to try.
+  if (i.late?.off) return plainLine(i.late.off);
   const left = i.finish?.unlanded || 0;
   if (left) return plainLine(`${left} change${left === 1 ? "" : "s"} not landed yet · send it back so they land`);
   // Mocks only when its work is (#1539): a build keeps the canvas it came from, but it's in the app, with what to try.

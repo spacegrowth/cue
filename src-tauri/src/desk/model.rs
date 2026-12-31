@@ -443,6 +443,9 @@ pub struct DeskItem {
     /// Project files changed for it though it changes nothing in the repository (landing/no_code.rs).
     #[serde(default, skip_serializing_if = "crate::desk::hub::landing::no_code::NoCode::none")]
     pub no_code: crate::desk::hub::landing::no_code::NoCode,
+    /// The commit its session's DONE named last, till it's in the project, or why it isn't (landing/late.rs). Saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub late: Option<crate::desk::hub::landing::late::Late>,
     /// Where each of its commits is: (folder, short hash), for its Files changed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub commit_in: Vec<(String, String)>,

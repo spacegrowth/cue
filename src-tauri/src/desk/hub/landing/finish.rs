@@ -197,7 +197,11 @@ impl Hub {
     }
 
     /// Item `id` to check as it is: `finish_checked` past its rule, or To review without landing again, your word.
+    /// A last change its session named after it landed goes in first (#2103, late.rs).
     pub(crate) fn finish_to_check(&self, id: &str) {
+        if self.late_settle(id) {
+            return;
+        }
         let now = now_ms();
         // Whether the app has it, said on it (#2067, in_app.rs): read before the store is held.
         let (in_app, app_why) = self.in_app_now(id);
@@ -348,6 +352,8 @@ impl Hub {
         // no `finish`, so Looks right commits it there and Undo takes that back, as before. A project whose work you
         // commit yourself (desk/lands.rs) goes the same way, and Looks right then commits nothing.
         if !machine.is_empty() || self.item_lands(&it).how == "owner" {
+            // A commit its DONE named that none of this lands: its page says so (#2103, late.rs).
+            self.late_settle(id);
             let now = now_ms();
             // Nothing of it to commit (a check, mocks, a plan; on another machine, nothing past its main line): it will
             // never land, so it counts as landed now and what waits on it starts by its Desk's setting (#1242).
@@ -883,6 +889,8 @@ impl Hub {
         let Some(_claim) = Claim::take(self, "tick") else { return };
         // Items to check a follow-up fix landed for since, not in the app yet: back to waiting for the install (#1160).
         self.follow_ups_tick();
+        // A last change named after its item landed (#2103, late.rs): before an install ends with it to check.
+        self.late_tick();
         self.finish_tick();
         self.missing_in_app_tick();
         // Items parked mid-landing (#1727): parked now if that landing is at a safe point.

@@ -34,7 +34,7 @@ const STUCK_AFTER: u32 = 3;
 pub(crate) const QUIET_ASK_MS: u64 = 30 * 60_000;
 
 /// Where fetched branches are kept here, by item, until they land.
-fn fetched_ref(id: &str) -> String {
+pub(super) fn fetched_ref(id: &str) -> String {
     format!("refs/cue/remote/{id}")
 }
 
@@ -541,7 +541,7 @@ impl Hub {
 
     /// Item `id`'s `branch` in the clone `dir` on `machine` fetched into `repo` here as its fetched ref, over ssh to
     /// the machine itself (the connection Cue shares with it), nothing sent anywhere else (#1019).
-    fn fetch_from_machine(&self, repo: &str, machine: &str, dir: &str, branch: &str, id: &str) -> Result<(), String> {
+    pub(super) fn fetch_from_machine(&self, repo: &str, machine: &str, dir: &str, branch: &str, id: &str) -> Result<(), String> {
         // This Mac's own folder (#1020: a holder here in a Desk that lands elsewhere, moved back) is read as it is.
         let url = if machine.is_empty() {
             dir.to_string()
@@ -567,6 +567,8 @@ impl Hub {
             self.remote_back(it, &format!("Not landed: {} shares no history with {onto} here. Make it from {there}/{} and say DONE again", r.branch, r.onto));
             return;
         };
+        // More of it, made after it landed (#2103): only what's past what landed.
+        let base = it.late.as_ref().and_then(|l| crate::desk::hub::landing::late::late_base(repo, onto, sha, &l.from)).unwrap_or(base);
         let t = match self.remote_copy(it, repo, sha, &base) {
             Ok(t) => t,
             Err(e) => return self.remote_stuck(id, &format!("Cue couldn't make its copy here: {e}")),

@@ -299,7 +299,7 @@ exit 0"#,
             Ok(Landed::On(sha)) => {
                 self.finish_set(id, |i| {
                     if let Some(rw) = i.remote.as_mut() {
-                        (rw.wait, rw.fails) = (String::new(), 0);
+                        (rw.wait, rw.fails, rw.sha) = (String::new(), 0, r.said_commit.clone());
                     }
                     if let Some(f) = i.finish.as_mut() {
                         (f.repo, f.commit) = (String::new(), sha.clone());

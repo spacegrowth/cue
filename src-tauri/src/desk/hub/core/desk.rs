@@ -42,6 +42,8 @@ pub(crate) struct Effects {
     pub(crate) joined: Vec<(String, String)>,
     /// Items just said DONE: the files their check card shows, read a moment later (desk/hub/lead/checks.rs).
     pub(crate) checked: Vec<String>,
+    /// Items a DONE was just said on: a last change made after they landed is settled a moment later (landing/late.rs).
+    pub(crate) late: Vec<String>,
     /// Items whose stop just went to the Desk lead: shown again once the lead's time to settle it is up (desk/hub/stall/stall.rs).
     pub(crate) stopped: Vec<String>,
     /// Your Restarts (#291): (item, the session it goes to, its name), sent like `sends`, and how each went noted
@@ -736,6 +738,7 @@ impl Hub {
             self.desk_lands_ask(p);
         }
         self.desk_later(fx.starts, fx.checked);
+        fx.late.into_iter().for_each(|id| self.later(0, move |h| h.desk_late(&id)));
         for id in fx.closes {
             self.later(0, move |h| h.desk_close_on_check(&id));
         }

@@ -62,6 +62,19 @@ test("an item to check that the app doesn't have says so and why, never In the a
   await expect(statusOf(page, "d2")).toHaveText(/^In the app since /);
 });
 
+test("a last change that isn't in the project is said on its row and its page, to check and done (#2103)", async ({ page, cue }) => {
+  const off = "Its last change (commit 1234567890) isn't in the project: Cue can't find it on this Mac";
+  const { row } = await openChecked(page, cue, { late: { commit: "1234567890", off } });
+  await expect(statusOf(page, "d2")).toHaveText(off);
+  await row.click();
+  await expect(page.locator('[data-desk-leftout="d2"]')).toHaveText(`Not all in: ${off}`);
+  await expect(btns(page)).toHaveText(["Looks right", "Send back"]);
+  // In the project now: nothing more is said.
+  await patchItem(cue, "d2", { late: null });
+  await expect(page.locator('[data-desk-leftout="d2"]')).toHaveCount(0);
+  await expect(statusOf(page, "d2")).toHaveText(/^In the app since /);
+});
+
 test("a Try line from its session: on its bar, with Looks right and Send back (#526)", async ({ page, cue }) => {
   const { row } = await openChecked(page, cue, { check: { kind: "try", text: "open any item waiting on you; the top line says what to do" } });
   await row.click();
