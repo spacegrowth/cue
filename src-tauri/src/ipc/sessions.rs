@@ -28,9 +28,28 @@ pub(crate) async fn resume_session(app: tauri::AppHandle, hub: State<'_, Arc<Hub
     res
 }
 
-/// The work behind Resume (the window's search). Blocking: it waits for its agent to start.
+/// The work behind Resume (the window's search). Blocking: it waits for its agent to start. One Cue has a record of
+/// (parked or closed) comes back as Resume on it does, on the machine it ran on (#2093); only one Cue never knew is
+/// looked up among this Mac's own conversations.
 pub(crate) fn resume_older(h: &Arc<Hub>, session_id: &str) -> Result<serde_json::Value, String> {
-    let older = archive::lookup(session_id).ok_or("can't tell which folder that session ran in")?;
+    let on_this_mac = archive::lookup(session_id);
+    if h.session_origin(session_id).is_none() {
+        let detail = if h.parked(session_id).is_some() {
+            Some(resume_parked_session(h, session_id, "")?)
+        } else if let Some((_, s)) = db::ended_session(session_id) {
+            // A Codex running in a terminal here isn't in any list: its conversation's file open says so.
+            if s.origin.machine.is_empty() && on_this_mac.as_ref().is_some_and(|o| o.harness == "codex" && codex_running(&o.path, &lsof_program()).unwrap_or(false)) {
+                return Err("it's running already".into());
+            }
+            Some(resume_record(h, closed_record(h, session_id)?, "")?)
+        } else {
+            None
+        };
+        if let Some(detail) = detail {
+            return Ok(serde_json::json!({ "session_id": session_id, "detail": detail }));
+        }
+    }
+    let older = on_this_mac.ok_or("can't tell which folder that session ran in")?;
     let running = match older.harness {
         "codex" => codex_running(&older.path, &lsof_program())?,
         _ => live::claude().iter().any(|q| q.session_id == session_id),
@@ -39,9 +58,9 @@ pub(crate) fn resume_older(h: &Arc<Hub>, session_id: &str) -> Result<serde_json:
         return Err("it's running already".into());
     }
     let origin = model::Origin { session_id: session_id.to_string(), harness: older.harness.into(), cwd: older.cwd, transcript_path: older.path.clone(), hosted: true, ..Default::default() };
+    let woken = h.resume_hosted_as(&origin)?;
     // A closed Desk's lead brought back opens its Desk again (#1218).
     h.desk_reopen_led_by(session_id);
-    let woken = h.resume_hosted_as(&origin)?;
     let recent = recent_of(older.harness, &older.path);
     h.resumed(woken, &older.title, &recent, false);
     Ok(serde_json::json!({ "session_id": session_id, "detail": "Resumed, hosted in Cue" }))

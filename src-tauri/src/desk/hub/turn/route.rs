@@ -352,7 +352,7 @@ fn reopen_fresh(st: &mut Store, project: &str, by: &By, id: &str, h: &Holder, le
     let left = left.to_string();
     let it = st.desk.item_mut(id)?;
     let hand = crate::desk::hub::turn::act::reopen_handoff(it, h, &left, why, "the Desk lead's");
-    it.remember_holder();
+    it.reopens_where_held(h);
     (it.moved_from, it.reopen_note) = (Some(h.clone()), hand);
     (it.holder, it.state, it.after, it.next_for) = (None, "new".into(), None, None);
     (it.done_at, it.finish, it.close_on_check, it.check, it.asked) = (None, None, false, None, None);

@@ -397,7 +397,7 @@ fn next_once_free(st: &mut Store, b: &Back, x: &str, now: u64, fx: &mut Effects)
     let (title, project) = (it.title.clone(), it.project.clone());
     let message = format!("{crew}Desk item #{id} ({title}) isn't done (you said it looks right, and now it's reopened): {}\nIts fixes stay in #{id}; don't add new items for them. Say DONE: #{id} when it is.{}\n{}{}", crate::desk::with_your_pictures(b.words), b.again, crate::desk::check_words(id), b.pr_open);
     let hand = reopen_handoff(it, h, &format!("{} is at work on #{x}", h.name), b.words, "the user's");
-    it.remember_holder();
+    it.reopens_where_held(h);
     (it.moved_from, it.reopen_note, it.back_message) = (Some(h.clone()), hand, message);
     (it.holder, it.state, it.after, it.next_for, it.queued_at) = (None, "queued".into(), None, Some(h.clone()), now);
     it.crew.clear();
@@ -411,7 +411,7 @@ fn to_fresh_session(st: &mut Store, b: &Back, why: &str, now: u64, fx: &mut Effe
     let it = item_of(st, id)?;
     let project = it.project.clone();
     let hand = reopen_handoff(it, h, why, b.words, "the user's");
-    it.remember_holder();
+    it.reopens_where_held(h);
     (it.moved_from, it.reopen_note) = (Some(h.clone()), hand);
     (it.holder, it.state, it.after) = (None, "new".into(), None);
     it.crew.clear();

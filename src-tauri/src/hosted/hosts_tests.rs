@@ -565,6 +565,20 @@ fn restarting_the_host_ends_every_agent_saying_so_and_the_next_session_starts_on
     hosts.close(&next);
 }
 
+/// #2093: a session whose folder is gone from this Mac says so and starts nothing, whichever agent it is.
+#[test]
+fn a_session_whose_folder_is_gone_says_so_and_starts_nothing() {
+    let p = host("no-folder");
+    let hosts = cue(&p);
+    for agent in [super::Agent::Claude, super::Agent::Codex, super::Agent::Pi] {
+        let gone = p.root.join("gone");
+        let spec = Spec { agent, cwd: gone.clone(), start: Start::Resume("0f0e-11".into()), permissions: String::new(), model: None, args: vec![], program: super::Program::Agent, machine: String::new() };
+        let e = hosts.start(&spec, report().0).err();
+        assert_eq!(e, Some(format!("its folder is gone from this Mac: {}", gone.display())));
+        assert!(!hosts.running("0f0e-11"));
+    }
+}
+
 /// How many times `fake` was sent `text` as a message.
 pub(super) fn heard_times(fake: &FakeClaude, text: &str) -> usize {
     fake.heard().iter().filter(|v| v["message"]["content"] == text).count()

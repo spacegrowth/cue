@@ -234,6 +234,7 @@
 .nf-pmsg .nf-attach { top: 4px; right: 0; }
 .nf-recent { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .nf-recent .nf-k { margin-right: 2px; }
+.nf-on .mp { width: 240px; }
 .nf-rf { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: var(--radius-pill); background: var(--panel-2); color: var(--muted); font: 600 var(--type-small)/var(--type-small-lh) var(--sans); }
 .nf-rf:hover { color: var(--ink); }
 .nf-rf.on { height: 30px; padding: 0 12px; background: var(--sel); color: var(--on-sel); font-size: var(--type-body); }

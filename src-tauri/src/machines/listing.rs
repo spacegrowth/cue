@@ -62,6 +62,14 @@ pub(crate) fn busy(err: &str) -> bool {
     BUSY.iter().any(|w| e.contains(w)) || e.strip_prefix("exit ").is_some_and(|c| c != "255" && c != "-1")
 }
 
+/// Whether `err`, from starting a session on a machine, means the machine itself couldn't be reached (ssh's own words, or
+/// Cue's for them), not that something went wrong on it.
+pub(crate) fn out_of_reach(err: &str) -> bool {
+    const AWAY: [&str; 9] = ["ssh: ", "can't connect to", "can't reach", "didn't answer", "timed out", "connection closed by", "connection refused", "no route to host", "exit 255"];
+    let e = err.to_ascii_lowercase();
+    AWAY.iter().any(|w| e.contains(w)) || crate::machines::wants_login(&e)
+}
+
 /// The Claude sessions LIST found running.
 pub(crate) fn live_of(out: &str) -> HashSet<String> {
     out.split_once("__CUE_LIVE__").map(|(_, l)| l.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect()).unwrap_or_default()

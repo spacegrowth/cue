@@ -50,6 +50,18 @@ pub(crate) fn start_place(st: &Store, it: &DeskItem) -> Result<Option<OnMachine>
     Ok(Some(OnMachine { machine: m, folder }))
 }
 
+impl DeskItem {
+    /// Its holder `h` has closed and a fresh session takes it (Reopen, Send back): one that starts where `h` ran, not
+    /// wherever the Desk's next new item would go (#2093), unless you or the lead named a place. That machine away, it
+    /// waits for it, its row saying why. `h` is kept among those that held it.
+    pub(crate) fn reopens_where_held(&mut self, h: &crate::desk::Holder) {
+        self.remember_holder();
+        if self.start_on.is_none() && self.on_machine.is_none() && self.in_repo.is_none() {
+            self.start_on = Some(h.machine.clone());
+        }
+    }
+}
+
 /// Which of `list` (the machines Desk `project` spreads its new items over, #661, "" for this Mac) the next one starts
 /// on: of those with room (#711), the one with the fewest of the Desk's items at work there, the first ticked on a tie.
 /// With none of them free, the least busy all the same: the item waits for room there (`has_room`).

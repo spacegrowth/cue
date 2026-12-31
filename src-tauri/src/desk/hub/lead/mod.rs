@@ -302,24 +302,52 @@ pub(crate) fn desk_reopen_closed_model(h: &Arc<Hub>, id: &str, trust: bool, agen
     }
     pick_model(id, model)?;
     let (folder, machine) = h.read(|st| st.desk.spaces.get(id).map(|d| (d.folder.clone(), d.machine.clone()))).unwrap_or_default();
-    if machine.is_empty() {
-        return reopen(h, id, trust, (!folder.is_empty()).then_some(folder), agent);
-    }
-    h.desk_reopen(id)?;
-    let r = start_lead_on(h, id, trust, &machine, folder, agent, false)?;
-    Ok(serde_json::json!({ "id": id, "project": id, "sid": r }))
+    let on = if machine.is_empty() { lead_ran_on(h, id) } else { machine.clone() };
+    let sid = open_where_its_lead_ran(h, id, &on, || {
+        if machine.is_empty() { reopen(h, id, trust, (!folder.is_empty()).then_some(folder), agent, &on) } else { start_lead_on(h, id, trust, &machine, folder, agent, false) }
+    })?;
+    Ok(serde_json::json!({ "id": id, "project": id, "sid": sid }))
 }
 
-/// Closed Desk `id` opened again (#1144): its pause lifted, and its last lead resumed with the Desk when it can be,
-/// else a new one started in `dir`.
-fn reopen(h: &Arc<Hub>, id: &str, trust: bool, dir: Option<String>, agent: crate::hosted::Agent) -> Result<serde_json::Value, String> {
+/// The machine closed Desk `id`'s last lead ran on, else the one its lead is set to run on (#1719); "" for this Mac.
+fn lead_ran_on(h: &Hub, id: &str) -> String {
+    let set = h.read(|st| lead_place::lead_machine(st, id));
+    let last = h.desk_lead_sid(id).and_then(|sid| h.session_origin(&sid).or_else(|| h.parked(&sid).map(|p| p.session.origin)).or_else(|| crate::db::ended_session(&sid).map(|(_, s)| s.origin)));
+    if set.is_empty() { last.map(|o| o.machine).unwrap_or_default() } else { set }
+}
+
+/// Closed Desk `id` opened and its lead brought back by `lead`, on machine `on` ("" for this Mac). That machine away
+/// (#2093): says so, and the Desk stays closed, nothing it held back started and no lead started here instead.
+fn open_where_its_lead_ran(h: &Arc<Hub>, id: &str, on: &str, lead: impl FnOnce() -> Result<String, String>) -> Result<String, String> {
+    if let Some(m) = crate::machines::get(on) {
+        if crate::machines::listing::read(&m.host) == crate::machines::listing::Reach::Down {
+            return Err(format!("can't reach {}, where its lead ran, so the Desk stays closed", crate::machines::display_name(on)));
+        }
+    }
     h.desk_reopen(id)?;
+    lead().inspect_err(|_| {
+        if !on.is_empty() {
+            if let Err(e) = h.desk_close(id) {
+                eprintln!("cue: desk: {id} couldn't be closed again after its lead didn't start: {e}");
+            }
+        }
+    })
+}
+
+/// The lead of closed Desk `id`, just opened again (#1144): its last one resumed with the Desk when it can be, else a
+/// new one started in `dir`. One that ran on machine `on` never comes back here instead (#2093): a new one starts there
+/// too when the Desk's lead is set to run there, else it says why the last one couldn't.
+fn reopen(h: &Arc<Hub>, id: &str, trust: bool, dir: Option<String>, agent: crate::hosted::Agent, on: &str) -> Result<String, String> {
+    let there = !on.is_empty() && h.read(|st| lead_place::lead_machine(st, id)) == on;
+    let dir = dir.filter(|_| !there);
     let last = h.desk_lead_sid(id).filter(|sid| h.desk_lead_candidate(id, sid).is_ok());
     let r = match last.as_deref() {
-        Some(sid) => set_lead(h, id, Some(sid), trust, None, agent, false).or_else(|_| set_lead(h, id, None, trust, dir, agent, false)),
+        Some(sid) => set_lead(h, id, Some(sid), trust, None, agent, false).or_else(|e| {
+            if !on.is_empty() && (!there || crate::machines::listing::out_of_reach(&e)) { Err(e) } else { set_lead(h, id, None, trust, dir, agent, false) }
+        }),
         None => set_lead(h, id, None, trust, dir, agent, false),
     }?;
-    Ok(serde_json::json!({ "id": id, "project": id, "sid": r["sid"] }))
+    r["sid"].as_str().map(str::to_string).ok_or_else(|| "it started without a session id".into())
 }
 
 /// The folder on this Mac that `folder` names, as a Desk keeps it: its real path; an error when it isn't there.

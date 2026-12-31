@@ -41,8 +41,6 @@ pub(crate) fn closed_record(h: &Hub, session_id: &str) -> Result<crate::sessions
 /// The work behind Resume, for a parked or a closed session: hosted by Cue, here or on its machine. One that ran in a
 /// terminal comes back hosted too, its conversation picked up by its id.
 pub(crate) fn resume_record(h: &Hub, mut p: crate::sessions::Parked, message: &str) -> Result<String, String> {
-    // A closed Desk's lead brought back opens its Desk again (#1218).
-    h.desk_reopen_led_by(&p.session.origin.session_id);
     let o = &p.session.origin;
     // A hosted one's messages it hadn't read when it was ended: its host let them go with it, so they go again (#1361).
     let unread: Vec<crate::model::Exchange> = if o.hosted { p.session.thread.iter().filter(|e| e.role == "you" && e.pending).cloned().collect() } else { vec![] };
@@ -146,7 +144,15 @@ pub(crate) fn close_hosted(h: &Hub, origin: Origin) -> Result<String, String> {
 pub(crate) fn resume_hosted(h: &Hub, p: crate::sessions::Parked, unread: &[crate::model::Exchange], message: &str) -> Result<String, String> {
     let o = Origin { agent_pid: None, ..p.session.origin.clone() };
     let sid = o.session_id.clone();
-    let woken = h.resume_hosted_as(&o)?;
+    let shown = crate::machines::display_name(&o.machine);
+    // It ran on a machine and runs on this Mac now: one conversation, never two copies of it on two machines.
+    if !o.machine.is_empty() && live::claude().iter().any(|q| q.session_id == sid) {
+        return Err(format!("it's running on this Mac already, so it wasn't started on {shown} too"));
+    }
+    let woken = h.resume_hosted_as(&o).map_err(|e| where_it_ran(&o.machine, e))?;
+    // A closed Desk's lead brought back opens its Desk again (#1218): only once it runs, so one that couldn't start
+    // (its machine away) leaves the Desk closed and what it held back still held.
+    h.desk_reopen_led_by(&sid);
     // One still kept for it goes before what you send with Resume, as before anything you send (send.rs `kept_first`).
     let kept = p.session.held.is_some();
     h.unparked(p, woken, if kept { "" } else { message.trim() });
@@ -156,5 +162,15 @@ pub(crate) fn resume_hosted(h: &Hub, p: crate::sessions::Parked, unread: &[crate
     } else if !message.trim().is_empty() {
         h.hosted_for(&sid).send(&sid, message.trim())?;
     }
-    Ok("Resumed, hosted in Cue".into())
+    Ok(if o.machine.is_empty() { "Resumed, hosted in Cue".into() } else { format!("Resumed, hosted in Cue on {shown}") })
+}
+
+/// Why a session didn't start on `machine`, where it ran ("" for this Mac: `e` as it is), naming that machine (#2093):
+/// it can't be reached, or what went wrong there.
+fn where_it_ran(machine: &str, e: String) -> String {
+    if machine.is_empty() {
+        return e;
+    }
+    let name = crate::machines::display_name(machine);
+    if crate::machines::listing::out_of_reach(&e) { format!("can't reach {name}, where it ran, so nothing was started ({e})") } else { format!("on {name}, where it ran: {e}") }
 }

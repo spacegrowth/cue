@@ -210,6 +210,12 @@ pub(crate) struct HostCommand {
     pub cwd: String,
 }
 
+/// Whether `spec`'s folder is on this Mac, said plainly when it's gone (#2093), not as a program that couldn't start.
+/// Never asked of a machine's folder: that machine says it itself (MACHINE_SCRIPT).
+pub(super) fn folder_there(spec: &Spec) -> Result<(), String> {
+    if spec.cwd.is_dir() { Ok(()) } else { Err(format!("its folder is gone from this Mac: {}", spec.cwd.display())) }
+}
+
 /// `spec`'s command for cue-host: its environment is Cue's own with what `command` sets and removes, spelled out,
 /// so the host runs exactly that, whatever its own environment.
 pub(crate) fn for_host(spec: &Spec) -> Result<HostCommand, String> {

@@ -232,6 +232,7 @@ mod parity_machines;
 mod parity_machines2;
 mod parity_machines3;
 mod parity_pi_remote;
+mod opens_where_it_ran;
 mod parity_sessions;
 mod parity_steps;
 mod peer_messages;

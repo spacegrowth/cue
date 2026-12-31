@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 436 |
 | Lock-graph edges | 85 |
 | Spawn sites | 118 |
-| External calls: fs / db / process / notify / login / socket | 817 / 603 / 93 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 818 / 605 / 93 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -664,7 +664,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (817)
+### fs (818)
 
 | In | Call | Times |
 |---|---|---|
@@ -974,6 +974,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hosted/launch.rs::debug_file` | create_dir_all | 1 |
 | `hosted/launch.rs::debug_file` | read_dir | 1 |
 | `hosted/launch.rs::debug_file` | remove_file | 1 |
+| `hosted/launch.rs::folder_there` | Path::is_dir | 1 |
 | `hosted/machine_host.rs::carried` | Path::is_dir | 1 |
 | `hosted/machine_host.rs::expected_sum` | read_to_string | 2 |
 | `hosted/machine_host.rs::put` | read | 1 |
@@ -1379,7 +1380,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::set` | write | 1 |
 | `voice/turn_log.rs::append` | OpenOptions::new | 1 |
 
-### db (603)
+### db (605)
 
 | In | Call | Times |
 |---|---|---|
@@ -1684,6 +1685,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/lead/inbox.rs::Hub::desk_inbox_ready` | db::inbox_settle_needs | 1 |
 | `desk/hub/lead/inbox_rule.rs::Hub::inbox_heard` | db::desk_lead_yours | 1 |
 | `desk/hub/lead/inbox_rule.rs::waiting` | db::inbox_waits_on_you | 1 |
+| `desk/hub/lead/mod.rs::lead_ran_on` | db::ended_session | 1 |
 | `desk/hub/lead/risk_inbox.rs::Hub::desk_inbox_replied` | db::inbox_asks | 1 |
 | `desk/hub/lead/risk_inbox.rs::Hub::desk_risk_inbox` | db::inbox_get | 1 |
 | `desk/hub/lead/run.rs::Hub::desk_lead_candidate` | db::ended_session | 1 |
@@ -1910,6 +1912,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `ipc/loops.rs::start_with` | db::runs | 1 |
 | `ipc/loops.rs::start_with` | db::save_loop | 1 |
 | `ipc/sessions.rs::delete` | db::ended_session | 1 |
+| `ipc/sessions.rs::resume_older` | db::ended_session | 1 |
 | `ipc/settings.rs::set_draft` | db::set_draft | 1 |
 | `locking/report.rs::append_capped` | db::private_dir | 1 |
 | `locking/report.rs::append_capped` | db::private_file | 1 |

@@ -87,7 +87,7 @@ impl Hub {
     }
 
     /// The closed Desks session `sid` leads, opened again (#1218): a closed Desk's lead resumed from anywhere (the Board,
-    /// Parked, History, search) brings its Desk back, as its Open again does. Done before the lead starts, so the closing
+    /// Parked, History, search) brings its Desk back, as its Open again does. Done before the lead is back among the live sessions, so the closing
     /// that may still be trying (desk_close_again) never closes it again. Nothing when it leads no closed Desk.
     pub(crate) fn desk_reopen_led_by(&self, sid: &str) {
         let desks: Vec<String> = self.read(|st| st.desk.lead.iter().filter(|(d, l)| l.sid == sid && is_closed(d)).map(|(d, _)| d.clone()).collect());

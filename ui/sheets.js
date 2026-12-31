@@ -86,7 +86,7 @@ function liveMatches(q) {
     const byName = Math.min(...[nameScore(name, q), nameScore(r.name, q)].map((x) => x ?? 9));
     const rest = [r.cwd, ab.about, ab.now].join(" ").toLowerCase();
     const score = byName < 9 ? byName : q.split(/\s+/).every((w) => rest.includes(w)) ? 5 : null;
-    return score === null ? null : { kind: "session", live: true, quiet: r.quiet, session_id: r.sid, name, project: r.project || projOf(r.cwd), harness: r.harness, at_ms: r.since, last: r.what || ab.now || "", score, rank: svRank(r) };
+    return score === null ? null : { kind: "session", live: true, quiet: r.quiet, session_id: r.sid, name, project: r.project || projOf(r.cwd), harness: r.harness, machine: r.machine, at_ms: r.since, last: r.what || ab.now || "", score, rank: svRank(r) };
   }).filter(Boolean).sort((a, b) => a.score - b.score || a.rank - b.rank || b.at_ms - a.at_ms);
 }
 /** The results in the order they're shown: running sessions, closed ones (best name match first), older
@@ -130,7 +130,8 @@ function searchSections(q, sel, here = null) {
   const row = (r, i, inGroup = false) => {
     searchVisible.push(i);
     const on = searchVisible.length - 1 === sel ? "sel" : "";
-    const top = `${badge(r.harness)}<span class="proj">${mark(esc(r.name || r.project || "session"))}</span>${r.name && r.project && r.name !== r.project ? `<span class="dim">${esc(r.project)}</span>` : ""}
+    const machHtml = machTag(r.machine);
+    const top = `${badge(r.harness)}<span class="proj">${mark(esc(r.name || r.project || "session"))}</span>${r.name && r.project && r.name !== r.project ? `<span class="dim">${esc(r.project)}</span>` : ""}${machHtml}
       <span class="dim">${r.kind === "older" ? "" : r.kind === "session" ? sessionState(r) : r.role === "you" ? "you said" : "agent"}</span>${r.kind === "older" ? `<span class="sr-resume">Resume</span>` : r.kind === "session" && !r.live && resumable(r.harness) ? `<span class="sr-resume act" role="button" data-resume="${esc(r.session_id)}" data-name="${esc(r.name || r.project || "")}">Resume</span>` : ""}${r.ended && r.kind === "message" ? `<span class="sr-ended">ended</span>` : ""}<span class="grow"></span><span class="age">${ago(r.at_ms)}</span>`;
     const body = r.kind === "message" ? `<div class="sr-snip">${mark(esc(r.snippet))}</div>`
       : r.last ? `<div class="sr-snip sr-last">${r.last_role === "you" ? "<b>You:</b> " : ""}${mark(esc(r.last))}</div>` : "";
@@ -157,8 +158,8 @@ function searchSections(q, sel, here = null) {
     if (!groups.length) return "";
     const total = groups.reduce((n, g) => n + g.rows.length, 0);
     return `<div class="sr-sec">HISTORY <span>${total}</span><em>messages and answers</em></div>` + groups.map((g) => {
-      const all = searchMore.has(g.sid) || g.rows.length <= SHOWN + 1, name = esc(g.r.name || g.r.project || "session");
-      const head = `<div class="sr-group">${badge(g.r.harness)}<span class="proj">${name}</span>${g.r.ended ? `<span class="sr-ended">ended</span>` : ""}<span class="dim">${g.rows.length} ${g.rows.length === 1 ? "match" : "matches"}</span></div>`;
+      const all = searchMore.has(g.sid) || g.rows.length <= SHOWN + 1, name = esc(g.r.name || g.r.project || "session"), machHtml = machTag(g.r.machine);
+      const head = `<div class="sr-group">${badge(g.r.harness)}<span class="proj">${name}</span>${machHtml}${g.r.ended ? `<span class="sr-ended">ended</span>` : ""}<span class="dim">${g.rows.length} ${g.rows.length === 1 ? "match" : "matches"}</span></div>`;
       return head + (all ? g.rows : g.rows.slice(0, SHOWN)).map(([r, i]) => row(r, i, true)).join("")
         + (all ? "" : `<button class="sr-more" data-srmore="${esc(g.sid)}">+ ${g.rows.length - SHOWN} more in ${name}</button>`);
     }).join("");
@@ -202,7 +203,7 @@ async function openFound(sid, act = "open") {
   }
   if (sessionOf(sid) && here(sid)) return;
   const s = sessionOf(sid) || live || {};
-  return openConvo({ session_id: sid, name: s.name, project: s.project, harness: s.harness || "claude" }, null);
+  return openConvo({ session_id: sid, name: s.name, project: s.project, harness: s.harness || "claude", machine: s.machine }, null);
 }
 /** Agents whose ended sessions search can resume, and whose conversation file it reads (#1684). */
 const resumable = (h) => h === "claude" || h === "pi" || h === "codex";
@@ -225,14 +226,14 @@ async function openConvo(r, hitAt, from = "search") {
   // Nothing in Cue's log (a session from before Cue, or one it didn't hold): its Claude Code transcript,
   // the messages up to the one you found.
   if (!items?.length && resumable(r.harness)) items = await invoke("transcript_page", { sessionId: r.session_id, beforeMs: hitAt ? hitAt + 60_000 : now() + 86_400_000, limit: 200 }).catch(() => []);
-  convo = { sid: r.session_id, hitAt, from, name: r.name || r.project, harness: r.harness, items: Array.isArray(items) ? items : [] };
+  convo = { sid: r.session_id, hitAt, from, name: r.name || r.project, harness: r.harness, machine: r.machine ?? recordOf(r.session_id)?.machine ?? "", items: Array.isArray(items) ? items : [] };
   sheet = "convo";
   convoScrolled = false;
   renderMain();
 }
 /** A session's whole conversation (from Cue's log), read-only, with the message you found in lime. */
 function convoSheet() {
-  const c = convo, live = sessionOf(c.sid);
+  const c = convo, live = sessionOf(c.sid), machHtml = machTag(c.machine);
   const when = (ms) => new Date(ms).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   // The message found: the one at that moment, else (a Desk reply's turn, timed when the turn ended) the agent's
   // message nearest it, within 2 minutes.
@@ -243,7 +244,7 @@ function convoSheet() {
     if (e.role === "you") return `<div class="cv-you mg-you${hit}"><div class="cv-you-text mg-text">${linkify(esc(e.text)).replace(/\n/g, "<br>")}</div>${thumbs(e.images)}<div class="mg-f"><span class="mg-st">You · ${when(e.at_ms)}</span></div></div>`;
     return `<div class="cv-agent mg-agent${hit}"><div class="mg-h"><span class="mg-who">${esc(e.role === "peer" ? "Another session" : agentName(c.harness))}</span> · ${when(e.at_ms)}</div><div class="msg mg-text cv-text">${md(e.text)}</div></div>`;
   }).join("");
-  return `<div class="sheet convo-sheet"><div class="sheet-head">${c.from === "search" ? `<button class="btn" data-act="convo-back">← Results</button>` : `<button class="btn" data-act="convo-close">← ${esc(c.from)}</button>`}${badge(c.harness)}<h3>${esc(c.name)}</h3>
+  return `<div class="sheet convo-sheet"><div class="sheet-head">${c.from === "search" ? `<button class="btn" data-act="convo-back">← Results</button>` : `<button class="btn" data-act="convo-close">← ${esc(c.from)}</button>`}${badge(c.harness)}<h3>${esc(c.name)}</h3>${machHtml}
       <span class="dim" style="font-size:var(--type-small)">${live ? (live.state === "working" ? "working" : "live") : "ended"} · ${c.items.length} messages</span><span class="grow"></span>
       ${live ? `<button class="btn primary" data-act="convo-open" data-sid="${esc(c.sid)}">Open in Active</button>` : resumable(c.harness) ? `<button class="btn primary" data-act="convo-resume">Resume</button>` : ""}<kbd>Esc</kbd></div>
     <div class="sheet-body convo-body">${msgs || `<div class="dim">Nothing logged for this session.</div>`}</div></div>`;

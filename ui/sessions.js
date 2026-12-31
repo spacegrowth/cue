@@ -63,7 +63,7 @@ function livePop(rows) {
     .map(([p, rs]) => {
       const many = spread(rs), cwd = many ? projRoot(rs[0].cwd) : rs[0].cwd;
       for (const r of rs) r.where = many ? state.branches?.[r.cwd] || baseName(r.cwd) : "";
-      return `<div class="lv-group"><div class="lv-ghead">${here?.sessions && ordered.length === 1 ? `<span>${esc(here.sessions)}</span>` : ""}<span>${esc(p || "(no folder)")}</span><span class="sx-branch">${esc(many ? "" : state.branches?.[cwd] || "")}</span><button class="sx-plus" data-lv="new" data-cwd="${esc(cwd)}" title="New session in ${esc(homeless(cwd))}">+</button></div>${rs.map(row).join("")}</div>`;
+      return `<div class="lv-group"><div class="lv-ghead">${here?.sessions && ordered.length === 1 ? `<span>${esc(here.sessions)}</span>` : ""}<span>${esc(p || "(no folder)")}</span><span class="sx-branch">${esc(many ? "" : state.branches?.[cwd] || "")}</span><button class="sx-plus" data-lv="new" data-cwd="${esc(cwd)}" data-machine="${esc(rs[0].machine || "")}" title="New session in ${esc(homeless(cwd))}">+</button></div>${rs.map(row).join("")}</div>`;
     }).join("");
   return `<div class="lv-pop">
     <div class="lv-top"><label class="sv-search">${SEARCH_ICON}<input data-text="find-live" placeholder="${esc(here?.ask || "Find a session, or anything said…")}  ↑ ↓ Enter" spellcheck="false" autocomplete="off" value="${esc(draft("find-live").text)}"/></label><button class="btn primary" data-lv="new" title="New session (⌘N)">+ New</button></div>
@@ -216,9 +216,11 @@ function codexModelRowHtml() {
 const OTHER = "other…";   // the drop-down's "Other…" entry's value: no model id has an ellipsis
 const RELOAD_ICON = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2.5v3h-3"/></svg>`;
 const termName = () => state.settings?.sessions?.terminal || "Terminal";
-/** + New session: which machine (this Mac, or one from + New → Machine). Remembered. */
+/** + New session: which machine (this Mac, or one from + New → Machine). The one you picked last is remembered
+ *  (`newMachineLast`); a project's + starts on that project's machine instead, which isn't (#2093). */
 let newMachine = (() => { try { return localStorage.getItem("cue.newMachine") || ""; } catch { return ""; } })();
-const setNewMachine = (m) => { newMachine = m; try { localStorage.setItem("cue.newMachine", m); } catch {} };
+let newMachineLast = newMachine;
+const setNewMachine = (m) => { newMachine = newMachineLast = m; try { localStorage.setItem("cue.newMachine", m); } catch {} };
 /** + New → Machine picked (the shared dropdown, machines.js): Folder gets that machine's own folder when it has
  *  one, else the last one used there. */
 function nfPickMachine(name) {
@@ -300,6 +302,8 @@ function completeFolder() {
   if (el) { el.focus(); el.setSelectionRange(t.length, t.length); }
   return true;
 }
+/** The folder + New starts from on its machine: the one you last used there. */
+const nfLastFolder = () => machineFolders(newMachine)[0] || (newMachine ? "" : homeless(recentFolders()[0] || ""));
 /** ↓ / ↑ in the Folder field: open the list, move the highlight. */
 function stepFolder(by) {
   if (!nfFolderOpen) { nfFolderOpen = true; nfFolderQ = ""; nfFolderSel = -1; }
@@ -311,7 +315,8 @@ function stepFolder(by) {
 }
 function newForm() {
   if (machinesList === null) loadMachines();
-  if (newMachine && !(machinesList || []).some((m) => m.name === newMachine)) newMachine = machinesList === null ? newMachine : "";
+  // Its machine was removed: this Mac, and never that machine's folder here.
+  if (newMachine && machinesList !== null && !machinesList.some((m) => m.name === newMachine)) { newMachine = ""; draft("new-cwd").text = nfLastFolder(); }
   const remote = newMachine ? machineState.get(newMachine) : null;
   // On a machine: the agents its check found there (all three until it's been checked).
   const agents = newMachine ? ["claude", "codex", "pi"].filter((a) => !remote?.tools || remote.tools[a]) : agentsAvail || ["claude"];
@@ -321,7 +326,7 @@ function newForm() {
   const acts = `<div class="nf-acts">${nfFull ? "" : `<button class="btn" data-lv="nf-more">All options</button><span class="grow"></span>`}<button class="btn" data-lv="cancel">Cancel</button><button class="btn primary" data-lv="start">${bangTyped(draft("new-msg").text) ? "Run" : `Start ${esc(agentName(newAgent))}`}</button></div>`;
   const ran = (ranLog.get("new") || []).length ? `<div class="nf-ran">${(ranLog.get("new") || []).map((e, n) => ranCard("new", e, n)).join("")}</div>` : "";
   // The short form: a name, then what it should start on (images pasted, dropped or picked), both in the same large type.
-  if (!nfFull) return `<div class="nf"><input class="nf-in nf-name" data-text="new-name" placeholder="Name it, or just press ↵" spellcheck="false" autocomplete="off" value="${esc(draft("new-name").text)}"/><div class="nf-msg nf-pmsg" data-drop="new-msg"><div class="nf-fwrap"><textarea class="nf-in nf-prompt" data-text="new-msg" rows="1" spellcheck="false" placeholder="What should it start on? (optional)">${esc(draft("new-msg").text)}</textarea><button class="icon-btn nf-attach" data-attach="new-msg" aria-label="${ATTACH_LABEL}">${ATTACH_ICON}</button></div>${draftChips("new-msg")}</div>${nfRecentLine(folders)}<div class="nf-sum">${esc(nfSummary(false))}</div>${ran}</div>${acts}`;
+  if (!nfFull) return `<div class="nf"><input class="nf-in nf-name" data-text="new-name" placeholder="Name it, or just press ↵" spellcheck="false" autocomplete="off" value="${esc(draft("new-name").text)}"/><div class="nf-msg nf-pmsg" data-drop="new-msg"><div class="nf-fwrap"><textarea class="nf-in nf-prompt" data-text="new-msg" rows="1" spellcheck="false" placeholder="What should it start on? (optional)">${esc(draft("new-msg").text)}</textarea><button class="icon-btn nf-attach" data-attach="new-msg" aria-label="${ATTACH_LABEL}">${ATTACH_ICON}</button></div>${draftChips("new-msg")}</div>${nfRecentLine(folders)}${nfMachineLineHtml()}<div class="nf-sum">${esc(nfSummary(false))}</div>${ran}</div>${acts}`;
   return `<div class="nf">
     <div class="nf-row"><span class="nf-k">Machine</span>${machinePick({ id: "new-machine", value: newMachine, onPick: nfPickMachine })}</div>
     <div class="nf-row"><span class="nf-k">Agent</span><div class="seg">${agents.map((a) => `<button class="${newAgent === a ? "on" : ""}" data-lv="agent" data-agent="${a}">${esc(agentName(a))}</button>`).join("")}</div></div>
@@ -350,8 +355,11 @@ function nfRecentLine(folders) {
   const pill = (f) => `<button class="nf-rf ${f === cur ? "on" : ""}" data-lv="folder-quick" data-cwd="${esc(f)}">${esc(baseName(f))}</button>`;
   return `<div class="nf-recent"><span class="nf-k">In</span>${three.map(pill).join("")}<button class="nf-rf" data-lv="folder-more" aria-label="Another folder">…</button></div>`;
 }
+/** The short form's machine line: where it starts, changed here; none until you've added a machine (the line under it
+ *  says this Mac). */
+const nfMachineLineHtml = () => (machinesList || []).length ? `<div class="nf-recent nf-on"><span class="nf-k">On</span>${machinePick({ id: "new-machine", value: newMachine, onPick: nfPickMachine })}</div>` : "";
 function nfSummary(withFolder = true) {
-  const where = newMachine ? `Runs in Cue on ${machName(newMachine)}` : "Runs in Cue";
+  const where = `Runs in Cue on ${newMachine ? machName(newMachine) : "this Mac"}`;
   const codexModel = (codexModelsKept.get(newMachine)?.models || []).find((m) => m.value === codexPicked())?.label || codexPicked();
   const model = newAgent === "pi" ? newPiModel || "Pi's model" : newAgent === "codex" ? codexModel : newAgent !== "claude" ? "" : newModel === "default" || !newModel ? "" : `${(modelsOf(newMachine) || []).find((m) => m.value === newModel)?.label || newModel}${newModel1m && !/\[.*\]$/.test(newModel) ? " 1M" : ""}`;
   const perm = PERMS[newAgent]?.find(([v]) => v === newPerm)?.[1] || "";
@@ -407,7 +415,11 @@ function lvNew(d) {
   // A machine list left open when the box last closed doesn't come back open.
   if (typeof machPickOpen !== "undefined") machPickOpen = null;
   nfNewProj = projFilter && madeProject(projFilter) ? projFilter : "";
-  draft("new-cwd").text = newMachine && !d.cwd ? draft("new-cwd").text || machineFolders(newMachine)[0] || "" : homeless(d.cwd || draft("new-cwd").text || machineFolders("")[0] || recentFolders()[0] || "");
+  // A project's + starts where that project's sessions run, in its folder there; any other + New on the machine you
+  // picked last, never in a folder left from another machine (#2093).
+  const was = newMachine;
+  newMachine = d.cwd ? d.machine || "" : newMachineLast;
+  draft("new-cwd").text = d.cwd ? (newMachine ? d.cwd : homeless(d.cwd)) : (newMachine === was && draft("new-cwd").text) || nfLastFolder();
   if (!agentsAvail) invoke("agents_installed").then((a) => { agentsAvail = a?.length ? a : ["claude"]; renderMain(); }, () => {});
   renderMain();
   return document.querySelector('[data-text="new-name"]')?.focus();
@@ -671,7 +683,7 @@ function svTileCard(t, q, match) {
   if (!solo.length) return null;
   const rank = Math.min(...members.map(svRank)), latest = Math.max(0, ...members.map((r) => r.since || 0));
   const html = `<div class="sx-tile ${members.some(svHot) ? "hot" : ""}">
-      <div class="sx-thead"><span class="sx-tname">${esc(t.project ? projLabel(t.project) : "(no folder)")}</span>${br ? `<span class="sx-branch">${esc(br)}</span>` : ""}<span class="sx-tcount">${members.length} session${members.length === 1 ? "" : "s"}</span><button class="sx-plus" data-lv="new" data-cwd="${esc(cwd)}" title="New session in ${esc(homeless(cwd))}">+</button></div>
+      <div class="sx-thead"><span class="sx-tname">${esc(t.project ? projLabel(t.project) : "(no folder)")}</span>${br ? `<span class="sx-branch">${esc(br)}</span>` : ""}<span class="sx-tcount">${members.length} session${members.length === 1 ? "" : "s"}</span><button class="sx-plus" data-lv="new" data-cwd="${esc(cwd)}" data-machine="${esc(t.machine)}" title="New session in ${esc(homeless(cwd))}">+</button></div>
       <div class="sx-solo">${svItems(solo)}</div></div>`;
   return { machine: t.machine, rank, latest, html };
 }

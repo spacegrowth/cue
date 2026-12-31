@@ -496,7 +496,7 @@ impl Hosted for Hosts {
             }
             return self.start_hosted(&link, spec, report);
         }
-        let Some(link) = self.link() else { return self.direct.start(spec, report) };
+        let Some(link) = self.link() else { return launch::folder_there(spec).and_then(|()| self.direct.start(spec, report)) };
         // A host here already runs it (Cue lost sight of it: picked up from the wrong place at launch): picked up,
         // as on a machine, not refused as already running.
         let id = spec.start.session_id();
@@ -505,6 +505,7 @@ impl Hosted for Hosts {
             (back.go)();
             return back.started.ok_or_else(|| "it ended as Cue picked it up".to_string());
         }
+        launch::folder_there(spec)?;
         self.start_hosted(&link, spec, report)
     }
 

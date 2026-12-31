@@ -15,6 +15,8 @@ pub fn search(q: &str, limit: usize) -> Vec<Value> {
     let (pat, starts) = (format!("%{lit}%"), format!("{lit}%"));
     with(|c| {
         let meta = |data: &str| serde_json::from_str::<Value>(data).unwrap_or(Value::Null);
+        // The machine it ran on ("" for this Mac), as the row says it before you open it (#2093).
+        let machine_of = |data: &str| meta(data).get("machine").and_then(Value::as_str).unwrap_or("").to_string();
         let who = |m: &Value, row_project: String| {
             let name = m.get("name").and_then(Value::as_str).unwrap_or("").to_string();
             (if name.is_empty() { row_project } else { name }, m.get("harness").and_then(Value::as_str).unwrap_or("").to_string())
@@ -38,7 +40,7 @@ pub fn search(q: &str, limit: usize) -> Vec<Value> {
             let (id, project, data, at, ended, last) = r?;
             let (name, harness) = who(&meta(&data), project.clone());
             let (last_role, last_text) = last.as_deref().and_then(|l| l.split_once('\u{1f}')).map(|(r, t)| (r.to_string(), snippet(t, ""))).unwrap_or_default();
-            out.push(json!({ "kind": "session", "session_id": id, "name": name, "project": project, "harness": harness, "at_ms": at, "ended": ended.is_some(),
+            out.push(json!({ "kind": "session", "session_id": id, "name": name, "project": project, "harness": harness, "at_ms": at, "ended": ended.is_some(), "machine": machine_of(&data),
                              "last_role": last_role, "last": last_text }));
         }
         // Messages, with a snippet around the first match.
@@ -53,7 +55,7 @@ pub fn search(q: &str, limit: usize) -> Vec<Value> {
             let (sid, at, role, text, project, data, ended) = r?;
             let (name, harness) = who(&meta(&data), project.clone());
             out.push(json!({ "kind": "message", "session_id": sid, "name": name, "project": project, "harness": harness, "at_ms": at,
-                             "role": role, "snippet": snippet(&text, q), "text": text, "ended": ended.is_some() }));
+                             "role": role, "snippet": snippet(&text, q), "text": text, "ended": ended.is_some(), "machine": machine_of(&data) }));
         }
         Ok(out)
     })
