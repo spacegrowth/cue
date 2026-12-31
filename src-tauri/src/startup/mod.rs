@@ -84,6 +84,8 @@ fn commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync +
         doc_writer,
         // Hands-free's turns in the voice log (#2057).
         hands_free_log,
+        // Settings' Hear it, for the sound when a session needs you (#2010).
+        hear_needs_sound,
         // Cancel on a message still on its way (#1790).
         cancel_send,
         // Edit and Cancel on a message queued in a Claude Code session Cue runs (#2023).

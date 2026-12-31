@@ -352,6 +352,9 @@ impl Hub {
         super::loop_owner::turn_over(&run.session_id);
         self.inbox_run_ended(&run);
         self.notify_about(&format!("loop:{}", run.id), "Loop stopped", why);
+        if matches!(kind, "ask" | "decide") {
+            self.sound_loop_asks(&run.id, &run.session_id);
+        }
         if early {
             let id = run.id.clone();
             self.later(0, move |h| h.loop_report_stopped(&id));

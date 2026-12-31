@@ -15,6 +15,7 @@ fn round_trips() -> Vec<(&'static str, Value, Value)> {
         same("notify.decisions", json!(false)),
         same("notify.cold", json!(false)),
         same("notify.sound", json!("glass")),
+        same("notify.needs_sound", json!(true)),
         same("pi.gate", json!("all")),
         same("appearance.mode", json!("dark")),
         same("mini.mode", json!("notch")),
@@ -122,7 +123,7 @@ fn a_wrong_value_is_refused_and_nothing_is_written() {
     let before = std::fs::read_to_string(w.home().join("config.json")).unwrap();
     for (key, bad) in [
         ("history.keep", json!("lots")), ("pi.gate", json!("sometimes")), ("appearance.mode", json!(1)), ("mini.mode", json!("left")), ("mini.mode", json!("rail")),
-        ("appearance.zoom", json!(2.0)), ("notify.sound", json!("klaxon")), ("context.keep", json!(-1)),
+        ("appearance.zoom", json!(2.0)), ("notify.sound", json!("klaxon")), ("notify.needs_sound", json!("yes")), ("context.keep", json!(-1)),
         ("quick.phrases", json!(["a", "b", "c", "d", "e"])), ("project.colors", json!({"web": 3})), ("appearance.project", json!(true)),
         ("project.hue", json!({"h": 400, "k": 0.5})), ("project.folders", json!({"relative/dir": "x"})),
         ("insights.skills", json!({"no-bar": "handoff"})),

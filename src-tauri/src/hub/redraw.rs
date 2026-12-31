@@ -203,6 +203,7 @@ impl Hub {
         if !answered.is_empty() {
             self.ports.notes.take_back(answered);
         }
+        self.sound_needs_you();
         if let Some(w) = self.app.as_ref().and_then(|a| a.get_webview_window("main")) {
             let _ = w.set_badge_count(if decisions > 0 { Some(decisions as i64) } else { None });
         }

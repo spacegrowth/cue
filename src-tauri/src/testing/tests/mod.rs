@@ -209,6 +209,7 @@ mod kept_race;
 mod kept_release;
 mod launching;
 mod mcp_switches;
+mod needs_sound;
 mod not_reading;
 mod send_at;
 mod send_cancel;

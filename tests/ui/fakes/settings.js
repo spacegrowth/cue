@@ -665,6 +665,7 @@ CueBridge.area("settings", (w) => {
     clipboard_has_picture: () => false,
     copy_text: () => null,
     page_look_said: () => null,
+    hear_needs_sound: () => null,
     test_notification: () => "Sent a test notification",
   };
 });

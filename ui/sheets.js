@@ -590,6 +590,11 @@ function saveOwnerNames() {
 }
 const SET_TABS = [["general", "General"], ["agents", "Agents"], ["chat", "Chat"], ["voice", "Voice"], ["insights", "Insights"], ["usage", "Usage"]];
 let setTab = (() => { try { return localStorage.getItem("cue.setTab") || "general"; } catch { return "general"; } })();
+/** The needs-you sound's row: Hear it, and its switch (off till turned on). */
+const needsSoundHtml = (st) => {
+  const switchHtml = toggle("notify.needs_sound", st.notify?.needs_sound ?? false);
+  return setRow("Sound when a session needs you", "Its own sound, a doorbell, the moment a session stops on a permission prompt or asks you a question. Once each, never for a chat you're looking at. Cue plays it itself, so a Mac Focus doesn't silence it.", `<button class="btn" data-act="hear-needs-sound">Hear it</button>${switchHtml}`);
+};
 // Settings' General tab: updates, look, notifications, the Mac, projects and privacy.
 function setGeneralPane(st) {
   return `
@@ -603,6 +608,7 @@ function setGeneralPane(st) {
     ${setRow("Test", "Cue waits a minute: still waiting then, the notification comes (never while you're looking at it, here or in the mini window). This sends one now: if nothing appears, check System Settings → Notifications → Cue.", `<button class="btn" data-act="test-notify">Send a test notification</button>`)}
     ${setRow("Permission prompts", "A session waiting on your yes to a tool call: the only thing the Mac notifies you of. Finished turns and everything else stay here in Cue (Tell me on a turn still notifies you when it's done).", toggle("notify.decisions", st.notify?.decisions ?? true))}
     ${setRow("Sound", "What every notification plays. Click one to hear it.", seg("notify.sound", st.notify?.sound ?? "pluck", SOUNDS))}
+    ${needsSoundHtml(st)}
     <div class="set-group">Mac</div>
     ${setRow("Mini window", "Cue at the notch while you work in another app: what needs you, newest first, and its whole chat with a box to answer it.", seg("mini.mode", st.mini?.mode ?? "off", [["off", "Off"], ["notch", "Notch"]]))}
     ${setRow("Open at login", "Start Cue when you log in to your Mac. It's listed under System Settings → General → Login Items.", toggle("login.open", st.login?.open ?? false))}

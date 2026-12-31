@@ -22,6 +22,7 @@ struct Seen {
     asked_for: Mutex<Vec<(String, String)>>,
     shown: Mutex<Vec<String>>,
     taken_back: Mutex<Vec<String>>,
+    rang: Mutex<Vec<Vec<String>>>,
 }
 
 impl FakeNotes {
@@ -38,6 +39,11 @@ impl FakeNotes {
     /// The ids taken back, in order.
     pub fn taken_back(&self) -> Vec<String> {
         crate::locking::lock(&self.seen.taken_back, "fake notes taken back").clone()
+    }
+
+    /// Each time the needs-you sound played, in order: the cards it was for.
+    pub fn rang(&self) -> Vec<Vec<String>> {
+        crate::locking::lock(&self.seen.rang, "fake notes rang").clone()
     }
 
     /// Every trip answers `ms` late from now on.
@@ -78,5 +84,9 @@ impl Notes for FakeNotes {
 
     fn take_back(&self, ids: Vec<String>) {
         self.trip(move |s| crate::locking::lock(&s.taken_back, "fake notes taken back").extend(ids));
+    }
+
+    fn needs_you(&self, ids: Vec<String>) {
+        crate::locking::lock(&self.seen.rang, "fake notes rang").push(ids);
     }
 }

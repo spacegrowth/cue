@@ -197,11 +197,37 @@ pub fn show(app: tauri::AppHandle, note: Note) {
     });
 }
 
+/// The cards that played the sound for a session that needs you (the newest few hundred), by id.
+static RUNG: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// Cards `ids` need you now: their own sound, once for all of them. Played by Cue, not by a notification: macOS has
+/// no sound without a banner.
+pub fn needs_you(ids: Vec<String>) {
+    note_rung(ids);
+    later(|| sounds::preview(sounds::DOORBELL));
+}
+
+fn note_rung(ids: Vec<String>) {
+    let mut r = crate::locking::lock(&RUNG, "cards that rang");
+    r.extend(ids);
+    let over = r.len().saturating_sub(ABOUT_KEEP);
+    r.drain(..over);
+}
+
+/// What notification `id` plays: Tada for a turn you asked to be told about, nothing for a card that rang as it
+/// came, else the sound you picked.
+fn sound_for(id: &str, watched: bool) -> String {
+    if watched {
+        return sounds::TADA.to_string();
+    }
+    let rang = crate::locking::lock(&RUNG, "cards that rang").iter().any(|i| i == id);
+    if rang { "none".to_string() } else { sounds::choice() }
+}
+
 fn post_now(app: &tauri::AppHandle, note: Note) {
     use tauri_plugin_notification::NotificationExt;
     let Note { id, title, body, category, watched, .. } = note;
-    let sound = if watched { crate::notify::sounds::TADA.to_string() } else { crate::notify::sounds::choice() };
-    if !post_sound(&id, &title, &body, &category, &sound) {
+    if !post_sound(&id, &title, &body, &category, &sound_for(&id, watched)) {
         let _ = app.notification().builder().title(&title).body(&body).show();
     }
 }
@@ -447,6 +473,15 @@ mod tests {
         assert_eq!(super::select_for("never-posted-388"), "never-posted-388");
         super::note_about("n-388-a", "sess-b");
         assert_eq!(super::select_for("n-388-a"), r#"c:{"id":"n-388-a","sid":"sess-b"}"#);
+    }
+
+    /// A prompt that played the needs-you sound as it came is notified a minute later without a second sound.
+    #[test]
+    fn a_card_that_rang_is_notified_without_a_second_sound() {
+        super::note_rung(vec!["rang-2010".into()]);
+        assert_eq!(super::sound_for("rang-2010", false), "none");
+        assert_ne!(super::sound_for("quiet-2010", false), "none");
+        assert_eq!(super::sound_for("rang-2010", true), super::sounds::TADA);
     }
 
     #[test]

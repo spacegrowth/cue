@@ -76,6 +76,7 @@ mod hosted_again;
 mod own_words;
 mod cue_restart;
 mod message_step;
+mod needs_sound;
 mod not_reading;
 mod kept_history;
 mod kept_tick;
@@ -318,6 +319,7 @@ pub(crate) struct Store {
     /// own ask about that same call (said_yes.rs, #1219).
     guard_cards: HashSet<String>,
     said_yes: Vec<said_yes::SaidYes>,
+    needs_heard: needs_sound::Heard,
 }
 
 /// The store's part of the window's state, copied out under its lock: the cards and sessions as they are,
@@ -420,7 +422,7 @@ impl Hub {
         let left: Vec<i32> = sessions.iter().filter(|s| s.origin.hosted && s.origin.machine.is_empty()).filter_map(|s| s.origin.agent_pid).collect();
         ports.hosted.end_left(&left);
         let cut = st.sessions.restore(sessions);
-        st.items = waiting;
+        needs_sound::restored(&mut st, waiting);
         st.parked = crate::db::parked();
         Self::desk_restore(&mut st);
         crate::desk::hub::core::lead_cut::note(&mut st, &cut, now_ms());

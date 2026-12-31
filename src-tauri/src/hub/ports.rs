@@ -27,6 +27,8 @@ pub enum Later {
 pub trait Notes: Send + Sync {
     fn show(&self, note: crate::notify::Note);
     fn take_back(&self, ids: Vec<String>);
+    /// The sound when a session needs you, once, for cards `ids` (needs_sound.rs).
+    fn needs_you(&self, ids: Vec<String>);
 }
 
 /// The app's Notification Center (notify.rs). Test instances run with CUE_QUIET=1 so they never ping you.
@@ -41,6 +43,12 @@ impl Notes for Center {
 
     fn take_back(&self, ids: Vec<String>) {
         crate::notify::take_back(ids);
+    }
+
+    fn needs_you(&self, ids: Vec<String>) {
+        if std::env::var_os("CUE_QUIET").is_none() {
+            crate::notify::needs_you(ids);
+        }
     }
 }
 
@@ -72,6 +80,7 @@ struct Nowhere;
 impl Notes for Nowhere {
     fn show(&self, _: crate::notify::Note) {}
     fn take_back(&self, _: Vec<String>) {}
+    fn needs_you(&self, _: Vec<String>) {}
 }
 
 pub struct Ports {

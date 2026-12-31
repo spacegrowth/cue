@@ -2,13 +2,17 @@
 //!
 //! Cue's own three (Pluck, Chime, Rise), and Tada for a turn you asked to be told about, are drawn here, as a few decaying tones, and written once to
 //! ~/Library/Sounds, where macOS looks for a notification's sound. Glass and Ping are macOS's own.
-//! The sound goes out with the notification, so Focus and Do Not Disturb silence it as before.
+//! Doorbell, for a session that needs you, is drawn here too, and Cue plays it itself (`needs_you` in mod.rs).
+//! The picked sound goes out with the notification, so Focus and Do Not Disturb silence it as before.
 
 /// Every choice, as stored in config.json.
 pub const CHOICES: [&str; 6] = ["pluck", "chime", "rise", "glass", "ping", "none"];
 
 /// What a turn you asked to be told about ("Tell me") plays: not one to pick, so it stands apart.
 pub const TADA: &str = "tada";
+
+/// What a session that needs you plays (Settings → General, off till turned on): two falling notes, unlike any above.
+pub const DOORBELL: &str = "doorbell";
 
 /// The sound you picked; Pluck until you pick one.
 pub fn choice() -> String {
@@ -27,7 +31,7 @@ pub fn notification_name(choice: &str) -> Option<String> {
 }
 
 fn ours(choice: &str) -> bool {
-    matches!(choice, "pluck" | "chime" | "rise" | "tada")
+    matches!(choice, "pluck" | "chime" | "rise" | "tada" | "doorbell")
 }
 
 /// The file a sound of Cue's is written to: its name and a fingerprint of how it sounds now, "Cue Tada 3f2a91.wav".
@@ -79,7 +83,7 @@ fn install_in(dir: &std::path::Path) {
         return;
     }
     let files: Vec<String> = std::fs::read_dir(dir).map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect()).unwrap_or_default();
-    for c in CHOICES.into_iter().chain([TADA]).filter(|c| ours(c)) {
+    for c in CHOICES.into_iter().chain([TADA, DOORBELL]).filter(|c| ours(c)) {
         let wav = wav(&render(c));
         let name = named(c, &wav);
         let path = dir.join(&name);
@@ -92,7 +96,7 @@ fn install_in(dir: &std::path::Path) {
     }
 }
 
-/// Play a choice once, as you pick it in Settings (afplay, in the background).
+/// Play a sound once, as you pick it in Settings or a session needs you (afplay, in the background).
 pub fn preview(choice: &str) {
     let path = match choice {
         "glass" => std::path::PathBuf::from("/System/Library/Sounds/Glass.aiff"),
@@ -143,6 +147,8 @@ fn tones(choice: &str) -> Vec<Tone> {
             let run = [(c5, 0.0, 0.9, 0.22), (659.25, 0.09, 0.9, 0.22), (783.99, 0.18, 0.9, 0.22), (c5 * 2.0, 0.27, 1.25, 0.26)];
             run.iter().flat_map(|&(hz, at, dur, gain)| [t(hz, at, dur, gain, false), t(hz * 4.0, at, 0.12, 0.03, false)]).collect()
         }
+        // Ding-dong: G5, then the E flat below it, each a bell with a soft octave over it.
+        "doorbell" => [(783.99, 0.0, 0.7), (622.25, 0.38, 1.1)].iter().flat_map(|&(hz, at, dur)| [t(hz, at, dur, 0.3, true), t(hz * 2.0, at, dur * 0.5, 0.08, false)]).collect(),
         _ => vec![],
     }
 }
@@ -197,7 +203,7 @@ mod tests {
 
     #[test]
     fn each_of_cues_sounds_is_a_short_wav_that_starts_and_ends_quietly() {
-        for c in ["pluck", "chime", "rise", "tada"] {
+        for c in ["pluck", "chime", "rise", "tada", "doorbell"] {
             let s = render(c);
             let secs = s.len() as f64 / RATE as f64;
             assert!(secs > 0.3 && secs < 1.6, "{c}: {secs}s");
@@ -215,6 +221,7 @@ mod tests {
         let pluck = notification_name("pluck").unwrap();
         assert!(pluck.starts_with("Cue Pluck ") && pluck.ends_with(".wav") && pluck.len() == "Cue Pluck 123456.wav".len(), "{pluck}");
         assert_ne!(file_name("pluck"), file_name("tada"), "each sound has a name of its own");
+        assert!(!CHOICES.contains(&DOORBELL) && CHOICES.into_iter().chain([TADA]).filter(|c| ours(c)).all(|c| render(c) != render(DOORBELL)), "its own sound, never one you can pick");
         assert_eq!(notification_name("glass").as_deref(), Some("Glass"));
         assert_eq!(notification_name("none"), None);
     }
@@ -231,7 +238,7 @@ mod tests {
         let mut left: Vec<String> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
         left.sort();
         let mut want = vec!["Cue Tada notes.wav".to_string(), "Tada.wav".to_string(), "Cue Tadas 123456.wav".to_string()];
-        want.extend(["pluck", "chime", "rise", "tada"].map(file_name));
+        want.extend(["pluck", "chime", "rise", "tada", "doorbell"].map(file_name));
         want.sort();
         assert_eq!(left, want);
         assert_eq!(std::fs::read(dir.join(file_name("tada"))).unwrap(), wav(&render("tada")));

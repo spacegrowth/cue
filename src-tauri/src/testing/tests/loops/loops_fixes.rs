@@ -188,12 +188,14 @@ fn spend_is_watched_while_a_turn_runs_warned_at_80_percent_and_stopped_past_its_
 #[test]
 fn a_plain_question_at_the_end_of_its_turn_waits_for_you_and_your_answer_carries_on_the_round() {
     let w = World::new();
+    crate::config::set("notify.needs_sound", serde_json::json!(true)).unwrap();
     let dir = repo(&w, "proj", "feature");
     let run = start(&w, &dir, |_| {});
     let sent = w.hosted.sent().len();
     turn_ends_saying(&w, &run.session_id, "I found two configs.\n\n**Which one should I use, `a.toml` or `b.toml`?**");
     let r = now(&run.id);
     assert_eq!((r.status.as_str(), r.stop.as_str(), r.round), ("stopped", "ask", 1));
+    assert_eq!(w.notes.rang(), [[format!("loop:{}", run.id)]], "the needs-you sound, once (#2010)");
     assert!(r.why.contains("Which one should I use"), "{}", r.why);
     assert_eq!(r.rounds[0].pass, None, "no check ran");
     assert_eq!(w.hosted.sent().len(), sent, "no next round was sent");

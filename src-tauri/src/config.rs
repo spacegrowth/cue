@@ -101,7 +101,7 @@ fn from_config(c: &Value) -> Value {
     // (flag() falls back to true, so defaults that are off must be listed here.)
     json!({
         "history": { "keep": history_keep() },
-        "notify": { "finished": b("/notify/finished", true), "decisions": b("/notify/decisions", true), "cold": b("/notify/cold", true), "sound": crate::notify::sounds::choice() },
+        "notify": { "finished": b("/notify/finished", true), "decisions": b("/notify/decisions", true), "cold": b("/notify/cold", true), "sound": crate::notify::sounds::choice(), "needs_sound": b("/notify/needs_sound", false) },
         "agents": { "show_driven": b("/agents/show_driven", false) },
         // Settings → Mini window (mini/mod.rs): "off" or "notch".
         "mini": { "mode": mini_mode_of(c) },
@@ -358,7 +358,7 @@ pub fn history_keep() -> usize {
 
 /// The settings the window may save. A key it saves that isn't here fails as "unknown setting" (the test
 /// below reads the window's scripts for every key they save).
-pub(crate) const ALLOWED: &[&str] = &["history.keep", "notify.finished", "notify.decisions", "notify.cold", "notify.sound", "pi.gate", "appearance.mode", "appearance.zoom", "context.keep", "turn.mode", "send.busy", "agents.show_driven", "login.open", "quick.phrases", "steps.mode", "steps.bullets", "reply.style", "setup.done", "usage.file", "usage.claude", "usage.codex", "sessions.tmux", "project.all", "project.hue", "project.pins", "project.names", "project.moves", "project.folders", "project.made", "project.oneway", "project.lands", "project.machine", "project.build", "project.model", "project.asked", "project.never", "owner.names", "insights.on", "insights.queue", "insights.snooze", "insights.skills", "tips.on", "updates.beta", "voice.pick", "voice.hands_free", "voice.smart_turn", "voice.only_me", "voice.send_phrase","mini.mode", "hosted.rest_min", "hosted.close_cold"];
+pub(crate) const ALLOWED: &[&str] = &["history.keep", "notify.finished", "notify.decisions", "notify.cold", "notify.sound", "notify.needs_sound", "pi.gate", "appearance.mode", "appearance.zoom", "context.keep", "turn.mode", "send.busy", "agents.show_driven", "login.open", "quick.phrases", "steps.mode", "steps.bullets", "reply.style", "setup.done", "usage.file", "usage.claude", "usage.codex", "sessions.tmux", "project.all", "project.hue", "project.pins", "project.names", "project.moves", "project.folders", "project.made", "project.oneway", "project.lands", "project.machine", "project.build", "project.model", "project.asked", "project.never", "owner.names", "insights.on", "insights.queue", "insights.snooze", "insights.skills", "tips.on", "updates.beta", "voice.pick", "voice.hands_free", "voice.smart_turn", "voice.only_me", "voice.send_phrase","mini.mode", "hosted.rest_min", "hosted.close_cold"];
 
 /// Set one dotted key ("history.keep", "notify.finished", "pi.gate"), keeping everything else.
 pub fn set(key: &str, value: Value) -> Result<(), String> {

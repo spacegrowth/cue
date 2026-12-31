@@ -331,6 +331,12 @@ pub(crate) async fn test_notification(app: tauri::AppHandle) -> Result<String, S
     .await
 }
 
+/// Settings → "Hear it", beside "Sound when a session needs you": that sound, once.
+#[tauri::command]
+pub(crate) async fn hear_needs_sound() -> Result<(), String> {
+    blocking(|| notify::sounds::preview(notify::sounds::DOORBELL)).await
+}
+
 /// Unsent drafts, per session (saved in cue.db so a restart keeps them).
 #[tauri::command]
 pub(crate) async fn get_drafts() -> Result<serde_json::Value, String> {

@@ -8,6 +8,7 @@ const ACTS = {
   // A Desk chat's count line, or the panel's "N more in Activity ›": the Desk's Activity tab (desk/runs.js, #688).
   "desk-activity": () => deskOpenActivity(),
   "test-notify": () => invoke("test_notification").then(toast).catch((e) => toast(`Couldn't send: ${e}`)),
+  "hear-needs-sound": () => invoke("hear_needs_sound").catch((e) => toast(`Couldn't play it: ${e}`)),
   "open-history": () => { view = "history"; sheet = null; renderMain(); },
   "shell-new": () => openShell(""),
   // "Not sent" for an agent's own screen (/login, /design-login): Cue's terminal, in its folder, running it.
