@@ -44,6 +44,7 @@ pub mod tell;
 pub(crate) mod move_desk;
 pub mod parse;
 pub(crate) mod preview;
+pub(crate) mod summary;
 pub(crate) use preview::preview_words;
 pub mod state;
 pub(crate) mod unpark_said;
@@ -299,7 +300,7 @@ fn own_copy_words(it: &DeskItem, tests: &str) -> String {
 /// What the session holding `it` is told when it's handed the item. `rule`: its Desk's Ask me before line
 /// (one_way::ask_first; "" when nothing's set), so every session that works on the Desk has it.
 pub fn handed_words(it: &DeskItem, why: &str, rule: &str) -> String {
-    let mut out = format!("Desk item #{}{}: {}", it.id, kind_words(it), it.title);
+    let mut out = format!("Desk item #{}{}: {}{}", it.id, kind_words(it), it.title, summary::about_line(it));
     if !it.see.trim().is_empty() {
         out.push_str(&format!("\nYou'll see: {}", it.see.trim()));
     }
@@ -322,9 +323,9 @@ pub fn handed_words(it: &DeskItem, why: &str, rule: &str) -> String {
     out.push_str(&format!(
         "\n{1} do them, or say them in your reply; don't add new items for them. \
          Add one only for something truly separate, with why in one line: \
-         ITEM: <bug|feature|task> | <title> | you'll see: <…> | done when: <…> | why: <how it's separate from #{0}>",
+         ITEM: <bug|feature|task> | <title> | you'll see: <…> | done when: <…> | why: <how it's separate from #{0}>\n{2}",
         it.id,
-        brief_marker(&it.id)
+        brief_marker(&it.id), summary::plan_words(&it.id)
     ));
     out.push_str(
         "\nWrite DECIDED: only for a product choice the owner may want to undo (how it looks or behaves, what's left out, a \
@@ -369,6 +370,10 @@ pub fn new_item_words(it: &DeskItem) -> String {
     if !it.done_when.trim().is_empty() {
         out.push_str(&format!(" | done when: {}", it.done_when.trim()));
     }
+    if !it.summary.about.trim().is_empty() {
+        // One part of the row (ui/desk/lead_lines.js deskNewCard splits on " | "): a bar in it kept from splitting it.
+        out.push_str(&format!(" | about: {}", it.summary.about.trim().replace(" | ", " / ")));
+    }
     if !it.images.is_empty() {
         out.push_str(&format!(" | pictures: {}", pictures(it)));
     }
@@ -399,6 +404,9 @@ pub fn new_items_tail(items: &[&DeskItem]) -> String {
     }
     if items.iter().any(|i| i.see.trim().is_empty() || i.done_when.trim().is_empty()) {
         out.push_str("Give one missing its two lines both first: SEE: #<id> | <what the owner sees when it's done> | done when: <the check>. ");
+    }
+    if items.iter().any(|i| i.summary.about.trim().is_empty()) {
+        out.push_str(&format!("{} ", summary::ABOUT_ASK));
     }
     out.push_str(if items.len() == 1 { "Route it now: ROUTE it to a session, or -> new." } else { "Route each now: ROUTE it to a session, or -> new." });
     if items.iter().any(|i| i.kind.is_empty()) {

@@ -21,8 +21,9 @@ test("an item's page opens with what you asked, your words and your picture, fir
   await openDesk(page);
   await page.locator('.dkn-items [data-desk-item="d5"]').first().click();
   const chat = page.locator('.dk-right .dkn-sp[data-desk-page="session"] [data-desk-chat="host"]');
-  const first = firstRow(chat);
-  await expect(first).toHaveClass(/dkn-iasked/);
+  // The summary of what it is heads the chat (#2088); what you asked is in that first row, under it.
+  await expect(firstRow(chat)).toHaveClass(/dkn-itop/);
+  const first = firstRow(chat).locator(".dkn-iasked");
   await expect(first).toContainText("Hosted sessions can't open the canvas: the button does nothing.");
   await expect(first).toContainText("You asked");
   await expect(first.locator(".thumb img")).toHaveCount(1);
@@ -31,7 +32,7 @@ test("an item's page opens with what you asked, your words and your picture, fir
   await page.keyboard.press("Escape");
   await page.mouse.move(0, 0);
   // Scrolled back to the top: what you asked is there, above everything.
-  await first.evaluate((el) => { document.activeElement?.blur(); el.scrollIntoView({ block: "start" }); });
+  await firstRow(chat).evaluate((el) => { document.activeElement?.blur(); el.scrollIntoView({ block: "start" }); });
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const png = await page.locator(".dk-right").screenshot({ animations: "disabled", caret: "hide" });
   const r = compareShot("desk-item-asked", png);
@@ -44,8 +45,8 @@ test("its session's chat, opened from the left, starts with it too", async ({ pa
   await filed(cue);
   await openDesk(page);
   await page.locator('.dkn-side [data-desk-chat-of="host"]').first().click();
-  const first = firstRow(page.locator('[data-desk-chat="host"]').first());
-  await expect(first).toHaveClass(/dkn-iasked/);
+  await expect(firstRow(page.locator('[data-desk-chat="host"]').first())).toHaveClass(/dkn-itop/);
+  const first = firstRow(page.locator('[data-desk-chat="host"]').first()).locator(".dkn-iasked");
   await expect(first.locator(".thumb img")).toHaveCount(1);
 });
 

@@ -171,6 +171,7 @@ mod desk_items;
 mod desk_filed_from;
 mod desk_preview;
 mod desk_see;
+mod desk_summary;
 mod desk_lead;
 mod desk_routing;
 mod desk_session_names;

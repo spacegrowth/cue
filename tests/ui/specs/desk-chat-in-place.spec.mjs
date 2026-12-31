@@ -66,12 +66,12 @@ for (const scheme of ["light", "dark"]) {
     const chat = page.locator(SEL), pane = chat;
     await expect(chat).toContainText("Reply 5");
     // Cue's "not done" message isn't in the chat (#789: Activity has it); your words Cue passed on are its card in the
-    // chat (#744, #651): opened with More. A reply under the pointer, and the chat scrolled up to read.
+    // chat (#744, #651): opened with What Cue sent (#2088). A reply under the pointer, and the chat scrolled up to read.
     await expect(chat).not.toContainText("the header still jumps");
     const cm = chat.locator(".mg.cue-msg");
     await expect(cm).toHaveCount(1);
     await expect(cm.locator(".mg-tag")).toHaveText("Your words");
-    await cm.locator(".mg-lk", { hasText: "More" }).click();
+    await cm.locator(".mg-lk", { hasText: "What Cue sent" }).click();
     await expect(cm.locator(".mg-lk")).toHaveAttribute("aria-expanded", "true");
     await pane.evaluate((p) => { p.scrollTop = 300; });
     const read = chat.locator(".cv-agent").filter({ hasText: "Reply 2" });

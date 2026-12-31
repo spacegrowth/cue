@@ -706,3 +706,25 @@ button.cu-float { cursor: pointer; }
 .dkn-prev.off { cursor: default; }
 .dk-prev-off { font-weight: 600; white-space: nowrap; }
 .dk-prev-why { color: var(--muted); font-size: 12px; }
+/* What a task is, at the top of its chat (#2088, desk/item_top.js deskItemTopHtml): the message family's card, its
+   kind and number, its title, what it's about in plain words, who filed it and when, the plan, what happened since,
+   and What Cue sent; your words it was filed from under it. No coloured edge, no hover text. */
+.dkn-itop { display: flex; flex-direction: column; gap: 10px; margin-bottom: 6px; }
+.dkn-itop-h { display: flex; align-items: center; gap: 5px; font: 600 var(--type-pill) / var(--type-small-lh) var(--mono); color: var(--muted); }
+.dkn-itop-t { font: 600 var(--type-title) / var(--type-title-lh) var(--sans); color: var(--ink); }
+.dkn-itop-about { font: var(--mg-body); color: var(--ink); white-space: pre-line; }
+.dkn-itop-facts, .dkn-itop-m { font: var(--mg-meta); color: var(--muted); }
+.dkn-itop-m { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 4px; }
+.dkn-itop-sec { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+.dkn-itop-k { font: 600 var(--type-small) / var(--type-small-lh) var(--sans); color: var(--muted); }
+.dkn-itop-plan { font: var(--mg-body); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.dkn-itop-plan.was { color: var(--muted); }
+.dkn-itop-plans { display: flex; flex-direction: column; gap: 4px; padding-left: 12px; }
+.dkn-itop-none { font: var(--mg-body); color: var(--muted); }
+.dkn-itop-story { margin: 0; padding-left: 18px; font: var(--mg-body); }
+.dkn-itop-story b { font-weight: 600; }
+.dkn-itop-why { display: block; color: var(--muted); }
+.dkn-itop-open { display: flex; flex-direction: column; gap: 6px; }
+.dkn-itop-sent, .dk-hand-full, .cue-sent, .dk-note-full { max-height: 420px; overflow: auto; font: var(--type-small) / var(--type-small-lh) var(--mono); }
+.dkn-itop-was { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.dk-note-full { margin-top: 8px; }

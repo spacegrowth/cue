@@ -484,6 +484,8 @@ function deskNewCard([, id, said = "", rest], known) {
   const sub = p.slice(1).flatMap((x) => {
     const see = /^you'll see: (.*)$/.exec(x), pc = /^pictures: (.*)$/.exec(x);
     if (pc) { pics = [...pc[1].matchAll(/`([^`]+)`/g)].map((m) => m[1]); return []; }
+    // Its ABOUT (#2088) is on its chat's top, not this quiet line.
+    if (/^about: /.test(x)) return [];
     // Its done when is the session's check (#382): not on the card.
     if (/^done when: /.test(x)) return [];
     return [see ? `you'll see ${esc(see[1])}` : esc(x)];

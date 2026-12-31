@@ -2,6 +2,10 @@
 //! there already, and what the session is told when it was there already (#1583).
 
 use super::*;
+// The lead's ABOUT, and an ITEM line with its `| about: …` (#2088): beside this file, read from said.rs's lead lines.
+#[path = "about_said.rs"]
+mod about_said;
+pub(super) use about_said::line as about_line;
 
 /// An ITEM: line said by session `by` (named `from`): a new item of `project`, or the one of that kind and title
 /// not done yet, with you to check too (the line said again). The item's id, and whether it's new.
