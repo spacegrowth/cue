@@ -239,6 +239,19 @@ fn a_deleted_config_reads_as_defaults_and_a_save_makes_it_again() {
     assert_eq!(on_disk(&w), json!({"notify": {"cold": false}}));
 }
 
+/// Hands-free and Read only (#1890: the headset and the speaker over each chat's box) are on until turned off; a
+/// choice already saved is kept. On, they still do nothing until pressed (desk-handsfree-idle.spec.mjs).
+#[test]
+fn hands_free_is_on_by_default_and_a_saved_choice_stays() {
+    let w = World::new();
+    let on = || crate::config::effective()["voice"]["hands_free"].clone();
+    assert_eq!(on(), true, "nothing saved: on");
+    config_file(&w, r#"{"voice": {"hands_free": false}}"#);
+    assert_eq!(on(), false, "turned off before: stays off");
+    crate::config::set("voice.hands_free", json!(true)).unwrap();
+    assert_eq!(on(), true);
+}
+
 /// "Hide for a day" holds off the hand-off asked ahead until the day is over, by Cue's clock: the World's,
 /// run a day on, brings it back without anything else changing.
 #[test]

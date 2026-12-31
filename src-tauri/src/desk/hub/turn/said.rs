@@ -19,6 +19,8 @@ mod one_cause_said;
 use one_cause_said::{from_loop_run, loop_run};
 mod item_said;
 pub(crate) use item_said::{item_said, reused_answer};
+mod loop_line;
+use loop_line::{loop_key, loop_said};
 mod new_ids;
 mod routing;
 mod show;
@@ -104,7 +106,7 @@ fn lead_said(st: &mut Store, project: &str, lsid: &str, text: &str, read: Read<'
     let away = crate::desk::hub::away::away::away_in_force(st, project)
         && crate::desk::hub::stall::unstick::yours_answered(st, lsid).is_none()
         && !crate::desk::hub::turn::for_you::wrote_lately(st, lsid, now);
-    let mut r = Reading { project, lsid, name: &name, last_new: None, answers: Vec::new(), away, back: Vec::new(), items: Vec::new(), now };
+    let mut r = Reading { project, lsid, name: &name, last_new: None, answers: Vec::new(), away, back: Vec::new(), items: Vec::new(), added: Vec::new(), now };
     for line in once::lead_lines(st, lsid, text) {
         // "#new" means the reply's last ITEM in every line (#1397): resolved here, once, before any line is read.
         let line = match with_new(line, r.last_new.as_deref()) {
@@ -125,7 +127,9 @@ fn lead_said(st: &mut Store, project: &str, lsid: &str, text: &str, read: Read<'
     r.answers.extend(crate::desk::hub::lead::inbox::when_said(st, project, lsid, text, now, fx));
     r.answers.extend(crate::desk::hub::lead::notify::reply_said(st, project, lsid, &r.items, text, now, fx));
     let by = r.by();
-    lead_said_end(st, project, &by, text, (r.answers, r.back), now, fx);
+    // The items this reply made new (#1762): Cue's Queued or Started for one is where its number first shows, which the
+    // lead's word to you carries on.
+    lead_said_end(st, project, &by, text, (r.answers, r.back, r.added), now, fx);
 }
 
 /// What reading a lead's lines carries from one line to the next: who said them, the item its latest ITEM line named
@@ -141,6 +145,8 @@ struct Reading<'a> {
     back: Vec<(String, Option<String>)>,
     /// The items this reading's ITEM lines came to (`reused_answer`).
     items: Vec<String>,
+    /// The items this reading's ITEM lines made new (#1762): not one already on the Desk that a line matched.
+    added: Vec<String>,
     now: u64,
 }
 
@@ -213,6 +219,7 @@ fn new_item_said(st: &mut Store, r: &mut Reading<'_>, (kind, title, see, done_wh
     // Filed answering a message of yours (#1634): that message goes with it.
     if fresh {
         item_said::link_your_message(st, r.lsid, &id, now);
+        r.added.push(id.clone());
     }
     if let Some(it) = st.desk.item_mut(&id).filter(|_| !checks.is_empty()) {
         one_cause::add_checks(it, &checks);
@@ -294,9 +301,9 @@ fn work_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, (repos, loops
         // With your message it answers (#1641): a machine named there may be added to the Desk.
         Line::Lands { part, to, steps, why } => {
             let yours = crate::desk::hub::stall::unstick::yours_answered(st, lsid);
-            fx.lands.push(crate::desk::hub::lead::lands::Proposal { lsid: lsid.to_string(), desk: project.to_string(), part, to, steps, why, way: None, tap: false, yours });
+            fx.lands.push(crate::desk::hub::lead::lands::Proposal { lsid: lsid.to_string(), desk: project.to_string(), part, to, steps, why, way: None, tap: false, yours, reqs: st.sessions.reply_reqs(lsid) });
         }
-        Line::LandsWay { change, why } => fx.lands.push(crate::desk::hub::lead::lands::Proposal { lsid: lsid.to_string(), desk: project.to_string(), part: format!("way {}", change.name), to: change.what.clone(), steps: vec![], why, way: Some(change), tap: false, yours: None }),
+        Line::LandsWay { change, why } => fx.lands.push(crate::desk::hub::lead::lands::Proposal { lsid: lsid.to_string(), desk: project.to_string(), part: format!("way {}", change.name), to: change.what.clone(), steps: vec![], why, way: Some(change), tap: false, yours: None, reqs: st.sessions.reply_reqs(lsid) }),
         l @ (Line::Install | Line::RunAgain { .. }) => fx.install.push((project.to_string(), if let Line::RunAgain { id } = l { st.desk.canon(&id) } else { String::new() })),
         Line::Pause { on, why } => fx.pause.push((project.to_string(), on, name.to_string(), lsid.to_string(), why)),
         Line::Pass { id, .. } => cleanup_said(st, project, &by, &id, None, now, fx, &mut r.answers),
@@ -328,8 +335,9 @@ fn started_after_queued(st: &Store, answers: &mut [String], fx: &Effects) {
 }
 
 /// What the lead is told once its lines are read: `answers` to them, any route it wrote that couldn't be read, and
-/// the questions sent `back` while you're away; then its calls on the Desk's list.
-fn lead_said_end(st: &mut Store, project: &str, by: &By, text: &str, (mut answers, back): (Vec<String>, Vec<(String, Option<String>)>), now: u64, fx: &mut Effects) {
+/// the questions sent `back` while you're away; then its calls on the Desk's list. `added`: the items the reply's ITEM
+/// lines made new (#1762).
+fn lead_said_end(st: &mut Store, project: &str, by: &By, text: &str, (mut answers, back, added): (Vec<String>, Vec<(String, Option<String>)>, Vec<String>), now: u64, fx: &mut Effects) {
     for line in once::untold(st, by.sid, "route", parse::unread_routes(text)) {
         answers.push(format!("Couldn't read this line as a route: {line}\nWrite it as ROUTE: #<id> -> <session> | why: <reason> ({}).", parse::route_fix(&line)));
     }
@@ -344,7 +352,7 @@ fn lead_said_end(st: &mut Store, project: &str, by: &By, text: &str, (mut answer
     if !back.is_empty() {
         answers.push(crate::desk::hub::away::away::sent_back_words(&back));
     }
-    crate::desk::hub::turn::for_you::route_answers(st, project, by.sid, answers, fx);
+    crate::desk::hub::turn::for_you::route_answers(st, project, by.sid, answers, &added, fx);
     lead_calls(st, project, by, text, back, now, fx);
 }
 
@@ -424,59 +432,6 @@ fn turn_said(st: &mut Store, sid: &str, text: &str, turn: &[crate::model::TurnPa
     }
     crate::desk::hub::stall::stall::stalls_asked(st, sid, text, &on, now, &mut fx);
     fx
-}
-
-/// The lead's LOOP line (#583): a loop drafted for project `d.project`, kept on the Desk as one of the lead's moves
-/// with the draft a loop card reads, in that project's folder (`loops`). Nothing starts: you press Start loop on its
-/// card. One with no folder Cue knows, or no goal or done when, is refused and the lead is told why.
-#[allow(clippy::too_many_arguments)]
-fn loop_said(st: &mut Store, project: &str, by: &By, d: crate::desk::parse::LoopDraft, loops: &[(String, Option<String>)], now: u64, fx: &mut Effects, answers: &mut Vec<String>) {
-    let Some(folder) = loops.iter().find(|(k, _)| *k == loop_key(&d)).and_then(|(_, f)| f.clone()) else {
-        let no = if d.folder.is_empty() {
-            format!("Cue knows no folder of a project by that name on this Mac. You can add its folder to the line (folder: ~/development/{}), or ask the user where it is.", d.project)
-        } else {
-            format!("{} is no folder on this Mac. You can write its full path after folder:, or ask the user where it is.", d.folder)
-        };
-        answers.push(format!("Refused: LOOP: {}: {no}", d.project));
-        return;
-    };
-    if d.goal.is_empty() || d.done_when.is_empty() {
-        answers.push(format!("Refused: LOOP: {}: a loop needs goal: and done when:. Write the line again with both.", d.project));
-        return;
-    }
-    let mut draft = json!({ "name": d.name, "project": d.project, "folder": folder, "goal": d.goal, "done_when": d.done_when, "check": d.check,
-        "decisions": if d.decisions.is_empty() { "one-way" } else { d.decisions.as_str() } });
-    for (k, v) in [("rounds", d.rounds.map(Value::from)), ("time_min", d.time_min.map(Value::from)), ("spend_usd", d.spend_usd.map(Value::from))] {
-        if let Some(v) = v {
-            draft[k] = v;
-        }
-    }
-    // One that only tests and tells the Desk lead what fails (#971): as a chat's cue-loop block says it.
-    if d.report {
-        draft["report"] = Value::Bool(true);
-        // The Desk whose lead drafted it, which hears what it finds (#994): a project can have several Desks.
-        draft["desk"] = Value::from(project);
-        // Its checks page: each problem it finds comes under a check's name (#1402).
-        if !d.checks.is_empty() {
-            draft["checks"] = Value::from(d.checks.as_str());
-        }
-    }
-    // Said again in a later reply: the card is there already.
-    if st.desk.decisions.iter().any(|x| x.project == project && x.act == "loop" && x.draft.as_ref() == Some(&draft)) {
-        return;
-    }
-    let name = if d.name.is_empty() { "a loop".to_string() } else { format!("\"{}\"", d.name) };
-    decide(st, project, None, by.name, by.sid, &format!("Drafted {name} for {}, for you to start", d.project), "", now, fx);
-    if let Some(x) = st.desk.decisions.last_mut() {
-        x.act = "loop".into();
-        x.undo = "none".into();
-        x.draft = Some(draft);
-    }
-}
-
-/// What a LOOP line's folder is found by: its project and the folder it names.
-fn loop_key(d: &crate::desk::parse::LoopDraft) -> String {
-    format!("{}\n{}", d.project, d.folder)
 }
 
 /// Lead `lsid`'s ASK line: a card asking you, or, while the owner is away (`back`: Some), kept to send back to it to

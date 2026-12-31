@@ -162,3 +162,98 @@ fn a_new_desks_first_reply_keeps_its_hello_so_the_window_keeps_it_in_the_chat() 
     let hello = super::desk::desk(&w, &project)["hello"].as_str().unwrap_or("").to_string();
     assert!(hello.starts_with("Hi, I'm setting up"), "the hello kept after the first reply: {hello:?}");
 }
+
+/// Lead `l`'s turn ends saying `text`: who that reply answers.
+fn says(w: &World, l: &str, text: &str) -> Value {
+    ends(w, l, text);
+    reply(w, l, text)["answers"].clone()
+}
+
+/// Cue's latest message to lead `l` that holds `has` is taken as its next turn starts.
+fn takes(w: &World, l: &str, has: &str) {
+    let sent = super::desk::sent_to(w, l);
+    let told = sent.iter().rev().find(|t| t.contains(has)).cloned().unwrap_or_else(|| panic!("Cue sent no {has:?}: {sent:?}"));
+    w.advance(1000);
+    w.hosted_says(l, HostedEvent::Taken { text: told });
+    w.settle();
+}
+
+/// Seen in the real chat (#1762): you asked for an item, the lead added it and routed it to a busy session, and Cue's
+/// "Queued: #… is next for …" was the first the lead knew of its number. Its word to you with that number answered only
+/// Cue's notice, so it went to Activity, and the number you were promised never reached your chat.
+#[test]
+fn the_leads_word_to_you_with_a_new_items_number_from_its_queued_stays_in_your_chat() {
+    let w = World::new();
+    let (h, project) = super::desk::holder(&w);
+    let l = super::desk::new_lead(&w, &project);
+    ends(&w, &l, "ITEM: Header\nROUTE: #new -> cue-teams | why: first");
+    ends(&w, &h, "On it.");
+    super::desk_unstick::you_write(&w, &project, &l, "add a bug: the footer overlaps the box");
+    assert_eq!(says(&w, &l, "Adding it.\nITEM: bug | Footer overlaps the box\nROUTE: #new -> cue-teams | why: it knows the page"), json!("you"));
+    let id = super::desk::item(&super::desk::desk(&w, &project), "Footer overlaps the box")["id"].as_str().unwrap().to_string();
+    takes(&w, &l, &format!("Queued: #{id} is next for cue-teams"));
+    assert_eq!(says(&w, &l, &format!("It's #{id}, next for cue-teams.")), json!("you"), "the number you asked for is in your chat");
+    // An echo of a step that went ahead on an item already on the Desk stays Activity's (#1624):
+    // desk_your_chat.rs the_leads_echo_of_a_step_that_went_ahead_is_activitys.
+}
+
+/// The lead's first reply files "Header" and gives it to the busy session; a later one files "Footer overlaps the box"
+/// unrouted. Returns the Desk, the lead and the footer item's id.
+fn busy_with_footer(w: &World) -> (String, String, String) {
+    let (h, project) = super::desk::holder(w);
+    let l = super::desk::new_lead(w, &project);
+    ends(w, &l, "ITEM: Header\nROUTE: #new -> cue-teams | why: first");
+    ends(w, &h, "On it.");
+    ends(w, &l, "ITEM: bug | Footer overlaps the box | check: footer-overlap");
+    let id = super::desk::item(&super::desk::desk(w, &project), "Footer overlaps the box")["id"].as_str().unwrap().to_string();
+    (project, l, id)
+}
+
+/// An ITEM line that only matches an item already on the Desk adds nothing (#1762, #1624): Cue's Queued for it is an
+/// echo of a step that went ahead, and the lead's word on it stays Activity's.
+#[test]
+fn the_leads_echo_of_a_queued_for_an_item_already_on_the_desk_stays_activitys() {
+    let w = World::new();
+    let (project, l, id) = busy_with_footer(&w);
+    super::desk_unstick::you_write(&w, &project, &l, "send the footer bug to cue-teams");
+    // Its check names the open item's (one cause, one item, #1404): the line lands on #… with nothing said of it.
+    assert_eq!(says(&w, &l, "Sending it.\nITEM: bug | Footer overlaps the box | check: footer-overlap\nROUTE: #new -> cue-teams | why: it knows the page"), json!("you"));
+    assert_eq!(super::desk::desk(&w, &project)["items"].as_array().map(|a| a.len()), Some(2), "nothing new filed");
+    takes(&w, &l, &format!("Queued: #{id} is next for cue-teams"));
+    let told = super::desk::sent_to(&w, &l).last().cloned().unwrap_or_default();
+    assert!(!told.contains("already") && !told.contains("wasn't filed"), "only its Queued: {told}");
+    assert_eq!(says(&w, &l, &format!("#{id} is queued for cue-teams.")), json!("cue"), "Activity's: no new number in it");
+}
+
+/// A reply that adds an item and also queues one already on the Desk (#1762): only the new item's Queued carries your
+/// request, so the lead's word with its number is the chat's and its echo of the old item's is Activity's.
+#[test]
+fn only_the_new_items_queued_carries_your_request_when_the_reply_also_queues_an_old_one() {
+    let w = World::new();
+    let (project, l, old) = busy_with_footer(&w);
+    super::desk_unstick::you_write(&w, &project, &l, "add a bug: the sidebar hides the menu");
+    assert_eq!(says(&w, &l, &format!("Adding it.\nITEM: bug | Sidebar hides the menu\nROUTE: #new -> cue-teams | why: it knows the page\nROUTE: #{old} -> cue-teams | why: same page")), json!("you"));
+    let new = super::desk::item(&super::desk::desk(&w, &project), "Sidebar hides the menu")["id"].as_str().unwrap().to_string();
+    takes(&w, &l, &format!("Queued: #{new}"));
+    assert_eq!(says(&w, &l, &format!("It's #{new}, next for cue-teams.")), json!("you"), "the new number is in your chat");
+    takes(&w, &l, &format!("Queued: #{old}"));
+    assert_eq!(says(&w, &l, &format!("#{old} is queued too.")), json!("cue"), "the old item's echo is Activity's");
+}
+
+/// Seen in the real chat (#1762): the lead asked you something, you answered, it wrote LANDS: to change a setting, and
+/// Cue's "Done: items at once → 3" carried nothing of yours, so the lead's "It's saved: …" to you went to Activity.
+#[test]
+fn the_leads_word_to_you_that_a_setting_you_asked_for_is_saved_stays_in_your_chat() {
+    let w = World::new();
+    let (_h, project) = super::desk::holder(&w);
+    let l = super::desk::new_lead(&w, &project);
+    super::desk_unstick::you_write(&w, &project, &l, "run at most 3 items at once");
+    assert_eq!(says(&w, &l, "LANDS: at once -> 3 | why: the user asked"), json!("you"));
+    takes(&w, &l, "Done: items at once → 3");
+    assert_eq!(says(&w, &l, "It's saved: at most 3 items at once."), json!("you"), "its word that it's done is in your chat");
+    // A change refused: the lead's word on why is yours too.
+    super::desk_unstick::you_write(&w, &project, &l, "push after each item");
+    assert_eq!(says(&w, &l, "LANDS: push -> after | why: the user asked"), json!("you"));
+    takes(&w, &l, "Not asked: LANDS: push -> after");
+    assert_eq!(says(&w, &l, "That one stays asking you first."), json!("you"));
+}

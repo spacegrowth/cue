@@ -327,9 +327,11 @@ src-tauri/src/desk/parse/peer.rs               rust desk_peer_ask
 src-tauri/src/desk/hub/turn/queue.rs           rust @queue
 src-tauri/src/desk/hub/turn/asked.rs           rust @asks
 # answers to what the lead asked for you come back to your chat (#1624, #2027)
-src-tauri/src/desk/hub/turn/for_you.rs         rust desk_your_chat desk_answers_back desk_answers_crew desk_checking_reply
+src-tauri/src/desk/hub/turn/for_you.rs         rust desk_your_chat desk_answers_back desk_answers_crew desk_checking_reply lead_chat_whole
 src-tauri/src/hub/team/members.rs              rust crew_lines desk_crew_close desk_answers_crew
 src-tauri/src/desk/hub/turn/features.rs        rust desk_features
+src-tauri/src/desk/hub/turn/said.rs            rust lead_chat_whole desk_your_chat desk_lead_lines desk_lead_decides turn_once desk_talk
+src-tauri/src/desk/hub/turn/said/loop_line.rs  rust desk_loop
 src-tauri/src/desk/hub/turn/talk.rs            rust desk_talk desk_your_chat desk_answers_back
 src-tauri/src/desk/hub/turn/said/talk_said.rs  rust desk_talk desk_answers_back desk_yes_ahead desk_yes_by_lead
 src-tauri/src/desk/hub/turn/mod.rs             rust

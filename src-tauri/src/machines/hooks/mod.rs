@@ -20,6 +20,8 @@ mod watch;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_answer_trip;
+#[cfg(test)]
 mod tests_full;
 #[cfg(test)]
 mod tests_pi;

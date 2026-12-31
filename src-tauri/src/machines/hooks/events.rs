@@ -1,10 +1,10 @@
 //! Handing a machine's event to Cue as the Mac's hook would, its log line, and a permission question's
 //! answer sent back to the machine.
 
-use crate::machines::{self, Machine};
+use crate::machines::Machine;
 use serde_json::{json, Map, Value};
 use std::io::{BufRead, BufReader, Write};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// What Cue's socket gets for an event from a machine: the same message the Mac's hook sends, with the
 /// session placed on that machine. None for events Cue doesn't take.
@@ -218,23 +218,6 @@ pub(super) fn answer_file(nonce: &str, answer: &str) -> String {
     format!("{nonce}\n{answer}")
 }
 
-/// Did the hook on the machine take answer `id` (the file is gone) within a few seconds? One that still waits (its
-/// mark is there, scripts.rs) will: a busy machine can take longer over it, and the answer stays for it.
-pub(super) fn collected(host: &str, id: &str) -> bool {
-    let end = Instant::now() + Duration::from_secs(4);
-    loop {
-        // An answer that can't be checked (the line dropped again) counts as taken: no false alarm.
-        match machines::run(host, &format!(r#"[ -e "$HOME/.cue/out/{id}.json" ] && [ ! -e "$HOME/.cue/out/{id}.json.took" ] && echo here; true"#)) {
-            Ok(o) if o.trim() == "here" => {}
-            _ => return true,
-        }
-        if Instant::now() >= end {
-            return false;
-        }
-        std::thread::sleep(Duration::from_millis(500));
-    }
-}
-
 /// Tell Cue the answer to the ask `msg` never reached its agent: it's asking in its terminal.
 pub(super) fn not_delivered(mut msg: Value) {
     let Some(o) = msg.as_object_mut() else { return };
@@ -335,7 +318,7 @@ mod hosted_tests {
         let mut c = Command::new("/bin/sh").arg("-c").arg(super::super::scripts::SCRIPT).arg("cue-hook").args([event, "codex"]).env("HOME", home).env("PATH", path).env("CUE_HOSTED", "1").env("CUE_HOSTED_SESSION", named).stdin(std::fs::File::open(&input_file).unwrap()).stdout(Stdio::null()).spawn().unwrap();
         let ours = format!("-{}.json", c.id());
         // Only so a broken hook can't hang the test: never what decides whether it sent.
-        let stuck = Instant::now() + Duration::from_secs(120);
+        let stuck = std::time::Instant::now() + Duration::from_secs(120);
         let found = loop {
             // Whether it had ended, asked before looking: one that wrote and then ended is still seen.
             let ended = c.try_wait().unwrap().is_some();
@@ -348,7 +331,7 @@ mod hosted_tests {
             if ended {
                 break None;
             }
-            assert!(Instant::now() < stuck, "the hook for {event} neither wrote nor ended in 2 minutes");
+            assert!(std::time::Instant::now() < stuck, "the hook for {event} neither wrote nor ended in 2 minutes");
             std::thread::sleep(Duration::from_millis(20));
         };
         let _ = c.kill();

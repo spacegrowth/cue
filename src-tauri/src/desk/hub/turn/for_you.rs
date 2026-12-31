@@ -348,7 +348,7 @@ impl Hub {
 /// again: the lead is never left thinking a refused route was made. Not "Asked:" (the user's card is in the lead's
 /// name, and it hears the answer). With the lead asking the user something (a card from this turn, or before), a
 /// message can't reach it: it's told in its next Desk block instead (`routes_held`).
-pub(crate) fn route_answers(st: &mut Store, project: &str, lsid: &str, answers: Vec<String>, fx: &mut Effects) {
+pub(crate) fn route_answers(st: &mut Store, project: &str, lsid: &str, answers: Vec<String>, added: &[String], fx: &mut Effects) {
     let mut out: Vec<String> = Vec::new();
     for said in answers.into_iter().filter(|s| !s.starts_with("Asked:")) {
         if !out.contains(&said) {
@@ -363,20 +363,35 @@ pub(crate) fn route_answers(st: &mut Store, project: &str, lsid: &str, answers: 
         || st.sessions.state(lsid).as_deref() == Some("deciding");
     // Cue's answers to the lines of a reply that served requests of yours serve them too (#1534), but not answers
     // that only say a step went ahead (#1624: Queued, Started, No question waits): the lead has nothing left to tell
-    // you after those, so what it writes to them is Activity's.
-    let reqs = if out.iter().all(|a| only_went_ahead(a)) { Vec::new() } else { st.sessions.reply_reqs(lsid) };
-    if asking {
-        let held = st.desk.run.routes_held.entry(project.to_string()).or_default();
-        for line in out {
-            held.push_str(&line);
-            held.push('\n');
-        }
-        st.desk.run.routes_held_reqs.entry(project.to_string()).or_default().extend(reqs);
+    // you after those, so what it writes to them is Activity's. Except one for an item the reply made new (`added`,
+    // #1762): a new item's number first shows in its Queued or Started, and the lead's word to you with it is the
+    // chat's. Those go apart, carrying your requests; the echoes of steps on items already on the Desk stay Activity's.
+    let reqs = st.sessions.reply_reqs(lsid);
+    let parts: Vec<(Vec<String>, Vec<u64>)> = if out.iter().all(|a| only_went_ahead(a)) {
+        let (new, old): (Vec<String>, Vec<String>) = out.into_iter().partition(|a| added.iter().any(|id| names_item(a, id)));
+        vec![(new, reqs), (old, Vec::new())]
     } else {
-        let text = out.join("\n");
-        st.sessions.tag_words(&text, &reqs);
-        fx.sends.push(crate::desk::hub::core::desk::kinded((lsid.to_string(), text), crate::sessions::Kind::Answer));
+        vec![(out, reqs)]
+    };
+    for (lines, reqs) in parts.into_iter().filter(|(lines, _)| !lines.is_empty()) {
+        if asking {
+            let held = st.desk.run.routes_held.entry(project.to_string()).or_default();
+            for line in lines {
+                held.push_str(&line);
+                held.push('\n');
+            }
+            st.desk.run.routes_held_reqs.entry(project.to_string()).or_default().extend(reqs);
+        } else {
+            let text = lines.join("\n");
+            st.sessions.tag_words(&text, &reqs);
+            fx.sends.push(crate::desk::hub::core::desk::kinded((lsid.to_string(), text), crate::sessions::Kind::Answer));
+        }
     }
+}
+
+/// Cue's answer `a` is about item `id`: the first item it names ("Queued: #4 is next for docs…") is "#<id>".
+fn names_item(a: &str, id: &str) -> bool {
+    a.split_once('#').map(|(_, rest)| rest.split(|c: char| !c.is_ascii_alphanumeric()).next() == Some(id)).unwrap_or(false)
 }
 
 #[cfg(test)]
@@ -392,5 +407,13 @@ mod tests {
         assert!(only_went_ahead("No question from #4 waits on you: nothing to answer or pass."));
         assert!(!only_went_ahead("Refused: SHOW #4: there's no #4 on this Desk."));
         assert!(!only_went_ahead("#4 in full, as you asked:\nBug #4"));
+    }
+
+    #[test]
+    fn an_answer_is_about_the_first_item_it_names() {
+        assert!(names_item("Queued: #4 is next for docs", "4"));
+        assert!(!names_item("Queued: #41 is next for docs", "4"));
+        assert!(!names_item("Queued: #5 is next for docs, after #4", "4"));
+        assert!(!names_item("Nothing went ahead.", "4"));
     }
 }

@@ -7,7 +7,7 @@
 //! while the watcher was handing it over, scripts.rs) is never asked twice: still waiting on you, it goes on waiting;
 //! answered, the same answer goes again.
 
-use super::events::{answer_file, collected, log_line, not_delivered};
+use super::events::{answer_file, log_line, not_delivered};
 use crate::machines::{self, Machine};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -110,10 +110,15 @@ impl Question {
         loop {
             tries += 1;
             let failed = match self.trip(&m, &answer, again || tries > 1) {
-                Ok(waits) => {
+                Ok(got) => {
                     self.set(At::Sent(answer.clone(), Instant::now()));
-                    self.log(&format!("{} {} in {} ms, try {tries}", said(&answer), if waits { "sent" } else { "not waited on any more" }, began.elapsed().as_millis()));
-                    self.landed(&m, &answer, waits, began.elapsed());
+                    let how = match got {
+                        Got::There => "sent",
+                        Got::Lost => "sent, never taken",
+                        Got::Gone => "not waited on any more",
+                    };
+                    self.log(&format!("{} {how} in {} ms, try {tries}", said(&answer), began.elapsed().as_millis()));
+                    self.landed(&answer, got, began.elapsed());
                     return;
                 }
                 Err(e) => e,
@@ -131,31 +136,65 @@ impl Question {
         }
     }
 
-    /// One trip with the answer: Ok(false) when the hook doesn't wait any more. Asked only on a later trip: the one
-    /// before may have got there with ssh failing after it, and the file would lie there with nobody to take it.
-    fn trip(&self, m: &Machine, answer: &str, later: bool) -> Result<bool, String> {
-        let out = format!(r#""$HOME/.cue/out/{}.json"#, self.id);
-        let waits = if later { format!(r#"[ -e {out}.took" ] || {{ cat >/dev/null; echo gone; exit 0; }}; "#) } else { String::new() };
-        let write = format!(r#"{waits}umask 077; cat >{out}.new" && mv {out}.new" {out}""#);
-        machines::run_answer(&m.host, &write, &answer_file(&self.nonce, answer)).map(|o| o.trim() != "gone")
+    /// One trip with the answer (`answer_trip`): Ok(Got) when it's there for the hook, Ok(Lost) when nobody took it,
+    /// Ok(Gone) when the hook doesn't wait any more.
+    fn trip(&self, m: &Machine, answer: &str, later: bool) -> Result<Got, String> {
+        let script = answer_trip(&self.id, later, !answer.is_empty());
+        machines::run_answer(&m.host, &script, &answer_file(&self.nonce, answer)).map(|o| match o.trim() {
+            "gone" => Got::Gone,
+            "lost" => Got::Lost,
+            _ => Got::There,
+        })
     }
 
     /// The hook takes an answer within a fifth of a second. Still there after a few and nobody waiting: the hook had
     /// left (Cue was out of reach too long), so the agent never got it and is asking in its terminal: Cue says so,
     /// instead of showing it at work on an answer it never had. A checked call the hook stopped waiting on was
     /// stopped there (it never runs unasked): nothing to say.
-    fn landed(&self, m: &Machine, answer: &str, waits: bool, took: Duration) {
+    fn landed(&self, answer: &str, got: Got, took: Duration) {
         if answer.is_empty() {
             return;
         }
-        let lost = if waits { !collected(&m.host, &self.id) } else { took >= HOOK_WAITS };
-        if lost && waits {
-            let _ = machines::run(&m.host, &format!(r#"rm -f "$HOME/.cue/out/{}.json""#, self.id));
-        }
+        let lost = match got {
+            Got::Lost => true,
+            Got::There => false,
+            Got::Gone => took >= HOOK_WAITS,
+        };
         if lost && !self.guard() {
             not_delivered(self.msg.clone());
         }
     }
+}
+
+/// What one trip with an answer found there.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Got {
+    /// Taken by the hook, or left for one that still waits.
+    There,
+    /// Left a few seconds and nobody took it: taken back.
+    Lost,
+    /// Not written: the hook had stopped waiting (a later trip only).
+    Gone,
+}
+
+/// The one trip that leaves answer `id` for the hook (the file on its input) and, when `wait` (an answer that says
+/// something), waits there for the hook to take it: still there after 4 s (8 looks) with no hook waiting on it (its
+/// mark, out/<id>.json.took, scripts.rs), it's taken back and the trip says "lost" (#1441). On the machine, not a trip
+/// a look: each trip starts processes at both ends, and on a busy machine the eight an answer took outlasted the wait
+/// itself. Taken back by a rename, so an answer the hook takes at the last moment is never also called lost; a trip
+/// that fails (the line dropped) says nothing, so there's no false alarm. `later`: asked only on a later trip, whether
+/// the hook still waits ("gone" when not): the one before may have got there with ssh failing after it, and the file
+/// would lie there with nobody to take it.
+pub(super) fn answer_trip(id: &str, later: bool, wait: bool) -> String {
+    let f = format!(r#""$HOME/.cue/out/{id}.json"#);
+    let gone = if later { format!(r#"[ -e {f}.took" ] || {{ cat >/dev/null; echo gone; exit 0; }}; "#) } else { String::new() };
+    let write = format!(r#"{gone}umask 077; cat >{f}.new" && mv {f}.new" {f}" || exit 1"#);
+    if !wait {
+        return write;
+    }
+    format!(
+        r#"{write}; n=0; while [ -e {f}" ] && [ ! -e {f}.took" ] && [ $n -lt 8 ]; do sleep 0.5 2>/dev/null || sleep 1; n=$((n+1)); done; if [ ! -e {f}.took" ] && mv {f}" {f}.lost" 2>/dev/null; then rm -f {f}.lost"; echo lost; fi"#
+    )
 }
 
 /// Whether session `sid` waits on an answer Cue has given and can't get to its machine, for a few seconds now.

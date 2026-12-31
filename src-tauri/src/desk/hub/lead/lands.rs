@@ -29,6 +29,9 @@ pub(crate) struct Proposal {
     pub(crate) tap: bool,
     /// Your message the lead's turn answers, when it answers one (#1641: a machine you name there may be added).
     pub(crate) yours: Option<String>,
+    /// The requests of yours the reply that wrote it serves (#1534, #1762): what Cue tells the lead of it carries them,
+    /// so the lead's word to you that it's done (or why not) is the chat's, not Activity's.
+    pub(crate) reqs: Vec<u64>,
 }
 
 impl Hub {
@@ -60,7 +63,7 @@ impl Hub {
         };
         let (set, words) = match proposed.and_then(|x| self.asks_less_ok(&p, &less).map(|_| x)) {
             Ok(x) => x,
-            Err(why) => return self.desk_lands_tell(&p.lsid, format!("Not asked: LANDS: {} -> {}: {why}. Nothing changed.", p.part, p.to)),
+            Err(why) => return self.desk_lands_tell_for(&p.lsid, format!("Not asked: LANDS: {} -> {}: {why}. Nothing changed.", p.part, p.to), crate::sessions::Kind::Answer, &p.reqs),
         };
         // What it changes, so a newer change to the same thing replaces this one and a change to another stays asked.
         let about = set.get("kind").and_then(Value::as_str).map(str::to_string).or_else(|| crate::desk::lands::limit_about(&p.part)).unwrap_or_else(|| p.part.trim().to_ascii_lowercase());
@@ -69,7 +72,7 @@ impl Hub {
         // Every change is saved now, with Undo (#1747): the lead decides the Desk's settings itself, a send to GitHub or
         // a deploy too. What stays yours is refused in propose: a push to main that stops asking, the private-words
         // check, and Looks right / Send back, which no LANDS: reaches.
-        self.desk_lands_apply(&p.lsid, &lands);
+        self.desk_lands_apply(&p.lsid, &lands, &p.reqs);
     }
 
     /// Every part of proposal `p` that makes Cue ask you less (`less`, #2097) plainly asked for in your own words, in the
@@ -155,7 +158,7 @@ impl Hub {
     /// A change that keeps work on this Mac saved at once (#1258), what was there kept for its Undo, and the lead told
     /// it's done: its line in the Desk's Activity shows "Done: … Undo" (ui/desk/cue_said.js; out of the lead's chat
     /// since #1286). Nothing waits on you.
-    fn desk_lands_apply(&self, lsid: &str, lands: &Value) {
+    fn desk_lands_apply(&self, lsid: &str, lands: &Value, reqs: &[u64]) {
         let project = lands["project"].as_str().unwrap_or_default().to_string();
         let words = lands["words"].as_str().unwrap_or_default().to_string();
         let what = what_of(lands);
@@ -199,9 +202,9 @@ impl Hub {
                     format!("Done: {words}. Saved at once, as the user asked, and shown on the settings screen; they can undo it in the Desk's Activity (change {id}).")
                 }
             }
-            Err(e) => return self.desk_lands_tell(lsid, format!("Couldn't change {what} ({words}): {e}. Nothing changed.")),
+            Err(e) => return self.desk_lands_tell_for(lsid, format!("Couldn't change {what} ({words}): {e}. Nothing changed."), crate::sessions::Kind::Answer, reqs),
         };
-        self.desk_lands_tell_as(lsid, said, crate::sessions::Kind::Saved);
+        self.desk_lands_tell_for(lsid, said, crate::sessions::Kind::Saved, reqs);
     }
 
     /// Undo on a change the lead saved at once (`id`, its "change …" on Desk `desk`): what was there put back, as it
@@ -248,7 +251,7 @@ impl Hub {
             k => return Err(format!("{k} can't be set from the card")),
         };
         let lsid = self.read(|st| st.desk.lead.get(desk).map(|l| l.sid.clone())).ok_or("This Desk has no lead to change it with.")?;
-        self.desk_lands_ask(Proposal { lsid, desk: desk.to_string(), part: part.into(), to: to.into(), steps: vec![], why: "set on the settings card".into(), way: None, tap: true, yours: None });
+        self.desk_lands_ask(Proposal { lsid, desk: desk.to_string(), part: part.into(), to: to.into(), steps: vec![], why: "set on the settings card".into(), way: None, tap: true, yours: None, reqs: vec![] });
         Ok(())
     }
 
@@ -400,6 +403,13 @@ impl Hub {
 
     fn desk_lands_tell(&self, lsid: &str, words: String) {
         self.desk_lands_tell_as(lsid, words, crate::sessions::Kind::Answer)
+    }
+
+    /// `desk_lands_tell_as`, its words carrying requests of yours `reqs` (#1762): the reply that wrote the LANDS line served
+    /// them, so the lead's word to you on how it went ("It's saved…") is the chat's, as Cue's answers to its routes are.
+    fn desk_lands_tell_for(&self, lsid: &str, words: String, kind: crate::sessions::Kind, reqs: &[u64]) {
+        self.tag_words(&words, reqs);
+        self.desk_lands_tell_as(lsid, words, kind);
     }
 
     /// `desk_lands_tell` as Cue's message of kind `kind`.

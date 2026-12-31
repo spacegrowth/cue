@@ -493,8 +493,9 @@ fn bug_1258_a_new_desk_starts_calm_and_the_leads_changes_apply_with_undo() {
     assert!(r.launched_there().iter().any(|l| l.session_id == lead), "rig: the lead didn't start on the machine: {:?}", r.launched_there());
     let view = |w: &World| super::desk::desk(w, &project);
     let lands_cards = |w: &World| -> Vec<Value> { w.snapshot().cards().into_iter().filter(|c| !c["tool_input"]["desk_lands"].is_null()).cloned().collect() };
-    // What's asked of you: every card but the one a session shows when its turn ends ("waiting"), which the lead's
-    // reply to anything leaves, its notes of Cue's "Done:" too; it asks nothing.
+    // What's asked of you: every card but the one a session shows when its turn ends ("waiting"). The lead's reply to
+    // your own messages here puts one up, as any reply to you does, and its later quiet turns on Cue's "Done:" or your
+    // Undo leave that one as it was (#1770: they add none); it asks nothing.
     let asked = |w: &World| -> Vec<Value> { w.snapshot().cards().into_iter().filter(|c| c["kind"] != "waiting").cloned().collect() };
 
     // 1. Calm from the start: New Desk's setting saved before the lead starts, nothing going to GitHub and the deploy

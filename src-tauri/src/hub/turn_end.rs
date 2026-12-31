@@ -47,6 +47,27 @@ enum Ended {
     DeskCardOpen,
     /// A decision of its own still open: that card is the one that counts.
     Asking,
+    /// A Desk lead's turn on only Cue's own word (`cues_word_only`): its reply in its chat, nothing waits on you.
+    LeadQuiet,
+}
+
+/// Whether Desk lead `sid`'s turn that just ended took in only Cue's own word that asks nothing of it (#1770): its
+/// hand-over ("handoff") or a change of its saved at once, or its Undo ("saved", desk/hub/lead/lands.rs). Its reply
+/// then isn't for you: no card says it waits on you, unless `reply` ends asking something. What it took is what came
+/// after its reply before; `again`: this reply was noted already (its turn ended twice), so that's before this one.
+fn cues_word_only(st: &Store, sid: &str, reply: &str, again: bool) -> bool {
+    if st.desk.lead_of(sid).is_none() || reply.lines().rev().map(str::trim).find(|l| !l.is_empty()).is_some_and(|l| l.ends_with('?')) {
+        return false;
+    }
+    let thread = st.sessions.thread(sid);
+    let mut agent = thread.iter().enumerate().filter(|(_, e)| e.role == "agent").map(|(n, _)| n).rev();
+    if again {
+        agent.next();
+    }
+    let from = agent.next().map_or(0, |n| n + 1);
+    let to = if again { thread.iter().rposition(|e| e.role == "agent").unwrap_or(thread.len()) } else { thread.len() };
+    let took: Vec<_> = thread[from..to].iter().filter(|e| e.role == "you" && !e.decision && !e.pending && !e.unsent).collect();
+    !took.is_empty() && took.iter().all(|e| e.cue && !e.by_you && matches!(e.kind.as_str(), "saved" | "handoff"))
 }
 
 impl Hub {
@@ -190,7 +211,7 @@ impl Hub {
                 self.tell_turn_ended(&sid, &path, card);
             }
             // Its Yes / No card already called you: no second notification for the reply under it.
-            Ended::DeskCardOpen => self.after_turn_ended(&sid, &path),
+            Ended::DeskCardOpen | Ended::LeadQuiet => self.after_turn_ended(&sid, &path),
             Ended::Asking => {}
         }
     }
@@ -220,6 +241,16 @@ impl Hub {
             let again = end.ended_before && st.sessions.last_reply_is(&sid, &end.message);
             Self::reply_noted(st, &sid, &end, again);
             return Ended::DeskCardOpen;
+        }
+        // A Desk lead that only read Cue's own word (its hand-over, a change saved at once): back at its prompt, its
+        // reply in its chat, and no card of its own; one it has for you already stays (#1770).
+        let again = end.ended_before && st.sessions.last_reply_is(&sid, &end.message);
+        if cues_word_only(st, &sid, &end.message, again) {
+            st.sessions.mark(&origin, "waiting", None);
+            st.sessions.set_queued(&sid, None);
+            st.sessions.note_teammates(&sid, &end.heard, crate::config::context_keep());
+            Self::reply_noted(st, &sid, &end, again);
+            return Ended::LeadQuiet;
         }
         // A message you kept for it goes now and the turn carries on: a "Tell me" waits for that to end too.
         let watched = st.sessions.held(&sid).is_none() && st.sessions.take_watch(&sid);

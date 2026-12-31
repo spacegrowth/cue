@@ -14,8 +14,10 @@ test("the Add an item line keeps its words in view, not their start, through upd
   const line = page.locator('.dk-qa [data-qa="line"]');
   await line.click();
   await line.pressSequentially("a long item title that runs well past the end of the box so it scrolls sideways while typing, even in the wide Add line of the Desk's item list");
+  // WebKit scrolls the words into view on a later draw, late on a busy machine (a full run): wait for it (#724).
+  await frames(page);
+  await expect.poll(() => line.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
   const left = await line.evaluate((el) => el.scrollLeft);
-  expect(left).toBeGreaterThan(0);
   await tick(cue, 1);
   await frames(page);   // the redraw done: read the line on screen, not the one it replaced
   await expect(line).toBeFocused();
@@ -23,7 +25,7 @@ test("the Add an item line keeps its words in view, not their start, through upd
   await line.pressSequentially(" more");
   await tick(cue, 2);
   await frames(page);
-  expect(await line.evaluate((el) => el.scrollLeft)).toBeGreaterThanOrEqual(left);
+  await expect.poll(() => line.evaluate((el) => el.scrollLeft)).toBeGreaterThanOrEqual(left);
 });
 
 test("Up next's list and Give to…'s menu stay where you scrolled them through updates", async ({ cue, page }) => {

@@ -35,7 +35,8 @@ const HEADSET_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none
 const HF_SPEAKER_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>`;
 const MIC_OFF_ICON = `<svg class="hf-mo" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9v2a3 3 0 0 0 5.1 2.1M15 10V6a3 3 0 0 0-5.7-1.3"/><path d="M5 11a7 7 0 0 0 11.5 5.4M19 11a7 7 0 0 1-.6 2.8M12 18v3M3 3l18 18"/></svg>`;
 
-/** Settings → Voice → Hands-free (voice.hands_free): off until turned on; off, there's no headset. Only in Cue's main
+/** Settings → Voice → Hands-free (voice.hands_free): on until turned off (config.rs fills it in, true when nothing
+ *  is saved, #1890), and still nothing listens or reads until its headset or speaker is pressed; off, there's neither. Only in Cue's main
  *  window, not the notch panel (body.mini). */
 const handsFreeAllowed = () => state.settings?.voice?.hands_free === true && !document.body?.classList.contains("mini");
 /** Its About, one short line with the send phrase that's set (#1917: how it works is in docs/hands-free-voice.md). */

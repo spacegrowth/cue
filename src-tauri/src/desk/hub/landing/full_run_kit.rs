@@ -99,6 +99,9 @@ pub(crate) struct StepResult {
     pub name: String,
     #[serde(default)]
     pub ok: bool,
+    /// How many seconds it took (0 when the file doesn't say).
+    #[serde(default)]
+    pub secs: u64,
     #[serde(default)]
     pub log: String,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -396,10 +399,12 @@ fn utc(ms: u64) -> String {
 /// (desk e2e) also those, and whether it was skipped (or advisory, in an older run).
 fn step_summary(st: &StepResult) -> serde_json::Value {
     use serde_json::json;
+    // How long it took (#1422): the window tests run beside the Rust and node tests, so a step's time is no longer
+    // the gap between the step lines of the run's output.
     if !(st.advisory || st.skipped || !st.failed.is_empty() || !st.note.is_empty()) {
-        return json!({ "name": st.name, "ok": st.ok });
+        return json!({ "name": st.name, "ok": st.ok, "secs": st.secs });
     }
-    let mut v = json!({ "name": st.name, "ok": st.ok, "failed": st.failed, "note": st.note });
+    let mut v = json!({ "name": st.name, "ok": st.ok, "secs": st.secs, "failed": st.failed, "note": st.note });
     if st.skipped {
         v["skipped"] = json!(true);
     }
@@ -432,7 +437,7 @@ pub(crate) fn result_summary(repo: &str, s: &FullRunState, now: u64) -> serde_js
     });
     let running = s.running.as_ref().map(|r| json!({ "commit": r.at, "since": if r.since.is_empty() { None } else { Some(&r.since) }, "began": when(r.began) }));
     json!({
-        "about": "Cue's last full run of every test of this project, in a clean copy, after each landing on the main line. Read-only: Cue rewrites it. `latest` is the last run that finished; `failed` names Rust tests, node test files, window spec files or a step; `flaky` are those that passed when run once more; `culprit` is the newest commit that broke something (null with `culprit_note` saying why), and `culprits` each commit that did, with what of `failed` it broke: every failing test is blamed on the first commit where it fails. The desk e2e step fails the run as any step does (its checks in `failed` as \"#<bug> <test>\"); its own `failed` and `note` say what it found, and `skipped` means it couldn't run (no Docker), which doesn't fail the run. Compare `latest.commit` and `running.commit` with the main line's head: a newer head hasn't finished a run yet.",
+        "about": "Cue's last full run of every test of this project, in a clean copy, after each landing on the main line. Read-only: Cue rewrites it. `latest` is the last run that finished; `failed` names Rust tests, node test files, window spec files or a step; `flaky` are those that passed when run once more; each of `steps` says how many seconds it took (`secs`; the window tests run beside the Rust and node tests); `culprit` is the newest commit that broke something (null with `culprit_note` saying why), and `culprits` each commit that did, with what of `failed` it broke: every failing test is blamed on the first commit where it fails. The desk e2e step fails the run as any step does (its checks in `failed` as \"#<bug> <test>\"); its own `failed` and `note` say what it found, and `skipped` means it couldn't run (no Docker), which doesn't fail the run. Compare `latest.commit` and `running.commit` with the main line's head: a newer head hasn't finished a run yet.",
         "repo": repo,
         "written": utc(now),
         "last_passed": last_passed,
@@ -557,8 +562,8 @@ mod tests {
         assert_eq!(r.failed_log(), "", "an advisory step's failure isn't where the run's failure is");
         let state = FullRunState { last: Some(r), ..Default::default() };
         let shown = result_summary("/r", &state, 0);
-        assert_eq!(shown["latest"]["steps"][0], serde_json::json!({ "name": "build", "ok": true }));
-        assert_eq!(shown["latest"]["steps"][1], serde_json::json!({ "name": "desk e2e", "ok": false, "advisory": true, "failed": ["#1240 desk_e2e::bug_1240_x", "#1246 no check"], "note": "" }));
+        assert_eq!(shown["latest"]["steps"][0], serde_json::json!({ "name": "build", "ok": true, "secs": 3 }), "each step says how long it took (#1422)");
+        assert_eq!(shown["latest"]["steps"][1], serde_json::json!({ "name": "desk e2e", "ok": false, "secs": 9, "advisory": true, "failed": ["#1240 desk_e2e::bug_1240_x", "#1246 no check"], "note": "" }));
         let skipped = parse(r#"{"passed":true,"steps":[{"name":"desk e2e","ok":false,"advisory":true,"failed":[],"note":"skipped: Docker not running"}]}"#).unwrap();
         assert_eq!(skipped.steps[0].note, "skipped: Docker not running");
     }
@@ -569,7 +574,7 @@ mod tests {
         assert_eq!(r.failed_log(), "d");
         let state = FullRunState { last: Some(r), ..Default::default() };
         let shown = result_summary("/r", &state, 0);
-        assert_eq!(shown["latest"]["steps"][1], serde_json::json!({ "name": "desk e2e", "ok": false, "failed": ["#1240 desk_e2e::bug_1240_x"], "note": "" }));
+        assert_eq!(shown["latest"]["steps"][1], serde_json::json!({ "name": "desk e2e", "ok": false, "secs": 0, "failed": ["#1240 desk_e2e::bug_1240_x"], "note": "" }));
         let skipped = parse(r#"{"passed":true,"steps":[{"name":"desk e2e","ok":false,"skipped":true,"log":"d","failed":[],"note":"skipped: Docker not running"}]}"#).unwrap();
         assert_eq!(skipped.failed_log(), "", "a skipped step isn't where a failure is");
         let state = FullRunState { last: Some(skipped), ..Default::default() };

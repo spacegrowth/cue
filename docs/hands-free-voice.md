@@ -43,7 +43,7 @@ the reply window) and talk_tests (picking by name, the switch).
 
 "Hey Cue" is gone from Settings → Voice, and Cue turns a saved one off when it starts. Hands-free is now a headset at
 the right end of the "To the Desk lead" line over the lead's box (ui/chat/handsfree.js), shown only once Settings →
-Voice → Hands-free with the Desk lead (since #2091 "Hands-free and Read only", on every chat) is on (off by default). On, it reads each reply of the lead aloud, then listens:
+Voice → Hands-free with the Desk lead (since #2091 "Hands-free and Read only", on every chat) is on (off by default then; on by default since #2104). On, it reads each reply of the lead aloud, then listens:
 your words come into the box, and it keeps listening through any pauses. Ending what you say with "send it to Cue" sends
 what came before it (without those words); then the reply is read and it listens again. "Send it to Cue" alone sends
 nothing. Only a tap on the headset ends it, with a "Hands-free ended" line in the chat; a silence never does (#1935). It
@@ -448,7 +448,8 @@ desk-handsfree-voice.spec.mjs for the window.
 
 The headset and the Read only speaker now sit over every chat's box in the main window, at the same place: the right
 end of the slim line on the box's top edge that says who gets your message. Settings → Voice → Hands-free and Read only
-turns them on (off by default; its line now says they're on each chat's box). The lead's chat is as it was.
+turns them on (on by default since #2104, a choice already saved kept; they do nothing until pressed; its line now
+says they're on each chat's box). The lead's chat is as it was.
 
 **Which chats, and what was tied to the lead.** Before, everything assumed the lead: the headset was drawn only in the
 lead's band (box/markup.js leadLineHtml); the replies read were the lead's chat's (hfReplies, through deskChatRows);

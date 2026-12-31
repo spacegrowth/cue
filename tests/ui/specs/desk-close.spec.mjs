@@ -33,14 +33,18 @@ test("Close Desk closes it, keeps it in All Desks, and opens it read-only", asyn
   await expect(page.locator('.top .hv-menu [data-hv-desk="cue"]')).toHaveCount(0);
   await expect(page.locator(".top .hv-menu [data-hv-desk-close]")).toHaveCount(0);
 
-  // Still open on screen, to look through: Closed over its items, no add line, no box, no item ⋯; its lead's chat kept.
+  // Still open on screen, to look through: Closed over its items, no add line, no box; each item's ⋯ holds only Drop
+  // this item (#2104, desk-closed-drop.spec.mjs); its lead's chat kept.
   await page.keyboard.press("Escape");
   await expect(page.locator(".dk-items .dk-closed-tag")).toHaveText("Closed");
   await expect(page.locator('.dk-qa-in[data-qa="line"]')).toHaveCount(0);
   await expect(page.locator(".dk-items [data-desk-pause]")).toHaveCount(0);
   await expect(page.locator(".dk-closedline")).toContainText("is closed");
   await expect(page.locator(".dk2b-chat .foot")).toHaveCount(0);
-  await expect(page.locator("[data-desk-more]")).toHaveCount(0);
+  const dots = page.locator(".dkn-items [data-desk-more]").first();
+  await dots.click();
+  await expect(page.locator(".dk-moremenu [role='menuitem']")).toHaveText(["Drop this item"]);
+  await page.keyboard.press("Escape");
   await expect(page.locator(".dk2b-chat")).toContainText("host-lead is on it");
 
   // All Desks lists it after the open ones, folded under "Closed · 1"; a tap opens the fold, its row opens the Desk.

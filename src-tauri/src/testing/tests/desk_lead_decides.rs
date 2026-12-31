@@ -118,6 +118,56 @@ fn ask_me_before_and_the_private_words_check_stay_yours_and_refuse_the_lead() {
     assert!(sent_to(&w, &l).iter().any(|t| t.starts_with("Not asked: LANDS: looks right -> by lead") && t.contains("only the user's")), "{:?}", sent_to(&w, &l));
 }
 
+/// #1770: the lead's reply to Cue's "Done: … saved at once" (or "The user undid") is no question for you: no card says
+/// it waits on you. A reply to your own message still says it's your turn.
+#[test]
+fn a_leads_note_of_a_change_saved_at_once_puts_up_no_card() {
+    let w = World::new();
+    crate::logs::repos::known_now(&w.home().to_string_lossy());
+    let (_h, project) = super::desk::holder(&w);
+    let l = super::desk::new_lead(&w, &project);
+    let waiting = |w: &World| -> Vec<Value> { w.snapshot().cards_of(&l).into_iter().filter(|c| c["kind"] == "waiting").cloned().collect() };
+    let clear = |w: &World| w.hub().write(|st| st.items.retain(|i| !(i.kind == "waiting" && i.origin.session_id == l)));
+    // A turn on the last message sent it: started, and that message taken, as its hosted session says.
+    let turn_on_last = |w: &World| {
+        let last = w.hosted.sent().into_iter().rev().find(|(sid, _)| *sid == l).map(|(_, t)| t).expect("a message sent it");
+        w.hosted_says(&l, crate::hosted::HostedEvent::TurnStarted);
+        w.hosted_says(&l, crate::hosted::HostedEvent::Taken { text: last });
+        w.settle();
+    };
+    clear(&w);
+    // Its change, saved at once; Cue tells it so, and its turn on only that ends with no card.
+    ends(&w, &l, "Raising it.\nLANDS: at once -> 2 | why: more work waits");
+    clear(&w);
+    let id = done_id(&w, &l, "items at once → 2");
+    turn_on_last(&w);
+    ends(&w, &l, "Noted.");
+    assert!(waiting(&w).is_empty(), "its note of Cue's Done: is a card for you: {:?}", waiting(&w));
+    assert_eq!(w.snapshot().session(&l)["state"], "waiting", "back at its prompt");
+    // A message of yours: its reply is your turn, a card.
+    crate::ipc::desk_send_with(w.hub(), &project, "Thanks, and what's next?").unwrap();
+    w.settle();
+    turn_on_last(&w);
+    ends(&w, &l, "Next is the header.");
+    let card = waiting(&w);
+    assert!(card.len() == 1 && card[0]["message"] == "Next is the header.", "its reply to you isn't your turn: {card:?}");
+    // You undo its change: its note of that puts up no card either (the one before went as its turn began).
+    w.hub().desk_lands_undo(&project, &id).unwrap();
+    w.settle();
+    turn_on_last(&w);
+    ends(&w, &l, "Noted, back to one.");
+    assert!(waiting(&w).is_empty(), "its note of your Undo is a card for you: {:?}", waiting(&w));
+    assert_eq!(w.snapshot().session(&l)["state"], "waiting", "back at its prompt");
+    // Its reply to a Done: that asks you something is your turn all the same: a card.
+    ends(&w, &l, "Raising it again.\nLANDS: at once -> 3 | why: more work waits");
+    clear(&w);
+    done_id(&w, &l, "items at once → 3");
+    turn_on_last(&w);
+    ends(&w, &l, "Saved. Should I turn on the deploy too?");
+    let card = waiting(&w);
+    assert!(card.len() == 1 && card[0]["message"] == "Saved. Should I turn on the deploy too?", "its question to you has no card: {card:?}");
+}
+
 #[test]
 fn looks_right_and_send_back_stay_yours() {
     let w = World::new();
