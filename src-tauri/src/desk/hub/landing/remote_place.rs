@@ -147,6 +147,10 @@ pub(crate) fn start_places(st: &Store, it: &DeskItem) -> Vec<String> {
     if let Some(o) = &it.on_machine {
         return vec![o.machine.clone()];
     }
+    // Its repository's checkout on this Mac, as `start_place` has it.
+    if it.in_repo.is_some() {
+        return vec![String::new()];
+    }
     if let Some(m) = it.start_on.as_ref().or_else(|| st.desk.run.start_machine.get(&it.id)) {
         return vec![m.clone()];
     }
@@ -209,6 +213,10 @@ pub(crate) fn start_full(st: &Store, it: &DeskItem) -> Option<crate::desk::Start
     } else {
         return None;
     };
+    // Taking no work (#1398, #2117): that's why it waits, as its row says, not its number at work.
+    if crate::desk::hub::landing::health::off(st, &machine).is_some() {
+        return None;
+    }
     let n = machine_cap(st, &it.project, &machine)?;
     let full = if slot {
         !slots::free_on(st, &it.project, &machine, &it.id)

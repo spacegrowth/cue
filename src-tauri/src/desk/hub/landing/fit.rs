@@ -97,8 +97,18 @@ fn spread(desk: &str) -> Vec<String> {
     crate::desk::hub::answer::desk_machines(desk).spread()
 }
 
+/// The folder of Desk `desk`'s project on `machine`, as what it's asked is asked in.
+pub(crate) fn folder_asked(st: &Store, desk: &str, machine: &str) -> Option<String> {
+    folder_on(st, desk, machine).or_else(|| Some(crate::desk::hub::core::view::desk_folder(st, desk)).filter(|f| machine.is_empty() && !f.is_empty()))
+}
+
+/// Whether `machine` was asked for Desk `desk` at `since` or later.
+pub(crate) fn asked_since(st: &Store, desk: &str, machine: &str, since: u64) -> bool {
+    st.desk.run.machine_fit.get(&key(desk, machine)).is_some_and(|f| f.at >= since)
+}
+
 /// Whether Desk `desk` has a choice of places at all: more than one to start on, or a landing machine that isn't
-/// the one it starts on. Only then is anything asked.
+/// the one it starts on. Only then is what each has asked (its free disk always is: health.rs `desk_ask_disk`).
 fn has_choice(st: &Store, desk: &str) -> bool {
     let list = spread(desk);
     list.len() > 1 || list.first().is_some_and(|m| *m != lands_on(st, desk))
@@ -380,10 +390,7 @@ impl Hub {
                 .into_iter()
                 .filter(|m| again || st.desk.run.machine_fit.get(&key(desk, m)).is_none_or(|f| now.saturating_sub(f.at) > FRESH))
                 .filter(|m| m.is_empty() || crate::machines::get(m).is_some())
-                .map(|m| {
-                    let f = folder_on(st, desk, &m).or_else(|| if m.is_empty() { Some(crate::desk::hub::core::view::desk_folder(st, desk)).filter(|f| !f.is_empty()) } else { None });
-                    (m, f)
-                })
+                .map(|m| (m.clone(), folder_asked(st, desk, &m)))
                 .collect();
             (asks, here)
         });

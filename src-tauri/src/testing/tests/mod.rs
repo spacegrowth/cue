@@ -76,6 +76,7 @@ mod desk_codex;
 mod desk_health;
 mod desk_remote_lead;
 mod desk_disk;
+mod desk_disk_one;
 mod desk_steps_queue;
 mod desk_run_again;
 mod desk_combos;

@@ -254,10 +254,12 @@ impl Hub {
     /// desk/hub/landing/remote_item.rs `start_place`, #597): it starts in the Desk's clone there, from the latest main
     /// (`desk_remote_starts`). Picked and claimed in one step (#661): two items starting at once on a Desk that spreads
     /// over several machines count each other, so they go to different ones. Only to a place that can do it (#1021):
-    /// each place is asked what it has first, when Cue hasn't asked it lately. None: no room, its effects done.
+    /// each place is asked what it has first, when Cue hasn't asked it lately, and its free disk every time (#2117). None: no room, its effects done.
     fn new_start_place(&self, s: &crate::desk::hub::core::desk::NewStart) -> Option<Result<Option<crate::desk::copies::OnMachine>, String>> {
         let named = self.read(|st| st.desk.item(&s.id).filter(|i| i.start_on.is_none()).and_then(|i| i.on_machine.as_ref()).map(|o| o.machine.clone()));
+        let since = now_ms();
         self.desk_learn_fit(&s.project, named.as_deref(), false);
+        self.desk_ask_disk(&s.id, since);
         let (place, full) = self.write(|st| {
             crate::desk::hub::landing::fit::on_moved(st, &s.id, now_ms());
             claim_place(st, s)
