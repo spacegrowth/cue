@@ -282,14 +282,19 @@ impl Drop for Rig {
             crate::hosted::Hosted::close_all(&**on);
         }
         drop(self.leave.take());
-        let me = std::process::id().to_string();
-        let ps = std::process::Command::new("ps").args(["-A", "-o", "pid=,command="]).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
-        for line in ps.lines() {
-            let (pid, command) = line.trim().split_once(' ').unwrap_or(("", ""));
-            let ours = command.contains(&self.m.control) || (self.m.is_container() && command.contains(&self.m.id));
-            if ours && pid != me && !pid.is_empty() && !command.contains(" rm -f ") {
-                let _ = std::process::Command::new("kill").arg(pid).output();
-            }
+        end_processes(&self.m);
+    }
+}
+
+/// Every process of this run's still about that it started for machine `m`, stopped by its exact pid (`Rig`'s Drop).
+pub(in super::super) fn end_processes(m: &DockerMachine) {
+    let me = std::process::id().to_string();
+    let ps = std::process::Command::new("ps").args(["-A", "-o", "pid=,command="]).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+    for line in ps.lines() {
+        let (pid, command) = line.trim().split_once(' ').unwrap_or(("", ""));
+        let ours = command.contains(&m.control) || (m.is_container() && command.contains(&m.id));
+        if ours && pid != me && !pid.is_empty() && !command.contains(" rm -f ") {
+            let _ = std::process::Command::new("kill").arg(pid).output();
         }
     }
 }

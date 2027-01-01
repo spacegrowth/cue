@@ -7,6 +7,9 @@
 #   scripts/test-desk-e2e.sh --machine <alias>   on that ssh machine instead (CUE_DESK_E2E_MACHINE): it starts sessions
 #                                                and makes branches there, so never one holding real projects
 #
+# On containers the tests run as four programs side by side (CUE_DESK_E2E_AT_ONCE for another number), among them the
+# Desk kinds with another machine (desk_e2e::second_machine, docs/dev/desk-setups.md), which --machine leaves out.
+#
 # Ends with one line per bug: PASS or FAIL and its test's name ("no check" when no test names it). Exit 0 when every
 # bug passed, 1 when any failed or something else did (then the last line is "desk e2e: failed: <why>": cue-host or the
 # image didn't build, cargo test failed, another desk_e2e test failed), 3 when it can't run here: Docker isn't running or can't see this Mac's temporary
@@ -23,7 +26,7 @@ MACHINE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --machine) MACHINE="${2:-}"; [ -n "$MACHINE" ] || { echo "usage: scripts/test-desk-e2e.sh [--machine <ssh alias>]" >&2; exit 2; }; shift ;;
-    -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "usage: scripts/test-desk-e2e.sh [--machine <ssh alias>]" >&2; exit 2 ;;
   esac
   shift
@@ -87,10 +90,30 @@ if [ -z "$MACHINE" ]; then
   machine_images "$PLATFORM" || failed_before "the test machine image couldn't be made (see above)"
 fi
 
-# The tests, one at a time (they share the ssh stand-in, and each starts its own container), their output kept to be
-# read for the table. In a process group of their own (TESTS_GROUP): what they leave running (a tail, a cat, an ssh)
-# is ended with it at the end.
+# The tests, their output kept to be read for the table. One program runs them one at a time (they share the ssh stand-in
+# and the World), each on a container of its own, so they are dealt out to AT_ONCE programs side by side (#2121), each
+# writing to a log of its own: two at once in one log would cut each other's lines. On a machine of your own, one
+# program, without the cases that cut its network and fill its disk (desk_e2e::second_machine). All in a process group
+# of their own (TESTS_GROUP): what they leave running (a tail, a cat, an ssh) is ended with it at the end.
+AT_ONCE="${CUE_DESK_E2E_AT_ONCE:-4}"
 LOG="$WORK/tests.log"
+tests() {  # the tests named (in full) in one program, or with none named, every one
+  (cd "$ROOT/src-tauri" && "${TEST_ENV[@]}" cargo test --lib "$@") 2>&1 </dev/null
+}
+run_dealt() {
+  local i failed=0 pids=() names=()
+  tests desk_e2e:: -- --ignored --list >"$WORK/listed" || { cat "$WORK/listed"; return 1; }
+  LC_ALL=C sed -n 's/: test$//p' "$WORK/listed" | LC_ALL=C sort -u | LC_ALL=C awk -v n="$AT_ONCE" -v dir="$WORK" '{ print > (dir "/deal-" ((NR - 1) % n)) }'
+  for i in "$WORK"/deal-*; do
+    [ -f "$i" ] || { echo "no desk_e2e test to run"; return 1; }
+    names=()
+    while IFS= read -r n; do names+=("$n"); done <"$i"
+    tests -- --ignored --test-threads=1 --exact "${names[@]}" >"$i.log" &
+    pids+=($!)
+  done
+  for i in "${!pids[@]}"; do wait "${pids[$i]}" || failed=$?; cat "$WORK/deal-$i.log"; done
+  return "$failed"
+}
 if [ -n "$MACHINE" ]; then
   echo "desk e2e: on machine $MACHINE" >&2
   TEST_ENV=(env -u CUE_HOSTED -u CUE_TEST_MACHINES CUE_DESK_E2E_MACHINE="$MACHINE")
@@ -98,7 +121,7 @@ else
   TEST_ENV=(env -u CUE_HOSTED -u CUE_DESK_E2E_MACHINE CUE_TEST_MACHINES="$PLATFORM")
 fi
 set -m
-( (cd "$ROOT/src-tauri" && "${TEST_ENV[@]}" cargo test --lib desk_e2e:: -- --ignored --test-threads=1) 2>&1 </dev/null | tee "$LOG" ) &
+( if [ -n "$MACHINE" ]; then tests desk_e2e:: -- --ignored --test-threads=1 --skip desk_e2e::second_machine::; else run_dealt; fi | tee "$LOG" ) &
 TESTS_GROUP=$!
 set +m
 wait "$TESTS_GROUP"
@@ -125,6 +148,9 @@ for n in $BUGS; do
   fi
 done
 echo
+# The Desk kinds with another machine (docs/dev/desk-setups.md): one that failed is named in the last line.
+there="$(LC_ALL=C grep -cE '^test .*desk_e2e::second_machine::[a-z0-9_]* \.\.\.' "$LOG")"
+[ "$there" = 0 ] || echo "  second machine: $there cases, $(LC_ALL=C grep -cE '^test .*desk_e2e::second_machine::[a-z0-9_]* \.\.\. ok$' "$LOG") passed"
 echo "desk e2e: $(echo $BUGS | wc -w | tr -d ' ') bugs, $passed passed, $bad failed"
 printf '%s' "$rows"
 # What the rows don't show still fails the run: a desk_e2e test named after no bug that failed, or cargo itself failing.

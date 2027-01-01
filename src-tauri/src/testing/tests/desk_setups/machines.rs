@@ -5,41 +5,66 @@
 use super::super::desk_health::{free_on_box, set_disk};
 use super::super::team::git;
 use super::day::{evening, lands, whole_day};
+use super::real::RealBox;
 use super::rig::{At, Day, Setup};
 use crate::testing::{until, FakeSsh, World};
 use serde_json::{json, Value};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const ROOM: u64 = 50 * 1024 * 1024;
 const NO_ROOM: u64 = 100 * 1024;
 
 /// Box, standing in for the other machine.
 pub(super) struct OnBox {
-    pub(super) ssh: FakeSsh,
+    pub(super) ssh: Option<FakeSsh>,
+    /// The machine itself, when it's a real one (`real.rs`).
+    pub(super) real: Option<RealBox>,
     /// How many times you were asked to trust the project's folder there.
     asked_trust: std::cell::Cell<usize>,
 }
 
 /// The Desk `s` asks for, started from New Desk: box when it has one, and what the start said.
-pub(super) fn desk_at(w: &World, s: &Setup, dir: &Path, origin: Option<&Path>, mut lands: Value) -> (Option<OnBox>, Value) {
+/// On a real box `dir`, the project's folder, is there from now on when that's where the Desk's is.
+pub(super) fn desk_at(w: &World, s: &Setup, dir: &mut PathBuf, origin: Option<&Path>, mut lands: Value, hosts: Option<std::sync::Arc<crate::testing::HostsDir>>) -> (Option<OnBox>, Value) {
     use crate::desk::hub::lead::{desk_start_on_lands, desk_start_with_lead};
-    let folder = dir.to_string_lossy();
+    let b = match hosts {
+        Some(h) => {
+            // Box's disk is a small one: a new session there asks for the least a Desk can.
+            lands["new_session_disk_gb"] = json!(1);
+            OnBox { ssh: None, real: Some(RealBox::start(w, h)), asked_trust: Default::default() }
+        }
+        None if s.at == At::Here => OnBox { ssh: None, real: None, asked_trust: Default::default() },
+        None => {
+            let ssh = FakeSsh::new();
+            ssh.host("box", &set_disk());
+            free_on_box(&ssh, ROOM);
+            crate::machines::add("box", "").unwrap();
+            OnBox { ssh: Some(ssh), real: None, asked_trust: Default::default() }
+        }
+    };
+    if let Some(r) = b.real.as_ref().filter(|_| s.at == At::Folder) {
+        *dir = r.project(dir);
+    }
+    let folder = dir.join(s.inside).to_string_lossy().to_string();
     if s.at == At::Here {
         return (None, desk_start_on_lands(w.hub(), "", &folder, true, Some("Shop"), s.lead, None, Some(&lands)).unwrap());
     }
-    let ssh = FakeSsh::new();
-    ssh.host("box", &set_disk());
-    free_on_box(&ssh, ROOM);
-    crate::machines::add("box", "").unwrap();
     if s.at == At::Folder {
         let r = desk_start_on_lands(w.hub(), "box", &folder, true, Some("Shop"), s.lead, None, Some(&lands)).unwrap();
-        return (Some(OnBox { ssh, asked_trust: Default::default() }), r);
+        return (Some(b), r);
     }
-    let there = w.home().join("there");
-    git(w.home(), &["clone", "-q", &origin.expect("a clone on box comes from the shared copy").to_string_lossy(), &there.to_string_lossy()]);
-    for (k, v) in [("user.email", "t@example.com"), ("user.name", "T")] {
-        git(&there, &["config", k, v]);
-    }
+    let origin = origin.expect("a clone on box comes from the shared copy");
+    let there = match &b.real {
+        Some(r) => r.clone_of(origin),
+        None => {
+            let there = w.home().join("there");
+            git(w.home(), &["clone", "-q", &origin.to_string_lossy(), &there.to_string_lossy()]);
+            for (k, v) in [("user.email", "t@example.com"), ("user.name", "T")] {
+                git(&there, &["config", k, v]);
+            }
+            there
+        }
+    };
     let clone = there.to_string_lossy().to_string();
     let ticked = match s.at {
         At::Sessions | At::Both => json!(["box"]),
@@ -53,7 +78,7 @@ pub(super) fn desk_at(w: &World, s: &Setup, dir: &Path, origin: Option<&Path>, m
         At::Lead | At::Both => desk_start_with_lead(w.hub(), &folder, true, Some("Shop"), s.lead, None, Some(&lands), ("box", &clone)),
         _ => desk_start_on_lands(w.hub(), "", &folder, true, Some("Shop"), s.lead, None, Some(&lands)),
     };
-    (Some(OnBox { ssh, asked_trust: Default::default() }), r.unwrap())
+    (Some(b), r.unwrap())
 }
 
 impl Day {
@@ -75,8 +100,16 @@ impl Day {
         for m in self.starts_on() {
             match *m {
                 "" => self.free_here(kb),
-                _ => free_on_box(&self.boxed().ssh, kb),
+                _ => self.box_has(kb),
             }
+        }
+    }
+
+    /// Box's free space reads `kb`; a real one's disk is filled, or what filled it taken away.
+    fn box_has(&self, kb: u64) {
+        match self.far() {
+            Some(b) => b.fill(kb < ROOM),
+            None => free_on_box(self.boxed().ssh.as_ref().unwrap(), kb),
         }
     }
 
@@ -91,8 +124,8 @@ impl Day {
             return;
         }
         let at = self.place(id);
-        git(&at, &["add", "-A"]);
-        git(&at, &["-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q", "--allow-empty", "-m", "more of it"]);
+        self.git(&at, &["add", "-A"]);
+        self.git(&at, &["-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q", "--allow-empty", "-m", "more of it"]);
     }
 
     /// What a DONE from box says after the item's number: its branch and last commit; "" for work here.
@@ -100,14 +133,14 @@ impl Day {
         if self.it(id)["remote"].is_null() {
             return String::new();
         }
-        format!(" | branch: desk/{id} | commit: {}", git(&self.place(id), &["rev-parse", &format!("desk/{id}")]).trim())
+        format!(" | branch: desk/{id} | commit: {}", self.git(&self.place(id), &["rev-parse", &format!("desk/{id}")]).trim())
     }
 
     /// You answer Trust when Claude Code on box is new to the project's folder: asked once, whatever runs there after.
     pub(super) fn trusts_box(&self) {
         let Some(b) = &self.on_box else { return };
         // Claude Code's first session there: Cue reads the trust from box and asks, off the start's own thread.
-        let claude_there = self.w.hosted.launched().iter().any(|l| l.machine == "box" && l.agent == crate::hosted::Agent::Claude);
+        let claude_there = self.ran_on_box();
         let asks = |d: &Day| serde_json::to_string(&d.w.snapshot().cards()).unwrap().contains("Trust this folder on box?");
         self.w.advance(1000);
         if b.asked_trust.get() == 0 && claude_there {
@@ -131,20 +164,26 @@ impl Day {
     /// is on main as one commit already.
     pub(super) fn catches_up(&self, id: &str) {
         if !self.it(id)["remote"].is_null() {
-            git(&self.place(id), &["reset", "-q", "--hard", &self.newest(id)]);
+            self.git(&self.place(id), &["reset", "-q", "--hard", &self.newest(id)]);
         }
     }
 
-    fn goes_away(&self) {
-        self.boxed().ssh.unplug("box");
+    pub(super) fn goes_away(&self) {
+        match self.far() {
+            Some(b) => self.cut(b, true),
+            None => self.boxed().ssh.as_ref().unwrap().unplug("box"),
+        }
     }
 
-    fn comes_back(&self) {
-        self.boxed().ssh.host("box", &set_disk());
+    pub(super) fn comes_back(&self) {
+        match self.far() {
+            Some(b) => self.cut(b, false),
+            None => drop(self.boxed().ssh.as_ref().unwrap().host("box", &set_disk())),
+        }
     }
 
     /// `n` minutes: box asked what runs there, and Cue's ticks.
-    fn minutes(&self, n: usize) {
+    pub(super) fn minutes(&self, n: usize) {
         for _ in 0..n {
             self.w.advance(61_000);
             self.w.hub().machine_read("box", crate::machines::listing::read("box"));
@@ -155,7 +194,7 @@ impl Day {
     }
 
     /// Who runs the Desk now is who you write to: a stand-in just started takes its first message.
-    fn finds_its_lead(&self) -> String {
+    pub(super) fn finds_its_lead(&self) -> String {
         let now = self.desk()["lead"]["sid"].as_str().unwrap_or_else(|| panic!("{}: nobody runs the Desk", self.s.name)).to_string();
         if now != self.lead() {
             self.led_by(&now);
@@ -169,12 +208,12 @@ impl Day {
     }
 }
 
-fn on_box(name: &'static str, at: At) -> Setup {
+pub(super) fn on_box(name: &'static str, at: At) -> Setup {
     Setup { at, remote: at != At::Folder, ..Setup::alone(name) }
 }
 
 /// Two items at work where the Desk starts them, each with something written: both, and whether each is on box.
-fn two_at_work(d: &Day) -> (String, String, [bool; 2]) {
+pub(super) fn two_at_work(d: &Day) -> (String, String, [bool; 2]) {
     let header = d.files("Header jumps", None);
     let footer = d.files("Footer is cut off", None);
     let on_box = |d: &Day, id: &str| d.runs_on(&d.holder(id)) == "box";
@@ -194,7 +233,7 @@ fn two_at_work(d: &Day) -> (String, String, [bool; 2]) {
 
 /// Box goes away with an item at work and one at DONE, Cue restarts meanwhile, and box comes back; then its disk
 /// fills and gets room.
-fn day_box_goes_away(s: Setup) {
+pub(super) fn day_box_goes_away(s: Setup) {
     let mut d = Day::start(s);
     let first_lead = d.lead();
     let lead_there = d.runs_on(&first_lead) == "box";
@@ -210,7 +249,10 @@ fn day_box_goes_away(s: Setup) {
     }
     d.look("box went away");
     d.done(&header);
-    if there[0] {
+    if there[0] && d.far().is_some() {
+        // Said on box, where Cue can't hear it: still at work, and its row says box doesn't answer.
+        d.is(&header, "working", "its DONE is on box until box is back");
+    } else if there[0] {
         let it = d.it(&header);
         assert_eq!((it["state"].as_str(), it["finish"]["wait"].as_str()), (Some("finishing"), Some("Machine not answering")), "{}: {it}", d.s.name);
     } else {
@@ -218,15 +260,24 @@ fn day_box_goes_away(s: Setup) {
     }
     d.look("done while box is away");
     let menu = filed_while_away(&d);
-    d.restart();
-    d.minutes(2);
-    d.finds_its_lead();
-    d.look("Cue restarted while box is away");
+    // On a real box Cue restarts once it's back: one that starts while it's away never hears its sessions there again
+    // (docs/reviews/desk-setups-bugs.md, with its test).
+    let real = d.far().is_some();
+    if !real {
+        d.restart();
+        d.minutes(2);
+        d.finds_its_lead();
+        d.look("Cue restarted while box is away");
+    }
 
     d.comes_back();
     d.minutes(4);
     assert_eq!(d.finds_its_lead(), first_lead, "{}: its own lead again", d.s.name);
     d.look_back(&header, there[0]);
+    if real {
+        d.restart();
+        d.look("Cue restarted once box is back");
+    }
     d.is(&footer, "working", "still at work once box is back");
     d.is(&menu, "working", "the one filed meanwhile");
     d.look("box is back");
@@ -265,8 +316,8 @@ fn filed_while_away(d: &Day) -> String {
 
 /// Box's disk fills: its lead is stood in for, a new item waits (or starts here) and says why; with room again its
 /// lead is back and the item goes on and lands.
-fn box_fills(d: &Day, lead_there: bool, first_lead: &str) -> String {
-    free_on_box(&d.boxed().ssh, NO_ROOM);
+pub(super) fn box_fills(d: &Day, lead_there: bool, first_lead: &str) -> String {
+    d.box_has(NO_ROOM);
     // Cue asks box again within ten minutes, or as an item starts there: taken as asked now.
     d.w.hub().write(|st| crate::desk::hub::landing::health::answered(st, "box", Some(NO_ROOM), crate::clock::now_ms()));
     d.minutes(3);
@@ -278,7 +329,7 @@ fn box_fills(d: &Day, lead_there: bool, first_lead: &str) -> String {
         assert!(it["holder"].is_null() && it.to_string().contains("GB free"), "{}: it waits for room and says so: {it}", d.s.name);
     }
     d.look("box's disk is full");
-    free_on_box(&d.boxed().ssh, ROOM);
+    d.box_has(ROOM);
     d.minutes(4);
     assert_eq!(d.finds_its_lead(), first_lead, "{}: its own lead again", d.s.name);
     d.is(&id, "working", "room again: at work");
@@ -384,7 +435,11 @@ fn trusting_box_once_puts_its_item_to_work_and_a_restart_keeps_it_there() {
 /// A lead begun on box moved here and back there by telling it: each time the Desk goes on with a lead there, and work lands.
 #[test]
 fn the_lead_moved_here_and_back_to_box_by_telling_it() {
-    let d = Day::start(on_box("The lead moves", At::Lead));
+    lead_moves_here_and_back(on_box("The lead moves", At::Lead));
+}
+
+pub(super) fn lead_moves_here_and_back(s: Setup) {
+    let d = Day::start(s);
     for (to, machine, title, file) in [("this Mac", "", "Header jumps", "header.txt"), ("box", "box", "Footer is cut off", "footer.txt")] {
         let before = d.lead();
         d.you_tell_lead(&format!("Run the lead on {to}"), &format!("LANDS: lead runs on -> {to} | why: you asked"));
@@ -426,7 +481,11 @@ fn an_item_filed_just_after_the_only_machine_went_away_starts_once_its_back() {
 /// answer, and on your yes the lead moves and work lands.
 #[test]
 fn the_lead_moved_by_telling_it_to_a_machine_never_used_before() {
-    let d = Day::start(on_box("The lead's first move", At::Sessions));
+    lead_first_moves(on_box("The lead's first move", At::Sessions));
+}
+
+pub(super) fn lead_first_moves(s: Setup) {
+    let d = Day::start(s);
     let before = d.lead();
     d.you_tell_lead("Run the lead on box", "LANDS: lead runs on -> box | why: you asked");
     d.minutes(1);
@@ -463,8 +522,12 @@ fn the_lead_moved_by_telling_it_to_a_machine_never_used_before() {
 /// back, the next lands here.
 #[test]
 fn work_lands_on_box_by_telling_the_lead_and_back_here() {
-    let d = Day::start(on_box("Lands on box", At::Sessions));
-    let there = d.w.home().join("there");
+    lands_on_box_and_back(on_box("Lands on box", At::Sessions));
+}
+
+pub(super) fn lands_on_box_and_back(s: Setup) {
+    let d = Day::start(s);
+    let there = if d.far().is_some() { PathBuf::from("/disk/there") } else { d.w.home().join("there") };
     d.you_tell_lead("Land it on box", "LANDS: lands on -> box | why: you asked");
     assert_eq!(d.desk()["machines"]["lands_on"], "box", "{:?}", d.sent(&d.lead()).last());
     d.look("lands on box");
@@ -473,8 +536,8 @@ fn work_lands_on_box_by_telling_the_lead_and_back_here() {
     d.done(&id);
     d.ticks(2);
     d.is(&id, "to_check", "landed on box");
-    assert_eq!(git(&there, &["log", "-1", "--format=%s", "main"]).trim(), format!("Header jumps (#{id})"));
-    assert_eq!(git(&there, &["show", "main:header.txt"]), "fixed\n");
+    assert_eq!(d.git(&there, &["log", "-1", "--format=%s", "main"]).trim(), format!("Header jumps (#{id})"));
+    assert_eq!(d.git(&there, &["show", "main:header.txt"]), "fixed\n");
     d.look("this Mac's main is as it was");
     d.you_tell_lead("Land it here again", "LANDS: lands on -> this Mac | why: you asked");
     assert_eq!(d.desk()["machines"]["lands_on"], "", "{:?}", d.sent(&d.lead()).last());

@@ -13,6 +13,12 @@ pub(super) fn texts_there(r: &Rig, dir: &str) -> Vec<String> {
     r.heard_there(dir).lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).filter(|v| v["type"] == "user").map(|v| text(&v["message"]["content"])).collect()
 }
 
+/// Each place `start` begins a paragraph of one of `messages`, that paragraph: Cue joins what it kept for a busy
+/// session into one message, a blank line between (sessions/kept_message.rs).
+pub(super) fn notices(messages: &[String], start: &str) -> Vec<String> {
+    messages.iter().flat_map(|m| m.split("\n\n")).filter(|p| p.trim_start().starts_with(start)).map(str::to_string).collect()
+}
+
 /// `reply` as the Desk's chat shows it: the lines it hides (a Desk line the hub acts on: ui/core/md.js MD_DESK_WORDS,
 /// read from there, or DECIDED) left out.
 pub(super) fn as_the_desk_shows(reply: &str) -> String {
@@ -147,6 +153,19 @@ fn the_settings_words_the_desk_e2e_reads_are_where_cue_keeps_them() {
     let found = setting_lines_given("Where items work: own copy\npush: never · at_once: 3 · push: sometimes");
     assert!(found.iter().any(|l| l == "push: never") && found.iter().any(|l| l == "at_once: 3"), "{found:?}");
     assert!(!found.iter().any(|l| l == "push: sometimes"), "{found:?}");
+}
+
+/// A notice is found alone, behind another or behind your words, and each time it's there (#2121). Runs without Docker.
+#[test]
+fn a_notice_is_found_wherever_it_sits_in_a_message() {
+    let m = |t: &str| t.to_string();
+    let heard = [m("Done: a → 1. Saved (change x)."), m("Hi.\n\nDone: b → 2. Saved (change y).\n\nDone: c → 3. Saved (change z).")];
+    for (w, got) in [("a → 1", "x"), ("b → 2", "y"), ("c → 3", "z")] {
+        let n = notices(&heard, &format!("Done: {w}"));
+        assert!(n.len() == 1 && n[0].contains(&format!("(change {got})")), "{w}: {n:?}");
+    }
+    assert!(notices(&heard, "Done: d").is_empty());
+    assert_eq!(notices(&[m("Done: a\n\nDone: a"), m("Done: a")], "Done: a").len(), 3, "told again is counted");
 }
 
 // Before #1258 the first to fail: "a new Desk sends work off this Mac before you said so" (push "ask", not "never").

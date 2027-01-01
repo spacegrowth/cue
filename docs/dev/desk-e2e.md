@@ -32,20 +32,32 @@ Linux machine reached with real ssh, real git, real branches. The tests are igno
 - **#1270** an item routed to another repository on the machine is checked by its own Desk's Ask me before, not that
   repository's: a delete its Desk doesn't ask about runs, a push to main still waits.
 
+And the Desk kinds with another machine (`desk_e2e/second_machine.rs`, #2121), named in docs/dev/desk-setups.md's table: a
+whole day with the sessions, the lead or the folder there; days it goes away, comes back and its disk fills; work landing
+there; the lead moved there and back. They are the days of `desk_setups/` run on a container (`desk_setups/real.rs`), every
+step looked at as you'd see it and no work lost. Its network is cut without stopping it, so a session there works on
+unheard; its project is on a 1.1 GB disk of its own, kept in Docker's memory, with the Desk asking for 1 GB free. Never on
+a machine of your own: `--machine` leaves them out.
+
 ## The one command
 
     scripts/test-desk-e2e.sh                     # or: tests/run.sh desk-e2e
 
 It checks Docker, builds cue-host for Linux (`scripts/build-host.sh`) and the test machine image (from
-`tests/machines/`, shared with `scripts/test-machines.sh` through `scripts/machine-images.sh`), runs the tests one at
-a time on a container of this Mac's architecture, and ends with one line per bug:
+`tests/machines/`, shared with `scripts/test-machines.sh` through `scripts/machine-images.sh`), runs the tests on
+containers of this Mac's architecture, and ends with one line per bug:
 
+      second machine: 10 cases, 10 passed
     desk e2e: 11 bugs, 5 passed, 6 failed
       #1238  PASS  desk_e2e::bug_1238_…
       #1239  FAIL  desk_e2e::bug_1239_…
       #1240  FAIL  no check
 
-"no check" means no test names that bug. A bug passes only when every line of its tests ends in `ok`: one cut off
+The tests are dealt out to four programs side by side (`CUE_DESK_E2E_AT_ONCE` for another number), each with one
+container at a time and a log of its own, shown as it ends. The 24 tests take about
+77 seconds so, 260 one at a time (the 14 before #2121 took 92), and the whole script about two minutes. With `--machine`, one at a time.
+
+A second-machine case that fails is named in the last line. "no check" means no test names that bug. A bug passes only when every line of its tests ends in `ok`: one cut off
 partway (killed, hung, crashed) fails. Exit 0 when every bug passed, 1 when any failed or something else did (then the
 last line is `desk e2e: failed: <why>`: cue-host or the image didn't build, `cargo test` failed, another `desk_e2e`
 test failed; in the full run that is the step's `note`), 3 when it can't run here

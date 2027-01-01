@@ -6,9 +6,9 @@
 //! Cue's real `Hosts` (cue-host put there by Cue, the agent run under it), one on this Mac to the World's `FakeHosted`.
 
 use super::{FakeClaude, FakeHosted, FakeSsh};
-use crate::hosted::{Answer, Hosted, Reattached, Report, Spec, Started};
+use crate::hosted::{Answer, Dropped, Hosted, HostedEvent, Reattached, Report, Spec, Started};
 use crate::machines;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
@@ -102,11 +102,18 @@ pub struct DockerMachine {
     pub control: String,
     /// On a machine of your own: the scratch home folder everything the test runs there uses (empty: a container).
     pub home: String,
+    /// A container's: while this file is there, no ssh of Cue's reaches it (`cut_off`).
+    gate: PathBuf,
 }
 
 impl DockerMachine {
     /// A fresh container of `platform`; every ssh Cue runs goes through `ssh` (made after the World).
     pub fn start(platform: &str, ssh: &FakeSsh) -> DockerMachine {
+        Self::start_called("", platform, ssh, &[])
+    }
+
+    /// `start`, called `alias` in Cue ("": a name of its own), with more for `docker run` (a small disk of its own, say).
+    pub fn start_called(alias: &str, platform: &str, ssh: &FakeSsh, more: &[&str]) -> DockerMachine {
         static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let (key, public) = key(ssh.dir());
@@ -114,15 +121,24 @@ impl DockerMachine {
         let tag = format!("cue-test-machine:{}", platform.trim_start_matches("linux/"));
         let label = format!("{LABEL}={}", std::process::id());
         one_container_at_a_time();
-        let id = started_once_more(|| start_container(&["run", "-d", "--rm", "--label", &label, "--platform", platform, "-e", &format!("AUTHORIZED_KEY={public}"), &tag]));
-        let alias = format!("cue-docker-{}-{n}", std::process::id());
+        let authorized = format!("AUTHORIZED_KEY={public}");
+        let mut args = vec!["run", "-d", "--rm", "--label", &label, "--platform", platform, "-e", &authorized];
+        args.extend(more);
+        args.push(&tag);
+        let id = started_once_more(|| start_container(&args));
+        let alias = if alias.is_empty() { format!("cue-docker-{}-{n}", std::process::id()) } else { alias.to_string() };
         let config = ssh.dir().join("config");
         // Reached through `docker exec` (nc to the container's own sshd), not a published port: no network between
         // this Mac and the container is needed, and none is opened.
         let docker_bin = String::from_utf8_lossy(&Command::new("/bin/sh").args(["-c", "command -v docker"]).output().unwrap().stdout).trim().to_string();
         std::fs::write(&config, format!("Host {alias}\n  User dev\n  ProxyCommand {docker_bin} exec -i {id} nc 127.0.0.1 22\n  IdentityFile {}\n  IdentitiesOnly yes\n  StrictHostKeyChecking no\n  UserKnownHostsFile /dev/null\n  LogLevel ERROR\n", key.display())).unwrap();
-        ssh.through(&shim(Some(&config), &control));
-        Self::added(id, alias, config, control)
+        // Cut off (`cut_off`), ssh says what it says of a machine that isn't there.
+        let gate = ssh.dir().join("cut-off");
+        let away = format!("if [ -e {} ]; then echo \"ssh: connect to host {alias} port 22: Operation timed out\" >&2; exit 255; fi\n", machines::shq(&gate.to_string_lossy()));
+        ssh.through(&shim(Some(&config), &control).replacen("#!/bin/sh\n", &format!("#!/bin/sh\n{away}"), 1));
+        let mut m = Self::added(id, alias, config, control);
+        m.gate = gate;
+        m
     }
 
     /// `alias`, a machine reached with your own ssh config. Everything the test does there runs with a scratch home
@@ -153,7 +169,7 @@ impl DockerMachine {
 
     fn added(id: String, alias: String, config: PathBuf, control: String) -> DockerMachine {
         let m = machines::add(&alias, "").unwrap();
-        let b = DockerMachine { id, alias, config, name: m.name, control, home: String::new() };
+        let b = DockerMachine { id, alias, config, name: m.name, control, home: String::new(), gate: PathBuf::new() };
         let end = std::time::Instant::now() + Duration::from_secs(30);
         while machines::run(&b.alias, "true").is_err() {
             assert!(std::time::Instant::now() < end, "sshd on {} never answered", b.alias);
@@ -201,6 +217,32 @@ impl DockerMachine {
             c.arg("-F").arg(&self.config);
         }
         let _ = c.arg("-o").arg(format!("ControlPath={}/%C", self.control)).args(["-O", "exit", &self.alias]).output();
+    }
+
+    /// The network to the container gone, as when its machine loses it: every connection to it is cut and none is
+    /// made until `back`. What runs there runs on, and the test still reaches it (`on_it`).
+    pub fn cut_off(&self) {
+        assert!(self.is_container(), "only a container of the test's is cut off");
+        std::fs::write(&self.gate, "").unwrap();
+        self.drop_connection();
+    }
+
+    pub fn back(&self) {
+        std::fs::remove_file(&self.gate).unwrap();
+    }
+
+    /// `script` run in the container as its user, with `input`, whether or not Cue reaches it: what it printed, or
+    /// what it said when it failed.
+    pub fn on_it(&self, script: &str, input: &[u8]) -> Result<String, String> {
+        use std::io::Write;
+        assert!(self.is_container(), "only in a container of the test's: {script}");
+        let mut c = Command::new("docker").args(["exec", "-i", "-u", "dev", "-e", "HOME=/home/dev", &self.id, "sh", "-c", script]).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+        let mut to = c.stdin.take().expect("piped");
+        // It may end without reading it all: what it said tells.
+        let _ = to.write_all(input);
+        drop(to);
+        let out = c.wait_with_output().map_err(|e| e.to_string())?;
+        if out.status.success() { Ok(String::from_utf8_lossy(&out.stdout).into_owned()) } else { Err(String::from_utf8_lossy(&out.stderr).into_owned()) }
     }
 
     /// Something run in the container as root (what the machine does on its own).
@@ -310,19 +352,78 @@ pub struct MachineLaunch {
     pub cwd: String,
 }
 
+type Again = Box<dyn Fn() -> Arc<dyn Hosted> + Send + Sync>;
+
+/// A session on a machine, as its host has told the hub of it so far.
+#[derive(Clone, Debug, Default)]
+pub struct Told {
+    /// Every message Cue handed the port for it.
+    pub sent: Vec<String>,
+    /// Every message its agent took, in order: one it was given twice is here twice.
+    pub taken: Vec<String>,
+    /// How many of its turns ended, and how many times its process did.
+    pub ended: usize,
+    pub exited: usize,
+}
+
 /// The hosted port: sessions on a machine through `there` (Cue's real Hosts), the rest through `here`.
 pub struct OnMachines {
     here: Arc<FakeHosted>,
-    there: Arc<dyn Hosted>,
+    there: Mutex<Arc<dyn Hosted>>,
+    /// Makes `there` again, as a Cue that starts does (`cue_restarts`).
+    again: Mutex<Option<Again>>,
     on: Mutex<HashSet<String>>,
     launched: Mutex<Vec<MachineLaunch>>,
+    /// What each session there has heard and said, as the hub was told it.
+    told: Arc<Mutex<HashMap<String, Told>>>,
     /// The World's hub, what a session there says goes to (`bind`).
     hub: Mutex<Option<std::sync::Weak<crate::hub::Hub>>>,
 }
 
 impl OnMachines {
     pub fn new(here: Arc<FakeHosted>, there: Arc<dyn Hosted>) -> OnMachines {
-        OnMachines { here, there, on: Mutex::default(), launched: Mutex::default(), hub: Mutex::default() }
+        OnMachines { here, there: Mutex::new(there), again: Mutex::default(), on: Mutex::default(), launched: Mutex::default(), told: Arc::default(), hub: Mutex::default() }
+    }
+
+    /// Cue restarting (`World::relaunch`) reaches the machines through what `again` makes, as a Cue that starts does;
+    /// without this it goes on with the hosts it has.
+    pub fn restarts_with(&self, again: impl Fn() -> Arc<dyn Hosted> + Send + Sync + 'static) {
+        *crate::locking::lock(&self.again, "machines' hosts again") = Some(Box::new(again));
+    }
+
+    /// Cue quit: its connections to the machines' hosts closed (what they run goes on), and new ones for the next Cue.
+    pub fn cue_restarts(&self) {
+        let Some(new) = crate::locking::lock(&self.again, "machines' hosts again").as_ref().map(|f| f()) else { return };
+        let old = std::mem::replace(&mut *crate::locking::lock(&self.there, "machines' hosts"), new);
+        old.close_all();
+    }
+
+    fn there(&self) -> Arc<dyn Hosted> {
+        crate::locking::lock(&self.there, "machines' hosts").clone()
+    }
+
+    /// What session `sid` there has heard and said so far.
+    pub fn told(&self, sid: &str) -> Told {
+        crate::locking::lock(&self.told, "machines' sessions told").get(sid).cloned().unwrap_or_default()
+    }
+
+    /// Every session started on a machine.
+    pub fn sessions_there(&self) -> Vec<String> {
+        let mut all: Vec<String> = crate::locking::lock(&self.on, "sessions on machines").iter().cloned().collect();
+        all.sort();
+        all
+    }
+
+    fn note(&self, sid: &str, text: &str) {
+        crate::locking::lock(&self.told, "machines' sessions told").entry(sid.to_string()).or_default().sent.push(text.to_string());
+    }
+
+    /// `r`, `text` noted as sent to `sid` when it went to a machine.
+    fn sent<T>(&self, sid: &str, text: &str, r: Result<T, String>) -> Result<T, String> {
+        if r.is_ok() && crate::locking::lock(&self.on, "sessions on machines").contains(sid) {
+            self.note(sid, text);
+        }
+        r
     }
 
     /// What sessions there say goes to `hub` from now on. The hub's own report reaches the hub through the app (a
@@ -335,10 +436,18 @@ impl OnMachines {
     fn report(&self, spec: &Spec) -> Report {
         let hub = crate::locking::lock(&self.hub, "machines' hub").clone();
         let origin = crate::model::Origin { session_id: spec.start.session_id().to_string(), harness: "claude".into(), hosted: true, machine: spec.machine.clone(), cwd: spec.cwd.to_string_lossy().into_owned(), ..Default::default() };
+        let told = self.told.clone();
         Box::new(move |id, e| {
+            let (taken, ended, exited) = (if let HostedEvent::Taken { text } = &e { Some(text.clone()) } else { None }, matches!(e, HostedEvent::TurnEnded { .. }), matches!(e, HostedEvent::Exited { .. }));
             if let Some(h) = hub.as_ref().and_then(std::sync::Weak::upgrade) {
                 h.on_hosted(&crate::model::Origin { session_id: id.to_string(), ..origin.clone() }, 0.0, e);
             }
+            // Noted once the hub has it: a test that waits for it then reads what the hub made of it.
+            let mut all = crate::locking::lock(&told, "machines' sessions told");
+            let t = all.entry(id.to_string()).or_default();
+            t.taken.extend(taken);
+            t.ended += ended as usize;
+            t.exited += exited as usize;
         })
     }
 
@@ -347,11 +456,11 @@ impl OnMachines {
         crate::locking::lock(&self.launched, "machine launches").clone()
     }
 
-    fn port(&self, sid: &str) -> &dyn Hosted {
+    fn port(&self, sid: &str) -> Arc<dyn Hosted> {
         if crate::locking::lock(&self.on, "sessions on machines").contains(sid) {
-            &*self.there
+            self.there()
         } else {
-            &*self.here
+            self.here.clone()
         }
     }
 }
@@ -366,22 +475,22 @@ impl Hosted for OnMachines {
         crate::locking::lock(&self.on, "sessions on machines").insert(sid.clone());
         let launch = MachineLaunch { session_id: sid, machine: spec.machine.clone(), cwd: spec.cwd.to_string_lossy().into_owned() };
         crate::locking::lock(&self.launched, "machine launches").push(launch);
-        self.there.start(spec, report)
+        self.there().start(spec, report)
     }
     fn send(&self, session_id: &str, text: &str) -> Result<(), String> {
-        self.port(session_id).send(session_id, text)
+        self.sent(session_id, text, self.port(session_id).send(session_id, text))
     }
     fn send_with_model(&self, session_id: &str, text: &str, model: &str) -> Result<(), String> {
-        self.port(session_id).send_with_model(session_id, text, model)
+        self.sent(session_id, text, self.port(session_id).send_with_model(session_id, text, model))
     }
     fn send_marked(&self, session_id: &str, text: &str, id: &str) -> Result<bool, String> {
-        self.port(session_id).send_marked(session_id, text, id)
+        self.sent(session_id, text, self.port(session_id).send_marked(session_id, text, id))
     }
     fn compact_overdue(&self, session_id: &str) -> Result<(), String> {
         self.port(session_id).compact_overdue(session_id)
     }
     fn send_with_images(&self, session_id: &str, text: &str, images: &[crate::hosted::Image], model: Option<&str>) -> Result<(), String> {
-        self.port(session_id).send_with_images(session_id, text, images, model)
+        self.sent(session_id, text, self.port(session_id).send_with_images(session_id, text, images, model))
     }
     fn answer(&self, session_id: &str, request_id: &str, answer: &Answer) -> Result<(), String> {
         self.port(session_id).answer(session_id, request_id, answer)
@@ -401,19 +510,40 @@ impl Hosted for OnMachines {
     fn close(&self, session_id: &str) {
         self.port(session_id).close(session_id)
     }
+    fn close_dropping(&self, session_id: &str) -> Vec<String> {
+        self.port(session_id).close_dropping(session_id)
+    }
+    fn keeps_inbox(&self, session_id: &str) -> bool {
+        self.port(session_id).keeps_inbox(session_id)
+    }
+    fn took(&self, session_id: &str, text: Option<&str>) {
+        self.port(session_id).took(session_id, text)
+    }
+    fn drop_message(&self, session_id: &str, id: &str) -> Dropped {
+        self.port(session_id).drop_message(session_id, id)
+    }
+    fn in_turn(&self, session_id: &str) -> bool {
+        self.port(session_id).in_turn(session_id)
+    }
+    fn holding(&self, session_id: &str) -> bool {
+        self.port(session_id).holding(session_id)
+    }
+    fn cancel_held(&self, session_id: &str, text: &str, id: &str) -> bool {
+        self.port(session_id).cancel_held(session_id, text, id)
+    }
     fn running(&self, session_id: &str) -> bool {
         self.port(session_id).running(session_id)
     }
     fn close_all(&self) {
         self.here.close_all();
-        self.there.close_all();
+        self.there().close_all();
     }
     fn end_left(&self, pids: &[i32]) {
         self.here.end_left(pids)
     }
     fn in_cue(&self) -> Vec<String> {
         let mut v = self.here.in_cue();
-        v.extend(self.there.in_cue());
+        v.extend(self.there().in_cue());
         v
     }
     fn reattach(&self, spec: &Spec, report: Report) -> Option<Reattached> {
@@ -422,15 +552,15 @@ impl Hosted for OnMachines {
         } else {
             crate::locking::lock(&self.on, "sessions on machines").insert(spec.start.session_id().to_string());
             let _ = report;
-            self.there.reattach(spec, self.report(spec))
+            self.there().reattach(spec, self.report(spec))
         }
     }
     fn settled(&self) {
         self.here.settled();
-        self.there.settled();
+        self.there().settled();
     }
     fn host_status(&self) -> serde_json::Value {
-        self.there.host_status()
+        self.there().host_status()
     }
 }
 

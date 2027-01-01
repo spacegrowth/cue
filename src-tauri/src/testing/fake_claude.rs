@@ -12,6 +12,10 @@ pub struct FakeClaude {
 }
 
 impl FakeClaude {
+    /// Asked what it is before a session starts on a machine (hosted/agent_check.rs): a version, and help naming the
+    /// options Cue starts Claude Code with.
+    pub const ASKED: &str = "case \"${1:-}\" in --version) echo '2.1.999 (Claude Code)'; exit 0 ;; --help) echo '  --input-format --output-format --verbose --include-partial-messages --replay-user-messages --permission-prompts --permission-prompt-tool --session-id -r, --resume --permission-mode --model --settings'; exit 0 ;; esac";
+
     pub fn new() -> Self {
         static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -158,9 +162,7 @@ if [ "$allowed" = yes ]; then echo no > "$DIR/asked"; else echo yes > "$DIR/aske
              {steps}\nwhile one; do :; done\n",
             dir = q(&self.dir.to_string_lossy()),
             steps = self.steps.join("\n"),
-            // Asked what it is before a session starts on a machine (hosted/agent_check.rs): a version, and help
-            // naming the options Cue starts Claude Code with.
-            asked = "case \"${1:-}\" in --version) echo '2.1.999 (Claude Code)'; exit 0 ;; --help) echo '  --input-format --output-format --verbose --include-partial-messages --replay-user-messages --permission-prompts --permission-prompt-tool --session-id -r, --resume --permission-mode --model --settings'; exit 0 ;; esac",
+            asked = Self::ASKED,
         )
     }
 

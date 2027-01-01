@@ -71,13 +71,15 @@ pub(super) struct Setup {
     pub(super) yours: &'static [(&'static str, &'static str)],
     /// What a build leaves in a session's folder each time it works there (`Day::writes`): git ignores each.
     pub(super) builds: &'static [&'static str],
+    /// Box is a real machine, in Docker (`real.rs`).
+    pub(super) real: bool,
 }
 
 impl Setup {
     /// A person alone: a repository with no remote, nothing set.
     pub(super) fn alone(name: &'static str) -> Setup {
         let files = |d: &Path| std::fs::write(d.join("page.txt"), "top\nmiddle\nend\n").unwrap();
-        Setup { name, lead: Agent::Claude, sessions: None, files, git: true, remote: false, lands: json!({}), by_chat: &[], road: Road::Cue, onto: "", at: At::Here, shared: "page.txt", main: "main", commits: true, inside: "", yours: &[], builds: &[] }
+        Setup { name, lead: Agent::Claude, sessions: None, files, git: true, remote: false, lands: json!({}), by_chat: &[], road: Road::Cue, onto: "", at: At::Here, shared: "page.txt", main: "main", commits: true, inside: "", yours: &[], builds: &[], real: false }
     }
 }
 
@@ -122,8 +124,8 @@ impl Drop for Day {
 impl Day {
     /// The project made, a Desk started on it from New Desk, and its lead at its prompt.
     pub(super) fn start(s: Setup) -> Day {
-        let w = World::new();
-        let dir = w.home().join("work/shop");
+        let (w, hosts) = if s.real { let (w, h) = super::real::RealBox::world(); (w, Some(h)) } else { (World::new(), None) };
+        let mut dir = w.home().join("work/shop");
         std::fs::create_dir_all(&dir).unwrap();
         (s.files)(&dir);
         if s.git {
@@ -152,7 +154,7 @@ impl Day {
             super::github::opens(&w, &s);
         }
         let lands = filled(&s.lands, &w);
-        let (on_box, r) = super::machines::desk_at(&w, &s, &dir.join(s.inside), origin.as_deref(), lands);
+        let (on_box, r) = super::machines::desk_at(&w, &s, &mut dir, origin.as_deref(), lands, hosts);
         w.settle();
         let text = |k: &str| r[k].as_str().unwrap().to_string();
         // Your yes to clearing what builds leave on this Mac.
@@ -212,6 +214,9 @@ impl Day {
 
     /// Session `sid` takes what was sent to it since its last turn.
     pub(super) fn takes(&self, sid: &str) {
+        if let Some(b) = self.far_sid(sid) {
+            return self.took_all(b, sid);
+        }
         let all = sent_to(&self.w, sid);
         let from = self.took.borrow_mut().insert(sid.into(), all.len()).unwrap_or(0);
         for text in all.into_iter().skip(from) {
@@ -224,6 +229,9 @@ impl Day {
 
     /// Session `sid` takes what it was sent and answers `text`: its turn over.
     pub(super) fn says(&self, sid: &str, text: &str) {
+        if let Some(b) = self.far_sid(sid) {
+            return self.says_there(b, sid, text);
+        }
         self.w.advance(1000);
         self.takes(sid);
         self.w.advance(1000);
@@ -249,8 +257,10 @@ impl Day {
         let agent = self.s.sessions.map(|a| format!(" | agent: {}", a.split('/').cycle().nth(nth).unwrap())).unwrap_or_default();
         let after = after.map(|a| format!(" | after: #{a}")).unwrap_or_default();
         self.you_tell_lead(&format!("{title}, please"), &format!("ITEM: bug | {title} | done when: it's right\nROUTE: #new -> new{agent}{after} | why: next"));
+        let id = self.id(title);
+        self.starts_there(&id);
         self.trusts_box();
-        self.id(title)
+        id
     }
 
     /// `id`'s holder answers `text`, its turn over.
@@ -262,14 +272,14 @@ impl Day {
     /// to keeping it.
     pub(super) fn writes(&self, id: &str, file: &str, text: &str) {
         let at = self.place(id).join(file);
-        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
-        std::fs::write(&at, text).unwrap();
+        self.write(&at, text);
         for b in self.s.builds {
-            let b = self.place(id).join(b);
-            std::fs::create_dir_all(b.parent().unwrap()).unwrap();
-            std::fs::write(b, "built\n").unwrap();
+            self.write(&self.place(id).join(b), "built\n");
         }
-        super::agents::log_edit(self, &self.holder(id), &at, text);
+        // Its log is on the machine, when that's real: Cue goes by its branch there.
+        if self.far_sid(&self.holder(id)).is_none() {
+            super::agents::log_edit(self, &self.holder(id), &at, text);
+        }
         self.commits_there(id);
         self.unlanded.borrow_mut().insert(id.into(), (file.into(), text.into()));
     }
@@ -362,7 +372,10 @@ impl Day {
 
     /// Everything sent to session `sid`.
     pub(super) fn sent(&self, sid: &str) -> Vec<String> {
-        sent_to(&self.w, sid)
+        match self.far_sid(sid) {
+            Some(b) => Day::sent_there(b, sid),
+            None => sent_to(&self.w, sid),
+        }
     }
 
     /// Item `id`'s work is on the line as commit `subject`: from here on `look` expects it there.
@@ -370,15 +383,18 @@ impl Day {
         let (file, text) = self.unlanded.borrow_mut().remove(id).unwrap_or_else(|| panic!("{}: #{id} wrote nothing", self.s.name));
         self.landed.borrow_mut().push(subject.into());
         if self.s.git {
-            assert_eq!(git(&self.dir, &["show", &format!("{}:{file}", self.line())]), text, "{}: #{id}'s work is on {}", self.s.name, self.line());
+            assert_eq!(self.git(&self.dir, &["show", &format!("{}:{file}", self.line())]), text, "{}: #{id}'s work is on {}", self.s.name, self.line());
         } else {
-            assert_eq!(std::fs::read_to_string(self.dir.join(&file)).unwrap(), text, "{}: #{id}'s work is in the folder", self.s.name);
+            assert_eq!(self.read(&self.dir.join(&file)).unwrap(), text, "{}: #{id}'s work is in the folder", self.s.name);
         }
         self.holds.borrow_mut().insert(file, text);
     }
 
     /// Whether item `id` is worked on in the project's own folder.
     pub(super) fn in_the_folder(&self, id: &str) -> bool {
+        if self.far_at(&self.place(id)).is_some() {
+            return self.place(id) == self.dir;
+        }
         self.place(id).canonicalize().unwrap_or_else(|e| panic!("{}: the copy #{id} says it's in isn't there: {e}: {}", self.s.name, self.it(id))) == self.dir.canonicalize().unwrap()
     }
 
@@ -416,7 +432,11 @@ impl Day {
             "working" => {
                 let sid = it["holder"]["sid"].as_str().ok_or("nobody holds it")?;
                 let st = self.w.snapshot().0["sessions"].as_array().unwrap().iter().find(|s| s["session_id"] == sid).map(|s| s["state"].as_str().unwrap_or("").to_string());
-                let busy = matches!(st.as_deref(), Some("working" | "deciding" | "agent")) || self.took.borrow().get(sid).copied().unwrap_or(0) < self.sent(sid).len();
+                let on_its_way = match self.far_sid(sid) {
+                    Some(b) => Day::heard_there(b, sid).1 > 0,
+                    None => self.took.borrow().get(sid).copied().unwrap_or(0) < self.sent(sid).len(),
+                };
+                let busy = matches!(st.as_deref(), Some("working" | "deciding" | "agent")) || on_its_way;
                 ok(busy || it["stopped"] == true || has(&it["waiting"]), "its session is at its prompt and nothing says it stopped")
             }
             "needs_you" => ok(!it["ask"].is_null() || has(&it["latest"]) || has(&it["finish"]["question"]), "it waits on you with no question"),
@@ -444,7 +464,7 @@ impl Day {
             }
         }
         let mut seen = BTreeSet::new();
-        for (sid, text) in self.w.hosted.sent() {
+        for (sid, text) in self.w.hosted.sent().into_iter().chain(self.all_heard_there()) {
             // Your own words, and Cue's "Done?" to a session that stopped again, may well be the same twice.
             let cues = text.contains("Desk item #") || text.starts_with("New item #") || text.starts_with('#');
             assert!(!cues || seen.insert((sid.clone(), text.clone())), "{what}: {sid} was sent the same twice: {text}");
@@ -455,15 +475,14 @@ impl Day {
     #[track_caller]
     fn nothing_lost(&self, what: &str) {
         for (id, (file, text)) in self.unlanded.borrow().iter() {
-            let here = std::fs::read_to_string(self.place(id).join(file)).is_ok_and(|t| t == *text);
+            let here = self.read(&self.place(id).join(file)).is_some_and(|t| t == *text);
             let on_branch = || self.s.git && self.on_a_branch(id, file, text);
             assert!(here || on_branch(), "{what}: #{id}'s work in {file} is gone: {}", self.it(id));
         }
     }
 
     fn on_a_branch(&self, id: &str, file: &str, text: &str) -> bool {
-        let out = std::process::Command::new(crate::safe_git::git_bin()).arg("-C").arg(&self.dir).args(["show", &format!("desk/{id}:{file}")]).output().unwrap();
-        out.status.success() && String::from_utf8_lossy(&out.stdout) == text
+        self.try_git(&self.dir, &["show", &format!("desk/{id}:{file}")]).is_ok_and(|t| t == text)
     }
 
     /// The Desk's line holds "start" and each landed commit, in order, nothing else; main is untouched when that's
@@ -471,23 +490,23 @@ impl Day {
     #[track_caller]
     pub(super) fn line_is(&self, what: &str) {
         // Nothing on a line that has no commit yet.
-        let born = || std::process::Command::new(crate::safe_git::git_bin()).arg("-C").arg(&self.dir).args(["rev-parse", "-q", "--verify", self.line()]).output().unwrap().status.success();
+        let born = || self.try_git(&self.dir, &["rev-parse", "-q", "--verify", self.line()]).is_ok();
         if !self.s.git || (!self.s.commits && !born()) {
             return;
         }
-        let log = git(&self.dir, &["log", "--reverse", "--first-parent", "--format=%s", self.line()]);
+        let log = self.git(&self.dir, &["log", "--reverse", "--first-parent", "--format=%s", self.line()]);
         let want: Vec<String> = self.s.commits.then(|| "start".to_string()).into_iter().chain(self.landed.borrow().iter().cloned()).collect();
         assert_eq!(log.lines().collect::<Vec<_>>(), want, "{what}: {} holds just what landed", self.line());
         for (file, text) in self.holds.borrow().iter() {
-            assert_eq!(git(&self.dir, &["show", &format!("{}:{file}", self.line())]), *text, "{what}: what landed in {file} is still on {}", self.line());
+            assert_eq!(self.git(&self.dir, &["show", &format!("{}:{file}", self.line())]), *text, "{what}: what landed in {file} is still on {}", self.line());
         }
         for (file, text) in self.s.yours {
             assert_eq!(std::fs::read_to_string(self.dir.join(file)).unwrap_or_default(), *text, "{what}: your own change to {file} is as you left it");
         }
-        let kept = git(&self.dir, &["ls-tree", "-r", "--name-only", self.line()]);
+        let kept = self.git(&self.dir, &["ls-tree", "-r", "--name-only", self.line()]);
         assert!(!kept.lines().any(|f| self.s.builds.contains(&f)), "{what}: what a build made isn't on {}", self.line());
         if !self.s.onto.is_empty() {
-            assert_eq!(git(&self.dir, &["log", "--format=%s", self.s.main]).trim(), "start", "{what}: main is left alone");
+            assert_eq!(self.git(&self.dir, &["log", "--format=%s", self.s.main]).trim(), "start", "{what}: main is left alone");
         }
         // What's sent on is on origin too, and only that.
         if let Some(origin) = self.origin.as_ref().filter(|_| self.s.road == Road::GitHub || self.s.lands["push"] == "after") {
@@ -495,7 +514,7 @@ impl Day {
             assert_eq!(there.lines().collect::<Vec<_>>(), want, "{what}: origin's {} holds just what landed", self.line());
         }
         if self.s.road != Road::You {
-            let left = git(&self.dir, &["status", "--porcelain"]);
+            let left = self.git(&self.dir, &["status", "--porcelain"]);
             // Work under way in the folder itself (the shared folder, or a branch there) and your own changes are theirs.
             let mut known: Vec<String> = self.s.yours.iter().map(|(f, _)| f.to_string()).collect();
             known.extend(self.unlanded.borrow().iter().filter(|(id, _)| self.in_the_folder(id)).map(|(_, (f, _))| f.clone()));

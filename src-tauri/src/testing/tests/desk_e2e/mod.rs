@@ -22,9 +22,11 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 
 mod rig;
+mod second_machine;
 mod whole_day;
 mod words;
 use rig::*;
+pub(super) use rig::end_processes;
 use words::*;
 
 #[test]
@@ -458,6 +460,8 @@ fn bug_1258_a_new_desk_starts_calm_and_the_leads_changes_apply_with_undo() {
     // turns); its third answers your "What are these"; its fourth makes the changes you ask for; after that it notes
     // what it's told.
     let deploy = "fly deploy";
+    let (go, free) = (format!("{}/go", r.root), format!("{}/free", r.root));
+    let until = |file: &str| format!("while [ ! -e {} ]; do sleep 0.1; done", crate::machines::shq(file));
     let mut fake = FakeClaude::new()
         .say_init()
         .take()
@@ -468,7 +472,11 @@ fn bug_1258_a_new_desk_starts_calm_and_the_leads_changes_apply_with_undo() {
         .take()
         .finish_sh("They are how this Desk runs.")
         .take()
+        .run(&until(&go))
         .finish_sh(r"On it.\nLANDS: at once -> 2 | why: the user asked\nLANDS: model -> opus | why: the user asked\nLANDS: push -> ask | why: the user asked");
+    // Your next words, read the moment those changes are made: it's on them until `free` is there, so what Cue tells it
+    // of the three meanwhile is kept and goes as one message, every time (by chance before #2121, when it was slow).
+    fake = fake.take().run(&until(&free)).finish_sh("You're welcome.");
     for _ in 0..8 {
         fake = fake.take().finish_sh("Noted.");
     }
@@ -562,19 +570,27 @@ fn bug_1258_a_new_desk_starts_calm_and_the_leads_changes_apply_with_undo() {
     // and Undo puts back each one's value from before, the others kept.
     let (at_once, model) = (view(w)["lands"]["set"]["at_once"].clone(), view(w)["model"].clone());
     crate::ipc::desk_send_with(w.hub(), &project, "Run two at once, use Opus, and ask me before pushing to GitHub.").unwrap();
+    assert!(r.wait(30, |_| texts_there(&r, &fake).iter().any(|t| t.contains("Run two at once"))), "rig: the lead never read what you asked");
+    crate::ipc::desk_send_with(w.hub(), &project, "Thanks!").unwrap();
+    r.m.run(&format!("touch {}", crate::machines::shq(&go)));
+    // It has made them and is on your thanks before Cue tells it anything (`settle`, in `wait`, does).
+    crate::testing::until("the lead to go on to your thanks", || w.machines.as_ref().unwrap().told(&lead).taken.iter().any(|t| t.contains("Thanks!")));
     let applied = r.wait(60, |w| view(w)["lands"]["set"]["at_once"] == json!(2) && view(w)["model"] == json!("opus") && view(w)["lands"]["set"]["push"] == json!("ask"));
     assert!(applied, "the lead's changes weren't applied at once: {}\ncards: {:?}\nthe lead heard: {:?}\nits chat: {:?}", view(w), lands_cards(w), texts_there(&r, &fake), w.snapshot().thread(&lead));
     assert!(lands_cards(w).is_empty(), "a change was asked: {:?}", lands_cards(w));
-    let change = |words: &str| -> String {
-        let mut said = None;
-        r.wait(30, |_| {
-            said = texts_there(&r, &fake).into_iter().rev().find(|t| t.starts_with(&format!("Done: {words}")));
-            said.is_some()
-        });
-        let said = said.unwrap_or_else(|| panic!("the lead wasn't told {words:?} is done: {:?}", texts_there(&r, &fake)));
-        said.split("(change ").nth(1).and_then(|s| s.split(')').next()).unwrap().to_string()
+    r.m.run(&format!("touch {}", crate::machines::shq(&free)));
+    // Each told once, wherever it stands in a message: kept together, they came as one.
+    let words = ["items at once → 2", "model for new sessions → Opus", "send it to GitHub → ask me"];
+    let heard = |w: &str| notices(&texts_there(&r, &fake), &format!("Done: {w}"));
+    assert!(r.wait(30, |_| words.iter().all(|w| !heard(w).is_empty())), "the lead wasn't told each change is done: {:?}", texts_there(&r, &fake));
+    let together = texts_there(&r, &fake).into_iter().filter(|t| words.iter().all(|w| t.contains(&format!("Done: {w}")))).count();
+    assert_eq!(together, 1, "rig: a busy lead's three notices didn't come as one message: {:?}", texts_there(&r, &fake));
+    let change = |w: &str| -> String {
+        let told = heard(w);
+        assert_eq!(told.len(), 1, "the lead is told {w:?} is done once: {:?}", texts_there(&r, &fake));
+        told[0].split("(change ").nth(1).and_then(|s| s.split(')').next()).unwrap().to_string()
     };
-    let (two, opus, push) = (change("items at once → 2"), change("model for new sessions → Opus"), change("send it to GitHub → ask me"));
+    let [two, opus, push] = words.map(change);
     let offered: Vec<String> = serde_json::from_value(view(w)["lands_undo"].clone()).unwrap_or_default();
     for id in [&two, &opus, &push] {
         assert!(offered.contains(id), "Undo isn't offered on each change: {offered:?}");
@@ -584,7 +600,7 @@ fn bug_1258_a_new_desk_starts_calm_and_the_leads_changes_apply_with_undo() {
     w.settle();
     assert_eq!((view(w)["lands"]["set"]["at_once"].clone(), view(w)["model"].clone()), (at_once, model), "Undo didn't put back what was there: {}", view(w));
     assert!(!view(w)["lands_undo"].as_array().is_some_and(|a| a.contains(&json!(two)) || a.contains(&json!(opus))), "Undo still offered once undone");
-    assert!(r.wait(30, |_| texts_there(&r, &fake).iter().any(|t| t.starts_with("The user undid: items at once → 2"))), "the lead wasn't told of the Undo: {:?}", texts_there(&r, &fake));
+    assert!(r.wait(30, |_| notices(&texts_there(&r, &fake), "The user undid: items at once → 2").len() == 1), "the lead wasn't told of the Undo: {:?}", texts_there(&r, &fake));
 
     // 3. The push and the deploy stay as the lead set them, each with its own Undo.
     let set = view(w)["lands"]["set"].clone();

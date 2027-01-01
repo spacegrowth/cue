@@ -75,14 +75,23 @@ landed. "Whole day" below is this day; the other rows follow what is special to 
 | Claude Code, Codex or Pi all round | works, whole day each | `agents::claude_lead_and_claude_sessions_a_whole_day` and the same for `codex`, `pi` |
 | A Claude Code lead with sessions on all three | works, whole day | `agents::a_claude_lead_with_an_item_each_on_claude_codex_and_pi_a_whole_day` |
 | The other six mixes of lead and sessions | works, a shorter day | `agents::a_codex_lead_with_pi_sessions` and so on |
-| Sessions, lead, or both on another machine | works, whole day, and a day with the machine going away, coming back and filling up | `machines::…_a_whole_day`, `machines::…_which_goes_away` |
-| This Mac and another machine both ticked | works, both days | `machines::this_mac_and_box_both_ticked_…` |
-| The folder itself on another machine | works, both days (nothing started there until #2116) | `machines::a_folder_on_box_…`, `start_there::…` |
-| The lead moved by telling it, on a Desk begun with its lead on the other machine | works, both ways | `machines::the_lead_moved_here_and_back_to_box_by_telling_it` |
-| The lead moved by telling it to a machine it never ran on | works : you're asked once to trust the folder there, for Cue and Claude Code both, before it moves (it stayed here and was told it's done, and was asked twice, until #2106) | `machines::the_lead_moved_by_telling_it_to_a_machine_never_used_before` |
-| Where work lands moved to another machine and back by telling the lead | works | `machines::work_lands_on_box_by_telling_the_lead_and_back_here` |
-| An item filed just as the only machine goes away | works: it waits, and starts by itself once it's back (it never did until #2118) | `machines::an_item_filed_just_after_the_only_machine_went_away_starts_once_its_back` |
-| A real second machine, over a real connection | **couldn't test here**: it needs Docker, which wasn't running. Written, and run by `scripts/test-desk-e2e.sh` | `desk_e2e::whole_day::a_whole_day_with_a_session_on_the_machine` |
+| Sessions on another machine | works, whole day, and a day with the machine going away, coming back and filling up. **Real machine:** whole day | `machines::sessions_on_box_…`; real: `a_whole_day_with_the_sessions_there`, `whole_day::a_whole_day_with_a_session_on_the_machine` |
+| The lead on another machine | works, both days. **Real machine:** whole day | `machines::the_lead_on_box_…`; real: `a_whole_day_with_the_lead_there` |
+| The lead and the sessions on another machine | works, both days. **Real machine:** the day it goes away and fills up | `machines::the_lead_and_sessions_on_box_…`; real: `the_lead_and_sessions_there_and_it_goes_away_and_fills_up` |
+| This Mac and another machine both ticked | works, both days. **Real machine:** the day it goes away and fills up | `machines::this_mac_and_box_both_ticked_…`; real: `this_mac_and_it_both_ticked_and_it_goes_away_and_fills_up` |
+| The folder itself on another machine | works, both days (nothing started there until #2116). **Real machine:** both days | `machines::a_folder_on_box_…`, `start_there::…`; real: `a_whole_day_with_the_folder_there`, `the_folder_there_and_it_goes_away_and_fills_up` |
+| The machine goes the moment a session there says DONE, and Cue restarts before it's back | works: it waits saying so, and lands by itself. **Real machine** | real: `it_goes_away_right_after_a_done` |
+| Cue restarts while the machine is away, a session there still at work | **broke on a real machine**: once it's back its session isn't heard until you write to it; the stand-in can't show it | its test is in docs/reviews/desk-setups-bugs.md |
+| The lead moved by telling it, on a Desk begun with its lead on the other machine | works, both ways. **Real machine** | `machines::the_lead_moved_here_and_back_to_box_by_telling_it`; real: `the_lead_moved_here_and_back_there` |
+| The lead moved by telling it to a machine it never ran on | works : you're asked once to trust the folder there, for Cue and Claude Code both, before it moves (it stayed here and was told it's done, and was asked twice, until #2106). **Real machine** | `machines::the_lead_moved_by_telling_it_to_a_machine_never_used_before`; real: `the_lead_moved_there_for_the_first_time` |
+| Where work lands moved to another machine and back by telling the lead | works. **Real machine** | `machines::work_lands_on_box_by_telling_the_lead_and_back_here`; real: `work_lands_there_by_telling_the_lead_and_back_here` |
+| An item filed just as the only machine goes away | works: it waits, and starts by itself once it's back (it never did until #2118). Stand-in only: what it turns on is how long Cue takes to notice, which the real days go through as they file an item while it's away | `machines::an_item_filed_just_after_the_only_machine_went_away_starts_once_its_back` |
+
+**Real machine** means the same day on a separate Linux machine too (#2121): a container reached over real ssh, its
+sessions started there by Cue's own cue-host, the project on a small disk that really fills, and the network to it cut
+while its sessions work on. `desk_setups/real.rs` makes it, `desk_e2e/second_machine.rs` holds the tests ("real:" above,
+without `desk_e2e::second_machine::`), and `scripts/test-desk-e2e.sh` runs them, in every full run and release
+(docs/dev/desk-e2e.md). The agents there are stand-ins too.
 
 ## Every setting with every other (`pairs.rs`)
 
@@ -136,13 +145,15 @@ and its story there.** So does a new rule of Away or a new kind in Ask me before
   push and the groups its queue tests are not.
 - **The project's tools.** No real npm, pytest, cargo, go or xcodebuild runs: checks are small shell steps, and what a
   build leaves behind is written by the rig.
-- **The other machine** runs on this Mac behind a stand-in connection, and hands a session back even while it's "away".
+- **The other machine**, in `machines.rs`, runs on this Mac behind a stand-in connection, and hands a session back even
+  while it's "away". The rows marked **Real machine** run on one too.
 - **The window.** What you see is read from what the window is given, not from the drawn page; `tests/ui/specs/desk-*`
   draw it, from scenarios of their own.
 
 ## Not covered
 
-Forks; GitHub's sign-in lost or its limits reached; repositories that take only merge commits or rebases; git LFS and
+Another machine that restarts, its sessions ended with it, in the middle of a whole day; one whose disk has no room left
+at all. Forks; GitHub's sign-in lost or its limits reached; repositories that take only merge commits or rebases; git LFS and
 submodules; two people's Cues on one repository; a Windows or Linux Cue.
 
 ## When it runs

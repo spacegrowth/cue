@@ -163,6 +163,7 @@ impl World {
         let fakes = Fakes { terminal: self.terminal.clone(), launcher: self.launcher.clone(), hosted: self.hosted.clone(), machines: self.machines.clone(), notes: self.notes.clone(), window: self.window.clone() };
         self.client.hub = Arc::new(Hub::with_ports(None, fakes.ports(&later)));
         if let Some(m) = &self.machines {
+            m.cue_restarts();
             m.bind(&self.client.hub);
         }
         self.later = later;

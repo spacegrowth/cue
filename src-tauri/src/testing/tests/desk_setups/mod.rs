@@ -10,6 +10,7 @@ mod machines;
 mod pairs;
 mod projects;
 mod pull_requests;
+pub(super) mod real;
 mod rig;
 mod start_there;
 mod two_desks;

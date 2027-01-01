@@ -85,7 +85,7 @@ pub(super) fn question(d: &Day, id: &str) {
 
 /// Its DONE with work the project's check fails: nothing lands, its session is told, and it fixes it.
 fn failed_check(d: &Day, id: &str, file: &str) {
-    let good = std::fs::read_to_string(d.place(id).join(file)).unwrap();
+    let good = d.read(&d.place(id).join(file)).unwrap();
     d.writes(id, file, "BROKEN\n");
     let before = d.sent(&d.holder(id)).len();
     d.done(id);
@@ -116,8 +116,8 @@ fn you_commit(d: &Day, id: &str, title: &str) {
     d.ticks(2);
     d.is(id, "to_check", "its work is in the folder for you");
     if d.s.git {
-        super::super::team::git(&d.dir, &["add", "-A", "--", ".", ":!.claude"]);
-        super::super::team::git(&d.dir, &["commit", "-q", "-m", &format!("{title} (#{id})")]);
+        d.git(&d.dir, &["add", "-A", "--", ".", ":!.claude"]);
+        d.git(&d.dir, &["commit", "-q", "-m", &format!("{title} (#{id})")]);
     }
     d.landed_as(id, &format!("{title} (#{id})"));
 }
@@ -156,7 +156,7 @@ pub(super) fn clash(d: &Day, id: &str, file: &str) {
     told_once(d, id, before, "clash");
     d.look("the second item clashed");
     let both = "top, fixed and higher\nmiddle\nend\n";
-    super::super::team::git(&d.place(id), &["reset", "-q", "--hard", &d.newest(id)]);
+    d.git(&d.place(id), &["reset", "-q", "--hard", &d.newest(id)]);
     d.writes(id, file, both);
     d.done(id);
     lands(d, id, "Footer is cut off");
@@ -185,11 +185,19 @@ fn menu_after_it(d: &Day, id: &str, has: &Has) {
     let h = d.holder(id);
     d.takes(&h);
     d.writes(id, "menu.txt", "half\n");
-    d.w.hosted.exits(&h);
-    d.w.hosted_says(&h, HostedEvent::Exited { code: Some(1), during_turn: true, last_words: String::new() });
+    match d.far_sid(&h) {
+        Some(b) => d.dies_there(b, &h),
+        None => {
+            d.w.hosted.exits(&h);
+            d.w.hosted_says(&h, HostedEvent::Exited { code: Some(1), during_turn: true, last_words: String::new() });
+        }
+    }
     d.ticks(1);
     d.look("its session died");
-    d.act(id, "start_now", "");
+    // A note kept for it goes once its turn is over, which starts it again by itself (a real one's is kept till then).
+    if d.far_sid(&h).is_none() || d.w.snapshot().session(&h)["state"] != "working" {
+        d.act(id, "start_now", "");
+    }
     d.ticks(1);
     d.is(id, "working", "started again");
     d.look("started again");

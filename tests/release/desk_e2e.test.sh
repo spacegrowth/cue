@@ -44,6 +44,10 @@ cat >"$WORK/bin/cargo" <<'STUB'
 echo "cargo $* | machine=${CUE_DESK_E2E_MACHINE:-} machines=${CUE_TEST_MACHINES:-} " >>"$CALLS"
 [ -z "${STUB_LEAVE:-}" ] || { sleep 300 >/dev/null 2>&1 </dev/null & echo $! >"$CALLS.left"; }
 [ -n "${STUB_NO_BUILD:-}" ] && { echo "error[E0425]: cannot find value"; exit 101; }
+case " $* " in
+  *" --list "*) printf '%s\n' "${STUB_TESTS:-}" | sed -n 's/^test \([^ ]*\) .*/\1: test/p'; exit 0 ;;
+  *" --exact "*) STUB_TESTS="$(for n in "$@"; do printf '%s\n' "${STUB_TESTS:-}" | grep -F "test $n ..."; done)" ;;
+esac
 echo "running $(printf '%s' "${STUB_TESTS:-}" | grep -c . | tr -d ' ') tests"
 [ -z "${STUB_TESTS:-}" ] || printf '%s\n' "$STUB_TESTS"
 exit "${STUB_CARGO_STATUS:-0}"
@@ -88,7 +92,9 @@ start "every bug passing: a PASS line each, exit 0, on a container of this Mac's
 export STUB_TESTS="$(tests_for "" "")"
 run
 exits 0; says "desk e2e: 11 bugs, 11 passed, 0 failed"; says "  #1238  PASS  desk_e2e::bug_1238_it_holds"; says "  #1246  PASS  desk_e2e::bug_1246_it_holds"
-called "build-host.sh"; called "cargo test --lib desk_e2e:: -- --ignored --test-threads=1 | machine= machines=linux/"
+called "build-host.sh"; called "cargo test --lib desk_e2e:: -- --ignored --list | machine= machines=linux/"
+[ "$(grep -c -- "cargo test --lib -- --ignored --test-threads=1 --exact" "$CALLS")" = 4 ] || fail "not four programs side by side"
+for n in 1238 1258 1270; do [ "$(grep -c -- "--exact.*bug_${n}_" "$CALLS")" = 1 ] || fail "#$n not run once"; done
 called "docker run --platform linux/"   # the machine image made
 done_case
 
@@ -122,6 +128,13 @@ exits 1; says "desk e2e: 11 bugs, 11 passed, 0 failed"
 [ "$(tail -n 1 <<<"$OUT")" = "desk e2e: failed: other desk e2e tests failed: desk_e2e::the_rig_starts" ] || fail "the last line doesn't name the other test"
 done_case
 
+start "the second-machine cases are counted, and one that fails is named in the last line"
+export STUB_TESTS="$(tests_for "" ""; echo "test testing::tests::desk_e2e::second_machine::it_goes_away ... ok"; echo "test testing::tests::desk_e2e::second_machine::the_lead_there ... FAILED")" STUB_CARGO_STATUS=101
+run
+exits 1; says "  second machine: 2 cases, 1 passed"
+[ "$(tail -n 1 <<<"$OUT")" = "desk e2e: failed: other desk e2e tests failed: desk_e2e::second_machine::the_lead_there" ] || fail "the last line doesn't name the case"
+done_case
+
 start "cue-host or the image not built: no table, and the last line says why"
 export STUB_HOST_FAILS=1
 run
@@ -151,6 +164,7 @@ start "--machine points the tests at that machine, with no Docker check and no i
 export STUB_DOCKER_DOWN=1 STUB_TESTS="$(tests_for "" "")"
 run --machine test-vm
 exits 0; says "desk e2e: on machine test-vm"; called "| machine=test-vm machines= "; not_called "docker"
+called "cargo test --lib desk_e2e:: -- --ignored --test-threads=1 --skip desk_e2e::second_machine::"   # its disk and network left alone
 run --machine
 exits 2; says "usage: scripts/test-desk-e2e.sh [--machine <ssh alias>]"
 done_case
