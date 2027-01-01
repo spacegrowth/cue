@@ -169,6 +169,7 @@ impl Hub {
         let sid = it.origin.session_id.clone();
         // A reply to a finished turn is a message like the box's: a hosted lead's Team switch (and /team) say their piece.
         let worded = if it.kind == "waiting" { self.team_words(&sid, text) } else { text.to_string() };
+        let worded = self.ring_asked(&sid, &worded);
         let text = worded.as_str();
         if text.trim().is_empty() && images.is_empty() {
             return Err("nothing to send".into());
@@ -368,6 +369,9 @@ impl Hub {
             return Err("nothing to send".into());
         }
         let saved = crate::uploads::save(images)?;
+        // A sound asked for in it is set (#2182, ring.rs).
+        let text = self.ring_asked(session_id, text);
+        let text = text.as_str();
         self.send_saved(session_id, text, saved, now, Said::You)
     }
 

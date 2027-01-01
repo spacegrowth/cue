@@ -19,6 +19,7 @@ mod own_words;
 mod queued_ids;
 pub mod send_at;
 mod marks;
+pub(crate) mod ring;
 pub(crate) mod names;
 pub mod peers;
 pub mod quiet;
@@ -258,6 +259,10 @@ pub struct Session {
     /// always notifies, even with Cue in front, with a sound of its own; cleared once the turn ends.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub watch_ms: u64,
+    /// A sound you asked for in its chat, in words (#2182, hub/ring.rs): once its work is over (with `watch_ms`), or at a
+    /// moment you named. Kept, so it holds across a restart of Cue.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ring: Option<ring::Ring>,
     /// The turn you asked to be told about ended: how long it ran (at least 1); 0 = none. Its chat says
     /// so until the next turn starts.
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -374,6 +379,7 @@ impl Parked {
         s.stuck_ms = 0;
         s.later_ms = 0;
         s.watch_ms = 0;
+        s.ring = None;
         s.told_ms = 0;
         s.changes = None;
         s.turn_base = None;
@@ -416,6 +422,7 @@ impl Session {
         self.background = 0;
         self.scripts = 0;
         self.running.clear();
+        ring::again(self);
     }
 
     /// What was heard of its last turn, and through what, is over.

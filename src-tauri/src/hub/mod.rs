@@ -77,6 +77,8 @@ mod quitting;
 mod redraw;
 mod resuming;
 mod rest;
+mod ring;
+mod ring_words;
 pub(crate) use rest::nothing_going;
 pub(crate) use resuming::{closed_record, end_session, resume_parked_session, resume_record, ALREADY_RUNNING, CLOSED_DAYS, CLOSED_MAX};
 mod reviews;

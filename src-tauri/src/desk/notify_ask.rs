@@ -60,7 +60,7 @@ pub(crate) fn ids_in(text: &str) -> Vec<String> {
 
 /// `text` without the "about #12 (title): " the window puts before words sent from an item's page: the title's
 /// words are no request.
-pub(super) fn without_about(text: &str) -> &str {
+pub(crate) fn without_about(text: &str) -> &str {
     if about(text.replacen("about #", "About #", 1).as_str()).is_none() {
         return text;
     }
@@ -69,7 +69,7 @@ pub(super) fn without_about(text: &str) -> &str {
 }
 
 /// `text` cut into sentences: at . ! ? ; and line ends, a "?" kept on the one it ends.
-pub(super) fn sentences(text: &str) -> Vec<&str> {
+pub(crate) fn sentences(text: &str) -> Vec<&str> {
     let mut out = vec![];
     let mut start = 0;
     for (n, c) in text.char_indices() {
@@ -230,7 +230,7 @@ fn waits_on_work(ask: &str, after: &str) -> bool {
 
 /// Where word `w` first starts in `text` as a word of its own ("land" in "it landed", not "is in" in "this in"); a
 /// word it begins ("landed", "merged") counts, one it sits inside doesn't. "once" must end there too.
-pub(super) fn word_at(text: &str, w: &str) -> Option<usize> {
+pub(crate) fn word_at(text: &str, w: &str) -> Option<usize> {
     text.match_indices(w).map(|(n, _)| n).find(|&n| {
         let before = text[..n].chars().next_back().is_none_or(|c| !c.is_alphanumeric());
         let after = text[n + w.len()..].chars().next();
