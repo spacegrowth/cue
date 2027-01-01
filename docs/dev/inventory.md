@@ -16,11 +16,11 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | What | Count |
 |---|---|
 | `#[tauri::command]` | 239 (3 sync) |
-| Lock declarations (static or field) | 176 |
-| Lock acquisitions | 441 |
-| Lock-graph edges | 85 |
+| Lock declarations (static or field) | 177 |
+| Lock acquisitions | 442 |
+| Lock-graph edges | 88 |
 | Spawn sites | 120 |
-| External calls: fs / db / process / notify / login / socket | 857 / 606 / 95 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 857 / 610 / 95 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -376,6 +376,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `hub/saves.rs::SaveLocks.parked` | `Mutex<()>` | "parked saves" (1 sites) |
 | `hub/saves.rs::SaveLocks.desk` | `Mutex<()>` | "desk saves" (3 sites) |
 | `hub/saves.rs::SaveLocks.asked` | `Mutex<()>` | — |
+| `hub/saves.rs::SaveLocks.machines_off` | `Mutex<()>` | "machines off saves" (1 sites) |
 | `hub/send.rs::Gate.lock` | `Mutex<()>` | — |
 | `hub/send.rs::Gate.line` | `Mutex<std::collections::VecDeque<(u64,bool)>>` | "typing gate line" (1 sites) |
 | `hub/shown.rs::Shown.kept` | `RwLock<(u64,Option<(Reads,Arc<Value>)>)>` | "shown snapshot" (3 sites) |
@@ -487,6 +488,9 @@ An edge A → B: B is taken (here or in something called) while A is held. Also 
 | "hosts: a session's outbox" | "hosts: lines refused" |  | `hosted/remote.rs::Remote::send_each`, takes it |
 | "loop run writes" | "DB" |  | `db/loop_runs.rs::save_run` → `db/loop_runs.rs::run` → `db/mod.rs::with` → `db/mod.rs::attempt`, takes it |
 | "loop run writes" | "folder facts" |  | `db/loop_runs.rs::save_run` → `db/loop_runs.rs::run` → `db/mod.rs::with` → `db/mod.rs::attempt` → `db/schema.rs::open` → `db/schema.rs::set_up` → `db/schema.rs::migrate` → `db/schema.rs::regroup_projects` → `logs/repos.rs::first_look` → `logs/repos.rs::Folders::first_look`, takes it |
+| "machines off saves" | "DB" |  | `desk/hub/landing/health.rs::Hub::desk_machines_off_save` → `db/machines_off.rs::save_machines_off` → `db/mod.rs::with` → `db/mod.rs::attempt`, takes it |
+| "machines off saves" | "folder facts" |  | `desk/hub/landing/health.rs::Hub::desk_machines_off_save` → `db/machines_off.rs::save_machines_off` → `db/mod.rs::with` → `db/mod.rs::attempt` → `db/schema.rs::open` → `db/schema.rs::set_up` → `db/schema.rs::migrate` → `db/schema.rs::regroup_projects` → `logs/repos.rs::first_look` → `logs/repos.rs::Folders::first_look`, takes it |
+| "machines off saves" | "the hub's store" |  | `desk/hub/landing/health.rs::Hub::desk_machines_off_save` → `hub/store_access.rs::Hub::write`, takes it |
 | "open_terms" | "pty master" |  | `terminal/term.rs::foreground`, takes it |
 | "parked saves" | "DB" |  | `hub/saves.rs::Hub::hand_in_parked_turn` → `hub/saves.rs::Hub::hand_writes` → `hub/live_writes.rs::LiveWrites::hand` → `hub/live_writes.rs::LiveWrites::write` → `hub/live_writes.rs::save_live` → `db/live.rs::save_live` → `db/mod.rs::with` → `db/mod.rs::attempt`, takes it |
 | "parked saves" | "db writer's marks" |  | `hub/saves.rs::Hub::hand_in_parked_turn` → `hub/saves.rs::Hub::hand_writes` → `hub/live_writes.rs::LiveWrites::hand` → `hub/live_writes.rs::LiveWrites::write`, takes it |
@@ -1413,7 +1417,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::set` | write | 1 |
 | `voice/turn_log.rs::append` | OpenOptions::new | 1 |
 
-### db (606)
+### db (610)
 
 | In | Call | Times |
 |---|---|---|
@@ -1604,6 +1608,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `db/loops.rs::stored_loops` | db::notes | 1 |
 | `db/loops.rs::stored_loops` | db::pinned_at | 1 |
 | `db/loops.rs::stored_loops` | db::with | 1 |
+| `db/machines_off.rs::machines_off` | db::with | 1 |
+| `db/machines_off.rs::save_machines_off` | db::with | 1 |
 | `db/mod.rs::attempt` | db::open | 1 |
 | `db/mod.rs::attempt` | db::path | 1 |
 | `db/mod.rs::rewrite_paths` | db::with | 1 |
@@ -1698,6 +1704,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/core/view.rs::Hub::desk_moves_page` | db::desk_moves_page | 1 |
 | `desk/hub/landing/commit.rs::Hub::desk_change_sources` | db::ended_session | 1 |
 | `desk/hub/landing/copies_there.rs::Hub::desk_clones_there` | db::desk_all_items | 1 |
+| `desk/hub/landing/health.rs::Hub::desk_machines_off_save` | db::save_machines_off | 1 |
+| `desk/hub/landing/health.rs::kept` | db::machines_off | 1 |
 | `desk/hub/landing/left_over.rs::Hub::desk_waiting_copies` | db::desk_drop_kept | 1 |
 | `desk/hub/landing/machine_inbox.rs::Hub::desk_machine_inbox` | db::inbox_mark | 1 |
 | `desk/hub/landing/machine_inbox.rs::put` | db::inbox_change | 1 |

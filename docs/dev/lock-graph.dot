@@ -27,6 +27,9 @@ digraph locks {
   "hosts: a session's outbox" -> "hosts: lines refused";
   "loop run writes" -> "DB";
   "loop run writes" -> "folder facts";
+  "machines off saves" -> "DB";
+  "machines off saves" -> "folder facts";
+  "machines off saves" -> "the hub's store";
   "open_terms" -> "pty master";
   "parked saves" -> "DB";
   "parked saves" -> "db writer's marks";

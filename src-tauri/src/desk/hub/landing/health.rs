@@ -3,14 +3,17 @@
 //! new items go to the next place their settings allow, or wait for it and say why (`room_words`, the item's
 //! `machine_off`). It's asked again every `RECHECK` while it's off, and takes work again by itself once it answers
 //! with room (or a session starts there). Free disk is asked at every start, of wherever that item may start, one place
-//! or several (#2117, `desk_ask_disk`); a disk that can't be read holds nothing up. Each Desk that sends items to it, or lands there, is told once when it goes
-//! off and once when it's back: a row of its change feed, which its lead hears. Nothing is ever deleted to make room.
+//! or several (#2117, `desk_ask_disk`); a disk that can't be read holds nothing up, but another machine that doesn't
+//! answer then, or once a start there has failed (`gone_since`), is off for that and its item waits for it (#2118). Each
+//! Desk that sends items to it, or lands there, is told once when it goes off and once when it's back, over a restart of
+//! Cue too (`kept`): a row of its change feed, which its lead hears. Nothing is ever deleted to make room.
 
 use crate::desk::hub::landing::fit::{ask_script, asked_since, folder_asked, read_said, ASK_LIMIT};
 use crate::desk::hub::landing::lands_on::{lands_on, run_at};
 use crate::desk::hub::landing::remote_item::start_places;
 use crate::desk::hub::prelude::*;
 use crate::desk::feed::ChangeKind;
+use std::collections::HashMap;
 
 /// Free space under which a machine takes no new session, in GB, unless its Desks say otherwise (Limits, #1551): a
 /// build of an item's copy takes several.
@@ -34,6 +37,18 @@ pub struct Off {
 pub(crate) const DISK: &str = "disk";
 pub(crate) const ANSWER: &str = "answer";
 pub(crate) const START: &str = "start";
+
+/// The kind saved as `name` (db/machines_off.rs).
+pub(crate) fn kind_named(name: &str) -> Option<&'static str> {
+    [DISK, ANSWER, START].into_iter().find(|k| *k == name)
+}
+
+/// The machines off as they were when Cue last ran, asked again at its first tick: those it still knows.
+pub(crate) fn kept() -> HashMap<String, Off> {
+    let mut off = crate::db::machines_off();
+    off.retain(|m, _| m.is_empty() || crate::machines::get(m).is_some());
+    off
+}
 
 /// Why `machine` ("" for this Mac) takes no new session now, or None: it may.
 pub(crate) fn off<'a>(st: &'a Store, machine: &str) -> Option<&'a Off> {
@@ -90,6 +105,7 @@ pub(crate) fn set(st: &mut Store, machine: &str, now_off: Option<(&'static str, 
         (None, None) => return false,
         (None, Some(k)) => {
             st.desk.run.machine_off.remove(machine);
+            st.desk.run.machine_off_due = true;
             let inbox = if crate::desk::hub::landing::machine_inbox::to_inbox(k) { " Cue archives its message in the user's Inbox itself." } else { "" };
             format!("{} is taking work again: new sessions may start there.{inbox}", shown(machine))
         }
@@ -107,6 +123,7 @@ pub(crate) fn set(st: &mut Store, machine: &str, now_off: Option<(&'static str, 
             if same {
                 return false;
             }
+            st.desk.run.machine_off_due = true;
             said
         }
     };
@@ -167,7 +184,10 @@ pub(crate) fn due(st: &mut Store, now: u64) -> Vec<(String, String)> {
                 out.push((m, d));
             }
             // No Desk sends work there any more: nothing waits on it.
-            None => _ = st.desk.run.machine_off.remove(&m),
+            None => {
+                st.desk.run.machine_off.remove(&m);
+                st.desk.run.machine_off_due = true;
+            }
         }
     }
     out
@@ -190,7 +210,7 @@ impl Hub {
     /// Just before item `id`'s new session starts (#2117): the free disk of each place it may start on, asked now, so
     /// the setting holds on a Desk's only place as on one of several, and as the disk and the setting are now. Those
     /// that just said it with what they have (fit.rs, since `since`) aren't asked twice. One that can't be read stays
-    /// as it was. Takes a moment: never with the store held.
+    /// as it was; another machine that doesn't answer is off for that. Takes a moment: never with the store held.
     pub(crate) fn desk_ask_disk(&self, id: &str, since: u64) {
         let mut said_any = false;
         for (m, folder) in self.read(|st| disks_to_ask(st, id, since)) {
@@ -199,9 +219,12 @@ impl Hub {
             if m.is_empty() && !std::env::var("SHELL").is_ok_and(|s| s.ends_with("/login-shell")) {
                 continue;
             }
-            let free = run_at(&m, &ask_script(folder.as_deref(), &[]), ASK_LIMIT).ok().and_then(|said| read_said(&said, &[], since).free_kb);
-            if free.is_some() {
-                said_any |= self.write(|st| answered(st, &m, free, now_ms()));
+            match run_at(&m, &ask_script(folder.as_deref(), &[]), ASK_LIMIT).map(|said| read_said(&said, &[], since).free_kb) {
+                Ok(None) => {}
+                Ok(free) => said_any |= self.write(|st| answered(st, &m, free, now_ms())),
+                // Gone since Cue last heard from it (#2118): its items wait for it, or go elsewhere.
+                Err(e) if !m.is_empty() => said_any |= self.write(|st| no_answer(st, &m, &e, now_ms())),
+                Err(_) => {}
             }
         }
         if said_any {
@@ -209,8 +232,29 @@ impl Hub {
         }
     }
 
+    /// Why `machine` doesn't answer now, asked once a start there has failed (#2118): the machine went away in the
+    /// middle of it. None: it answers, so the start failed for a reason of its own (or it's this Mac).
+    pub(crate) fn gone_since(&self, machine: &str) -> Option<String> {
+        if machine.is_empty() {
+            return None;
+        }
+        crate::machines::get(machine)?;
+        run_at(machine, "true", ASK_LIMIT).err()
+    }
+
+    /// The machines off now saved, when that changed: a restart keeps them (#2118).
+    fn desk_machines_off_save(&self) {
+        // One save at a time, each of what the store holds as it starts: an older one never lands last.
+        let _one = crate::locking::lock(&self.saves.machines_off, "machines off saves");
+        let off = self.write(|st| std::mem::take(&mut st.desk.run.machine_off_due).then(|| st.desk.run.machine_off.clone()));
+        if let Some(Err(e)) = off.map(|off| crate::db::save_machines_off(&off)) {
+            eprintln!("cue: desk: couldn't save which machines take no work: {e}");
+        }
+    }
+
     /// Rows `set` added to the Desks' feeds go out now.
     pub(crate) fn desk_health_said(&self) {
+        self.desk_machines_off_save();
         self.desk_machine_inbox();
         self.desk_feed_flush();
         self.later(0, |h| h.desk_feed_send());
@@ -222,7 +266,9 @@ impl Hub {
         let now = now_ms();
         // A failed start's change (lead/new_start.rs) goes out with this tick.
         self.desk_machine_inbox();
-        for (m, desk) in self.write(|st| due(st, now)) {
+        let asks = self.write(|st| due(st, now));
+        self.desk_machines_off_save();
+        for (m, desk) in asks {
             self.later(0, move |h| h.desk_learn_fit(&desk, Some(&m), true));
         }
         // Leads on other machines (#1719): their machine asked, a stand-in started here or handed back.

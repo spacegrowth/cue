@@ -403,6 +403,8 @@ fn set_up(c: &Connection) -> rusqlite::Result<()> {
     c.execute_batch(super::loops::SCHEMA)?;
     // What's carried out once (said_once.rs).
     c.execute_batch(super::said_once::SCHEMA)?;
+    // The machines taking no new session (machines_off.rs).
+    c.execute_batch(super::machines_off::SCHEMA)?;
     // The Inbox's table (inbox.rs).
     c.execute_batch(super::inbox::SCHEMA)?;
     import_old_files(c);

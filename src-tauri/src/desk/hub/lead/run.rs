@@ -204,8 +204,9 @@ impl Hub {
             }
         }
         let sid = started.and_then(|v| v["session_id"].as_str().filter(|s| !s.is_empty()).map(str::to_string).ok_or_else(|| "it started without a session id".to_string()));
+        let gone = on.as_ref().filter(|_| sid.is_err()).and_then(|o| self.gone_since(&o.machine));
         let now = now_ms();
-        let fx = self.write(|st| new_start_given(st, s, sid, &model, (&note, &last), now));
+        let fx = self.write(|st| new_start_given(st, s, sid, gone, &model, (&note, &last), now));
         self.desk_done(fx);
     }
 

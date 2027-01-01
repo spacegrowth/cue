@@ -133,8 +133,9 @@ pub struct DeskRun {
     /// its fit ("" for this Mac). Not saved.
     pub machine_fit: HashMap<String, crate::desk::hub::landing::fit::Fit>,
     /// Machines taking no new session now, and why (#1398, desk/hub/landing/health.rs): machine → why ("" for this
-    /// Mac). Not saved: asked again as Cue starts.
+    /// Mac). Saved (db/machines_off.rs, #2118) when `machine_off_due`, and asked again as Cue starts.
     pub machine_off: HashMap<String, crate::desk::hub::landing::health::Off>,
+    pub machine_off_due: bool,
     /// The machines whose state `machine_off` knows since Cue started, and whether Cue's own Inbox message for each
     /// (#1855, desk/hub/landing/machine_inbox.rs) is due to be put in step with it. Not saved.
     pub machine_heard: HashSet<String>,

@@ -54,13 +54,21 @@ pub(super) fn claim_place(st: &mut Store, s: &crate::desk::hub::core::desk::NewS
 }
 
 /// New start `s`'s item given to its started session `sid` (on `model`, with the hand-off `note` and `last` words of
-/// the holder it moved off), or said as not started.
-pub(super) fn new_start_given(st: &mut Store, s: &crate::desk::hub::core::desk::NewStart, sid: Result<String, String>, model: &str, (note, last): (&str, &str), now: u64) -> crate::desk::hub::core::desk::Effects {
+/// the holder it moved off), or said as not started. `gone`: it didn't start and its machine doesn't answer (why,
+/// health.rs `gone_since`): it waits for the machine instead (#2118).
+pub(super) fn new_start_given(st: &mut Store, s: &crate::desk::hub::core::desk::NewStart, sid: Result<String, String>, gone: Option<String>, model: &str, (note, last): (&str, &str), now: u64) -> crate::desk::hub::core::desk::Effects {
     let mut fx = crate::desk::hub::core::desk::Effects::default();
     // Held by its session from here (or not started): the claim goes in the same step, so the item never
     // reads as neither (#656).
     st.desk.run.new_starts.remove(&s.id);
     let machine = st.desk.run.start_machine.remove(&s.id).unwrap_or_default();
+    if let Some(e) = gone {
+        crate::desk::hub::landing::health::no_answer(st, &machine, &e, now);
+        if start_ready(st, s) {
+            room_wait(st, s, now, &mut fx);
+        }
+        return fx;
+    }
     // A Pi item on a machine without Pi (#1700): only Pi items skip it, and this one starts elsewhere or waits.
     if let Err(e) = &sid {
         if crate::desk::hub::landing::no_pi::failed_start(st, s, &machine, e, now, &mut fx) {
@@ -98,7 +106,8 @@ pub(super) fn new_start_given(st: &mut Store, s: &crate::desk::hub::core::desk::
     fx
 }
 
-/// New start `s` can't go anywhere now: each place it may start has its number of the Desk's items at work (#711).
+/// New start `s` can't go anywhere now: each place it may start has its number of the Desk's items at work (#711), or
+/// takes no work (#1398), or went away as it started (#2118).
 /// The item waits queued with no holder and no machine, with the why it was started with, and starts by itself on
 /// whichever place has room first (desk/hub/turn/queue.rs `machine_sweep`, #776).
 pub(crate) fn room_wait(st: &mut Store, s: &crate::desk::hub::core::desk::NewStart, now: u64, fx: &mut crate::desk::hub::core::desk::Effects) {

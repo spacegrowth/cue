@@ -303,6 +303,7 @@ impl Hub {
         st.desk.bands = all.iter().filter(|b| b.kept(now)).cloned().collect();
         // What the leads asked for you, still waiting for answers (#2027).
         st.desk.asked_for.open = crate::db::desk_asked();
+        st.desk.run.machine_off = crate::desk::hub::landing::health::kept();
         st.desk.members.clear();
         st.desk.worked.clear();
         for (p, sid) in crate::db::desk_worked() {

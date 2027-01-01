@@ -23,6 +23,8 @@ mod live;
 // Cue's folder and files made yours alone (0700 / 0600).
 pub(crate) mod modes;
 pub use self::modes::{private_dir, private_file, write_private, tighten_modes};
+mod machines_off;
+pub use self::machines_off::{machines_off, save_machines_off};
 mod said_once;
 pub use self::said_once::{turn_end_done, put_turn_end, put_turns_said, turns_said};
 mod schema;
