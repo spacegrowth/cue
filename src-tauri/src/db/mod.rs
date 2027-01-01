@@ -32,6 +32,8 @@ pub use self::answers_on_way::{drop_answers_on_way, put_answer_on_way, take_answ
 mod push_waits;
 pub use self::push_waits::{drop_push_wait, push_waits, put_push_wait};
 mod said_once;
+mod stuck_told;
+pub use self::stuck_told::{put_stuck_told, stuck_told};
 pub use self::said_once::{turn_end_done, put_turn_end, put_turns_said, turns_said};
 mod schema;
 #[cfg(test)]

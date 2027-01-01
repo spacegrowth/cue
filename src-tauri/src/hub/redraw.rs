@@ -241,7 +241,7 @@ impl Hub {
         self.hand_in_parked_turn(|| self.write(|st| {
             let back: Vec<String> = st.parked.iter().map(|p| p.session.origin.session_id.clone()).filter(|sid| st.sessions.origin(sid).is_some()).collect();
             st.parked.retain(|p| !back.contains(&p.session.origin.session_id));
-            let waiting: Vec<Item> = st.items.iter().filter(|i| i.kind == "waiting").cloned().collect();
+            let waiting: Vec<Item> = st.items.iter().filter(|i| super::kept_asks::kept_across_restart(i)).cloned().collect();
             // Each that ended since the last save, as it was when it ended, not as of the save before: a change and
             // the end can land within one draw. Taken with the live ones under one lock, so the two agree.
             let ended = std::mem::take(&mut st.unsaved_ends).into_iter().filter(|(_, s)| st.sessions.origin(&s.origin.session_id).is_none()).collect();

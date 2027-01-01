@@ -259,6 +259,13 @@ it never saw answered is resent on reconnect with the same `msg`; the host refus
 - **Reattach in two steps** (`Hosted::reattach` → `Reattached { started, go }`): the catch-up is silent, the hub notes
   the process (and "working" if mid-turn), then `go` raises the waiting asks and attaches for what came after, so
   nothing reported finds the session without its process.
+- **Picked up as it was** (#2174). A restart first shows a hosted session that was working, asking or waiting on its
+  helpers as stopped (`Session::cut_from` keeps which, over further restarts too). Picked up still running, it's back
+  in that state as it was (`Sessions::back_as_cut`): mid-turn, with its time at work going on from before the restart;
+  at its prompt, waiting on its helpers still. A Desk lead's ASK cards are saved with the finished-turn cards and
+  open again (`hub/kept_asks.rs`), their lead still asking you; the cards Cue makes again by itself (a CHOICE, a
+  Yes / No on a push) aren't, or they'd show twice. Which stuck
+  items the lead was told of is saved too (`stuck_told`), so the same quiet spell isn't told again once Cue is back.
 - **A machine away as Cue starts** (#2122, `hub/out_of_reach.rs`): `reattach` says it can't be reached, and the sessions
   there are kept as still to be picked up: tried again from the tick (15 s, doubling to 5 min; at once when the machine
   is heard from), one try per machine, each picked up once. Meanwhile its items say the machine doesn't answer, and what

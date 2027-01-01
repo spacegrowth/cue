@@ -61,10 +61,18 @@ impl Hub {
         }
         // Files looked at with the store let go (a stat or a log read can be slow).
         let stuck: Vec<(String, String, Option<Stuck>)> = held.iter().map(|h| (h.id.clone(), h.sid.clone(), stuck_on(h, now))).collect();
-        let fx = self.write(|st| {
+        let (fx, told) = self.write(|st| {
             let mut fx = Effects::default();
-            // Items no longer at work with that holder: their spell is over.
-            st.desk.run.stuck_told.retain(|id, (sid, _)| stuck.iter().any(|(i, s, _)| i == id && s == sid));
+            let before = st.desk.run.stuck_told.clone();
+            // Items no longer at work with that holder: their spell is over. Not one a restart showed as stopped and
+            // not picked up yet (#2174): it may be at work still, in the spell told.
+            let waits_pickup = |st: &Store, id: &str, sid: &str| {
+                st.sessions.get(sid).is_some_and(|s| s.cut_by_restart) && st.desk.item(id).is_some_and(|i| i.state == "working" && i.holder.as_ref().is_some_and(|h| h.sid == sid))
+            };
+            let gone: Vec<String> = st.desk.run.stuck_told.iter().filter(|(id, (sid, _))| !stuck.iter().any(|(i, s, _)| i == *id && s == sid) && !waits_pickup(st, id, sid)).map(|(id, _)| id.clone()).collect();
+            for id in gone {
+                st.desk.run.stuck_told.remove(&id);
+            }
             for (id, sid, s) in &stuck {
                 let Some(s) = s else {
                     // Moving again: cleared, so a later spell is told.
@@ -87,8 +95,13 @@ impl Hub {
                     None => fx.sends.push(crate::desk::hub::core::desk::kinded((lead, crate::owner::in_prompt(&s.words)), crate::sessions::Kind::Question)),
                 }
             }
-            fx
+            let told = (st.desk.run.stuck_told != before).then(|| st.desk.run.stuck_told.clone());
+            (fx, told)
         });
+        // Kept over a restart (#2174): the same spell isn't told again once Cue is back.
+        if let Some(told) = told {
+            crate::db::put_stuck_told(&told);
+        }
         self.desk_done(fx);
     }
 }

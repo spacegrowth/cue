@@ -20,7 +20,7 @@ pub struct LiveSave<'a> {
     pub write: &'a [&'a Session],
     /// Every live session's id: the open rows not among them have ended, and the rest are still heard from.
     pub live: &'a [&'a str],
-    /// The pending finished-turn cards, when they changed (None: as last saved).
+    /// The pending cards kept across a restart (finished turns, Cue's own questions), when they changed (None: as last saved).
     pub waiting: Option<&'a [&'a Item]>,
     /// Answered cards to save in the same write.
     pub answered: &'a [Item],
@@ -158,12 +158,12 @@ pub fn live() -> (Vec<Session>, Vec<Item>) {
         let sessions: Vec<Session> =
             q.query_map(params![day_ago], |r| r.get::<_, String>(0))?.filter_map(|r| r.ok()).filter_map(|d| serde_json::from_str(&d).ok()).collect();
         let ids: Vec<&str> = sessions.iter().map(|s| s.origin.session_id.as_str()).collect();
-        let mut q = c.prepare("SELECT data FROM items WHERE status = 'pending' AND kind = 'waiting'")?;
+        let mut q = c.prepare("SELECT data FROM items WHERE status = 'pending'")?;
         let waiting: Vec<Item> = q
             .query_map([], |r| r.get::<_, String>(0))?
             .filter_map(|r| r.ok())
             .filter_map(|d| serde_json::from_str::<Item>(&d).ok())
-            .filter(|i| ids.contains(&i.origin.session_id.as_str()))
+            .filter(|i| crate::hub::kept_across_restart(i) && ids.contains(&i.origin.session_id.as_str()))
             .collect();
         Ok((sessions, waiting))
     })

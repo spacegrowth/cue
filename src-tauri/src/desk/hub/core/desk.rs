@@ -266,6 +266,7 @@ impl Hub {
         st.desk.items = items;
         st.desk.decisions = decisions;
         (st.desk.kept, st.desk.run.turn_sent) = (crate::db::desk_kept(), crate::db::turns_said());
+        st.desk.run.stuck_told = crate::db::stuck_told();
         st.desk.moves_cleared = crate::db::desk_moves_cleared().into_iter().collect();
         // Items from before numbering get their numbers once, saved under them.
         let changed = st.desk.number_old();

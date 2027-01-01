@@ -409,6 +409,8 @@ fn set_up(c: &Connection) -> rusqlite::Result<()> {
     c.execute_batch(super::answers_on_way::SCHEMA)?;
     // Pushes waiting for the connection (push_waits.rs).
     c.execute_batch(super::push_waits::SCHEMA)?;
+    // The items whose stuck holder the lead was told of (stuck_told.rs).
+    c.execute_batch(super::stuck_told::SCHEMA)?;
     // The Inbox's table (inbox.rs).
     c.execute_batch(super::inbox::SCHEMA)?;
     import_old_files(c);

@@ -56,6 +56,8 @@ mod hosted_again;
 mod own_words;
 mod cue_restart;
 mod message_step;
+mod kept_asks;
+pub(crate) use kept_asks::kept_across_restart;
 mod needs_sound;
 mod no_link;
 mod not_reading;
@@ -407,6 +409,7 @@ impl Hub {
         ports.hosted.end_left(&left);
         let cut = st.sessions.restore(sessions);
         needs_sound::restored(&mut st, waiting);
+        let cut = kept_asks::back(&mut st, cut);
         st.parked = crate::db::parked();
         Self::desk_restore(&mut st);
         crate::desk::hub::core::lead_cut::note(&mut st, &cut, now_ms());

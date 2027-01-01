@@ -129,6 +129,10 @@ pub struct Session {
     /// you, and the chat says so. Cleared by its next state.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cut_by_restart: bool,
+    /// The state that restart cut it from (#2174): "agent" (at its prompt, its helpers at work) or "deciding" (a card
+    /// open). Found as it was (still running under its host, or with Cue's own question open), it's back in it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub cut_from: String,
     /// The name you gave it in Cue ("" = none: Cue shows the project).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
@@ -424,6 +428,7 @@ impl Session {
     /// It entered `state` at `now`: a new state drops what only held for the old one.
     fn enter_state(&mut self, state: &str, now: u64) {
         self.cut_by_restart = false;
+        self.cut_from.clear();
         if self.state != state {
             self.stuck_ms = 0;
             self.helpers_stuck_ms = 0;
@@ -633,7 +638,7 @@ impl Sessions {
                 s.origin.agent_pid = None;
                 // One that only waited for its connection had no turn to cut (#2126): it waits on.
                 if matches!(s.state.as_str(), "working" | "deciding" | "agent") && !s.waits_for_link() {
-                    s.state = "stopped".into();
+                    s.cut_from = std::mem::replace(&mut s.state, "stopped".into());
                     s.cut_by_restart = true;
                     cut.push(s.origin.session_id.clone());
                 }
@@ -647,6 +652,15 @@ impl Sessions {
         }
         self.relearn_waiting();
         cut
+    }
+
+    /// Session `sid`, which a restart showed as stopped though it was in state `from`, is found as it was (#2174): back
+    /// in that state. False when it wasn't cut from `from`.
+    pub fn back_as_cut(&mut self, sid: &str, from: &str) -> bool {
+        let Some(s) = self.0.get_mut(sid).filter(|s| s.cut_by_restart && s.state == "stopped" && s.cut_from == from) else { return false };
+        s.state = std::mem::take(&mut s.cut_from);
+        s.cut_by_restart = false;
+        true
     }
 
     /// A hosted session's process: the one it runs as now, or None (paused).

@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 447 |
 | Lock-graph edges | 88 |
 | Spawn sites | 121 |
-| External calls: fs / db / process / notify / login / socket | 857 / 625 / 96 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 857 / 629 / 96 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -1420,7 +1420,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::set` | write | 1 |
 | `voice/turn_log.rs::append` | OpenOptions::new | 1 |
 
-### db (625)
+### db (629)
 
 | In | Call | Times |
 |---|---|---|
@@ -1660,6 +1660,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `db/search.rs::search` | db::with | 1 |
 | `db/search.rs::session_log` | db::with | 1 |
 | `db/search.rs::session_log_page` | db::with | 1 |
+| `db/stuck_told.rs::put_stuck_told` | db::with | 1 |
+| `db/stuck_told.rs::stuck_told` | db::with | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_lead_before` | db::desk_lead_before | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_lead_before` | db::handoff | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_lead_before` | db::session_harness | 1 |
@@ -1688,6 +1690,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/core/desk.rs::Hub::desk_restore` | db::desk_worked | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_restore` | db::session_harness | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_restore` | db::session_names | 1 |
+| `desk/hub/core/desk.rs::Hub::desk_restore` | db::stuck_told | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_restore` | db::turns_said | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_save` | db::desk_put_decision | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_save` | db::desk_put_member | 1 |
@@ -1742,6 +1745,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/lead/risk_inbox.rs::Hub::desk_inbox_replied` | db::inbox_asks | 1 |
 | `desk/hub/lead/risk_inbox.rs::Hub::desk_risk_inbox` | db::inbox_get | 1 |
 | `desk/hub/lead/run.rs::Hub::desk_lead_candidate` | db::ended_session | 1 |
+| `desk/hub/stall/stuck.rs::Hub::desk_stuck_check` | db::put_stuck_told | 1 |
 | `desk/hub/theirs/theirs.rs::Hub::theirs` | db::ended_session | 1 |
 | `desk/hub/theirs/theirs.rs::ended_saved` | db::closed | 1 |
 | `desk/hub/turn/act.rs::Hub::desk_kept_pickup` | db::desk_drop_kept | 1 |

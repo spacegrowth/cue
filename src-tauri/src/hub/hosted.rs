@@ -386,9 +386,7 @@ impl Hub {
         // Its process noted first: what it reports next (an ask again, what it said meanwhile) finds it.
         if let Some(started) = &back.started {
             self.write(|st| st.sessions.set_pid(&o.session_id, Some(started.pid)));
-            if started.in_turn {
-                self.mark_state(&Origin { agent_pid: Some(started.pid), ..o.clone() }, "working");
-            }
+            self.picked_up_running(o, started.pid, started.in_turn);
         }
         let runs = back.started.is_some();
         (back.go)();
