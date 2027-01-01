@@ -71,6 +71,10 @@ pub(super) trait Protocol: Send {
     fn session_id(&self) -> Option<String> {
         None
     }
+    /// Whether its process is up (up.rs).
+    fn up(&self) -> super::Up {
+        super::Up::Unknown
+    }
     /// Whether it's ready for your messages: its conversation is open (or it has none to open).
     fn ready(&self) -> bool {
         true
@@ -88,6 +92,7 @@ pub(super) struct Claude {
     translator: super::translate::Translator,
     pending: std::collections::HashMap<String, serde_json::Value>,
     next_request: u64,
+    started: super::up::Started,
     /// The session, for its own MCP switches (claude_mcp.rs).
     id: String,
 }
@@ -116,7 +121,12 @@ impl Protocol for Claude {
     }
 
     fn read(&mut self, line: &str) -> (Vec<HostedEvent>, Vec<String>) {
-        let events = self.translator.step(&super::wire::parse(line));
+        let line = super::wire::parse(line);
+        let up = self.started.read(&line);
+        let mut events = self.translator.step(&line);
+        if up {
+            events.insert(0, HostedEvent::Up);
+        }
         let mut replies = vec![];
         for e in &events {
             match e {
@@ -150,6 +160,10 @@ impl Protocol for Claude {
 
     fn in_turn(&self) -> bool {
         self.translator.in_turn()
+    }
+
+    fn up(&self) -> super::Up {
+        self.started.now()
     }
 
     fn gone(&mut self) -> Vec<String> {

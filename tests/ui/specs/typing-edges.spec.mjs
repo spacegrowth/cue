@@ -146,6 +146,34 @@ test("A message the session has but hasn't started on says so, with Send again a
   expect((await cue.called("slow_send", { sessionId: "relay" })).args).toMatchObject({ again: true });
 });
 
+for (const [step, says, line] of [
+  ["still_starting", "Still starting · your message goes in once it's up", "Still starting"],
+  ["start_hook", "Still starting · it's waiting for a start hook", "Still starting"],
+  ["stuck", "Not answering · Cue started it again once, and won't again by itself", "Not answering"],
+]) {
+  test(`A message at ${step} says what's known and offers Start it again and Cancel, and the chat never says it waits on you (#2162)`, async ({ cue, page }) => {
+    await openCard(page, "n1");
+    await markLastYours(cue, "relay", { pending: true, step, at_ms: Date.now() - 2 * 60_000 });
+    const row = page.locator(".active-pane .cv-you.pending").last();
+    await expect(row).toContainText(says);
+    await expect(row.locator(".ml-acts button")).toHaveText(["Start it again", "Cancel"]);
+    const status = page.locator(".active-pane .cv-status").last();
+    await expect(status).toContainText(line);
+    await expect(page.locator(".active-pane")).not.toContainText("Waiting on you");
+    await row.locator('button[data-act="slow-again"]').click();
+    expect((await cue.called("slow_send", { sessionId: "relay" })).args).toMatchObject({ again: true });
+  });
+}
+
+test("A message on its way to an idle session: the chat says so, never that it waits on you (#2162)", async ({ cue, page }) => {
+  await openCard(page, "n1");
+  for (const [step, line] of [["starting", "Starting"], ["received", "Your message is on its way"], ["delivered", "Your message is on its way"]]) {
+    await markLastYours(cue, "relay", { pending: true, step });
+    await expect(page.locator(".active-pane .cv-status").last()).toContainText(line);
+    await expect(page.locator(".active-pane")).not.toContainText("Waiting on you");
+  }
+});
+
 test("A message to a session compacting says Compacting · reads it after, and never offers Send again (#1361)", async ({ cue, page }) => {
   await openCard(page, "n1");
   await cue.change((st) => { st.sessions.find((x) => x.session_id === "relay").compacting_ms = Date.now(); });

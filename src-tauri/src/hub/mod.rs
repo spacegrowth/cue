@@ -61,6 +61,7 @@ pub(crate) use kept_asks::kept_across_restart;
 mod needs_sound;
 mod no_link;
 mod not_reading;
+mod still_starting;
 mod kept_history;
 mod kept_tick;
 mod live_writes;
@@ -192,6 +193,9 @@ pub(crate) struct Store {
     /// When Cue last started a hosted session again by itself because it wasn't reading its input (#1361,
     /// not_reading.rs): once in a while at most, so one that won't read is never started over and over.
     not_reading_restarted: HashMap<String, u64>,
+    /// The messages (words, when sent) on their way to each hosted session when Cue last started it again by itself for
+    /// them (still_starting.rs): once each.
+    started_again_for: HashMap<String, Vec<(String, u64)>>,
     /// Hosted sessions asked whether they read their input, not answered yet (not_reading.rs).
     reading_asked: HashSet<String>,
     /// The message (its words, when it was sent) each of them is left to read in its own time: it reads its input.

@@ -107,6 +107,11 @@ When a message isn't taken about 10 s after a session has it, Cue asks the sessi
 2026-12-27 18:09:40.101 937b2bc1 reading: started again: no answer in 20 s, its connection up
 ```
 
+These lines are written whether or not sends are timed (#2162): a few a day, never a message's words, on this Mac only.
+Before a restart, and when a session is still starting after 30 s, one says what its process was last doing: how far it
+was, the kind of line it printed last and when, this Mac's load, and the end of its error output.
+A session still starting is never asked (docs/reviews/session-not-reading.md).
+
 ## Cue's hook, when it runs slow (#1469)
 
 The step between a session having a message and its turn starting is where its prompt hooks run (#1466). When Cue's

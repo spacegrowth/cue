@@ -446,26 +446,6 @@ const cancelUnsentBtn = (attrsHtml) => ` · <button class="q-now" ${attrsHtml}>C
 /** Your message (`text`) that session `sid` didn't wake for (#857): Try again wakes it once more; Send to a fresh session
  *  starts one in its place, from its last reply, with this message (the old one closes, Closed keeps it). */
 const noWakeActs = (sid, text) => sid ? `${sendAgainBtn(`data-act="resend" data-sid="${esc(sid)}" data-resend="${esc(text)}"`).replace(">Send again<", ">Try again<")} <button class="q-now" data-act="fresh-send" data-sid="${esc(sid)}" data-text="${esc(text)}">Send to a fresh session</button>` : "";
-/** Your message `e` on its way to session `sid`: where it is, from what Cue and the session's host said (#1345),
- *  not a guess: waiting its turn to start, starting, received, delivered (all of it in the session's input), or queued
- *  (handed to it mid-turn: it reads it at its next step). Read is it being taken. Cue keeps waiting and closes nothing;
- *  you can Cancel it (withCancel, #1790). Send again is for a session that has ended, or has it and minutes on hasn't
- *  started on it (#2039). Its line, as msgLine takes it; null when nothing has said where it is. Not reading: Cue
- *  starts it again itself once it's idle a few seconds (#1361). Compacting says so first (thread.js typedQueued). */
-function slowSending(sid, e, text = e?.text) {
-  if (e?.step === "queued") return { st: "queued", say: queuedSay(sessionOf(sid)), bare: true };
-  const words = {
-    waiting: "<b>Waiting to start</b> · Cue starts a few sessions at a time",
-    starting: "<b>Starting it</b> · your message goes in once it's up",
-    connection: "<b>Waiting for the connection</b> · it goes once, when the connection to its machine is back",
-    received: "<b>Received</b> · on its way into the session",
-    not_reading: "<b>Not reading</b> · Cue starts it again if it stays idle",
-    delivered: "<b>Delivered</b> · waiting for it to read it",
-    not_started: "<b>The session has it</b> · it hasn't started on it",
-  }[e?.step];
-  const acts = e?.step === "not_started" ? { acts: `${sendAgainBtn(`data-act="slow-again" data-sid="${esc(sid)}"`)} · ${cancelSendHtml(sid, text, e.msg_id || "")}` } : {};
-  return words ? { st: "sending", note: words, bare: true, ...acts } : null;
-}
 /** Why a session didn't wake for your message `e`, in plain words, from what Cue saw (its delivery record, #922): it
  *  stopped before reading it, never picked it up in time, or couldn't be started (what starting it said). */
 function noWakeWhy(e) {
@@ -773,10 +753,10 @@ function whereNow(it, s, steps = true) {
   const prompt = own && ((typeof cueMsgPlain === "function" && cueMsgPlain(own, msgTo(s))) || deskSaid(own));
   if (s?.state === "working") return `<div class="mg-status cv-status"><span class="cv-what cv-think">Thinking</span>${doingForHtml(s, s.since_ms)}${tipFor(it, s, "working")}</div>`;
   // Its turn over while its scripts (or, for a Desk lead, Cue's update) run on, or one failed since (#867).
-  const bgWait = bgWaitLine(it, s);
-  if (bgWait) return bgWait;
+  const bgWait = bgWaitLine(it, s); if (bgWait) return bgWait;
   // Your answer to its ask just reached it and its turn on it hasn't started yet (#1475): it's replying, not waiting on you.
   if (s?.state === "waiting" && waitingFor(it, s) === "your reply" && askJustAnswered(s)) return `<div class="mg-status cv-status"><span class="dot-live"></span><span class="cv-what">Replying to your answer</span></div>`;
+  const onWay = onWayLine(it, s); if (onWay) return onWay;   // never "Waiting on you" meanwhile (#2162)
   // An item's holder at its prompt with its turn over on the item (#1147): the item's state (desk/item_state.js), as the
   // item's head, its row and the holder's row say it, not "Waiting on you for your reply".
   const itemNow = s?.state === "waiting" && typeof deskSessNowShown === "function" && waitingFor(it, s) === "your reply" ? deskSessNowShown(s.session_id) : null;

@@ -146,10 +146,11 @@ impl Sessions {
     /// "delivered"; #1346: "connection", held while the connection to its machine is down; "queued": handed to it
     /// mid-turn, which stays whatever the host says after; #1361: "not_reading", its host says the agent isn't reading
     /// its input, until all of it goes in; #2039: "not_started", it has it and answers, but hasn't begun on it minutes
-    /// on): only ever forward, as the facts come in whatever order (the host can say
+    /// on; #2162: "stuck", started again once and still not read): only ever forward, as the facts come in whatever
+    /// order (the host can say
     /// it's delivered before Cue has heard it received it). True when its bubble changed.
     pub fn step_to(&mut self, session_id: &str, text: &str, step: &str, what: &str) -> bool {
-        let rank = |s: &str| ["", "waiting", "starting", "connection", "received", "not_reading", "delivered", "queued", "not_started"].iter().position(|x| *x == s).unwrap_or(0);
+        let rank = |s: &str| ["", "waiting", "starting", "still_starting", "start_hook", "connection", "received", "not_reading", "delivered", "queued", "not_started", "stuck"].iter().position(|x| *x == s).unwrap_or(0);
         let Some(e) = self.0.get_mut(session_id).and_then(|s| on_its_way_mut(s, text)) else { return false };
         // All in, whatever step it shows (one handed mid-turn stays "queued"): a turn starting may settle it now.
         if e.pending && step == "delivered" {
@@ -169,12 +170,44 @@ impl Sessions {
     pub fn all_in_while_starting(&mut self, session_id: &str, text: &str) -> bool {
         let Some(e) = self.0.get_mut(session_id).and_then(|s| on_its_way_mut(s, text)) else { return false };
         e.all_in = true;
-        if e.step == "starting" || e.step == "queued" {
+        if STARTING.contains(&e.step.as_str()) || e.step == "queued" {
             return false;
         }
         e.step = "starting".into();
         record(e, "all in its input, but it's still being started: it reads it once it's up".into());
         true
+    }
+
+    /// Its process is still starting (#2162), and your messages to it say `step`, what it's waiting for. One held for the
+    /// connection, or queued, says that. True when a bubble changed.
+    pub fn step_starting(&mut self, session_id: &str, step: &str, what: &str) -> bool {
+        self.steps_to(session_id, |e| (STARTING.contains(&e.step.as_str()) || matches!(e.step.as_str(), "" | "received" | "delivered")).then_some((step, what)))
+    }
+
+    /// Its process is up (#2162): your messages that said it was starting say where they are. True when a bubble changed.
+    pub fn step_up(&mut self, session_id: &str) -> bool {
+        self.steps_to(session_id, |e| {
+            let now = if e.all_in { ("delivered", "it's up, and all of it is in its input") } else { ("received", "it's up, and this is on its way in") };
+            STARTING.contains(&e.step.as_str()).then_some(now)
+        })
+    }
+
+    /// Started again once, it still reads nothing (#2162): each of your messages on its way says so, the same words sent
+    /// twice too. True when a bubble changed.
+    pub fn step_stuck(&mut self, session_id: &str) -> bool {
+        self.steps_to(session_id, |_| Some(("stuck", "not answering: Cue started it again once, and it still hasn't read this")))
+    }
+
+    /// Each of your messages on its way at the step `to` gives it, if any. True when a bubble changed.
+    fn steps_to<'a>(&mut self, session_id: &str, to: impl Fn(&Exchange) -> Option<(&'a str, &'a str)>) -> bool {
+        let mut changed = false;
+        for e in self.0.get_mut(session_id).into_iter().flat_map(|s| s.thread.iter_mut()).filter(|e| e.role == "you" && e.pending) {
+            let Some((step, what)) = to(e).filter(|(step, _)| *step != e.step) else { continue };
+            e.step = step.to_string();
+            record(e, what.to_string());
+            changed = true;
+        }
+        changed
     }
 
     /// Whether a message of yours to it is still on its way, not read yet: Stop and Send again have something to do.
@@ -383,6 +416,9 @@ fn newest_yours_mut<'a>(s: &'a mut Session, text: &str) -> Option<&'a mut Exchan
 
 /// Keep the last few steps of a message's delivery record (enough for one send with its retries).
 pub(super) const DELIVERY_STEPS: usize = 8;
+
+/// The steps of a message whose session's process isn't up yet.
+const STARTING: [&str; 3] = ["starting", "still_starting", "start_hook"];
 
 /// What the stopwatch #1343 took out wrote on a message it gave up on: a session started for it that took nothing in
 /// 50 seconds "didn't wake". Mostly slow starts that read it after all (send-reliability-review.md cause 3).

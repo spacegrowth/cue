@@ -12,8 +12,8 @@ impl Hub {
         if self.hosted_for(sid).holding(sid) {
             return ("connection", "waiting for the connection: it goes once, when the connection to its machine is back");
         }
-        // Cue is starting it again (#1468): it isn't up yet, and reads this once it is.
-        if self.read(|st| started_again(st, sid)) {
+        // Not up yet, or Cue is starting it again (#1468): it reads this once it is.
+        if self.not_up(sid) {
             return ("starting", "with its host, but it's still being started: it reads it once it's up");
         }
         ("received", if woke.is_some() { "received: handed over, once started again" } else { "received: handed over" })
@@ -27,10 +27,20 @@ impl Hub {
             _ => "delivered: all of it is in its input",
         };
         crate::send_timing::step_of(sid, step, text);
-        // All in while Cue is still starting its session again (#1468): it says Starting it until it's read, not Delivered.
-        let starting = |st: &Store| step == "delivered" && started_again(st, sid);
-        if self.write(|st| if starting(st) { st.sessions.all_in_while_starting(sid, text) } else { st.sessions.step_to(sid, text, step, what) }) {
+        // All in while its session is still starting (#1468, #2162): it says Starting it until it's up, not Delivered.
+        let starting = step == "delivered" && self.not_up(sid);
+        if self.write(|st| if starting { st.sessions.all_in_while_starting(sid, text) } else { st.sessions.step_to(sid, text, step, what) }) {
             self.changed();
+        }
+    }
+
+    /// Whether session `sid`'s process isn't up yet, as it says itself (#2162); one that doesn't say, as far as Cue
+    /// knows from having started it again.
+    fn not_up(&self, sid: &str) -> bool {
+        match self.hosted_for(sid).up(sid) {
+            crate::hosted::Up::Starting { .. } => true,
+            crate::hosted::Up::Up => false,
+            crate::hosted::Up::Unknown => self.read(|st| started_again(st, sid)),
         }
     }
 }

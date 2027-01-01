@@ -20,7 +20,10 @@
 //! - it can't be asked: looked at once more IDLE_MS on, as before there was a question.
 //! A message its host hasn't got all in is no slow reader: started again at the first look, as before. Nothing is started
 //! again while the connection to its host is down, nor while its own log has the message. Each question, answer and
-//! restart is in sends.log (`send_timing::reading`).
+//! restart is in sends.log (`send_timing::reading`), with what its process was last seen doing.
+//!
+//! Nor is one still starting (#2162, still_starting.rs: it answers nothing till its start hooks are done), nor anything
+//! while this Mac or its machine dozes (slept.rs), nor a session a second time for the same message.
 
 use super::*;
 
@@ -35,14 +38,18 @@ const NOT_STARTED_MS: u64 = 110_000;
 /// How far another machine's clock may be from this Mac's, and this Mac's log lines from Cue's own times.
 const CLOCKS_APART_MS: u64 = 60_000;
 const SAME_CLOCK_MS: u64 = 2_000;
-/// Started again for this within this long, it isn't again: one that won't read even fresh is left as it is (its
-/// bubble says it isn't reading), so it's never started over and over.
+/// Started again for this within this long, it isn't again: one that won't read even fresh is left as it is, its
+/// messages saying so (`say_stuck`), so it's never started over and over.
 const AGAIN_AFTER_MS: u64 = 5 * 60_000;
 
 impl Hub {
     /// Session `sid`'s host says a line to its agent's input isn't all in: the oldest message of yours on its way says
     /// it isn't reading, and Cue looks again in IDLE_MS.
     pub(super) fn not_reading(&self, sid: &str) {
+        // Still starting, it reads nothing yet, whatever its host says: no more than that.
+        if self.still_starting(sid) {
+            return self.look_for_not_reading(sid);
+        }
         crate::send_timing::step(sid, "stuck");
         let changed = self.write(|st| match st.sessions.first_pending(sid) {
             Some(text) => st.sessions.step_to(sid, &text, "not_reading", "not reading: its host says it isn't reading its input"),
@@ -72,6 +79,7 @@ impl Hub {
         if !self.unread_by_running(sid) {
             return;
         }
+        self.say_still_starting(sid);
         let busy = self.at_work(sid) || self.cut_off(sid);
         // One it was asked to drop and hasn't said (#2040): known first, so a restart never hands it over again.
         if busy || busy_before || self.taking_back(sid) {
@@ -186,10 +194,6 @@ impl Hub {
     /// gate: it read the message or began a turn, its connection went, or `answer` came after all.
     pub(crate) fn restart_not_reading(&self, sid: &str, why: &str, answer: Option<crate::hosted::Answers>) {
         let now = crate::clock::now_ms();
-        if self.read(|st| st.not_reading_restarted.get(sid).is_some_and(|at| now.saturating_sub(*at) < AGAIN_AFTER_MS)) {
-            crate::send_timing::reading(sid, &format!("{why}, but it was started again for that just now: left as it is"));
-            return;
-        }
         let gate = self.typing_gate(sid);
         let Ok(_typing) = super::send::wait_turn(&gate, true) else { return };
         if !self.unread_by_running(sid) {
@@ -205,20 +209,31 @@ impl Hub {
             return self.say_if_not_started(sid);
         }
         let Some(origin) = self.hosted_origin(sid) else { return };
+        crate::send_timing::reading(sid, &format!("what it was doing: {}", self.hosted_for(sid).doing_was(sid)));
+        let just_now = |st: &Store| st.not_reading_restarted.get(sid).is_some_and(|at| now.saturating_sub(*at) < AGAIN_AFTER_MS);
+        if self.read(|st| just_now(st) || st.started_again_for(sid)) {
+            return self.say_stuck(sid, why);
+        }
         crate::send_timing::reading(sid, &format!("started again: {why}"));
         crate::send_timing::step(sid, "stuck");
         crate::send_timing::step(sid, "restarted");
-        self.write(|st| st.not_reading_restarted.insert(sid.to_string(), now));
+        self.write(|st| {
+            st.not_reading_restarted.insert(sid.to_string(), now);
+            st.note_started_again_for(sid);
+        });
         if let Err(e) = self.start_again_with_unread(sid, origin, "Cue started it again: it wasn't reading its input", "It stopped reading your messages, so Cue is starting it again on the same conversation.") {
             crate::send_timing::reading(sid, &format!("couldn't be started again: {e}"));
         }
     }
 
     /// The connection to what runs it is down, or lines for it wait for one: nothing it says is known. Nor while one of
-    /// its MCP servers is being switched: Claude Code answers nothing else until that's done (mcp.rs, #2070).
+    /// its MCP servers is being switched: Claude Code answers nothing else until that's done (mcp.rs, #2070). Nor while
+    /// its process is still starting, or this Mac or its machine has only just woken, perhaps to sleep again (#2162).
     fn cut_off(&self, sid: &str) -> bool {
         let hosted = self.hosted_for(sid);
-        !hosted.connected(sid) || hosted.holding(sid) || self.read(|st| st.mcp.changing.contains_key(sid))
+        let machine = self.hosted_origin(sid).map(|o| o.machine).unwrap_or_default();
+        let now = crate::clock::now_ms();
+        !hosted.connected(sid) || hosted.holding(sid) || self.still_starting(sid) || self.read(|st| st.mcp.changing.contains_key(sid)) || crate::slept::dozing("", now) || (!machine.is_empty() && crate::slept::dozing(&machine, now))
     }
 
     /// Session `sid`, closed: each message of yours on its way that its own log says it read (it began a turn with it,
@@ -242,10 +257,12 @@ impl Hub {
         self.read(|st| st.sessions.all_pending_at(sid)).into_iter().filter_map(|(t, at)| crate::transcript::queued_since(log, &t, at.saturating_sub(apart)).map(|q| (t, q))).collect()
     }
 
-    /// Whether session `sid` runs, isn't being started (a wake has its own watch: a long chat can take a while to load,
-    /// #1345), and hasn't taken a message of yours.
+    /// Whether session `sid` runs and hasn't taken a message of yours. One being started that doesn't say when it's up
+    /// isn't looked at (a long chat can take a while to load, #1345); one that says is, from then on (#2162).
     fn unread_by_running(&self, sid: &str) -> bool {
-        self.hosted_for(sid).running(sid) && self.read(|st| !st.hosted_waking.contains_key(sid) && st.sessions.has_unread(sid))
+        let hosted = self.hosted_for(sid);
+        let says = hosted.up(sid) != crate::hosted::Up::Unknown;
+        hosted.running(sid) && self.read(|st| (says || !st.hosted_waking.contains_key(sid)) && st.sessions.has_unread(sid))
     }
 
     /// Whether session `sid`'s own log (on this Mac, or mirrored here) has a message of yours it hasn't been seen to
@@ -263,9 +280,9 @@ impl Hub {
     }
 
     /// Whether session `sid` is doing something: a turn (as Cue shows it, or as its agent says), waiting on your answer,
-    /// or compacting.
+    /// or compacting. One only waiting for its connection (#2126) has no turn under way, and is looked at as an idle one.
     pub(super) fn at_work(&self, sid: &str) -> bool {
-        self.read(|st| matches!(st.sessions.state(sid).as_deref(), Some("working" | "deciding")) || st.sessions.compacting_since(sid) > 0)
+        self.read(|st| st.sessions.mid_turn(sid) || st.sessions.state(sid).as_deref() == Some("deciding") || st.sessions.compacting_since(sid) > 0)
             || self.hosted_for(sid).in_turn(sid)
     }
 }

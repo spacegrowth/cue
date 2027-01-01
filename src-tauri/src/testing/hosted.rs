@@ -83,6 +83,12 @@ pub struct FakeHosted {
     cant_ask: Mutex<Option<String>>,
     /// Messages sent under an id (#2023): (session, text, id).
     marked: Mutex<Vec<(String, String, String)>>,
+    /// How far each session's process is (`is_up`); none set: it doesn't say.
+    up: Mutex<std::collections::HashMap<String, crate::hosted::Up>>,
+    /// Every start from here on is still starting till it `is_up`, as a real Claude Code is (`slow_starts`).
+    slow_starts: std::sync::atomic::AtomicBool,
+    /// What a session's process was last seen doing (`doing_was`).
+    doing: Mutex<String>,
     /// With `keep_inbox`: what waits in each session's inbox, as cue-host keeps it (host/src/server.rs): (session, id,
     /// words). Read (`took`), it goes; what's left is handed to the session's next start (`handed_at_start`).
     waiting: Mutex<Vec<(String, String, String)>>,
@@ -376,6 +382,21 @@ impl FakeHosted {
         crate::locking::lock(&self.times_asked, "fake hosted times asked").iter().filter(|s| *s == id).count()
     }
 
+    /// Each process started from here on is still starting, a start hook of it running, until `is_up` says otherwise.
+    pub fn slow_starts(&self) {
+        self.slow_starts.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// What every session's process was last seen doing.
+    pub fn was_doing(&self, what: &str) {
+        *crate::locking::lock(&self.doing, "fake hosted doing") = what.into();
+    }
+
+    /// `id`'s process is this far.
+    pub fn is_up(&self, id: &str, up: crate::hosted::Up) {
+        crate::locking::lock(&self.up, "fake hosted up").insert(id.into(), up);
+    }
+
     /// No session can be asked whether it reads its input (an older Claude Code, say).
     pub fn cant_ask_reading(&self, why: &str) {
         *crate::locking::lock(&self.cant_ask, "fake hosted can't ask") = Some(why.into());
@@ -505,6 +526,9 @@ impl Hosted for FakeHosted {
             _ => (spec.start.session_id().to_string(), None),
         };
         crate::locking::lock(&self.running, "fake hosted running").insert(session_id.clone());
+        if self.slow_starts.load(std::sync::atomic::Ordering::SeqCst) {
+            self.is_up(&session_id, crate::hosted::Up::Starting { hook: true });
+        }
         let left: Vec<(String, String)> = crate::locking::lock(&self.waiting, "fake hosted inbox").iter().filter(|(s, _, _)| *s == session_id).map(|(s, _, t)| (s.clone(), t.clone())).collect();
         crate::locking::lock(&self.handed_at_start, "fake hosted handed at start").extend(left);
         Ok(Started { pid: FIRST_PID + n, session_id, transcript, in_turn: false })
@@ -577,6 +601,14 @@ impl Hosted for FakeHosted {
         crate::locking::lock(&self.asked_reading, "fake hosted asked reading").push((session_id.into(), tx));
         crate::locking::lock(&self.times_asked, "fake hosted times asked").push(session_id.into());
         Ok(rx)
+    }
+
+    fn up(&self, session_id: &str) -> crate::hosted::Up {
+        crate::locking::lock(&self.up, "fake hosted up").get(session_id).copied().unwrap_or_default()
+    }
+
+    fn doing_was(&self, _session_id: &str) -> String {
+        crate::locking::lock(&self.doing, "fake hosted doing").clone()
     }
 
     fn connected(&self, _session_id: &str) -> bool {

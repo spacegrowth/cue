@@ -118,7 +118,8 @@ impl Hub {
         if !open {
             return;
         }
-        let idle = !self.at_work(sid);
+        // Still starting, it can't say, and reads what's in its input once it's up (#2162).
+        let idle = !self.at_work(sid) && !self.still_starting(sid);
         let said = if gone { None } else { Some(self.hosted_for(sid).control(sid, crate::hosted::cancel_queued(id))) };
         let yes = matches!(&said, Some(Ok(v)) if cancelled(v));
         if gone || yes || (idle && idle_before) {

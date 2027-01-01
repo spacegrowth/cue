@@ -511,6 +511,12 @@ impl Hosted for OnMachines {
     fn ask_reading(&self, session_id: &str) -> Result<crate::hosted::Answers, String> {
         self.port(session_id).ask_reading(session_id)
     }
+    fn up(&self, session_id: &str) -> crate::hosted::Up {
+        self.port(session_id).up(session_id)
+    }
+    fn doing_was(&self, session_id: &str) -> String {
+        self.port(session_id).doing_was(session_id)
+    }
     fn connected(&self, session_id: &str) -> bool {
         self.port(session_id).connected(session_id)
     }

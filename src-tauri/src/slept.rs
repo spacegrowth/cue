@@ -201,6 +201,13 @@ pub(crate) fn awake_ms(machine: &str, from: u64, now: u64) -> u64 {
     with(|s| s.awake(&k, from, now))
 }
 
+/// Whether `machine` ("" this Mac) slept and has been awake only briefly since: awake for a minute between two sleeps,
+/// its screen dark, it's slow at everything, and what's silent on it says nothing yet (#2162).
+pub(crate) fn dozing(machine: &str, now: u64) -> bool {
+    let k = key(machine);
+    with(|s| s.naps.get(&k).and_then(|n| n.naps.last()).is_some_and(|(_, end)| now.saturating_sub(*end) < BRIEF_WAKE_MS))
+}
+
 /// The same for what log `path` tells of: one copied from another machine is that machine's.
 pub(crate) fn awake_ms_of(path: &str, from: u64, now: u64) -> u64 {
     awake_ms(&machine_of(path), from, now)

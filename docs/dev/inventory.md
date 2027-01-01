@@ -16,8 +16,8 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | What | Count |
 |---|---|
 | `#[tauri::command]` | 239 (3 sync) |
-| Lock declarations (static or field) | 179 |
-| Lock acquisitions | 447 |
+| Lock declarations (static or field) | 180 |
+| Lock acquisitions | 449 |
 | Lock-graph edges | 88 |
 | Spawn sites | 121 |
 | External calls: fs / db / process / notify / login / socket | 857 / 629 / 96 / 4 / 1 / 5 |
@@ -334,6 +334,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `hosted/hosts.rs::Hosts.link` | `Mutex<Option<Arc<HostLink>>>` | "hosts: link" (5 sites) |
 | `hosted/hosts.rs::Hosts.failed_at` | `Mutex<Option<Instant>>` | "hosts: link tried" (3 sites) |
 | `hosted/hosts.rs::Hosts.taking` | `Arc<Mutex<HashSet<String>>>` | — |
+| `hosted/last_seen.rs::LastSeen.0` | `Mutex<Option<(String,u64)>>` | "hosted session: last seen" (2 sites) |
 | `hosted/machine_host.rs::P` | `OnceLock<Mutex<HashSet<String>>>` | — |
 | `hosted/on_machines.rs::OnMachines.links` | `Mutex<HashMap<String,Arc<HostLink>>>` | "machine hosts: links" (4 sites), "machine tails: links" (3 sites) |
 | `hosted/on_machines.rs::OnMachines.looked` | `Mutex<HashSet<String>>` | "machine hosts: looked" (2 sites), "programs looked for" (2 sites) |

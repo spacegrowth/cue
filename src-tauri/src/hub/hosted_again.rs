@@ -106,7 +106,6 @@ impl Hub {
             st.sessions.process_ended(sid, crate::clock::now_ms());
             st.sessions.step_all(sid, "starting", what);
         });
-        let pending = self.unread_of(sid);
         crate::send_timing::step(sid, "starting");
         self.changed();
         let woke = match self.wake_hosted(&Origin { agent_pid: None, ..origin.clone() }) {
@@ -124,6 +123,9 @@ impl Hub {
                 return Err(e);
             }
         };
+        // Closing, the old one can still have come up and read them: looked at once more, its log whole by now (#2162).
+        self.settle_what_its_log_read(sid);
+        let pending = self.unread_of(sid);
         // Still Starting it (#1468): its new process reads them once it's up.
         self.hand_unread(&origin, &pending, "received: handed over, to read once it's started again", false);
         if let (Some(pid), false) = (woke, pending.is_empty()) {
@@ -134,6 +136,8 @@ impl Hub {
         }
         self.cue_restart_loading(sid);
         self.changed();
+        // Up and quiet again, its messages say so (#2162).
+        self.look_for_not_reading(sid);
         Ok(())
     }
 
@@ -165,6 +169,7 @@ impl Hub {
                     });
                 }
                 self.cue_restart_loading(sid);
+                self.look_for_not_reading(sid);
             }
             Err(e) => {
                 self.restart_end(sid, Some(&e));

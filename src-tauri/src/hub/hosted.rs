@@ -476,6 +476,7 @@ impl Hub {
         self.loops_on_hosted(&origin, &e);
         self.hosted_noted(&origin, &e);
         match e {
+            HostedEvent::Up => self.came_up(&origin.session_id),
             HostedEvent::TurnStarted => self.hosted_turn_started(origin),
             HostedEvent::Taken { text } => self.hosted_echoed(origin, text),
             HostedEvent::Received { text } => self.message_step(&origin.session_id, &text, "received"),
@@ -860,7 +861,8 @@ impl Hub {
         let (waking, again) = self.write(|st| {
             st.turn_start_unsettled.remove(&sid);
             let waking = st.hosted_waking.remove(&sid).is_some() && st.sessions.first_pending(&sid).is_some();
-            let again = keeps && !waking && st.sessions.first_pending(&sid).is_some();
+            // Once for a message (#2162): the next time, it says it didn't go.
+            let again = keeps && !waking && st.start_again_once(&sid);
             // Started again for other sessions' messages and gone before taking them: none of them went.
             for w in st.peer_waking.remove(&sid).unwrap_or_default() {
                 let code = code.map_or("a signal".to_string(), |c| format!("code {c}"));

@@ -423,7 +423,10 @@ src-tauri/src/sessions/answers.rs              rust sessions desk_checking_reply
 src-tauri/src/sessions/cue_said.rs             rust sessions desk_checking_reply send_rules desk_talk
 src-tauri/src/sessions/by_you.rs               rust sessions desk_talk send_rules desk_checking_reply
 # Taking a message back, and which words in one are yours (#2040)
-src-tauri/src/hub/take_back.rs                 rust send_take_back send_cancel hosted_wake
+src-tauri/src/hub/take_back.rs                 rust send_take_back send_cancel hosted_wake still_starting
+src-tauri/src/hub/still_starting.rs            rust still_starting not_reading hosted_wake
+src-tauri/src/hub/not_reading.rs               rust still_starting not_reading hosted_wake cue_restarts mcp_switches
+src-tauri/src/hosted/up.rs                     rust still_starting hosted::
 src-tauri/src/hub/cancel_send.rs               rust send_cancel send_take_back
 src-tauri/src/hub/own_words.rs                 rust send_take_back desk_notes desk_comments desk_asked desk_whose
 src-tauri/src/sessions/own_words.rs            rust send_take_back send_rules sessions::own_words::

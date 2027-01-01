@@ -150,14 +150,13 @@ pub fn reading_said(sid: &str) -> Vec<String> {
 }
 
 /// Whether session `sid` reads its input (hub/not_reading.rs): each question, its answer, and each restart or why there
-/// was none, one line each.
+/// was none, one line each. Written whether or not sends are timed (#2162): a few a day, and the only record of why a
+/// session went quiet. In this Mac's own log, and nowhere else.
 pub fn reading(sid: &str, what: &str) {
     eprintln!("cue: hosted session {sid}: {what}");
     #[cfg(test)]
     with_open(|o| o.reading.push((sid.to_string(), what.to_string())));
-    if on() {
-        write(&format!("{} {} reading: {}", stamp(now()), short(sid), what.replace('\n', " ")));
-    }
+    write(&format!("{} {} reading: {}", stamp(now()), short(sid), what.replace('\n', " ")));
 }
 
 /// Tests only: how many messages session `sid` was said to read, as the send log counts them.

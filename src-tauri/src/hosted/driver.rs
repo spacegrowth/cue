@@ -25,6 +25,7 @@ pub struct Driver {
     /// What its lines mean. Never held while anything is written or reported.
     protocol: Mutex<Box<dyn Protocol>>,
     last_words: Mutex<VecDeque<String>>,
+    last_seen: super::last_seen::LastSeen,
     /// Requests of Cue's to the agent itself (`control`), by id, each waiting for its answer.
     asked: Mutex<HashMap<String, Sender<Result<Value, String>>>>,
     sink: Sink,
@@ -69,7 +70,7 @@ pub enum Logged {
 
 impl Driver {
     pub fn new(spec: &Spec, sink: Sink) -> Driver {
-        Driver { name: spec.agent.name(), started_as: spec.start.session_id().to_string(), protocol: Mutex::new(spec.agent.protocol(spec)), last_words: Mutex::new(VecDeque::new()), asked: Mutex::default(), sink }
+        Driver { name: spec.agent.name(), started_as: spec.start.session_id().to_string(), protocol: Mutex::new(spec.agent.protocol(spec)), last_words: Mutex::new(VecDeque::new()), last_seen: Default::default(), asked: Mutex::default(), sink }
     }
 
     /// `f` with its protocol, let go before anything is written or reported.
@@ -113,6 +114,7 @@ impl Driver {
     /// `read`, the line kept by its host as record `record` ("" for none): a turn's end in it is said under that name
     /// first (`HostedEvent::Ending`), so the same end read again after a restart is known for it (#2073).
     pub fn read_as(&self, line: &str, record: &str) -> Vec<String> {
+        self.last_seen.line(line);
         if line.contains("\"serverRequest/resolved\"") {
             if let Ok(value) = serde_json::from_str::<Value>(line) {
                 if value["method"] == "serverRequest/resolved" {
@@ -281,6 +283,15 @@ impl Driver {
 
     pub fn ready(&self) -> bool {
         self.speak(|p| p.ready())
+    }
+
+    /// What its process was last seen doing, for the log on this Mac (last_seen.rs).
+    pub fn doing_was(&self) -> String {
+        self.last_seen.said(self.up(), &self.last_words())
+    }
+
+    pub fn up(&self) -> super::Up {
+        self.speak(|p| p.up())
     }
 
     pub fn in_turn(&self) -> bool {

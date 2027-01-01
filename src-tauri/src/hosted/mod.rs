@@ -44,6 +44,8 @@ mod running;
 mod session;
 mod tails;
 mod translate;
+mod last_seen;
+mod up;
 mod wire;
 
 #[cfg(test)]
@@ -78,6 +80,8 @@ mod replay_tests;
 mod session_tests;
 #[cfg(test)]
 mod translate_tests;
+#[cfg(test)]
+mod up_tests;
 
 /// Tests: what Claude's recorded lines (a fixture's) say to Cue, line by line, as one process read them.
 #[cfg(test)]
@@ -125,6 +129,7 @@ pub use launch::{Agent, Program, Spec, Start};
 #[cfg(test)]
 pub(crate) use launch::for_host;
 pub use hosts::Hosts;
+pub use up::Up;
 pub use running::{end_leftovers, Answers, Dropped, Hosted, Reattached, Report, Running, Started};
 pub use live_blocks::window_named;
 pub use tails::{link_down, tail_running, tail_start, tail_stop};
@@ -244,6 +249,8 @@ pub fn pi_extension() -> std::path::PathBuf {
 pub enum HostedEvent {
     /// Claude is up, with what it runs with. Once per session, however many turns repeat it.
     Started { session_id: String, model: String, slash_commands: Vec<String>, terminal_only: Vec<String> },
+    /// Its process is up (#2162): it has answered Cue for the first time, its start hooks done. Once per process.
+    Up,
     /// A turn began: Claude read a message while idle (a message of yours, or a background task's that
     /// finished). It says so at once; it repeats your message back (`Taken`) only with its first words.
     TurnStarted,

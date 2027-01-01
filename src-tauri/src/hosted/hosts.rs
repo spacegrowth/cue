@@ -657,6 +657,15 @@ impl Hosted for Hosts {
         self.remote(session_id).map_or(super::Dropped::NotThere, |r| r.drop_message(id))
     }
 
+    /// Only one a host runs: Cue's own child keeps no inbox, so it's never looked at for not reading.
+    fn up(&self, session_id: &str) -> super::Up {
+        self.remote(session_id).map_or(super::Up::Unknown, |r| r.driver.up())
+    }
+
+    fn doing_was(&self, session_id: &str) -> String {
+        self.remote(session_id).map_or_else(|| "no host runs it".into(), |r| r.driver.doing_was())
+    }
+
     fn in_turn(&self, session_id: &str) -> bool {
         match self.remote(session_id) {
             Some(r) => r.running.load(Ordering::SeqCst) && r.driver.in_turn(),

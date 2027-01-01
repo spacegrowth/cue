@@ -109,6 +109,14 @@ pub trait Hosted: Send + Sync {
     fn ask_reading(&self, _session_id: &str) -> Result<Answers, String> {
         Err("it takes no requests of Cue's".into())
     }
+    /// Whether its process is up yet (up.rs, #2162): one still starting answers nothing, and that's no sign of anything.
+    fn up(&self, _session_id: &str) -> super::Up {
+        super::Up::Unknown
+    }
+    /// What its process was last seen doing, for the log on this Mac alone (hub/not_reading.rs): never a message's words.
+    fn doing_was(&self, _session_id: &str) -> String {
+        "not known".into()
+    }
     /// Whether the connection to what runs it is up: down, nothing it says (or doesn't) is known.
     fn connected(&self, _session_id: &str) -> bool {
         true
