@@ -8,6 +8,7 @@ mod folders;
 mod github;
 mod machines;
 mod pairs;
+mod paused;
 mod projects;
 mod pull_requests;
 pub(super) mod real;

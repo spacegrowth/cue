@@ -89,6 +89,22 @@ fn over(st: &Store, id: &str) -> bool {
     crate::desk::hub::turn::route::let_go(st, id)
 }
 
+/// Each session Desk `desk`'s Pause stopped, as it resumes: told to carry on with its items, unless what was held for
+/// it goes instead (`fx.sends` has it already).
+fn carry_on(st: &mut Store, desk: &str, stopped: Vec<String>, fx: &mut Effects) {
+    for sid in stopped {
+        // Its stop still kept for it (#2175: it waited behind a permission or your message): taken back, and as it
+        // never stopped, nothing to carry on from.
+        if st.sessions.unhold_part(&sid, PAUSE_WORDS) || fx.sends.iter().any(|(to, _, _)| *to == sid) {
+            continue;
+        }
+        let ids: Vec<String> = st.desk.items.iter().filter(|i| i.project == desk && i.state == "working" && i.paused.is_none() && i.holder.as_ref().is_some_and(|h| h.to() == sid)).map(|i| format!("#{}", i.id)).collect();
+        if !ids.is_empty() {
+            fx.sends.push(crate::desk::hub::core::desk::kinded((sid, format!("The Desk is resumed: carry on with {} from where you stopped.", ids.join(", "))), crate::sessions::Kind::Route));
+        }
+    }
+}
+
 impl Hub {
     /// Pause (`on`) or resume Desk `desk`, as `by` (name, session: "" for you) decided, with `why`. Ok(false): it
     /// already was so.
@@ -222,15 +238,7 @@ impl Hub {
                 release_kept(st, &a, now, &mut fx);
             }
             fx.sends.extend(held);
-            for sid in stopped {
-                if fx.sends.iter().any(|(to, _, _)| *to == sid) {
-                    continue;
-                }
-                let ids: Vec<String> = st.desk.items.iter().filter(|i| i.project == desk && i.state == "working" && i.paused.is_none() && i.holder.as_ref().is_some_and(|h| h.to() == sid)).map(|i| format!("#{}", i.id)).collect();
-                if !ids.is_empty() {
-                    fx.sends.push(crate::desk::hub::core::desk::kinded((sid, format!("The Desk is resumed: carry on with {} from where you stopped.", ids.join(", "))), crate::sessions::Kind::Route));
-                }
-            }
+            carry_on(st, desk, stopped, &mut fx);
             // Items held from starting: still waiting for a session (nobody took them meanwhile).
             for s in starts {
                 if st.desk.item(&s.id).is_some_and(|i| i.holder.is_none() && matches!(i.state.as_str(), "new" | "queued")) {
@@ -263,12 +271,28 @@ impl Hub {
         if held.is_empty() && late.is_empty() {
             return;
         }
+        // The items at work whose sessions these wait for (#2175): shown waiting for the Desk, not as they were before
+        // (your answer took their question away; a Resume you pressed is on its way), till Resume.
+        let waits: Vec<(String, String)> = self.read(|st| held.iter().filter_map(|(desks, (sid, _, _))| desks.first().map(|d| (d, sid))).flat_map(|(desk, sid)| {
+            let lead = st.desk.lead_sid(desk).map(str::to_string);
+            st.desk.items.iter().filter(move |i| &i.project == desk && i.state == "working" && i.paused.is_none() && i.holder.as_ref().is_some_and(|h| h.to() == sid) && lead.as_deref() != Some(sid.as_str())).map(|i| (i.project.clone(), i.id.clone()))
+        }).collect());
         let saved = crate::config::update_with("desk.paused", |c| {
             let mut map = c.pointer("/desk/paused").cloned().filter(Value::is_object).unwrap_or_else(|| json!({}));
             for (desks, (sid, text, kind)) in &held {
-                // One copy, with the first paused Desk it's on: Resume of that one sends it.
+                // One copy, with the first paused Desk it's on: Resume of that one sends it. The same words to the
+                // same session once (#2175: Resume pressed twice carries on once).
                 if let Some(list) = desks.first().and_then(|d| map.get_mut(d)).and_then(|d| d.get_mut("held")).and_then(Value::as_array_mut) {
-                    list.push(json!([sid, text, kind.as_str()]));
+                    if !list.iter().any(|p| p.get(0).and_then(Value::as_str) == Some(sid) && p.get(1).and_then(Value::as_str) == Some(text)) {
+                        list.push(json!([sid, text, kind.as_str()]));
+                    }
+                }
+            }
+            for (desk, id) in &waits {
+                if let Some(list) = map.get_mut(desk).and_then(|d| d.as_object_mut()).map(|d| d.entry("items").or_insert_with(|| json!([]))).and_then(Value::as_array_mut) {
+                    if !list.iter().any(|v| v.as_str() == Some(id)) {
+                        list.push(json!(id));
+                    }
                 }
             }
             for s in &late {
@@ -280,6 +304,14 @@ impl Hub {
         });
         if let Err(e) = saved {
             eprintln!("cue: desk: couldn't hold messages for a paused Desk: {e}");
+            return;
         }
+        let now = now_ms();
+        let marked = self.write(|st| waits.iter().filter_map(|(_, id)| {
+            let it = st.desk.item_mut(id).filter(|i| i.state == "working" && i.paused.is_none())?;
+            (it.paused, it.updated) = (Some((secs(now), DESK_PAUSED_WHY.to_string())), secs(now));
+            Some(id.clone())
+        }).collect::<Vec<_>>());
+        fx.items.extend(marked);
     }
 }

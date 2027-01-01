@@ -200,7 +200,7 @@ impl CueSaid {
 /// `text` (a kept message) without Cue's `parts` in it: your words alone, blank lines between them as you wrote them.
 /// A part's Desk block is left out as it's looked for: a lead's kept message has its block made fresh as it goes
 /// (hub/send.rs desk_fresh_held), so the block it was kept with is no longer in it (#868).
-fn without_parts(text: &str, parts: &[String]) -> String {
+pub(super) fn without_parts(text: &str, parts: &[String]) -> String {
     let mut rest = text.to_string();
     for p in parts.iter().map(|p| crate::desk::without_block(p).trim()).filter(|p| !p.is_empty()) {
         if let Some(i) = rest.find(p) {

@@ -105,6 +105,24 @@ impl Sessions {
         }
     }
 
+    /// Cue's words `part`, kept for `session_id` and not gone yet, taken back out of what's kept (#2175: a Desk's
+    /// stop once it's going again): whether they were there. What else is kept stays, as it was.
+    pub fn unhold_part(&mut self, session_id: &str, part: &str) -> bool {
+        let Some(s) = self.0.get_mut(session_id) else { return false };
+        let Some(h) = s.held.as_mut() else { return false };
+        let part = part.trim();
+        let Some(i) = h.cue_parts.iter().position(|p| p == part).filter(|_| h.text.contains(part)) else { return false };
+        h.cue_parts.remove(i);
+        if i < h.cue_kinds.len() {
+            h.cue_kinds.remove(i);
+        }
+        h.text = super::cue_said::without_parts(&h.text, &[part.to_string()]);
+        if h.text.trim().is_empty() && h.images.is_empty() {
+            s.held = None;
+        }
+        true
+    }
+
     pub fn held(&self, session_id: &str) -> Option<Exchange> {
         self.0.get(session_id)?.held.clone()
     }

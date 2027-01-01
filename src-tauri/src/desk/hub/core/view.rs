@@ -133,6 +133,8 @@ fn at_work_view(st: &Store, it: &DeskItem, h: &Holder, out: &mut DeskItem) {
             out.ask = Some(ask_view(a));
         } else if let Some(s) = crate::desk::hub::stall::stall::stalled(st, it, h) {
             match crate::desk::hub::stall::stall::stop_shown(st, it, s, now_ms()) {
+                // Paused (#2175: answered while its Desk is paused, the answer waits for Resume): not asking you.
+                crate::desk::hub::stall::stall::Stop::Asks(_) if it.paused.is_some() => {}
                 crate::desk::hub::stall::stall::Stop::Asks(q) => {
                     out.state = "needs_you".into();
                     out.latest = q;
