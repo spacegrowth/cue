@@ -161,6 +161,8 @@ impl Hub {
     /// From the finishing tick: each Desk whose lead runs on another machine asks it once a minute whether it's there;
     /// a stand-in starts here once it's off, and hands back once it's back. The slow parts run off the tick.
     pub(crate) fn desk_lead_place_tick(&self) {
+        // A question about trusting a lead's folder on a machine, open before a restart, asked again (lead_trust.rs).
+        self.desk_lead_trust_tick();
         let now = now_ms();
         let (asks, outs, backs) = self.write(|st| {
             let (mut asks, mut outs, mut backs) = (Vec::new(), Vec::new(), Vec::new());

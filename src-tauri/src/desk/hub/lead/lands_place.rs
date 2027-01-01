@@ -113,9 +113,9 @@ impl Hub {
     /// Desk `desk`'s lead moved to where its settings now say, once its turn ends: a new lead there, sent the last
     /// one's last reply, then `said` (Cue's line about the change) and any message kept for the last one. `back`: the
     /// machine it ran on, put back in its settings if the move fails.
-    pub(crate) fn desk_lead_move(&self, desk: &str, said: Option<String>, back: String) {
-        let (desk, since) = (desk.to_string(), now_ms());
-        self.later(0, move |h| lead_move_try(h, desk, said, back, since));
+    pub(crate) fn desk_lead_move(&self, desk: &str, said: Option<String>, back: String, trust: bool) {
+        let m = Move { desk: desk.to_string(), said, back, trust, since: now_ms() };
+        self.later(0, move |h| lead_move_try(h, m));
     }
 
     /// Where Desk `desk` runs, as its lead's block says it (#2106): only what isn't as usual, as the block keeps to
@@ -149,51 +149,78 @@ impl Hub {
     }
 }
 
-/// One look at Desk `desk`'s lead: at work, looked at again a moment later (up to `MOVE_GIVE_UP_MS`); free, moved.
-fn lead_move_try(h: &Arc<Hub>, desk: String, said: Option<String>, back: String, since: u64) {
+/// A move of a Desk's lead under way: Cue's line about it (sent once it has moved), the machine it ran on (put back
+/// in Lead runs on if it fails), whether you trusted the folder there (`trust`, lead_trust.rs), and since when.
+struct Move {
+    desk: String,
+    said: Option<String>,
+    back: String,
+    trust: bool,
+    since: u64,
+}
+
+/// One look at the Desk's lead: at work, looked at again a moment later (up to `MOVE_GIVE_UP_MS`); free, moved. Only
+/// a lead that moved is told it's done; one that didn't stays where it was, with Lead runs on, told why once.
+fn lead_move_try(h: &Arc<Hub>, m: Move) {
     let (lead, busy, machine) = h.read(|st| {
-        let lead = st.desk.lead_sid(&desk).map(str::to_string);
+        let lead = st.desk.lead_sid(&m.desk).map(str::to_string);
         let busy = lead.as_deref().and_then(|l| st.sessions.get(l)).is_some_and(at_work);
-        (lead, busy, super::lead_place::lead_machine(st, &desk))
+        (lead, busy, super::lead_place::lead_machine(st, &m.desk))
     });
-    if busy && now_ms().saturating_sub(since) < MOVE_GIVE_UP_MS {
-        h.later(MOVE_AGAIN_MS, move |h| lead_move_try(h, desk, said, back, since));
+    if busy && now_ms().saturating_sub(m.since) < MOVE_GIVE_UP_MS {
+        h.later(MOVE_AGAIN_MS, move |h| lead_move_try(h, m));
         return;
     }
     // Its message kept for it (sent while it worked): it goes to the lead that runs the Desk from now.
     let kept = if busy { None } else { lead.as_deref().and_then(|l| h.write(|st| st.sessions.take_held(l))) };
-    let moved = if busy { Err("its lead stayed at work for half an hour".to_string()) } else { super::lead_place::desk_set_lead_machine(h, &desk, &machine, "", false) };
+    let moved = if busy { Err("its lead stayed at work for half an hour".to_string()) } else { super::lead_place::desk_set_lead_machine(h, &m.desk, &machine, "", m.trust) };
     let to = match moved {
-        Ok(v) => v["sid"].as_str().map(str::to_string).or(lead),
+        Ok(v) => {
+            let to = v["sid"].as_str().map(str::to_string).or(lead);
+            if let (Some(to), Some(s)) = (&to, &m.said) {
+                if let Err(e) = h.tell(to, s, crate::sessions::Kind::Saved) {
+                    eprintln!("cue: desk: {}'s lead wasn't told its move was saved: {e}", m.desk);
+                }
+            }
+            to
+        }
         Err(e) => {
-            // The setting goes back to where the lead still runs.
-            if let Some(space) = h.read(|st| st.desk.spaces.get(&desk).cloned()) {
-                if let Err(e) = h.desk_put_space(crate::desk::model::DeskSpace { lead_machine: back.clone(), ..space }) {
-                    eprintln!("cue: desk: {desk}'s Lead runs on wasn't put back: {e}");
-                }
-            }
-            h.changed();
-            if let Some(l) = &lead {
-                let words = format!("Couldn't move this Desk's lead to {} ({e}): it stays on {}, and Lead runs on says so.", health::shown(&machine), health::shown(&back));
-                if let Err(e) = h.tell(l, &words, crate::sessions::Kind::Answer) {
-                    eprintln!("cue: desk: {desk}'s lead wasn't told its move failed: {e}");
-                }
-            }
+            lead_move_failed(h, &m, &machine, lead.as_deref(), &e);
             lead
         }
     };
     let Some(to) = to else { return };
-    if let Some(s) = said {
-        if let Err(e) = h.tell(&to, &s, crate::sessions::Kind::Saved) {
-            eprintln!("cue: desk: {desk}'s lead wasn't told its move was saved: {e}");
-        }
-    }
     if let Some(k) = kept {
         let text = crate::desk::without_block(&k.text).trim().to_string();
-        let sent = if k.cue { h.tell(&to, &text, crate::sessions::Kind::Desk).map(drop) } else { super::desk_send_with(h, &desk, &text).map(drop) };
+        let sent = if k.cue { h.tell(&to, &text, crate::sessions::Kind::Desk).map(drop) } else { super::desk_send_with(h, &m.desk, &text).map(drop) };
         if let Err(e) = sent {
-            eprintln!("cue: desk: a message kept for {desk}'s last lead didn't reach the new one: {e}");
+            eprintln!("cue: desk: a message kept for {}'s last lead didn't reach the new one: {e}", m.desk);
         }
     }
     h.changed();
+}
+
+/// Move `m` to `machine` didn't happen (`e`): Lead runs on back to where lead `lead` still runs, and the lead told
+/// why, never that it's done. A folder there not trusted yet (hub/starting.rs UNTRUSTED): you're asked, and it moves
+/// on your yes (lead_trust.rs).
+fn lead_move_failed(h: &Arc<Hub>, m: &Move, machine: &str, lead: Option<&str>, e: &str) {
+    if let Some(space) = h.read(|st| st.desk.spaces.get(&m.desk).cloned()) {
+        if let Err(e) = h.desk_put_space(crate::desk::model::DeskSpace { lead_machine: m.back.clone(), ..space }) {
+            eprintln!("cue: desk: {}'s Lead runs on wasn't put back: {e}", m.desk);
+        }
+    }
+    h.changed();
+    let (to, here) = (health::shown(machine), health::shown(&m.back));
+    let words = match e.strip_prefix(crate::hub::UNTRUSTED).filter(|_| !m.trust) {
+        Some(dir) => {
+            h.desk_lead_trust_ask(&m.desk, machine, "", dir, m.said.clone());
+            format!("Your move to {to} waits for the user's yes: Claude Code hasn't been trusted in {dir} there, and Cue asked them in your chat. You stay on {here} until then, and Lead runs on says so; don't trust it or ask again yourself.")
+        }
+        None => format!("Couldn't move this Desk's lead to {to} ({e}): it stays on {here}, and Lead runs on says so."),
+    };
+    if let Some(l) = lead {
+        if let Err(e) = h.tell(l, &words, crate::sessions::Kind::Answer) {
+            eprintln!("cue: desk: {}'s lead wasn't told its move didn't happen: {e}", m.desk);
+        }
+    }
 }

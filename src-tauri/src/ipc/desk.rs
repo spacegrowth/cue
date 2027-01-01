@@ -35,10 +35,10 @@ pub(crate) async fn desk_set_lead(hub: State<'_, Arc<Hub>>, project: String, sid
 
 /// Desk settings, Lead runs on (#1719): Desk `project`'s lead from now on `machine` ("" for this Mac), in the Desk's
 /// copy there at `folder` ("" for the one it knows). A lead elsewhere is replaced by a new one there, sent its last
-/// reply. Returns { sid }.
+/// reply. Returns { sid }, or { asked: <folder> } when Cue asks you first whether to trust that folder there (#2106).
 #[tauri::command]
 pub(crate) async fn desk_set_lead_machine(hub: State<'_, Arc<Hub>>, project: String, machine: String, folder: Option<String>, trust: Option<bool>) -> Result<serde_json::Value, String> {
-    with_hub(&hub, move |h| crate::desk::hub::lead::lead_place::desk_set_lead_machine(h, &project, &machine, folder.as_deref().unwrap_or(""), trust.unwrap_or(false))).await?
+    with_hub(&hub, move |h| crate::desk::hub::lead::lead_trust::desk_set_lead_machine_asking(h, &project, &machine, folder.as_deref().unwrap_or(""), trust.unwrap_or(false))).await?
 }
 
 /// The lead Desk `project` had before session `sid` ran it, for "Show earlier" over the lead chat's hand-off band

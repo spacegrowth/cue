@@ -21,7 +21,8 @@ pub(crate) const NOT_NOW: &str = "Not now";
 
 /// Card `i` is Cue's own Trust this folder? card: nothing of the agent's waits on it.
 pub(crate) fn is_trust_card(i: &crate::model::Item) -> bool {
-    i.tool_input.get(KEY).is_some_and(Value::is_object)
+    // A Desk's question about trusting its lead's folder on a machine (desk/hub/lead/lead_trust.rs) is Cue's too.
+    i.tool_input.get(KEY).is_some_and(Value::is_object) || i.tool_input.get(crate::desk::hub::lead::lead_trust::KEY).is_some_and(Value::is_object)
 }
 
 /// Session `sid` is asking you only on Cue's own Trust card: its turn ended with it open (turn_end.rs), so it isn't at
@@ -110,7 +111,7 @@ impl Hub {
     /// The card to History. It was Cue's, not the agent's: a session at work or one that asked meanwhile is put back as
     /// any answered card puts it (`finish`), and one whose turn ended with the card open (turn_end.rs sets `at_prompt`)
     /// goes back to its prompt; one at its prompt, or stopped, stays as it is.
-    fn close_trust_card(&self, id: &str, sid: &str, outcome: &str) {
+    pub(crate) fn close_trust_card(&self, id: &str, sid: &str, outcome: &str) {
         let state = self.read(|st| st.sessions.state(sid));
         if matches!(state.as_deref(), Some("working" | "deciding")) {
             // At work again since its turn ended at the card: answered, it goes on at work.

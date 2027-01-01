@@ -194,7 +194,7 @@ impl Hub {
                     // The lead moves once its turn ends (#2106): this goes to the lead there, with its hand-off.
                     let said = format!("Done: {words}. Saved at once, as the user asked: you run there from now, and they can undo it in the Desk's Activity (change {id}).");
                     self.changed();
-                    return self.desk_lead_move(&project, Some(said), back);
+                    return self.desk_lead_move(&project, Some(said), back, false);
                 }
                 if tap {
                     format!("The user changed it themselves, in the Desk's Settings: {words}. Saved and shown there; nothing for you to do (change {id}).")
@@ -619,7 +619,7 @@ impl Kept {
             Kept::Space(_) => {
                 let (m, was) = (before.as_str().unwrap_or_default(), h.read(|st| crate::desk::hub::lead::lead_place::lead_machine(st, desk)));
                 crate::desk::hub::lead::lead_place::prepare(h, desk, m, "")?;
-                h.desk_lead_move(desk, None, was);
+                h.desk_lead_move(desk, None, was, false);
                 Ok(())
             }
         }

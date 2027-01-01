@@ -249,6 +249,10 @@ impl Hub {
         if self.machine_trust_answered(id, &d) {
             return true;
         }
+        // Cue's question whether to trust the folder a Desk's lead moves to (desk/hub/lead/lead_trust.rs).
+        if self.desk_lead_trust_answered(id, &d) {
+            return true;
+        }
         // A mocks item's holder asking which option: the answer is your pick, too (desk.rs), done once it's answered.
         let picked = self.desk_question_picked(id, &d);
         // Your yes to a one-way step of an item's holder is a call on that item (#1563).

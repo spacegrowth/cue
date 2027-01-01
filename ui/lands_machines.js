@@ -118,7 +118,9 @@ async function leadOnMove() {
   lands.leadBusy = true;
   renderMain();
   try {
-    await invoke("desk_set_lead_machine", { project: d.id || lands.desk, machine: lands.leadPick || "", folder });
+    const r = await invoke("desk_set_lead_machine", { project: d.id || lands.desk, machine: lands.leadPick || "", folder });
+    // Claude Code hasn't been trusted in that folder there (#2106): Cue asks you in the lead's chat; nothing moved yet.
+    if (r?.asked) toast(`Cue asks you in the lead's chat whether to trust ${r.asked} there. The lead moves only on your yes.`);
     lands.leadPick = undefined;
     lands.leadFolder = undefined;
   } catch (e) { toast(`Couldn't move the lead: ${e}`); }
