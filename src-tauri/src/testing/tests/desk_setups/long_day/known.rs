@@ -19,7 +19,6 @@ const AWAY_STUCK: &str = "#2198: sent back while its machine is away, an item is
 const CUE_ASKED: &str = "#2174: a restart with a question of Cue's own open in the lead's chat shows the lead as stopped";
 const HANDED_OFF: &str = "#2195: an answer given with the Desk paused is lost when its session is handed off before it resumes";
 const AWAY_STOPPED: &str = "#2174: restarted while a machine is away, its sessions show as stopped and their items as working";
-const HELPER_AGAIN: &str = "#2125: a second helper goes quiet, and the session is told it's the first again";
 const LEFT_THERE: &str = "#2194: started again while its machine is away, an item goes on here without its work, and nothing says so";
 
 /// The shortest day that shows each. The long run plays them too, and says when one has gone: its rows come out then.
@@ -31,7 +30,6 @@ pub(super) const OPEN: &[(&str, &str)] = &[
     (CUE_ASKED, "box: file 3/0; file 4/0; done 4/0; right 4/0; wait 0/30; restart 0/0; lead-compacts 0/0; wait 0/10"),
     (HANDED_OFF, "here: file 1/0; ask 1/0; stop 0/0; answer 1/0; hands-off 1/0; go 0/0; wait 0/15"),
     (AWAY_STOPPED, "box: file 4/0; file 5/0; box-away 0/0; restart 0/0; wait 0/5"),
-    (HELPER_AGAIN, "here: file 2/0; helper 2/9; wait 0/18; helper 2/22; wait 0/24; helper-stops 2/33; wait 0/34"),
     (LEFT_THERE, "box: file 9/0; file 11/25; start 11/0; write 11/25; wait 0/12; lead-compacts 0/10; box-away 0/0; start 11/0; wait 0/3"),
 ];
 
@@ -56,7 +54,6 @@ pub(super) const KNOWN: &[Known] = &[
     // Right again once the machine answers; until then nothing on the item says it can't be reached.
     Known { item: AWAY_STOPPED, rule: STOPPED, says: &["its session isn't at work since Cue was restarted, box away"] },
     // Told as the new one goes quiet, the notice names the oldest still there.
-    Known { item: HELPER_AGAIN, rule: "said again with nothing new", says: &["another helper of its begun in between"] },
     // Taken off its session there (the lead routed it again) with work not pushed: the next one starts from nothing.
     Known { item: LEFT_THERE, rule: "work gone", says: &["is left on box, and it goes on without it"] },
 ];

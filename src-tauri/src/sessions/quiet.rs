@@ -86,39 +86,70 @@ pub fn worth_telling(quiet_for: u64, times: u32) -> bool {
     times == 0 || quiet_for >= quiet_ms() << times.min(6)
 }
 
-/// The quiet background agents a session was last told about (#2125), kept on its record so it's told once a quiet
-/// spell, through its own turns (the notice wakes it) and a restart.
+/// The quiet background agents a session was told about (#2125), one by one, kept on its record so each is told of once
+/// a quiet spell, through its own turns (the notice wakes it) and a restart. Per agent, never per session: told about a
+/// first, a second gone quiet later is news of its own, and the first isn't named again (#2128's long test).
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Told {
-    /// When the last of them had been heard of, as told: one heard of since is quiet anew.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub agents: Vec<ToldOf>,
+}
+
+/// One agent a session was told looks stuck: by its id (never its description: two can share one).
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ToldOf {
+    pub id: String,
+    /// When it had last been heard of, as told: heard of since, it's quiet anew.
     #[serde(default)]
     pub heard_ms: u64,
-    /// How many notices it has had about its quiet agents (the gaps grow with it).
+    /// How many notices named it (the gaps grow with it).
     #[serde(default)]
     pub times: u32,
-    /// Which agents, by id (never by description: two can share one).
-    #[serde(default)]
-    pub ids: Vec<String>,
-    /// It has taken a turn since (the notice woke it): those agents, still silent, aren't waited on any more.
+    /// Its session has taken a turn since (the notice woke it): still silent, it isn't waited on any more.
     #[serde(default)]
     pub answered: bool,
 }
 
+/// Agents remembered per session: the oldest told go first.
+const TOLD_KEPT: usize = 24;
+
 impl Told {
     pub fn is_empty(&self) -> bool {
-        self.times == 0
+        self.agents.is_empty()
+    }
+
+    fn of(&self, id: &str) -> Option<&ToldOf> {
+        self.agents.iter().find(|a| a.id == id)
     }
 
     /// Agent `id`, last heard of at `heard`, is let go: told about, answered, and silent since.
     pub fn lets_go(&self, id: &str, heard: u64) -> bool {
-        self.answered && heard <= self.heard_ms && self.ids.iter().any(|i| i == id)
+        self.of(id).is_some_and(|a| a.answered && heard <= a.heard_ms)
     }
 
-    /// Whether agents `ids`, quiet since `heard`, are worth a notice now, `quiet_for` ms on: not the spell it was told
-    /// of, and the gap grown enough for those told of before (one never told of, a replacement say, is new: at once).
-    pub fn tells(&self, ids: &[String], heard: u64, quiet_for: u64) -> bool {
-        let again = ids.iter().any(|id| self.ids.contains(id));
-        heard > self.heard_ms && worth_telling(quiet_for, if again { self.times } else { 0 })
+    /// Whether agent `id`, quiet since `heard` (`quiet_for` ms), is news now: never told of, or quiet anew since and
+    /// for long enough after the notices that named it before.
+    pub fn tells(&self, id: &str, heard: u64, quiet_for: u64) -> bool {
+        match self.of(id) {
+            None => worth_telling(quiet_for, 0),
+            Some(a) => heard > a.heard_ms && worth_telling(quiet_for, a.times),
+        }
+    }
+
+    /// Agent `id`, last heard of at `heard`, named in a notice just now.
+    pub fn told(&mut self, id: &str, heard: u64) {
+        let times = self.of(id).map_or(0, |a| a.times) + 1;
+        self.agents.retain(|a| a.id != id);
+        self.agents.push(ToldOf { id: id.to_string(), heard_ms: heard, times, answered: false });
+        let over = self.agents.len().saturating_sub(TOLD_KEPT);
+        self.agents.drain(..over);
+    }
+
+    /// Its session took a turn: each agent told of so far has been seen to.
+    pub fn answered(&mut self) {
+        for a in &mut self.agents {
+            a.answered = true;
+        }
     }
 }
 
@@ -142,13 +173,16 @@ mod tests {
         assert!(worth_telling(QUIET_MS, 0));
         assert!(!worth_telling(2 * QUIET_MS - 1, 1) && worth_telling(2 * QUIET_MS, 1));
         assert!(!worth_telling(4 * QUIET_MS - 1, 2) && worth_telling(4 * QUIET_MS, 2));
-        let told = Told { heard_ms: 100, times: 1, ids: vec!["a1".into()], answered: false };
-        let a1 = ["a1".to_string()];
-        assert!(!told.tells(&a1, 100, 10 * QUIET_MS), "the spell it was told of");
-        assert!(!told.tells(&a1, 101, QUIET_MS) && told.tells(&a1, 101, 2 * QUIET_MS), "heard of since, and quiet twice as long");
-        assert!(told.tells(&["a3".to_string()], 101, QUIET_MS), "a replacement is new");
+        let mut told = Told::default();
+        assert!(told.tells("a1", 100, QUIET_MS), "never told of: news");
+        told.told("a1", 100);
+        assert!(!told.tells("a1", 100, 10 * QUIET_MS), "the spell it was told of");
+        assert!(!told.tells("a1", 101, QUIET_MS) && told.tells("a1", 101, 2 * QUIET_MS), "heard of since, and quiet twice as long");
+        assert!(told.tells("a3", 101, QUIET_MS), "another agent is news of its own");
         assert!(!told.lets_go("a1", 100), "not answered yet");
-        let answered = Told { answered: true, ..told };
-        assert!(answered.lets_go("a1", 100) && !answered.lets_go("a1", 101) && !answered.lets_go("a2", 50), "by id, silent since");
+        told.answered();
+        assert!(told.lets_go("a1", 100) && !told.lets_go("a1", 101) && !told.lets_go("a2", 50), "by id, silent since");
+        told.told("a2", 200);
+        assert!(told.lets_go("a1", 100) && !told.lets_go("a2", 200), "a new notice leaves what was answered answered");
     }
 }

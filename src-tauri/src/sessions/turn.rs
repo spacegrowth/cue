@@ -298,10 +298,12 @@ impl Sessions {
         self.0.get(session_id).map(|s| s.quiet_told.clone()).unwrap_or_default()
     }
 
-    /// It was just told its agents `ids`, last heard of at `heard_ms`, look stuck: once more than before, not answered.
-    pub fn told_quiet(&mut self, session_id: &str, heard_ms: u64, ids: Vec<String>) {
+    /// It was just told its agents `told` (id, last heard of) look stuck.
+    pub fn told_quiet(&mut self, session_id: &str, told: &[(String, u64)]) {
         if let Some(s) = self.0.get_mut(session_id) {
-            s.quiet_told = super::quiet::Told { heard_ms, times: s.quiet_told.times + 1, ids, answered: false };
+            for (id, heard) in told {
+                s.quiet_told.told(id, *heard);
+            }
         }
     }
 

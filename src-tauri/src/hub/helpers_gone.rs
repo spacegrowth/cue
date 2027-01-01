@@ -23,6 +23,15 @@ pub(super) fn delegate_quiet(path: &str, at: u64, now: u64) -> (u64, Option<u64>
     }
 }
 
+/// "a", "a and b", "a, b and c".
+fn and_list(items: &[String]) -> String {
+    match items {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
 impl Hub {
     /// Session `o`, waiting on its background agents: whether all of them look stuck as of `now`, kept on it; told once
     /// a quiet spell (a session Cue runs: Cue never types into a terminal unasked). What it was told is kept on its
@@ -38,14 +47,16 @@ impl Hub {
             self.changed();
         }
         let Some(stuck) = stuck.filter(|_| o.hosted) else { return };
-        let quiet = crate::slept::awake_ms(&o.machine, stuck.heard_ms, now);
-        if !told.tells(&stuck.ids, stuck.heard_ms, quiet) {
-            return;
-        }
-        self.write(|st| st.sessions.told_quiet(sid, stuck.heard_ms, stuck.ids.clone()));
+        // Only those not told of this quiet spell, each by itself (#2128's long test: told of a first, a second gone
+        // quiet too is news of its own, and the first isn't named again).
+        let news: Vec<(String, String, u64)> = stuck.agents.into_iter().filter(|(id, _, heard)| told.tells(id, *heard, crate::slept::awake_ms(&o.machine, *heard, now))).collect();
+        let Some(oldest) = news.iter().map(|(_, _, heard)| *heard).min() else { return };
+        self.write(|st| st.sessions.told_quiet(sid, &news.iter().map(|(id, _, heard)| (id.clone(), *heard)).collect::<Vec<_>>()));
         self.changed();
-        let (what, mins) = (&stuck.what, quiet / 60_000);
-        let text = format!("(Cue) Your background agent \"{what}\" has been quiet for {mins} min with nothing running: it looks stuck. If you still need it, check on it or stop it and carry on without it; Cue won't wait on it once you've carried on. {}", crate::sessions::quiet::NO_REPLY);
+        let mins = crate::slept::awake_ms(&o.machine, oldest, now) / 60_000;
+        let names = and_list(&news.iter().map(|(_, what, _)| format!("\"{what}\"")).collect::<Vec<_>>());
+        let (agent, has, it, they) = if news.len() == 1 { ("agent", "has", "it", "it looks") } else { ("agents", "have", "them", "they look") };
+        let text = format!("(Cue) Your background {agent} {names} {has} been quiet for {mins} min with nothing running: {they} stuck. If you still need {it}, check on {it} or stop {it} and carry on without {it}; Cue won't wait on {it} once you've carried on. {}", crate::sessions::quiet::NO_REPLY);
         if let Err(e) = self.tell_now(sid, &text, true, Kind::Nudge) {
             eprintln!("cue: couldn't tell {sid} its agent looks stuck: {e}");
         }

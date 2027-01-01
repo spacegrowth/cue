@@ -161,24 +161,23 @@ fn waited_on(h: &Helper, told: &Told) -> bool {
     h.running() && !h.script && !told.lets_go(&h.id, h.heard_ms())
 }
 
-/// A session's agents that all look stuck (`helpers_stuck`): when the last of them was heard of, what the first was
-/// asked, and which they are, by id.
+/// A session's agents that all look stuck (`helpers_stuck`): when the last of them was heard of, and each of them
+/// (id, what it was asked, when it was last heard of), oldest first.
 #[derive(Debug, PartialEq)]
 pub struct Stuck {
     pub heard_ms: u64,
-    pub what: String,
-    pub ids: Vec<String>,
+    pub agents: Vec<(String, String, u64)>,
 }
 
 /// A session's background agents at work, every one of them quiet with nothing open as of `now` (sessions/quiet.rs):
-/// when the last of them was heard of, and what the first was asked. None while one is at work (lines still coming, a
+/// when the last of them was heard of, and each of them. None while one is at work (lines still coming, a
 /// long tool call open), or one Cue has no log of: nothing says it stopped (#2049). One its session stopped has
 /// finished; one it was told of and answered, silent since, is let go (`told`, #2125).
 pub fn helpers_stuck(path: &str, now: u64, told: &Told) -> Option<Stuck> {
     caught_up(path, |feed, _| {
         let at_work: Vec<&Helper> = feed.helpers.iter().filter(|h| waited_on(h, told)).collect();
         let all = !at_work.is_empty() && at_work.iter().all(|h| h.logged() && h.stuck(now));
-        all.then(|| Stuck { heard_ms: at_work.iter().map(|h| h.heard_ms()).max().unwrap_or(0), what: at_work[0].desc.clone(), ids: at_work.iter().map(|h| h.id.clone()).collect() })
+        all.then(|| Stuck { heard_ms: at_work.iter().map(|h| h.heard_ms()).max().unwrap_or(0), agents: at_work.iter().map(|h| (h.id.clone(), h.desc.clone(), h.heard_ms())).collect() })
     })
 }
 

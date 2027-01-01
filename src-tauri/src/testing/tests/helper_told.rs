@@ -225,3 +225,78 @@ fn a_stopped_agent_replaced_by_another_is_no_longer_watched_and_the_replacement_
     }
     assert_eq!(stuck_notices(&w, &h).len(), 2);
 }
+
+/// The long test's case (#2128, seed 65): told about a first quiet agent, the session has a second that then goes quiet
+/// too. The notice names only the second (the first was told of this spell), at the second's own first threshold.
+#[test]
+fn a_second_agent_gone_quiet_is_told_of_by_itself_and_the_first_is_never_named_again() {
+    let w = World::new();
+    let (h, _, log) = waits_on(&w, &[("a1", "Review the cards", false)]);
+    pass(&w, 16 * MIN);
+    let told = stuck_notices(&w, &h);
+    assert_eq!(told.len(), 1);
+    assert!(told[0].contains("Review the cards"), "{}", told[0]);
+    // A second agent of its starts (it hasn't answered the first notice), works a little, then goes quiet.
+    Transcript::at(&log).background_agent("a2", "Save the cards");
+    agent_lines(&log, "a2", false);
+    for _ in 0..14 {
+        pass(&w, MIN);
+    }
+    assert_eq!(stuck_notices(&w, &h).len(), 1, "the second isn't quiet long enough yet");
+    pass(&w, 2 * MIN);
+    let told = stuck_notices(&w, &h);
+    assert_eq!(told.len(), 2, "the second, quiet its own full spell, is told of: {:?}", sent_to(&w, &h));
+    assert!(told[1].contains("Save the cards") && !told[1].contains("Review the cards"), "names only the one not told of yet: {}", told[1]);
+    // Each once per quiet spell, a restart included.
+    for _ in 0..20 {
+        pass(&w, MIN);
+    }
+    assert_eq!(stuck_notices(&w, &h).len(), 2, "{:?}", sent_to(&w, &h));
+}
+
+/// The same after a restart between the two: what the first notice said is still known.
+#[test]
+fn a_second_agent_gone_quiet_after_a_restart_is_told_of_by_itself() {
+    let mut w = World::new();
+    let (h, _, log) = waits_on(&w, &[("a1", "Review the cards", false)]);
+    w.hosted.under_host(&h);
+    pass(&w, 16 * MIN);
+    assert_eq!(stuck_notices(&w, &h).len(), 1);
+    w.relaunch();
+    Transcript::at(&log).background_agent("a2", "Save the cards");
+    agent_lines(&log, "a2", false);
+    for _ in 0..18 {
+        pass(&w, MIN);
+    }
+    let told = stuck_notices(&w, &h);
+    assert_eq!(told.len(), 2, "{:?}", sent_to(&w, &h));
+    assert!(told[1].contains("Save the cards") && !told[1].contains("Review the cards"), "{}", told[1]);
+}
+
+/// The same for a hosted lead's teammates: told of a first quiet one, a second gone quiet later is named by itself,
+/// and neither again for the same spell.
+#[test]
+fn a_second_teammate_gone_quiet_is_named_by_itself_and_the_first_is_not_named_again() {
+    let w = World::new();
+    let sid = lead(&w, "two parts");
+    let start = |call: &str, id: &str, name: &str| vec![
+        HostedEvent::ToolCall { id: call.into(), name: "Agent".into(), input: json!({ "name": name, "description": "Finish save cards", "prompt": "do it", "run_in_background": true }), agent: None },
+        HostedEvent::Task { what: "task_started".into(), detail: json!({ "subtype": "task_started", "tool_use_id": call, "task_id": id, "task_type": "local_agent" }) },
+        HostedEvent::ToolResult { id: format!("{call}-r"), output: json!("ok"), failed: false, agent: Some(call.into()) },
+    ];
+    says(&w, &sid, start("toolu_A", "agentA", "cards-3"));
+    says(&w, &sid, [HostedEvent::TurnEnded { text: "On it.".into(), failed: false, cost_usd: 0.0, unprompted: false }]);
+    let nudges = |w: &World| sent_to(w, &sid).into_iter().filter(|t| t.contains("has been quiet")).collect::<Vec<_>>();
+    let a = mate(&w, &sid, "cards-3")["step_ms"].as_u64().unwrap();
+    w.hub().team_quiet_check(a + QUIET_MS);
+    assert_eq!(nudges(&w).len(), 1);
+    w.advance(10 * MIN);
+    says(&w, &sid, start("toolu_B", "agentB", "cards-4"));
+    let b = mate(&w, &sid, "cards-4")["step_ms"].as_u64().unwrap();
+    w.hub().team_quiet_check(b + QUIET_MS);
+    let all = nudges(&w);
+    assert_eq!(all.len(), 2, "{all:?}");
+    assert!(all[1].contains("cards-4") && !all[1].contains("cards-3"), "{}", all[1]);
+    w.hub().team_quiet_check(b + QUIET_MS + 5 * MIN);
+    assert_eq!(nudges(&w).len(), 2, "each once a spell");
+}

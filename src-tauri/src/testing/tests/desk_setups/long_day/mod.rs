@@ -27,6 +27,8 @@ const FOUND: &[(&str, &str)] = &[
     ("#2125", "here: file 1/0; helper 1/0; wait 0/25"),
     // A helper its session stopped went on being counted, and called stuck.
     ("#2125", "here: file 1/0; helper 1/0; helper-stops 1/0; wait 0/25"),
+    // Told one helper looks stuck, a second gone quiet later: told of the first again, by name.
+    ("#2125", "here: file 2/0; helper 2/9; wait 0/18; helper 2/22; wait 0/24; helper-stops 2/33; wait 0/34"),
     // The lead, its memory shortened, filed the same message's item again: done already, or in other words.
     ("#2127", "here: file 1/0; done 1/0; right 1/0; lead-compacts 0/1; wait 0/5"),
     ("#2127", "here: file 1/0; lead-compacts 0/2; wait 0/5"),

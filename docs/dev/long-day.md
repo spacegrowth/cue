@@ -99,6 +99,8 @@ Whoever fixes a fault, and nobody else, does this once its short day passes:
 
 In the code before their fixes, it finds both by itself: the notice that a helper is stuck, said every minute for ever
 (#2125), and the same message filed twice after the lead's memory was shortened (#2127). Their short days are in `FOUND`.
+Later it found a session told of its first stuck helper again, by name, once a second went quiet (#2125, fixed since;
+its day is in `FOUND` too).
 
 In the code it was first played on, it found these too, fixed since, their days in `FOUND` as well: Cue restarted, and a
 session waiting on its helper shown as stopped, the lead's open question gone with the lead shown as stopped, and the lead
@@ -121,7 +123,6 @@ Open when this was written, by item. The short days are in `known.rs` (`OPEN`):
 | #2174 | Cue restarts while it asks you something itself in the lead's chat (an old copy to remove): the lead shows as stopped until you write to it, and as working for good once its memory is shortened | `box: file 3/0; file 4/0; done 4/0; right 4/0; wait 0/30; restart 0/0; lead-compacts 0/0; wait 0/10` |
 | #2195 | You answer an item's question with the Desk paused, and its session is handed off before the Desk resumes: your answer never gets to anyone | `here: file 1/0; ask 1/0; stop 0/0; answer 1/0; hands-off 1/0; go 0/0; wait 0/15` |
 | #2174 | Cue restarts while a machine is away: a session there shows as stopped and its item as working, with nothing saying the machine is away | `box: file 4/0; file 5/0; box-away 0/0; restart 0/0; wait 0/5` |
-| #2125 | A session told that one helper is stuck has a second one go quiet: it's told of the first again, by name | `here: file 2/0; helper 2/9; wait 0/18; helper 2/22; wait 0/24; helper-stops 2/33; wait 0/34` |
 | #2194 | An item moved off a session on another machine is started again while that machine is away: it starts here without the work done there, and nothing says so | `box: file 9/0; file 11/25; start 11/0; write 11/25; wait 0/12; lead-compacts 0/10; box-away 0/0; start 11/0; wait 0/3` |
 
 Seen on those days too, with no rule that covers it, so it has no lines in `known.rs`: you start a waiting item by hand, and

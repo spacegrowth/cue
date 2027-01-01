@@ -70,7 +70,7 @@ pub struct Session {
     /// for "Its agent looks stuck · 20m" and its Desk item stalling (#2049). 0 = one of them is at work.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub helpers_stuck_ms: u64,
-    /// The quiet agents it was last told about (#2125): never cleared by its own turns, so it's told once a spell.
+    /// The quiet agents it was told about, one by one (#2125): never cleared by its own turns, so each is told once a spell.
     #[serde(default, skip_serializing_if = "quiet::Told::is_empty")]
     pub quiet_told: quiet::Told,
     /// Background tasks it has running: those agents and its shell commands in the background alike
@@ -440,8 +440,8 @@ impl Session {
             self.stuck_ms = 0;
             self.helpers_stuck_ms = 0;
             // A turn after it was told its agents look stuck: it has seen to that (#2125).
-            if state == "working" && !self.quiet_told.is_empty() {
-                self.quiet_told.answered = true;
+            if state == "working" {
+                self.quiet_told.answered();
             }
         }
         // A failed background task stays said while it waits, and goes when its next turn starts. Not the turn the
