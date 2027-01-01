@@ -609,11 +609,16 @@ mod tests {
     }
 
     /// The notch's windows place themselves: the window-state plugin neither keeps nor puts back their size and
-    /// place (#1795: one saved 32 points tall mid-screen came back, shown, on each new window).
+    /// place (#1795: one saved 32 points tall mid-screen came back, shown, on each new window). Since #2145 it keeps
+    /// only the main window's, so every mini label is left out.
     #[test]
     fn the_notch_windows_are_left_out_of_the_saved_window_places() {
         let startup = include_str!("../startup/mod.rs");
-        assert!(startup.contains("tauri_plugin_window_state::Builder::default().with_filter(|label| !crate::mini::is_mini(label))"));
+        assert!(startup.contains(".plugin(window::saved_places().build())"));
+        let window = include_str!("../startup/window.rs");
+        assert!(window.contains("tauri_plugin_window_state::Builder::default().with_filter(|label| label == KEEPS_PLACE)"));
+        assert!(window.contains("const KEEPS_PLACE: &str = \"main\";"));
+        assert!(is_mini("mini") && is_mini("mini-3") && !is_mini("main"), "no mini window is the one kept");
     }
 
     /// #1784: the 16-inch Pro measured its menu bar at 39 points under a 38-point strip. The island reaches the menu

@@ -21,6 +21,16 @@ pub(super) fn prepare(app: &tauri::App) {
     crate::apply_zoom(app.handle());
 }
 
+/// The window whose size and place Cue keeps and puts back at the next start.
+const KEEPS_PLACE: &str = "main";
+
+/// Cue reopens its main window at the size and place you left it, and only that one (#2145). The window-state
+/// plugin shows and focuses, as it is made, a window it kept as shown: any other window (the notch's, which place
+/// themselves at their display's top, #1795; a helper made hidden) would come up in front of you by itself.
+pub(crate) fn saved_places() -> tauri_plugin_window_state::Builder {
+    tauri_plugin_window_state::Builder::default().with_filter(|label| label == KEEPS_PLACE)
+}
+
 /// Hide the window (a quiet test instance).
 pub(super) fn hide(app: &tauri::App) {
     if let Some(w) = app.get_webview_window("main") {
@@ -192,5 +202,29 @@ pub(crate) fn on_run_event(handle: &tauri::AppHandle, event: RunEvent) {
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tauri::{WebviewUrl, WebviewWindowBuilder};
+    use tauri_plugin_window_state::{AppHandleExt, StateFlags};
+
+    /// #2145: with the plugin Cue starts with, only the main window is kept. A window made hidden (a notch window, a
+    /// helper) is never tracked, so nothing of it is saved, and nothing puts it back, shows it or brings it to the front.
+    #[test]
+    fn only_the_main_window_keeps_its_place() {
+        let file = std::env::temp_dir().join(format!("cue-window-places-{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        let plugin = super::saved_places().with_filename(file.to_string_lossy()).build();
+        let app = tauri::test::mock_builder().plugin(plugin).build(tauri::test::mock_context(tauri::test::noop_assets())).unwrap();
+        for label in ["main", "mini", "mini-2", "helper"] {
+            WebviewWindowBuilder::new(&app, label, WebviewUrl::default()).visible(false).focused(false).build().unwrap();
+        }
+        app.handle().save_window_state(StateFlags::all()).unwrap();
+        let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        let _ = std::fs::remove_file(&file);
+        let kept: Vec<&String> = saved.as_object().unwrap().keys().collect();
+        assert_eq!(kept, ["main"], "the main window comes back where it was; no other window is kept or put back");
     }
 }
