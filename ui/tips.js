@@ -74,8 +74,7 @@ function pickTip(it, s, line) {
  *  TELL_AFTER_MS: its tip, until ⌘D has been used once (or it's closed), outside today's count. */
 function tellTip(s, line) {
   if (line !== "working" || !atWork(s)) return "";
-  // A sound asked for in words at a moment you named (#2182): the same line, saying when.
-  if (s.watch_ms || s.ring?.moment) return `<span class="cv-tip tip-tell on"><span class="tip-sep">·</span>${tadaIcon(12, true)}<span>${s.ring?.moment ? `Ringing when ${esc(s.ring.moment)}` : "Telling you when it's done"}</span><button class="tip-link" data-act="watch" data-sid="${esc(s.session_id)}" data-on="0">Undo</button></span>`;
+  if (s.watch_ms) return `<span class="cv-tip tip-tell on"><span class="tip-sep">·</span>${tadaIcon(12, true)}<span>Telling you when it's done</span><button class="tip-link" data-act="watch" data-sid="${esc(s.session_id)}" data-on="0">Undo</button></span>`;
   if (Date.now() - s.since_ms < TELL_AFTER_MS || tipGoneAlready("tell") || state.settings?.tips?.on === false) return "";
   return `<span class="cv-tip tip-tell" data-tip-id="tell"><span class="tip-sep">·</span>${tadaIcon(12)}<span><kbd>⌘D</kbd> tells you when it's done</span><button class="tip-x" data-act="tip-x" data-tip-id="tell" aria-label="Don't show this tip again">×</button></span>`;
 }

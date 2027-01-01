@@ -152,7 +152,6 @@ impl Hub {
         for id in ids {
             self.finish(&id, "gone", "session ended");
         }
-        self.ring_before(sid, super::ring::Before::Ended);
         self.drop_session(sid);
     }
 

@@ -56,8 +56,6 @@ impl Hub {
         });
         let Some(announce) = announce else { return false };
         self.changed();
-        // A sound you asked for won't come till it's back: said once (#2182).
-        self.ring_before(&sid, super::ring::Before::Limited);
         // A crew member: its turn won't end to report to its lead, so its row and its lead hear it here (#2049).
         self.crew_member_limited(&sid, &limit);
         if announce {

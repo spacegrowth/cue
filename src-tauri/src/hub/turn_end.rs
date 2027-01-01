@@ -126,8 +126,6 @@ impl Hub {
             }
             self.inbox_said(&origin, &wrote, end.ended_before);
         }
-        // The moment you asked a sound for, said by its `RING:` line (#2182, ring.rs).
-        self.ring_turn_said(&origin.session_id, turn, &end.message, end.ended_before);
         // Its turn ended with background agents still at work (Claude Code's Agent tool): it's at its
         // prompt, but its answer isn't in yet; Claude Code wakes it when they report. So it waits on
         // them, not on you, and the chat shows them at work. (A message you send goes straight in.)
@@ -207,12 +205,10 @@ impl Hub {
         } else {
             vec![]
         };
-        let reply = end.message.clone();
         match self.write(|st| Self::waiting_for_you(st, origin, end, context)) {
             Ended::Card(card) => {
                 self.after_turn_ended(&sid, &path);
                 self.tell_turn_ended(&sid, &path, card);
-                self.ring_turn_over(&sid, &reply);
             }
             // Its Yes / No card already called you: no second notification for the reply under it.
             Ended::DeskCardOpen | Ended::LeadQuiet => self.after_turn_ended(&sid, &path),

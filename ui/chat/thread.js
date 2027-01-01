@@ -196,9 +196,7 @@ const DESK_BLOCK = /(^|\n)(?:<desk (?:[^\n">]|"[^"\n]*")*>\n[\s\S]*?\n<\/desk>(?
  *  "at most N"): the agent gets it, your bubble never shows it (#1163). Every one goes: kept messages reach it as one. */
 const CREW_NOTE = /(^|\n)\n*\(Crew: (?:on\. Split this into its independent parts and hand each to its own named background teammate, as your team instructions say\.(?: At most \d+ teammates? at once\.)?|off\. Do this yourself: start no teammates\.|at most \d+ teammates? at once\.)\)[ \t]*(?=\n|$)/g;
 /** Hands-free's note after what it sent (chat/handsfree.js HF_NOTE) goes too: your message has a headset instead. */
-// Cue's note after a moment you asked a sound for (#2182, hub/ring.rs RING_NOTE): the agent's, not your bubble's.
-const RING_NOTE = /(^|\n)\n*\(Cue: when that happens, write a line of its own `RING: <what happened, in a few words>`; Cue plays the sound then\. Only then, once\.\)[ \t]*(?=\n|$)/g;
-const deskSaid = (text) => String(text ?? "").replace(DESK_BLOCK, "$1").replace(CREW_NOTE, "$1").replace(RING_NOTE, "$1").replace(HF_NOTE_RE, "$1").replace(/\n+$/, "");
+const deskSaid = (text) => String(text ?? "").replace(DESK_BLOCK, "$1").replace(CREW_NOTE, "$1").replace(HF_NOTE_RE, "$1").replace(/\n+$/, "");
 /** Message `e` as the chat shows it: your words without Cue's Desk blocks, which the lead still gets but no chat shows
  *  (#882: they happen behind the scenes); `hf` when hands-free sent it. */
 const deskSaidE = (e) => (e.role === "you" ? { ...e, text: deskSaid(e.text), hf: !!e.hf || handsFreeSaid(e.text) } : e);
