@@ -88,6 +88,15 @@ impl Transcript {
             "toolUseResult": {"isAsync": true, "status": "async_launched", "agentId": id, "description": description}}))
     }
 
+    /// The session stopped its background task `id` (Claude Code's TaskStop, asked for it by `asked`: its id, or a
+    /// teammate's name), as Claude Code logs the result: the stopped task's id and description, whatever it was asked by.
+    pub fn task_stop(&self, asked: &str, id: &str, description: &str) -> &Self {
+        let call = format!("stop-{id}");
+        self.tool_use(&call, "TaskStop", json!({"task_id": asked}));
+        let result = json!({"message": format!("Successfully stopped task: {id} ({description})"), "task_id": id, "task_type": "local_agent", "command": description});
+        self.entry(json!({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": call, "content": result.to_string()}]}, "toolUseResult": result}))
+    }
+
     /// A shell command `id` sent to the background (the Bash tool, run in the background), as Claude Code logs its launch.
     pub fn background_command(&self, id: &str, description: &str, command: &str) -> &Self {
         let call = format!("call-{id}");

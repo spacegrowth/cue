@@ -43,12 +43,16 @@ impl Hub {
             if t.quiet != quiet {
                 self.set_teammate(&lead, &t.call, |m| m.quiet = quiet.into());
             }
-            if quiet != "stuck" || t.nudged_ms == stuck {
+            // Once a quiet spell, kept on its row, each later spell longer before its lead hears of it again (#2125).
+            if quiet != "stuck" || t.nudged_ms == stuck || !crate::sessions::quiet::worth_telling(now.saturating_sub(stuck), t.nudges) {
                 continue;
             }
-            self.set_teammate(&lead, &t.call, |m| m.nudged_ms = stuck);
+            self.set_teammate(&lead, &t.call, |m| {
+                m.nudged_ms = stuck;
+                m.nudges += 1;
+            });
             let mins = now.saturating_sub(stuck) / 60_000;
-            let words = format!("(Cue) Your crew member {name} has been quiet for {mins} min with nothing running: it looks stuck. Ask it with CREW TO: {name} | <message>, or stop it with CREW STOP: {name}.", name = t.name);
+            let words = format!("(Cue) Your crew member {name} has been quiet for {mins} min with nothing running: it looks stuck. Ask it with CREW TO: {name} | <message>, or stop it with CREW STOP: {name}. {}", crate::sessions::quiet::NO_REPLY, name = t.name);
             if let Err(e) = self.tell_lead(&lead, &words, None) {
                 eprintln!("cue: crew: couldn't tell {lead} that {} looks stuck: {e}", t.name);
             }

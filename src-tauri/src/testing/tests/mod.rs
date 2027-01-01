@@ -298,6 +298,7 @@ mod typing_support;
 mod updater;
 mod uploads;
 mod helper_gone;
+mod helper_told;
 mod crew_gone;
 mod desk_spec_routing;
 mod desk_spec_lead_lines;

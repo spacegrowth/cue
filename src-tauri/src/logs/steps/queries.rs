@@ -4,6 +4,7 @@
 
 use super::feed::Feed;
 use super::helper::{Helper, TaskFailure};
+use crate::sessions::quiet::Told;
 use super::kind::Kind;
 use super::model::{Item, Turn};
 use super::reading::{Applied, ROUNDS};
@@ -149,19 +150,35 @@ pub fn running_helpers(path: &str) -> Vec<String> {
 }
 
 /// `running_helpers`, less those started before `ended_ms`: they ran inside a process of its that has ended since, and
-/// ended with it though no notice came (#2049).
-pub fn running_helpers_since(path: &str, ended_ms: u64) -> Vec<String> {
-    caught_up(path, |feed, _| feed.helpers.iter().filter(|h| h.running() && !h.script && h.started_ms >= ended_ms).map(|h| h.desc.clone()).collect())
+/// ended with it though no notice came (#2049). Nor those its session was told look stuck and has answered since, with
+/// no line from them after (`told`, #2125): it isn't left waiting on them for good.
+pub fn running_helpers_since(path: &str, ended_ms: u64, told: &Told) -> Vec<String> {
+    caught_up(path, |feed, _| feed.helpers.iter().filter(|h| waited_on(h, told) && h.started_ms >= ended_ms).map(|h| h.desc.clone()).collect())
+}
+
+/// An agent (not a script) at work that its session still waits on: not one it was told of, answered, silent since.
+fn waited_on(h: &Helper, told: &Told) -> bool {
+    h.running() && !h.script && !told.lets_go(&h.id, h.heard_ms())
+}
+
+/// A session's agents that all look stuck (`helpers_stuck`): when the last of them was heard of, what the first was
+/// asked, and which they are, by id.
+#[derive(Debug, PartialEq)]
+pub struct Stuck {
+    pub heard_ms: u64,
+    pub what: String,
+    pub ids: Vec<String>,
 }
 
 /// A session's background agents at work, every one of them quiet with nothing open as of `now` (sessions/quiet.rs):
 /// when the last of them was heard of, and what the first was asked. None while one is at work (lines still coming, a
-/// long tool call open), or one Cue has no log of: nothing says it stopped (#2049).
-pub fn helpers_stuck(path: &str, now: u64) -> Option<(u64, String)> {
+/// long tool call open), or one Cue has no log of: nothing says it stopped (#2049). One its session stopped has
+/// finished; one it was told of and answered, silent since, is let go (`told`, #2125).
+pub fn helpers_stuck(path: &str, now: u64, told: &Told) -> Option<Stuck> {
     caught_up(path, |feed, _| {
-        let at_work: Vec<&Helper> = feed.helpers.iter().filter(|h| h.running() && !h.script).collect();
+        let at_work: Vec<&Helper> = feed.helpers.iter().filter(|h| waited_on(h, told)).collect();
         let all = !at_work.is_empty() && at_work.iter().all(|h| h.logged() && h.stuck(now));
-        all.then(|| (at_work.iter().map(|h| h.heard_ms()).max().unwrap_or(0), at_work[0].desc.clone()))
+        all.then(|| Stuck { heard_ms: at_work.iter().map(|h| h.heard_ms()).max().unwrap_or(0), what: at_work[0].desc.clone(), ids: at_work.iter().map(|h| h.id.clone()).collect() })
     })
 }
 

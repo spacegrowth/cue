@@ -98,11 +98,17 @@ impl Feed {
         notifications(text).into_iter().fold(false, |any, n| self.helper_finished(n, at_ms) || any)
     }
 
-    /// A background command its agent stopped (TaskStop): finished, stopped on purpose (not a failure).
-    pub(super) fn script_stopped(&mut self, task: &str, at_ms: u64) {
-        if let Some(h) = self.helpers.iter_mut().find(|h| h.id == task && h.script && h.finished_ms == 0) {
-            h.finished_ms = at_ms.max(1);
-            h.stopped = true;
+    /// A background task its session stopped (TaskStop): a command or an agent, found by who it is (its id, or a
+    /// teammate's name), never by its description (two can share one, #2125). Finished, stopped on purpose (not a
+    /// failure): Claude Code sends no notice for it, so nothing else would ever say it ended.
+    pub(super) fn task_stopped(&mut self, task: &str, at_ms: u64) {
+        let Some(h) = self.helpers.iter_mut().find(|h| h.finished_ms == 0 && (h.id == task || (h.teammate && !h.name.is_empty() && h.name == task))) else { return };
+        h.finished_ms = at_ms.max(1);
+        h.stopped = true;
+        if !h.script {
+            // Copied from another machine: nothing more of it will come (off the feed's lock, as a notice's stop is).
+            let (copy, id) = (self.path.clone(), h.id.clone());
+            std::thread::spawn(move || crate::machines::log_mirror::stop_helper(&copy, &id));
         }
     }
 
@@ -158,7 +164,7 @@ impl Feed {
 
 /// The task a TaskStop result says it stopped: its JSON's task_id, else the id after "stopped task: " (or KillShell's
 /// "killed shell: ").
-pub(super) fn stopped_task(result: &str) -> Option<String> {
+pub fn stopped_task(result: &str) -> Option<String> {
     let json = serde_json::from_str::<serde_json::Value>(result.trim()).ok();
     if let Some(id) = json.as_ref().and_then(|v| v.get("task_id").or_else(|| v.get("shell_id"))).and_then(serde_json::Value::as_str) {
         return Some(id.to_string());

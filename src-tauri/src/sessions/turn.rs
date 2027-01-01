@@ -288,6 +288,18 @@ impl Sessions {
         }
     }
 
+    /// The quiet agents it was last told about (#2125); empty for one unknown.
+    pub fn quiet_told(&self, session_id: &str) -> super::quiet::Told {
+        self.0.get(session_id).map(|s| s.quiet_told.clone()).unwrap_or_default()
+    }
+
+    /// It was just told its agents `ids`, last heard of at `heard_ms`, look stuck: once more than before, not answered.
+    pub fn told_quiet(&mut self, session_id: &str, heard_ms: u64, ids: Vec<String>) {
+        if let Some(s) = self.0.get_mut(session_id) {
+            s.quiet_told = super::quiet::Told { heard_ms, times: s.quiet_told.times + 1, ids, answered: false };
+        }
+    }
+
     /// Sessions at their prompt while their background agents work: (id, origin).
     /// How many background tasks it runs (agents and shell commands). True when it changed.
     pub fn set_background(&mut self, session_id: &str, n: u64) -> bool {

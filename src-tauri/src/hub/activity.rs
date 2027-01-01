@@ -240,8 +240,8 @@ impl Hub {
             // Its process gone (one Cue runs), or agents an earlier process of its started: they ran inside it and
             // went with it, notice or not (#2049).
             let gone = o.hosted && !self.hosted_for(&sid).running(&sid);
-            let ended = self.read(|st| st.sessions.agent_ended_ms(&sid));
-            let left = if gone { 0 } else { crate::steps::running_helpers_since(&o.transcript_path, ended).len() as u64 };
+            let (ended, told) = self.read(|st| (st.sessions.agent_ended_ms(&sid), st.sessions.quiet_told(&sid)));
+            let left = if gone { 0 } else { crate::steps::running_helpers_since(&o.transcript_path, ended, &told).len() as u64 };
             let (background, scripts) = self.background_left(&o);
             let changed = self.write(|st| st.sessions.set_helpers(&sid, left) | st.sessions.set_background(&sid, background) | st.sessions.set_running(&sid, &scripts));
             if changed || left == 0 {

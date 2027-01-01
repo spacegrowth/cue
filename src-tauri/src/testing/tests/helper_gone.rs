@@ -8,10 +8,10 @@ use crate::hosted::HostedEvent;
 use crate::testing::{Transcript, World};
 use serde_json::{json, Value};
 
-const MIN: u64 = 60_000;
+pub(super) const MIN: u64 = 60_000;
 
 /// A holder at work on item "Header", its prompt taken: (holder, project, its log).
-fn at_work(w: &World) -> (String, String, String) {
+pub(super) fn at_work(w: &World) -> (String, String, String) {
     let (h, project) = holder(w);
     let l = new_lead(w, &project);
     ends(w, &l, "ITEM: Header\nROUTE: #new -> cue-teams | why: it knows");
@@ -25,12 +25,12 @@ fn at_work(w: &World) -> (String, String, String) {
 }
 
 /// Agent `id`'s own log, as Claude Code keeps it beside its session's.
-fn agent_log(log: &str, id: &str) -> Transcript {
+pub(super) fn agent_log(log: &str, id: &str) -> Transcript {
     Transcript::at(crate::logs::steps::helper_path_for_test(log, id).unwrap())
 }
 
 /// Agent `id` searched and got its result back (`open`: and then started another call, its result not in yet).
-fn agent_lines(log: &str, id: &str, open: bool) {
+pub(super) fn agent_lines(log: &str, id: &str, open: bool) {
     let a = agent_log(log, id);
     a.entry(json!({"type": "user", "isSidechain": true, "agentId": id, "message": {"role": "user", "content": "find the header"}}));
     a.entry(json!({"type": "assistant", "isSidechain": true, "agentId": id, "message": {"content": [{"type": "tool_use", "id": "g1", "name": "Grep", "input": {"pattern": "header"}}]}}));
@@ -40,17 +40,17 @@ fn agent_lines(log: &str, id: &str, open: bool) {
     }
 }
 
-fn pass(w: &World, ms: u64) {
+pub(super) fn pass(w: &World, ms: u64) {
     w.advance(ms);
     w.tick(false);
 }
 
-fn row(w: &World, sid: &str) -> Value {
+pub(super) fn row(w: &World, sid: &str) -> Value {
     w.snapshot().session(sid).clone()
 }
 
 /// Its item stalled by now (its act's `stalls_at` passed).
-fn stalled(w: &World, project: &str) -> bool {
+pub(super) fn stalled(w: &World, project: &str) -> bool {
     let stalls = item(&desk(w, project), "Header")["act"]["stalls_at"].as_u64().unwrap_or(0);
     stalls != 0 && stalls <= crate::clock::now_ms()
 }

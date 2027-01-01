@@ -56,6 +56,9 @@ pub struct Teammate {
     /// The quiet stretch its lead was nudged about, by that stretch's last line (`step_ms`): one nudge a stretch.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub nudged_ms: u64,
+    /// How many quiet stretches its lead was nudged about: each later one must be longer (#2125, quiet.rs `worth_telling`).
+    #[serde(default, skip_serializing_if = "is_zero32")]
+    pub nudges: u32,
     /// The files it changed with its own edit tools or its shell commands, relative to the folder it works in
     /// (absolute when outside it).
     #[serde(default)]
@@ -214,6 +217,8 @@ pub fn sees(team: &mut Vec<Teammate>, cwd: &str, e: &HostedEvent, now: u64) -> b
         }
         // The lead's Agent call refused (a name Claude Code doesn't take, say): no teammate started.
         HostedEvent::ToolResult { id, failed: true, agent: None, .. } => refused(team, id),
+        // The lead stopped a teammate (TaskStop, asked by its id or name): Claude Code sends no notice for it (#2125).
+        HostedEvent::ToolResult { output, failed: false, agent: None, .. } => stopped_by_lead(team, output, now),
         HostedEvent::ToolResult { id, failed, agent: Some(call), .. } => team.iter_mut().find(|t| t.call == *call).map(|t| {
             t.bash_calls.retain(|c| c != id);
             if let Some(i) = t.edit_calls.iter().position(|(c, _)| c == id) {
@@ -284,6 +289,26 @@ fn started(team: &mut Vec<Teammate>, id: &str, input: &Value, now: u64) -> bool 
         ..Default::default()
     });
     mark_shared(team);
+    true
+}
+
+/// A tool result of the lead's own, `output`: when it's TaskStop's ("Successfully stopped task: <id> (…)"), the
+/// teammate it stopped, found by who it is (its agent id, or its name), never its description, is stopped.
+fn stopped_by_lead(team: &mut [Teammate], output: &Value, now: u64) -> bool {
+    let text = match output {
+        Value::String(s) => s.clone(),
+        Value::Array(blocks) => blocks.iter().filter_map(|b| b.get("text").and_then(Value::as_str)).collect::<Vec<_>>().join("\n"),
+        _ => return false,
+    };
+    if !text.contains("stopped task") {
+        return false;
+    }
+    let Some(task) = crate::steps::stopped_task(&text) else { return false };
+    let Some(t) = team.iter_mut().find(|t| t.working() && ((!t.agent_id.is_empty() && t.agent_id == task) || t.name == task)) else { return false };
+    t.state = "stopped".into();
+    t.step.clear();
+    t.quiet.clear();
+    t.ended_ms = now;
     true
 }
 

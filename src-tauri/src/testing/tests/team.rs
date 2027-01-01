@@ -878,12 +878,13 @@ fn a_stuck_teammate_gets_its_lead_nudged_once_a_quiet_stretch_and_resume_asks_th
     // Resume (the row's button): its lead is asked to wake it.
     assert_eq!(w.hub().team_action(&sid, "agentA", "resume").unwrap(), "Asked its lead to wake parser");
     assert!(w.hosted.sent().last().unwrap().1.contains("Ask it where it is and to carry on with its part, with SendMessage (to: \"parser\")"));
-    // A line from it ends the stretch; quiet and stuck again later is a new one: one more nudge.
     says(&w, &sid, [HostedEvent::ToolResult { id: "r2".into(), output: json!("ok"), failed: false, agent: Some("toolu_A".into()) }]);
     assert_eq!(mate(&w, &sid, "parser")["quiet"], serde_json::Value::Null, "a line came: not quiet");
     let again = mate(&w, &sid, "parser")["step_ms"].as_u64().unwrap() + crate::sessions::quiet::QUIET_MS;
-    w.hub().team_quiet_check(again);
-    assert_eq!(quiet_nudges(&w, &sid).len(), 2);
+    w.hub().team_quiet_check(again + crate::sessions::quiet::QUIET_MS - 1);
+    assert_eq!(quiet_nudges(&w, &sid).len(), 1, "a line from it ended the stretch; a new one waits twice as long (#2125)");
+    w.hub().team_quiet_check(again + crate::sessions::quiet::QUIET_MS);
+    assert_eq!(quiet_nudges(&w, &sid).len(), 2, "stuck again, a new stretch: one more nudge");
 }
 
 /// #1478: Send fixes puts a finished member back at work, but its last line on record is still the one from before

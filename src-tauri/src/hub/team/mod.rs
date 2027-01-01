@@ -326,16 +326,19 @@ impl Hub {
                     }
                     Quiet::Tool => {}
                     Quiet::Stuck => {
-                        if t.quiet != "stuck" || t.nudged_ms != t.step_ms {
-                            let stretch = t.step_ms;
-                            self.write(|st| st.sessions.with_teammate(&sid, &t.call, |m| {
-                                m.quiet = "stuck".into();
-                                m.nudged_ms = stretch;
-                            }));
+                        if t.quiet != "stuck" {
+                            self.write(|st| st.sessions.with_teammate(&sid, &t.call, |m| m.quiet = "stuck".into()));
                             changed = true;
                         }
-                        if t.nudged_ms != t.step_ms {
-                            self.team_quiet_nudge(&origin, t, now);
+                        // Once a quiet stretch, kept on its row (its lead's own turns and a restart don't reset it),
+                        // each later stretch longer before its lead hears of it again (#2125).
+                        if t.nudged_ms != t.step_ms && self.team_quiet_nudge(&origin, t, now) {
+                            let stretch = t.step_ms;
+                            self.write(|st| st.sessions.with_teammate(&sid, &t.call, |m| {
+                                m.nudged_ms = stretch;
+                                m.nudges += 1;
+                            }));
+                            changed = true;
                         }
                     }
                 }
@@ -347,21 +350,27 @@ impl Hub {
         self.crew_sessions_quiet(now);
     }
 
-    /// Stuck teammate `t` of lead `origin`, once for its quiet stretch: a loop's to see to when it takes it, else
-    /// a short line to its lead asking it to check on it (a hosted lead's only).
-    fn team_quiet_nudge(&self, origin: &Origin, t: &Teammate, now: u64) {
+    /// Stuck teammate `t` of lead `origin`, once for its quiet stretch: a loop's to see to when it takes it (woken
+    /// once, then the loop stops), else a short line to its lead asking it to check on it (a hosted lead's only), each
+    /// later stretch longer before it goes (#2125). Whether the stretch is seen to (false: not yet, for the gap).
+    fn team_quiet_nudge(&self, origin: &Origin, t: &Teammate, now: u64) -> bool {
         if self.loops_mate_quiet(&origin.session_id, t) {
-            return;
+            return true;
+        }
+        let quiet = crate::slept::awake_ms(&origin.machine, t.step_ms, now);
+        if !crate::sessions::quiet::worth_telling(quiet, t.nudges) {
+            return false;
         }
         if !origin.hosted || origin.harness != "claude" || !t.from.is_empty() {
-            return;
+            return true;
         }
-        let mins = crate::slept::awake_ms(&origin.machine, t.step_ms, now) / 60_000;
-        let text = format!("(Cue) Your teammate {name} has been quiet for {mins} min with nothing running. Ask it where it is with SendMessage (to: \"{name}\"); if it doesn't answer, stop it.", name = t.name);
+        let mins = quiet / 60_000;
+        let text = format!("(Cue) Your teammate {name} has been quiet for {mins} min with nothing running. Ask it where it is with SendMessage (to: \"{name}\"); if it doesn't answer, stop it. {}", crate::sessions::quiet::NO_REPLY, name = t.name);
         // At once: its lead's turn waits on this teammate, so a message kept for that turn's end would never go.
         if let Err(e) = self.tell_now(&origin.session_id, &text, true, crate::sessions::Kind::Nudge) {
             eprintln!("cue: couldn't tell {} about its quiet teammate {}: {e}", origin.session_id, t.name);
         }
+        true
     }
 
     /// `f` on the teammate, saved with its lead's record and drawn.

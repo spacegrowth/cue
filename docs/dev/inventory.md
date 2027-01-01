@@ -19,7 +19,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock declarations (static or field) | 179 |
 | Lock acquisitions | 447 |
 | Lock-graph edges | 88 |
-| Spawn sites | 120 |
+| Spawn sites | 121 |
 | External calls: fs / db / process / notify / login / socket | 857 / 610 / 95 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
@@ -620,6 +620,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `logs/repos.rs::Folders::look_up` | thread::spawn | 1 |
 | `logs/steps/background.rs::Feed::close_scripts` | thread::spawn | 1 |
 | `logs/steps/background.rs::Feed::helper_finished` | thread::spawn | 1 |
+| `logs/steps/background.rs::Feed::task_stopped` | thread::spawn | 1 |
 | `logs/turns.rs::start` | Builder::spawn | 1 |
 | `loop_check.rs::run_for` | thread::spawn | 1 |
 | `machines/hooks/answers.rs::Question::take` | thread::spawn | 2 |

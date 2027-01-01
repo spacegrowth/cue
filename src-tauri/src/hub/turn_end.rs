@@ -134,8 +134,8 @@ impl Hub {
             // Its agents ran inside its process: one that has ended took them with it, notice or not (#2049).
             let sid = origin.session_id.as_str();
             let gone = origin.hosted && !self.hosted_for(sid).running(sid);
-            let ended = self.read(|st| st.sessions.agent_ended_ms(sid));
-            (if gone { 0 } else { crate::steps::running_helpers_since(&origin.transcript_path, ended).len() as u64 }, background, scripts)
+            let (ended, told) = self.read(|st| (st.sessions.agent_ended_ms(sid), st.sessions.quiet_told(sid)));
+            (if gone { 0 } else { crate::steps::running_helpers_since(&origin.transcript_path, ended, &told).len() as u64 }, background, scripts)
         } else {
             (0, 0, Vec::new())
         };

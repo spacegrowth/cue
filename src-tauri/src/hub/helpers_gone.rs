@@ -25,18 +25,26 @@ pub(super) fn delegate_quiet(path: &str, at: u64, now: u64) -> (u64, Option<u64>
 
 impl Hub {
     /// Session `o`, waiting on its background agents: whether all of them look stuck as of `now`, kept on it; told once
-    /// a quiet spell (a session Cue runs: Cue never types into a terminal unasked).
+    /// a quiet spell (a session Cue runs: Cue never types into a terminal unasked). What it was told is kept on its
+    /// record (#2125): the notice wakes it, and its own turns or a restart never make it say the same again. A helper
+    /// that writes again and goes quiet anew may be told of once more, after a longer wait each time.
     pub(super) fn helpers_quiet(&self, o: &Origin, now: u64) {
         let sid = o.session_id.as_str();
-        let stuck = crate::steps::helpers_stuck(&o.transcript_path, now);
-        let at = stuck.as_ref().map_or(0, |(at, _)| *at);
-        if !self.write(|st| st.sessions.set_helpers_stuck(sid, at)) {
+        let told = self.read(|st| st.sessions.quiet_told(sid));
+        let stuck = crate::steps::helpers_stuck(&o.transcript_path, now, &told);
+        let at = stuck.as_ref().map_or(0, |s| s.heard_ms);
+        if self.write(|st| st.sessions.set_helpers_stuck(sid, at)) {
+            self.changed();
+        }
+        let Some(stuck) = stuck.filter(|_| o.hosted) else { return };
+        let quiet = crate::slept::awake_ms(&o.machine, stuck.heard_ms, now);
+        if !told.tells(&stuck.ids, stuck.heard_ms, quiet) {
             return;
         }
+        self.write(|st| st.sessions.told_quiet(sid, stuck.heard_ms, stuck.ids.clone()));
         self.changed();
-        let Some((at, what)) = stuck.filter(|_| o.hosted) else { return };
-        let mins = crate::slept::awake_ms(&o.machine, at, now) / 60_000;
-        let text = format!("(Cue) Your background agent \"{what}\" has been quiet for {mins} min with nothing running: it looks stuck. Check on it, or stop it and carry on without it.");
+        let (what, mins) = (&stuck.what, quiet / 60_000);
+        let text = format!("(Cue) Your background agent \"{what}\" has been quiet for {mins} min with nothing running: it looks stuck. If you still need it, check on it or stop it and carry on without it; Cue won't wait on it once you've carried on. {}", crate::sessions::quiet::NO_REPLY);
         if let Err(e) = self.tell_now(sid, &text, true, Kind::Nudge) {
             eprintln!("cue: couldn't tell {sid} its agent looks stuck: {e}");
         }
