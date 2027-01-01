@@ -405,6 +405,10 @@ fn set_up(c: &Connection) -> rusqlite::Result<()> {
     c.execute_batch(super::said_once::SCHEMA)?;
     // The machines taking no new session (machines_off.rs).
     c.execute_batch(super::machines_off::SCHEMA)?;
+    // Your answers waiting for a machine (answers_on_way.rs).
+    c.execute_batch(super::answers_on_way::SCHEMA)?;
+    // Pushes waiting for the connection (push_waits.rs).
+    c.execute_batch(super::push_waits::SCHEMA)?;
     // The Inbox's table (inbox.rs).
     c.execute_batch(super::inbox::SCHEMA)?;
     import_old_files(c);

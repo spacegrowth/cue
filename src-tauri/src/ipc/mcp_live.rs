@@ -214,6 +214,12 @@ pub(crate) fn mcp_status_of(status: &Value, server: &str) -> Option<String> {
     row_of(status, server).map(|(s, _)| s)
 }
 
+/// The servers `status` (Claude Code's `mcp_status`) says failed to connect.
+pub(crate) fn mcp_failed(status: &Value) -> Vec<String> {
+    let all = status["mcpServers"].as_array().cloned().unwrap_or_default();
+    all.iter().filter(|s| s["status"] == "failed").filter_map(|s| s["name"].as_str().map(str::to_string)).collect()
+}
+
 /// Why a request wasn't done, with what to do about it.
 fn plain(e: &str) -> String {
     if e.starts_with("no answer in") {

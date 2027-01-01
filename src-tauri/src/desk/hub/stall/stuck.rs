@@ -105,7 +105,11 @@ fn holders(st: &Store) -> Vec<Held> {
             if st.desk.lead_of(&h.sid).is_some() {
                 return None;
             }
-            let s = st.sessions.get(&h.sid).filter(|s| matches!(s.state.as_str(), "working" | "deciding"))?;
+            let s = st.sessions.get(&h.sid).filter(|s| matches!(s.state.as_str(), "working" | "deciding") && !s.no_way_through())?;
+            // A prompt waits for you with no connection too; silence is the connection's (#2126).
+            if s.state == "working" && st.ways.down_for(&s.origin.machine) {
+                return None;
+            }
             let said = s.thread.iter().rev().find(|e| e.role == "agent").map_or(0, |e| e.at_ms);
             let doing = if s.state == "working" { s.doing.clone() } else { String::new() };
             let seen = s.since_ms.max(if doing.is_empty() { 0 } else { s.doing_ms }).max(said);

@@ -47,6 +47,7 @@ mod terminal;
 mod testing;
 mod machines;
 mod mini;
+mod reach;
 mod remote_poll;
 
 // The old crate-root paths of the moved modules, kept for what still names them there: the hub (moved on

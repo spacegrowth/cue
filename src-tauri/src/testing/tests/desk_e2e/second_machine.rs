@@ -70,3 +70,9 @@ fn the_lead_moved_here_and_back_there() {
 fn cue_restarted_while_it_is_away() {
     real::cue_restarted_while_it_is_away();
 }
+
+#[test]
+#[ignore = "needs Docker and the machine image: scripts/test-desk-e2e.sh"]
+fn it_loses_its_own_internet_while_cue_still_reaches_it() {
+    real::it_loses_its_own_internet();
+}

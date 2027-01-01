@@ -752,6 +752,8 @@ function waitingFor(it, s) {
 function whereNow(it, s, steps = true) {
   // Working, but Claude can't reach the API (or it answers with an error) and keeps trying (#2043): one short line in
   // place of Thinking, which try or for how long, and Stop beside it (it ends the turn at once, your message kept).
+  // Its machine cut off first (#2126): what it last said it couldn't reach may be over by now.
+  if (s?.state === "working" && s.unheard === "connection") return unheardLine(s);
   if (s?.state === "working" && s.retry) return retryLine(s);
   if (s?.state === "working" && s.unheard) return unheardLine(s);   // #2038
   if (s?.state === "working" && s.stuck_ms) return stuckLine(s);

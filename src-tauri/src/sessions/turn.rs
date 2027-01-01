@@ -126,6 +126,10 @@ impl Sessions {
     /// thinking about its reply until its stream or log says more.
     pub fn set_retry(&mut self, session_id: &str, retry: Option<crate::logs::usage::Retry>) -> bool {
         let Some(s) = self.0.get_mut(session_id) else { return false };
+        // Waiting for its connection, its log's last line (the failure) says nothing new (#2126).
+        if retry.is_none() && s.waits_for_link() {
+            return false;
+        }
         let was = s.retry.as_ref().map(|r| (r.line(), r.since_ms));
         match retry {
             None if was.is_some() => {
@@ -196,6 +200,7 @@ impl Sessions {
         s.heard_ms = now;
         let Some(doing) = doing else { return false };
         s.doing_live = true;
+        self.got_through(session_id);
         self.set_doing(session_id, doing, now)
     }
 

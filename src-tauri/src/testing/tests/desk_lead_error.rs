@@ -33,7 +33,8 @@ fn briefs(w: &World, h: &str, id: &str) -> usize {
     sent_to(w, h).iter().filter(|t| t.starts_with(&format!("Desk item #{id}"))).count()
 }
 
-/// Its ITEM and ROUTE lines, written before an API error ended its turn, happen; its chat says it stopped on the error.
+/// Its ITEM and ROUTE lines, written before an API error ended its turn, happen; the service failing, it waits to be sent
+/// on (#2126), and its line says what failed.
 /// Sent again after the error, the same lines file and route nothing twice.
 #[test]
 fn a_leads_lines_before_an_api_error_are_carried_out_once() {
@@ -45,8 +46,8 @@ fn a_leads_lines_before_an_api_error_are_carried_out_once() {
     assert_eq!(titled(&w, &project, "Footer jumps"), 1, "{}", desk(&w, &project));
     let id = item(&desk(&w, &project), "Footer jumps")["id"].as_str().unwrap().to_string();
     assert_eq!(briefs(&w, &h, &id), 1, "routed: {:?}", sent_to(&w, &h));
-    let chat = w.snapshot().card(&l)["message"].as_str().unwrap_or_default().to_string();
-    assert!(chat.contains("Stopped on an error") && chat.contains("500"), "its chat says the error: {chat}");
+    assert!(w.snapshot().cards_of(&l).is_empty(), "it waits: nothing for you to do");
+    assert_eq!(w.snapshot().session(&l)["doing"], "API error 500", "its line says the error");
     // The holder takes its brief and works on it.
     let brief = sent_to(&w, &h).into_iter().find(|t| t.starts_with(&format!("Desk item #{id}"))).unwrap();
     w.hosted_says(&h, HostedEvent::Taken { text: brief });

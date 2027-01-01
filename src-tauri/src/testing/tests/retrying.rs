@@ -82,8 +82,9 @@ fn stop_during_the_retries_ends_it_at_once_and_keeps_your_message_to_send_again(
     assert_ne!(s["state"], "error", "{s}");
 }
 
+/// Its turn isn't over (#2126): it waits for the connection (drops.rs), which is neither working nor an error of its own.
 #[test]
-fn a_session_that_gives_up_with_an_api_error_is_no_longer_busy() {
+fn a_session_that_gives_up_for_no_connection_waits_for_it() {
     let w = World::new();
     let sid = running(&w, "go");
     w.hosted_says(&sid, no_connection(10));
@@ -92,8 +93,8 @@ fn a_session_that_gives_up_with_an_api_error_is_no_longer_busy() {
     w.hosted_says(&sid, HostedEvent::TurnEnded { text: said.into(), failed: true, cost_usd: 0.0, unprompted: false });
     w.settle();
     let s = session(&w, &sid);
-    assert_ne!(s["state"], "working", "{s}");
-    assert!(s["retry"].is_null() && !s["doing"].as_str().unwrap_or_default().contains("No connection"), "{s}");
+    assert_eq!((s["no_link"]["held"].as_bool(), s["doing"].as_str()), (Some(true), Some("No connection")), "no try counted any more: {s}");
+    assert!(w.snapshot().cards_of(&sid).is_empty());
 }
 
 /// A try as Claude Code 2.1.337 logs it in a terminal session's log.
@@ -125,7 +126,7 @@ fn a_terminal_session_retrying_says_so_from_its_log_until_the_reply_comes() {
 }
 
 #[test]
-fn a_terminal_session_that_gives_up_is_no_longer_busy() {
+fn a_terminal_session_that_gives_up_for_no_connection_waits_for_it() {
     let w = World::new();
     let a = w.session("loc").claude();
     a.prompt("go");
@@ -137,6 +138,5 @@ fn a_terminal_session_that_gives_up_is_no_longer_busy() {
     w.advance(21_000);
     w.tick(true);
     let s = session(&w, "loc");
-    assert_ne!(s["state"], "working", "{s}");
-    assert!(s["retry"].is_null(), "{s}");
+    assert_eq!((s["no_link"]["held"].as_bool(), s["doing"].as_str()), (Some(true), Some("No connection")), "{s}");
 }

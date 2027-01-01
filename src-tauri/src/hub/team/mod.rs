@@ -325,6 +325,8 @@ impl Hub {
                         changed = true;
                     }
                     Quiet::Tool => {}
+                    // Silent for want of a connection (#2126, hub/no_link.rs): not stuck.
+                    Quiet::Stuck if self.no_way(&origin.machine, &origin.harness) => {}
                     Quiet::Stuck => {
                         if t.quiet != "stuck" {
                             self.write(|st| st.sessions.with_teammate(&sid, &t.call, |m| m.quiet = "stuck".into()));

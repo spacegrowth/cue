@@ -588,9 +588,12 @@ pub async fn watch(hub: Arc<Hub>) {
 /// and (`usage`, every tenth) the usage and the turns that ended without a word.
 pub(crate) fn tick(h: &Hub, usage: bool) {
     // A machine that slept (slept.rs): found first, so nothing below takes its sleep for silence.
-    if crate::slept::note() {
+    let woke = crate::slept::note();
+    if woke {
         h.changed();
     }
+    // No way through to an agent's service, or back (hub/no_link.rs); this Mac's network, and its waking.
+    h.no_link_tick(woke);
     h.refresh_activity();
     settle_the_gone(h);
     // Sessions on a machine that was away as Cue started (hub/out_of_reach.rs): picked up once it answers.

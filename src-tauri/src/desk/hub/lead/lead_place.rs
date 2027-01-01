@@ -182,7 +182,7 @@ impl Hub {
                         if st.sessions.get(&lead).is_none_or(|s| s.origin.machine != m) {
                             continue;
                         }
-                        match health::off(st, &m).filter(|o| o.kind != health::START) {
+                        match health::off(st, &m).filter(|o| o.kind != health::START && o.kind != health::HERE) {
                             Some(o) => outs.push((desk, lead, m, o.why.clone())),
                             None if now.saturating_sub(st.desk.run.lead_asked.get(&desk).copied().unwrap_or(0)) >= ASK_EVERY => {
                                 st.desk.run.lead_asked.insert(desk.clone(), now);
@@ -218,7 +218,10 @@ impl Hub {
                 let free = crate::desk::hub::landing::fit::read_said(&s, &[], now).free_kb;
                 self.write(|st| health::answered(st, m, free, now))
             }
-            Err(e) => self.write(|st| health::no_answer(st, m, &e, now)),
+            Err(e) => {
+                self.look_here_now();
+                self.write(|st| health::no_answer(st, m, &e, now))
+            }
         };
         if said {
             self.desk_health_said();

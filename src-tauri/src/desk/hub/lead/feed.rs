@@ -119,7 +119,9 @@ fn landing_stuck(it: &DeskItem, now: u64, stuck: u64) -> Option<(String, String)
     let moving = matches!(f.step.as_str(), "commit" | "checking" | "landing" | "building" | "installing" | "starting") || (f.step == "line" && !f.wait.is_empty() && f.lock.is_empty());
     let since = f.at.max(f.moved);
     let still = crate::slept::awake_ms("", since, now);
-    if !moving || !f.question.is_empty() || still < stuck || crate::desk::hub::landing::now_line::live(&it.project, &it.id) {
+    // Only waiting for the connection (#2126): nothing the lead could clear.
+    let no_link = f.wait == crate::desk::hub::landing::no_link::WAITS;
+    if !moving || no_link || !f.question.is_empty() || still < stuck || crate::desk::hub::landing::now_line::live(&it.project, &it.id) {
         return None;
     }
     let wait = if f.wait.is_empty() { String::new() } else { format!(" ({})", f.wait) };

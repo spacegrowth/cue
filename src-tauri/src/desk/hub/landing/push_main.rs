@@ -186,7 +186,7 @@ impl Hub {
         }
         match l.push {
             "after" | "passed" => {
-                let pushed = self.desk_push_branch(&desk, repo, branch);
+                let pushed = self.push_or_wait(&desk, repo, branch, id, false);
                 self.push_record(id, pushed);
             }
             "ask" => {
@@ -218,7 +218,7 @@ impl Hub {
         }
         // Right away, or once its steps pass (#1457): the install was the last of them.
         if matches!(l.push, "after" | "passed") {
-            let said = self.desk_push_main(desk, top).unwrap_or_else(|e| e);
+            let said = self.push_or_wait(desk, top, "", "", false).unwrap_or_else(|e| e);
             self.desk_push_note(desk, None, said);
             return;
         }
@@ -270,15 +270,16 @@ impl Hub {
             let starts = push["starts"].as_array().cloned().unwrap_or_default();
             // The decision is about the one item it held, when it held one.
             let item = if starts.len() == 1 { starts[0]["item"].as_str().map(str::to_string) } else { None };
+            let about = item.clone().or_else(|| push["item"].as_str().map(str::to_string)).unwrap_or_default();
             let pushed = if !yes {
                 Err(String::new())
             } else if crate::desk::hub::answer::desk_lands(&desk, &top).push == "never" {
                 Err("Not pushed: this project is set to never push".to_string())
             } else if let Some(branch) = push["branch"].as_str().filter(|b| !b.is_empty()) {
                 // Its own branch (#1457), never main.
-                h.desk_push_branch(&desk, &top, branch)
+                h.push_or_wait(&desk, &top, branch, &about, true)
             } else {
-                h.desk_push_main(&desk, &top)
+                h.push_or_wait(&desk, &top, "", &about, true)
             };
             let item = item.or_else(|| push["item"].as_str().map(str::to_string));
             match &pushed {
@@ -299,7 +300,7 @@ impl Hub {
     }
 
     /// `words` (a push or why not) noted on Desk `desk`, about `item` when one waited on it.
-    fn desk_push_note(&self, desk: &str, item: Option<String>, words: String) {
+    pub(super) fn desk_push_note(&self, desk: &str, item: Option<String>, words: String) {
         let mut fx = Effects::default();
         self.write(|st| {
             crate::desk::hub::turn::route::decide(st, desk, item, "You", "", &words, "push main", now_ms(), &mut fx);

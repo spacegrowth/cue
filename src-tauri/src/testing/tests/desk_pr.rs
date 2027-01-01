@@ -49,6 +49,15 @@ pub(super) fn done(w: &World, lands: Value, with_remote: bool, fail: &str) -> (P
 
 /// `done`, with `never` as the project's words never committed.
 pub(super) fn done_never(w: &World, lands: Value, with_remote: bool, fail: &str, never: &[&str]) -> (PathBuf, String, String, String, Option<(PathBuf, PathBuf)>) {
+    done_as(w, lands, with_remote, fail, never, |_| {})
+}
+
+/// `done` with a remote, `before` done to the main checkout just before it's said DONE (the connection cut, say).
+pub(super) fn done_then(w: &World, lands: Value, before: fn(&Path)) -> (PathBuf, String, String, String, Option<(PathBuf, PathBuf)>) {
+    done_as(w, lands, true, "", &[], before)
+}
+
+fn done_as(w: &World, lands: Value, with_remote: bool, fail: &str, never: &[&str], before: fn(&Path)) -> (PathBuf, String, String, String, Option<(PathBuf, PathBuf)>) {
     w.hub().desk_set_installer(Arc::new(Checker::default()));
     let made = std::sync::Mutex::new(None);
     let (dir, project, id, h) = routed_with(
@@ -71,6 +80,7 @@ pub(super) fn done_never(w: &World, lands: Value, with_remote: bool, fail: &str,
     );
     let path = item(w, &project, "Header jumps")["tree"]["path"].as_str().unwrap().to_string();
     std::fs::write(Path::new(&path).join("a.txt"), "a\n").unwrap();
+    before(&dir);
     ends(w, &h, &format!("Fixed.\nDONE: #{id}"));
     let made = crate::locking::lock(&made, "test remote").take();
     (dir, project, id, h, made)

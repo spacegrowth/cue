@@ -17,7 +17,7 @@ const KEPT_TO_SEND_NOW: &str = "kept in Cue: its turn is stopped, and this goes 
 /// A reply to a stale card waits for this session: working or compacting, and not one that takes a message
 /// mid-turn itself (Pi).
 fn reply_busy(st: &Store, sid: &str) -> bool {
-    (st.sessions.state(sid).as_deref() == Some("working") || st.sessions.compacting_since(sid) > 0) && !st.subscribers.contains_key(sid)
+    (st.sessions.mid_turn(sid) || st.sessions.compacting_since(sid) > 0) && !st.subscribers.contains_key(sid)
 }
 
 /// A session's typing gate (see Hub::typing): one message at a time, and those waiting go first come, first served.
@@ -348,7 +348,7 @@ impl Hub {
         if origin.as_ref().is_some_and(|o| o.hosted) {
             // Only a turn under way is stopped. Claude starting up (a paused session woken by your message) has
             // your message next in its input: an interrupt now would end the turn it starts before it begins.
-            let mid_turn = self.read(|st| st.sessions.state(session_id).as_deref() == Some("working"));
+            let mid_turn = self.read(|st| st.sessions.mid_turn(session_id));
             if mid_turn && self.hosted_for(session_id).running(session_id) {
                 self.write(|st| st.hosted_stopped.insert(session_id.to_string(), false));
                 if let Err(e) = self.hosted_for(session_id).interrupt(session_id) {
@@ -660,7 +660,7 @@ impl Hub {
         if deciding && open().any(|i| i.kind != "permission") {
             return Err("it's asking you something first: answer that, then send".to_string());
         }
-        let busy = state.as_deref() == Some("working") || st.sessions.compacting_since(session_id) > 0 || (deciding && open().next().is_some());
+        let busy = st.sessions.mid_turn(session_id) || st.sessions.compacting_since(session_id) > 0 || (deciding && open().next().is_some());
         let origin = st.sessions.origin(session_id);
         let direct = st.subscribers.contains_key(session_id) || origin.as_ref().is_some_and(|o| o.hosted);
         Ok((origin, busy, direct))

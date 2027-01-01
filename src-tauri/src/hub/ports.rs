@@ -89,6 +89,7 @@ pub struct Ports {
     pub hosted: Arc<dyn Hosted>,
     pub notes: Arc<dyn Notes>,
     pub window: Arc<dyn Window>,
+    pub net: Arc<dyn crate::reach::Net>,
     pub later: Later,
 }
 
@@ -104,7 +105,7 @@ impl Ports {
             // Without the app (tests, the hook): Cue's own children, never a host started for a test binary.
             None => (Arc::new(Nowhere), Arc::new(NoWindow), Arc::new(Running::default())),
         };
-        Self { keys: Arc::new(Terminals), launcher: Arc::new(Tabs), hosted, notes, window, later: Later::Threads }
+        Self { keys: Arc::new(Terminals), launcher: Arc::new(Tabs), hosted, notes, window, net: Arc::new(crate::reach::Real), later: Later::Threads }
     }
 }
 

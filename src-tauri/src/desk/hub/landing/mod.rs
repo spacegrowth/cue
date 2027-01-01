@@ -71,6 +71,7 @@ pub(crate) mod documents;
 pub(crate) mod full_run;
 pub(crate) mod main_closed;
 pub(crate) mod take_back;
+pub(crate) mod no_link;
 pub(crate) mod retry;
 pub(crate) mod full_run_kit;
 pub(crate) mod full_run_script;

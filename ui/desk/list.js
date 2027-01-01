@@ -345,7 +345,7 @@ function deskRemoteLine(i) {
   if (!r) return "";
   const mins = (ms) => { const m = Math.max(1, Math.round((now() - ms) / 60000)); return m < 60 ? `${m} min` : ago(ms); };
   const busy = !(r.quiet_since > 0) && r.busy_since > 0 ? `${i.machine || machName(r.machine) || "its machine"} is busy — can't check right now` : "";
-  return [r.quiet_since > 0 ? `machine not answering for ${mins(r.quiet_since)}` : busy, r.wait ? firstLine(r.wait) : "", r.pushed_at > 0 ? `last pushed ${mins(r.pushed_at)} ago` : r.quiet_since > 0 && !r.wait ? "its work is on the machine, not pushed" : ""].filter(Boolean).join(" · ");
+  return [r.quiet_since > 0 ? state.offline ? "this Mac is offline" : `machine not answering for ${mins(r.quiet_since)}` : busy, r.wait ? firstLine(r.wait) : "", r.pushed_at > 0 ? `last pushed ${mins(r.pushed_at)} ago` : r.quiet_since > 0 && !r.wait ? "its work is on the machine, not pushed" : ""].filter(Boolean).join(" · ");
 }
 /** How long a session on a busy machine (#1358) still counts as working with nothing new from it. */
 const DESK_BUSY_STALE_MS = 10 * 60000;

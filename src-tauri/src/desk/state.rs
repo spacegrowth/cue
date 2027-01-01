@@ -101,6 +101,10 @@ pub struct DeskRun {
     pub sent_at: HashMap<String, (String, u64)>,
     /// When Cue last read each item's pull request (ms): it looks once a minute. Not saved.
     pub pr_looked: HashMap<String, u64>,
+    /// When the pushes waiting for the connection were last tried (#2126, desk/hub/landing/no_link.rs).
+    pub push_tried: crate::desk::hub::landing::no_link::Tried,
+    /// Items in the landing line that wait for it: when each was last tried.
+    pub line_tried: HashMap<String, crate::desk::hub::landing::no_link::Tried>,
     /// Reads of each item's pull request that failed in a row: it says so only from the third. Not saved.
     pub pr_misses: HashMap<String, u32>,
     /// Tries in a row each merged item failed to come onto this Mac's main (desk/hub/landing/catch_up.rs, #1581): its

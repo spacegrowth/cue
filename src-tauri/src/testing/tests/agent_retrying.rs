@@ -1,6 +1,6 @@
 //! Codex and Pi sessions retrying, giving up, or out of usage, said as Claude's are (#2050): the short retry line in
-//! place of Thinking, out of usage when their plan's limit is hit (their own, not Claude Code's), and any session that
-//! gave up after its retries says it stopped trying.
+//! place of Thinking, out of usage when their plan's limit is hit (their own, not Claude Code's), and a session
+//! that gave up for want of a connection waits and goes on by itself (#2126, drops.rs).
 
 use super::hosted::running;
 use super::hosted_agents::started_as;
@@ -68,7 +68,7 @@ fn a_pi_session_out_of_usage_is_out_of_usage() {
 }
 
 #[test]
-fn a_claude_session_that_gave_up_says_it_stopped_trying() {
+fn a_claude_session_that_gave_up_waits_for_the_connection() {
     let w = World::new();
     let sid = running(&w, "go");
     w.hosted_says(&sid, HostedEvent::Retrying(Retry::new("unknown".into(), 10, 10, 0, true, 0)));
@@ -76,17 +76,18 @@ fn a_claude_session_that_gave_up_says_it_stopped_trying() {
     w.hosted_says(&sid, HostedEvent::ApiError { error: "server_error".into(), text: said.into() });
     w.hosted_says(&sid, HostedEvent::TurnEnded { text: said.into(), failed: true, cost_usd: 0.0, unprompted: false });
     w.settle();
-    assert_eq!(last_words(&w, &sid), "Stopped trying · No connection after 10 tries");
+    assert_eq!(session(&w, &sid)["doing"], "No connection");
+    assert_eq!(last_words(&w, &sid), "", "no error in its chat");
 }
 
 #[test]
-fn a_codex_session_that_gave_up_says_it_stopped_trying() {
+fn a_codex_session_that_gave_up_waits_for_the_connection() {
     let w = World::new();
     let sid = working(&w, "codex");
     w.hosted_says(&sid, HostedEvent::Retrying(Retry::new("network".into(), 5, 5, 0, true, 0).by("Codex")));
     w.hosted_says(&sid, HostedEvent::TurnEnded { text: "stream disconnected before completion".into(), failed: true, cost_usd: 0.0, unprompted: false });
     w.settle();
     let s = session(&w, &sid);
-    assert_ne!(s["state"], "working", "{s}");
-    assert_eq!(last_words(&w, &sid), "Stopped trying · No connection after 5 tries");
+    assert_eq!((s["no_link"]["held"].as_bool(), s["doing"].as_str()), (Some(true), Some("No connection")), "{s}");
+    assert_eq!(last_words(&w, &sid), "");
 }

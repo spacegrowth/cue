@@ -184,7 +184,7 @@ impl Hub {
     pub(crate) fn catch_stuck(&self, now: u64) {
         let working: Vec<Quiet> = self.read(|st| {
             // One Cue can't hear just now isn't silent: its line says that instead (doing.rs).
-            st.sessions.all().into_iter().filter(|s| s.state == "working" && s.unheard.is_empty())
+            st.sessions.all().into_iter().filter(|s| s.state == "working" && s.unheard.is_empty() && !s.no_way_through())
                 .map(|s| Quiet { heard: s.heard_ms, sid: s.origin.session_id, machine: s.origin.machine, path: s.origin.transcript_path, since: s.since_ms, doing: s.doing, was: s.stuck_ms, name: if s.name.is_empty() { crate::model::folder_of(&s.origin.cwd) } else { s.name } })
                 .collect()
         });
@@ -215,6 +215,10 @@ impl Hub {
             return;
         }
         if stuck && (q.was == 0 || at > q.was) {
+            // This Mac (or its machine) is known to have no way through (#2126): that's why, and its line comes to say so.
+            if self.read(|st| st.ways.down_for(&q.machine)) {
+                return;
+            }
             self.write(|st| st.sessions.set_stuck(sid, now.saturating_sub(quiet)));
             self.changed();
             // A Pi or Codex loop's teammate, stuck: the loop's to see to (hub/loops/loop_crew.rs).

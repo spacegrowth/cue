@@ -40,7 +40,7 @@ function machineStateOf(name) {
   if (st.ok) return { dot: "ok", word: "Reachable", running };
   if (login === "waiting") return { dot: "wait", word: "Connecting: answer it in Terminal", running };
   if (st.needs_login) return { dot: "wait", word: "Needs its first connection", running };
-  return { dot: "off", word: "Can't reach it", running };
+  return { dot: "off", word: state.offline ? "This Mac is offline" : "Can't reach it", running };
 }
 const machDotHtml = (dot) => `<span class="mw-dot ${dot}" aria-hidden="true"></span>`;
 const machLabelOf = (name) => (name ? machName(name) : "This Mac");
@@ -115,6 +115,7 @@ function machConnectBoxHtml(name, host) {
   const checking = !st || st === "checking";
   if (!login && checking) return `<div class="mw-box"><b>Connecting</b><div class="mw-hint">Checking Cue can reach ${esc(host)}…</div></div>`;
   if (st?.ok) return `<div class="mw-box"><b>Connected</b>${machAfterHtml(st)}</div>`;
+  if (!login && !st?.needs_login && state.offline) return `<div class="mw-box"><b class="bad">This Mac is offline</b><div class="mw-hint">Cue connects to ${esc(host)} again by itself once the internet is back.</div></div>`;
   if (!login && !st?.needs_login) {
     return `<div class="mw-box"><b class="bad">Can't reach it</b>${st?.error ? `<div class="mw-hint mono">${esc(st.error)}</div>` : ""}<div class="mw-hint">Check the address, or that the machine is on. If you connect to it yourself in Terminal, Cue uses that connection.</div><div class="mw-btns"><button class="btn small" data-mw="check">Check again</button><button class="btn small" data-mw="login">Open Terminal</button></div></div>`;
   }

@@ -11,7 +11,7 @@ impl Hub {
     /// Every usage tick: see the module's note.
     pub(super) fn catch_gave_up(&self, now: u64) {
         let working: Vec<(Origin, Option<crate::logs::usage::Retry>, u64, u64)> = self.read(|st| {
-            st.sessions.all().iter().filter(|s| s.state == "working" && !s.origin.hosted && !s.origin.transcript_path.is_empty()).map(|s| (s.origin.clone(), s.retry.clone(), s.doing_ms, s.since_ms)).collect()
+            st.sessions.all().iter().filter(|s| s.state == "working" && !s.waits_for_link() && !s.origin.hosted && !s.origin.transcript_path.is_empty()).map(|s| (s.origin.clone(), s.retry.clone(), s.doing_ms, s.since_ms)).collect()
         });
         for (o, retry, doing_ms, since_ms) in working {
             match o.harness.as_str() {

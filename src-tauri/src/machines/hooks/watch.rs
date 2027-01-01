@@ -46,7 +46,8 @@ pub fn watch(m: &Machine) {
 }
 
 /// A machine's watcher: one `round` (a stream) after another until it's stopped, a `wait` between them
-/// (down, asleep, offline, needs a login: tried again in a while, quietly). A round that panics is said in the
+/// (down, asleep, offline, needs a login: tried again in a while, quietly, and at once when this Mac's network changes
+/// or it wakes, #2126). A round that panics is said in the
 /// log and the watcher goes on: the watchers map still says this machine is watched, so a watcher that ended
 /// would never be started again and the machine's events would stop until Cue restarts.
 fn keep_watching(name: &str, stop: &std::sync::atomic::AtomicBool, wait: Duration, mut round: impl FnMut()) {
@@ -55,8 +56,8 @@ fn keep_watching(name: &str, stop: &std::sync::atomic::AtomicBool, wait: Duratio
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(&mut round)).is_err() {
             eprintln!("cue: watching machine {name} failed (it panicked): watching it again shortly");
         }
-        let until = std::time::Instant::now() + wait;
-        while !stopped() {
+        let (until, network) = (std::time::Instant::now() + wait, crate::reach::changes());
+        while !stopped() && crate::reach::changes() == network {
             let left = until.saturating_duration_since(std::time::Instant::now());
             if left.is_zero() {
                 break;

@@ -27,3 +27,23 @@ test("with no try number it says for how long, and another failure its own short
   await expect(line.locator(".cv-what")).toHaveText(/^Claude is overloaded · 2m/);
   await expect(line).not.toContainText("No connection");
 });
+
+// #2126: its agent gave up and Cue waits for the connection: what's down, that it goes on by itself, and Stop.
+test("a session that waits for its connection says what is down and that it goes on by itself", async ({ page, cue }) => {
+  const line = await openRetrying(page, cue, { label: "This Mac is offline", attempt: 0, max: 0, network: true, status: 0, error: "network", next_ms: 0, ago: 120000 });
+  await cue.change((st) => { st.sessions.find((x) => x.session_id === "host").no_link = { held: true }; });
+  await expect(line.locator(".cv-what")).toHaveText(/^This Mac is offline · 2m.* · goes on by itself$/);
+  await expect(line.locator('[data-act="interrupt"]')).toHaveCount(1);
+  await expect(line).not.toContainText("Thinking");
+});
+
+// Its machine cut off says that first; with no internet on this Mac, that, and the machine isn't to blame.
+test("a cut-off machine comes before what its session last couldn't reach, and this Mac offline is said as that", async ({ page, cue }) => {
+  await openRetrying(page, cue, { label: "box has no internet", attempt: 4, max: 10, network: true, status: 0, error: "unknown", next_ms: 0, ago: 60000 });
+  await cue.change((st) => { Object.assign(st.sessions.find((x) => x.session_id === "host"), { machine: "box", unheard: "connection", unheard_ms: Date.now() - 180000 }); });
+  const line = page.locator(".dk-right .dkn-sp[data-desk-page='session'] .cv-status.stuck");
+  await expect(line).toContainText("Lost the connection to box");
+  await cue.change((st) => { st.offline = true; });
+  await expect(line).toContainText("This Mac is offline. It may still be working on box");
+  await expect(line).not.toContainText("Lost the connection");
+});

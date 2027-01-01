@@ -683,20 +683,23 @@ function doingForHtml(s, at) {
 /** At work as far as Cue knows, but it can't hear it: the connection to its machine is lost, or its log's copy stopped
  *  (#2038). What it was last seen doing is said as that. Or Cue's go-ahead for its step isn't getting there (#2079). */
 function unheardLine(s) {
-  const atHtml = `<span data-ago="${s.unheard_ms}">${ago(s.unheard_ms)}</span> ago`, mach = esc(machName(s.machine));
+  const atHtml = `<span data-ago="${s.unheard_ms}">${ago(s.unheard_ms)}</span> ago`, machHtml = esc(machName(s.machine));
   if (s.unheard === "answer") {
     const lateHtml = `Cue's go-ahead hasn't reached ${esc(machName(s.machine))} for <span data-ago="${s.unheard_ms}">${ago(s.unheard_ms)}</span>.`;
     return `<div class="mg-status cv-status stuck"><span class="lim-dot"></span><span><b>${lateHtml}</b> Cue keeps trying.</span></div>`;
   }
-  const whatHtml = s.unheard === "log" ? `The copy of its log from ${mach} stopped ${atHtml}.` : `Lost the connection to ${mach} ${atHtml}.`;
+  // No internet here (#2126): that's why, not its machine.
+  if (s.unheard === "connection" && state.offline) return `<div class="mg-status cv-status stuck"><span class="lim-dot"></span><span><b>This Mac is offline.</b> It may still be working on ${machHtml}. Last seen: ${esc((doingWords(s) || "Thinking").replace(/…$/, ""))}, ${atHtml}.</span></div>`;
+  const whatHtml = s.unheard === "log" ? `The copy of its log from ${machHtml} stopped ${atHtml}.` : `Lost the connection to ${machHtml} ${atHtml}.`;
   return `<div class="mg-status cv-status stuck"><span class="lim-dot"></span><span><b>${whatHtml}</b> It may still be working. Last seen: ${esc((doingWords(s) || "Thinking").replace(/…$/, ""))}.</span></div>`;
 }
 /** Claude retrying a request that doesn't get through (#2043): "No connection · try 4 of 10", or for how long when no
- *  try number is sent, and Stop beside it. Nothing more: no hover, no longer words. */
+ *  try number is sent, and Stop beside it. Its turn given up for it (#2126), Cue sends it on once it's back: it says
+ *  it goes on by itself. Nothing more: no hover, no longer words. */
 function retryLine(s) {
   const r = s.retry, label = r.label || "No connection";
   const whenHtml = r.attempt && r.max ? `try ${esc(r.attempt)} of ${esc(r.max)}` : `<span data-ago="${esc(r.since_ms || s.since_ms)}">${ago(r.since_ms || s.since_ms)}</span>`;
-  return `<div class="mg-status cv-status stuck cv-retry"><span class="lim-dot"></span><span class="cv-what">${esc(label)} · ${whenHtml}</span><button class="btn small deny" data-act="interrupt" data-sid="${esc(s.session_id)}">Stop</button></div>`;
+  return `<div class="mg-status cv-status stuck cv-retry"><span class="lim-dot"></span><span class="cv-what">${esc(label)} · ${whenHtml}${s.no_link?.held ? " · goes on by itself" : ""}</span><button class="btn small deny" data-act="interrupt" data-sid="${esc(s.session_id)}">Stop</button></div>`;
 }
 /** Its agents silent with nothing open (#2049): "Its agent looks stuck · 20m", in the stuck colour, no live dot.
  *  Nothing more: no hover, no longer words. */

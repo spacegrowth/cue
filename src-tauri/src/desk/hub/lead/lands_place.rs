@@ -47,7 +47,7 @@ impl Hub {
         let t = plain(to);
         let m = crate::machines::list().into_iter().find(|m| plain(&m.name) == t || (!m.label.is_empty() && plain(&m.label) == t)).map(|m| m.name).ok_or(format!("Cue has no machine called {}", to.trim()))?;
         let shown = health::shown(&m);
-        if let Some(why) = self.read(|st| health::off(st, &m).filter(|o| o.kind == health::ANSWER).map(|o| o.why.clone())) {
+        if let Some(why) = self.read(|st| health::off(st, &m).filter(|o| matches!(o.kind, health::ANSWER | health::HERE)).map(|o| o.why.clone())) {
             return Err(format!("{shown} isn't answering ({why})"));
         }
         Ok((m, shown))

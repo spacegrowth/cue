@@ -335,6 +335,9 @@ exit 0"#,
     }
 
     fn land_there_stuck(&self, id: &str, why: &str) {
+        if crate::reach::no_connection(why) {
+            return self.land_there_wait(id, crate::desk::hub::landing::no_link::WAITS);
+        }
         self.finish_ask(id, "remote", &format!("Not landed: {why}"), "");
     }
 

@@ -177,8 +177,19 @@ fn any_other_error_ends_the_turn_with_a_card_saying_so() {
     let w = World::new();
     let a = w.session("a");
     a.prompt("do it");
+    a.failed("invalid_request", "Bad request");
+    assert_eq!(w.snapshot().card("a")["message"], "Stopped on an error: Bad request");
+}
+
+/// Its service overloaded (#2126): waited out, with nothing for you to do.
+#[test]
+fn an_overloaded_service_leaves_it_waiting_with_no_card() {
+    let w = World::new();
+    let a = w.session("a");
+    a.prompt("do it");
     a.failed("server_error", "Overloaded");
-    assert_eq!(w.snapshot().card("a")["message"], "Stopped on an error: Overloaded");
+    let s = w.snapshot();
+    assert_eq!((s.state("a").as_str(), s.session("a")["doing"].as_str(), s.cards().len()), ("working", Some("Claude is overloaded"), 0));
 }
 
 #[test]

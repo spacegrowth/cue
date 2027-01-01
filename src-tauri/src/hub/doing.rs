@@ -71,6 +71,7 @@ impl Hub {
     /// Session `sid` retrying a request Claude couldn't get through (`r`), or not (None: it got through, from its live
     /// stream or its log). While it retries its label is only that ("No connection · try 4 of 10", #2043).
     pub(super) fn retrying(&self, sid: &str, r: Option<crate::logs::usage::Retry>) {
+        let r = r.map(|r| self.named_down(sid, r));
         let line = r.as_ref().map(|r| r.line());
         if !self.write(|st| st.sessions.set_retry(sid, r)) {
             return;

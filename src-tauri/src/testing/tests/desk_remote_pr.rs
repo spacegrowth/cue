@@ -12,12 +12,12 @@ use serde_json::json;
 use std::path::{Path, PathBuf};
 
 /// The address the clone there has for its remote: a repository by name, reached at the bare one.
-const ADDRESS: &str = "https://example.test/acme/widgets.git";
+pub(super) const ADDRESS: &str = "https://example.test/acme/widgets.git";
 
 /// An item routed to a session on "box" in a Desk landing `how` ("pr" or "merge_queue"), the clone there reaching the
 /// remote by `ADDRESS` (`named`) or by its folder: (main checkout here, bare remote, clone there, project, id, holder,
 /// fake gh's folder), and the machine (kept for the test).
-fn routed(w: &World, how: &'static str, named: bool) -> ((PathBuf, PathBuf, PathBuf, String, String, String, PathBuf), crate::testing::FakeSsh) {
+pub(super) fn routed(w: &World, how: &'static str, named: bool) -> ((PathBuf, PathBuf, PathBuf, String, String, String, PathBuf), crate::testing::FakeSsh) {
     let fake = std::env::temp_dir().join(format!("cue-remote-pr-{}-{}", std::process::id(), crate::clock::now_ms()));
     let before = |w: &World, project: &str, dir: &Path| {
         w.hub().desk_lands_set(project, &json!({ "how": how })).unwrap();

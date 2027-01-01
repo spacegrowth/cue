@@ -465,7 +465,7 @@ function deskCShort(i) {
   if (deskFinishing(i)) { const w = deskCFinShort(i); return [w, w === "Check failed" ? "amber" : ""]; }
   if (i.state === "working") {
     if (i.waiting) return ["Waiting", ""];
-    if (i.remote?.quiet_since > 0) return amber("Machine not answering");
+    if (i.remote?.quiet_since > 0) return amber(state.offline ? "This Mac is offline" : "Machine not answering");
     if (deskBusyUnseen(i)) return amber("Machine busy");
     if (i.remote?.wait) return [`Waits on ${esc(machName(i.machine || "") || "its machine")}`, ""];
     const s = sessionOf(deskHolderSid(i));   // its session stuck (#2051): retrying (which try), or no new output

@@ -2,7 +2,7 @@
 //! agents it starts (`FakeLauncher`), its follow-up work and its clock in the test's hands. One World at a time per process (CUE_HOME is
 //! process-wide): it holds the database's test lock for its life.
 
-use super::{Agent, Deferred, FakeHosted, FakeLauncher, FakeNotes, FakeTerminal, FakeWindow, Snap};
+use super::{Agent, Deferred, FakeHosted, FakeLauncher, FakeNet, FakeNotes, FakeTerminal, FakeWindow, Snap};
 use crate::clock::fake::Fake;
 use crate::hub::ports::{Later, Ports};
 use crate::hub::Hub;
@@ -75,6 +75,7 @@ pub struct World {
     pub machines: Option<Arc<super::OnMachines>>,
     pub notes: Arc<FakeNotes>,
     pub window: Arc<FakeWindow>,
+    pub net: Arc<FakeNet>,
     later: Arc<Deferred>,
     home: PathBuf,
     /// How long an agent takes to answer, by this World's clock (`agents_think`): 0 unless said.
@@ -124,8 +125,8 @@ impl World {
             m.bind(&hub);
         }
         fakes.hosted.bind(&hub);
-        let Fakes { terminal, launcher, hosted, machines, notes, window } = fakes;
-        let w = Self { client: Client { hub, clock }, terminal, launcher, hosted, machines, notes, window, later, home, thinking_ms: Default::default(), _db: db };
+        let Fakes { terminal, launcher, hosted, machines, notes, window, net } = fakes;
+        let w = Self { client: Client { hub, clock }, terminal, launcher, hosted, machines, notes, window, net, later, home, thinking_ms: Default::default(), _db: db };
         w.agents_take_what_is_typed();
         w
     }
@@ -161,7 +162,7 @@ impl World {
         let later = Arc::new(Deferred::default());
         // Its hosted sessions' Claudes ended with it.
         crate::hosted::Hosted::close_all(&*self.hosted);
-        let fakes = Fakes { terminal: self.terminal.clone(), launcher: self.launcher.clone(), hosted: self.hosted.clone(), machines: self.machines.clone(), notes: self.notes.clone(), window: self.window.clone() };
+        let fakes = Fakes { terminal: self.terminal.clone(), launcher: self.launcher.clone(), hosted: self.hosted.clone(), machines: self.machines.clone(), notes: self.notes.clone(), window: self.window.clone(), net: self.net.clone() };
         self.client.hub = Arc::new(Hub::with_ports(None, fakes.ports(&later)));
         self.hosted.bind(&self.client.hub);
         if let Some(m) = &self.machines {
@@ -345,6 +346,7 @@ struct Fakes {
     machines: Option<Arc<super::OnMachines>>,
     notes: Arc<FakeNotes>,
     window: Arc<FakeWindow>,
+    net: Arc<FakeNet>,
 }
 
 impl Fakes {
@@ -354,7 +356,7 @@ impl Fakes {
             Some(m) => m.clone(),
             None => self.hosted.clone(),
         };
-        Ports { keys: self.terminal.clone(), launcher: self.launcher.clone(), hosted, notes: self.notes.clone(), window: self.window.clone(), later: Later::Deferred(later.clone()) }
+        Ports { keys: self.terminal.clone(), launcher: self.launcher.clone(), hosted, notes: self.notes.clone(), window: self.window.clone(), net: self.net.clone(), later: Later::Deferred(later.clone()) }
     }
 }
 

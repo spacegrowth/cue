@@ -109,6 +109,8 @@ impl Hub {
                     self.auto_opened(&it.id);
                 }
             }
+            // No connection to do it with (no_link.rs): it waits in the line, its check kept, and goes out by itself.
+            Err(why) if crate::reach::no_connection(&why) => drop(self.land_wait(&it.id, &why)),
             Err(why) => self.finish_ask(&it.id, "pr_failed", &why, ""),
         }
     }
@@ -156,7 +158,9 @@ impl Hub {
                     *n += 1;
                     *n
                 });
-                if misses >= MISSES_SAID {
+                if misses >= MISSES_SAID && crate::reach::no_connection(&e) {
+                    self.pr_wait(id, crate::desk::hub::landing::no_link::WAITS);
+                } else if misses >= MISSES_SAID {
                     self.pr_wait(id, &because("Cue can't read its pull request".into(), &e));
                 }
                 return;
@@ -270,7 +274,8 @@ impl Hub {
         let Some(remote) = remote_of("", repo, base) else { return Err(Onto::Unseen) };
         let theirs = format!("refs/remotes/{remote}/{base}");
         if let Err(e) = self.net_git(repo, &["fetch", "-q", &remote, &format!("+{local}:{theirs}")]) {
-            return Err(Onto::Wait(because(format!("Merged; Cue couldn't fetch {base} from {remote}"), &e)));
+            let why = because(format!("Merged; Cue couldn't fetch {base} from {remote}"), &e);
+            return Err(Onto::Wait(crate::desk::hub::landing::no_link::or_waits(&why).to_string()));
         }
         if !has(&theirs) {
             return Err(Onto::Unseen);
@@ -324,7 +329,7 @@ impl Hub {
         if self.read(|st| st.desk.item(id).and_then(|i| i.finish.as_ref()).is_some_and(|f| f.passed("push", "", ""))) {
             return;
         }
-        let pushed = self.desk_push_main(project, top);
+        let pushed = self.push_or_wait(project, top, "", id, false);
         self.push_record(id, pushed);
     }
 
@@ -339,10 +344,20 @@ impl Hub {
             }
         };
         let said = pushed.unwrap_or_else(|e| e);
-        self.finish_fin(id, |f| {
-            f.pushed = said;
-            f.record(ran);
+        // To check or done by now, when the push waited for the connection (no_link.rs): kept on it all the same.
+        let kept = self.desk_saving(|| {
+            let it = self.write(|st| {
+                let i = st.desk.item_mut(id)?;
+                let f = i.finish.as_mut()?;
+                f.pushed = said;
+                f.record(ran);
+                Some(i.clone())
+            });
+            it.inspect(crate::db::desk_put_item)
         });
+        if kept.is_some() {
+            self.changed();
+        }
     }
 
     /// gh run in `dir` with `args`: what it printed, or why it failed in its own words.

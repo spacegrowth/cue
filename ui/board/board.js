@@ -354,7 +354,7 @@ function starEntry(s, open) {
   // Its prompt unless it was Cue's message (#1440, chat/who.js chatPromptOf).
   const p = chatPromptOf(s);
   const what = it ? plain(summary(it)) : s.compacting_ms ? "Compacting…" : s.state === "working" ? s.doing || (p ? `› ${p}` : "Thinking") : p ? `› ${p}` : plain(firstLine(lastSaid(s)));
-  const st = stuck ? (s.retry ? "retrying" : `no new output for ${ago(s.stuck_ms)}`) : it ? (it.kind === "waiting" ? (it.interrupted ? "interrupted" : "your turn") : `asks you · ${verb(it)}`) : s.state === "working" ? "working" : idleNote(s) || "idle";
+  const st = stuck ? (s.no_link?.held ? "waiting, goes on by itself" : s.retry ? "retrying" : `no new output for ${ago(s.stuck_ms)}`) : it ? (it.kind === "waiting" ? (it.interrupted ? "interrupted" : "your turn") : `asks you · ${verb(it)}`) : s.state === "working" ? "working" : idleNote(s) || "idle";
   return `<div class="tl star-tl ${dot} ${open ? "on" : ""}" data-session="${esc(sid)}">
     <div class="tl-top">${nameSpan(sid, s.project, "tl-name")}${oddAgent(s.harness)}${machTag(s.machine)}<span style="margin-left:auto">${ago(it?.created_ms ?? s.since_ms)}</span>${starBtn(sid)}</div>
     <div class="tl-title">${esc(what)}</div><div class="tl-out">${esc(st)}</div></div>`;
@@ -480,7 +480,7 @@ function needRow(it, ghost, open = false) {
 /** Its machine couldn't be reached on Cue's last try: the card says so whatever it last showed, and × takes it out of Cue. */
 const cutOff = (s) => !!s.machine && (state.unreachable || []).includes(s.machine);
 // Its crew or own agents at work (#1867): working, not idle; sessionNote says so.
-const idleNote = (s) => cutOff(s) ? `can't reach ${machName(s.machine)}` : s.state === "working" || (s.state !== "limited" && sessCrewAtWork(s)) ? "" : s.state === "limited" ? limitNote(s) : s.state === "agent" ? (s.helpers_stuck_ms ? "its agent looks stuck" : `waiting on ${s.driven_by || "another agent"}`) : s.state === "stopped" ? "stopped by you" : "cleared from Waiting";
+const idleNote = (s) => cutOff(s) ? (state.offline ? "this Mac is offline" : `can't reach ${machName(s.machine)}`) : s.state === "working" || (s.state !== "limited" && sessCrewAtWork(s)) ? "" : s.state === "limited" ? limitNote(s) : s.state === "agent" ? (s.helpers_stuck_ms ? "its agent looks stuck" : `waiting on ${s.driven_by || "another agent"}`) : s.state === "stopped" ? "stopped by you" : "cleared from Waiting";
 
 // The right column: Sessions takes what it needs (up to half), Recently answered scrolls in the rest.
 const RECENT = 10;

@@ -31,7 +31,8 @@ impl Hub {
     pub(super) fn helpers_quiet(&self, o: &Origin, now: u64) {
         let sid = o.session_id.as_str();
         let told = self.read(|st| st.sessions.quiet_told(sid));
-        let stuck = crate::steps::helpers_stuck(&o.transcript_path, now, &told);
+        // With no way through to their service they can't say anything: not stuck (#2126).
+        let stuck = crate::steps::helpers_stuck(&o.transcript_path, now, &told).filter(|_| !self.no_way(&o.machine, &o.harness));
         let at = stuck.as_ref().map_or(0, |s| s.heard_ms);
         if self.write(|st| st.sessions.set_helpers_stuck(sid, at)) {
             self.changed();

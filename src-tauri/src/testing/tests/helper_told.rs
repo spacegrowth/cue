@@ -17,7 +17,7 @@ fn stuck_notices(w: &World, sid: &str) -> Vec<String> {
 }
 
 /// A holder waiting at its prompt on background agents `(id, description, a tool call open)`: (holder, project, log).
-fn waits_on(w: &World, agents: &[(&str, &str, bool)]) -> (String, String, String) {
+pub(super) fn waits_on(w: &World, agents: &[(&str, &str, bool)]) -> (String, String, String) {
     let (h, project, log) = at_work(w);
     for (id, desc, open) in agents {
         Transcript::at(&log).background_agent(id, desc);

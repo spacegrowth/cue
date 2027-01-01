@@ -24,7 +24,7 @@ pub(crate) const RECHECK: u64 = 60 * 1000;
 /// Why a machine takes no new session now.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Off {
-    /// What's wrong, one of `DISK`, `ANSWER`, `START`: a change of only the words (the free space) isn't said again.
+    /// What's wrong, one of `DISK`, `ANSWER`, `START`, `HERE`: a change of only the words (the free space) isn't said again.
     pub kind: &'static str,
     /// In plain words: "only 0.1 GB free (it needs 10 GB)".
     pub why: String,
@@ -37,10 +37,13 @@ pub struct Off {
 pub(crate) const DISK: &str = "disk";
 pub(crate) const ANSWER: &str = "answer";
 pub(crate) const START: &str = "start";
+/// It doesn't answer because this Mac has no internet (#2126): new work waits for it like for any that's off, and
+/// nobody is told a word about the machine.
+pub(crate) const HERE: &str = "here";
 
 /// The kind saved as `name` (db/machines_off.rs).
 pub(crate) fn kind_named(name: &str) -> Option<&'static str> {
-    [DISK, ANSWER, START].into_iter().find(|k| *k == name)
+    [DISK, ANSWER, START, HERE].into_iter().find(|k| *k == name)
 }
 
 /// The machines off as they were when Cue last ran, asked again at its first tick: those it still knows.
@@ -97,6 +100,19 @@ fn desks_on(st: &Store, machine: &str) -> Vec<String> {
 /// Desks gets one row saying so. Whether anything was said.
 pub(crate) fn set(st: &mut Store, machine: &str, now_off: Option<(&'static str, String)>, now: u64) -> bool {
     let was = st.desk.run.machine_off.get(machine).map(|o| o.kind);
+    if let Some((HERE, why)) = &now_off {
+        // Off for a reason of its own already: that stands, and its end is said as ever.
+        if was.is_none() {
+            st.desk.run.machine_off.insert(machine.to_string(), Off { kind: HERE, why: why.clone(), since: now, asked: now });
+            st.desk.run.machine_off_due = true;
+        }
+        return false;
+    }
+    if now_off.is_none() && was == Some(HERE) {
+        st.desk.run.machine_off.remove(machine);
+        st.desk.run.machine_off_due = true;
+        return false;
+    }
     // Cue's own Inbox message for it put in step (machine_inbox.rs, #1855): the first word of it since Cue started,
     // or a change.
     let first = st.desk.run.machine_heard.insert(machine.to_string());
@@ -150,6 +166,9 @@ pub(crate) fn answered(st: &mut Store, machine: &str, free_kb: Option<u64>, now:
 pub(crate) fn no_answer(st: &mut Store, machine: &str, e: &str, now: u64) -> bool {
     if machine.is_empty() {
         return set(st, machine, None, now);
+    }
+    if st.ways.offline_here() {
+        return set(st, machine, Some((HERE, "this Mac is offline".into())), now);
     }
     let e = e.trim();
     let why = if e.is_empty() { "it didn't answer".to_string() } else { format!("it didn't answer ({e})") };
@@ -223,7 +242,10 @@ impl Hub {
                 Ok(None) => {}
                 Ok(free) => said_any |= self.write(|st| answered(st, &m, free, now_ms())),
                 // Gone since Cue last heard from it (#2118): its items wait for it, or go elsewhere.
-                Err(e) if !m.is_empty() => said_any |= self.write(|st| no_answer(st, &m, &e, now_ms())),
+                Err(e) if !m.is_empty() => {
+                    self.look_here_now();
+                    said_any |= self.write(|st| no_answer(st, &m, &e, now_ms()));
+                }
                 Err(_) => {}
             }
         }
@@ -239,7 +261,7 @@ impl Hub {
             return None;
         }
         crate::machines::get(machine)?;
-        run_at(machine, "true", ASK_LIMIT).err()
+        run_at(machine, "true", ASK_LIMIT).err().inspect(|_| self.look_here_now())
     }
 
     /// The machines off now saved, when that changed: a restart keeps them (#2118).

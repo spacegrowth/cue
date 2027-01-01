@@ -125,7 +125,7 @@ impl Question {
             };
             self.log(&format!("{} NOT sent, try {tries}: {}", said(&answer), if failed.is_empty() { "ssh failed" } else { &failed }));
             let pause = if began.elapsed() < HOOK_WAITS { Duration::from_secs(1 << (tries - 1).min(2)) } else { Duration::from_secs(60) };
-            std::thread::sleep(pause);
+            crate::reach::pause(pause);
             // The machine as it's added now; removed, there's nobody to tell.
             let now = machines::get(&self.m.name).filter(|_| began.elapsed() < AGENT_WAITS);
             let Some(now) = now else {

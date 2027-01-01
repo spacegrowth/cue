@@ -25,6 +25,12 @@ pub(crate) mod modes;
 pub use self::modes::{private_dir, private_file, write_private, tighten_modes};
 mod machines_off;
 pub use self::machines_off::{machines_off, save_machines_off};
+mod answers_on_way;
+#[cfg(test)]
+pub use self::answers_on_way::answer_on_way_kept;
+pub use self::answers_on_way::{drop_answers_on_way, put_answer_on_way, take_answer_on_way};
+mod push_waits;
+pub use self::push_waits::{drop_push_wait, push_waits, put_push_wait};
 mod said_once;
 pub use self::said_once::{turn_end_done, put_turn_end, put_turns_said, turns_said};
 mod schema;

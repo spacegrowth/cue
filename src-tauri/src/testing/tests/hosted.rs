@@ -564,7 +564,11 @@ fn a_turn_you_stopped_ends_stopped_not_on_an_error() {
     takes(&w, &sid, "again");
     w.hosted_says(&sid, HostedEvent::TurnEnded { text: "Overloaded".into(), failed: true, cost_usd: 0.0, unprompted: false });
     w.settle();
-    assert_eq!(w.snapshot().card(&sid)["message"], "Stopped on an error: Overloaded", "nobody stopped this one");
+    assert_eq!((w.snapshot().state(&sid).as_str(), w.snapshot().session(&sid)["doing"].as_str()), ("working", Some("Claude is overloaded")), "it waits that out (#2126)");
+    takes(&w, &sid, "once more");
+    w.hosted_says(&sid, HostedEvent::TurnEnded { text: "Bad request".into(), failed: true, cost_usd: 0.0, unprompted: false });
+    w.settle();
+    assert_eq!(w.snapshot().card(&sid)["message"], "Stopped on an error: Bad request", "nobody stopped this one");
 }
 
 /// Cue stopped mid-turn (a reinstall): the session comes back paused at its prompt, not still working, so your

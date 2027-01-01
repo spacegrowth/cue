@@ -72,6 +72,13 @@ impl OutOfReach {
         }
     }
 
+    /// This Mac's network changed, or it woke: each is tried on the next tick, and from the shortest pause again.
+    pub(super) fn try_again(&mut self) {
+        for l in self.0.values_mut() {
+            (l.next_ms, l.tries) = (0, 0);
+        }
+    }
+
     fn since(&self, machine: &str) -> Option<u64> {
         self.0.get(machine).filter(|l| !l.answers && l.since > 0).map(|l| l.since)
     }

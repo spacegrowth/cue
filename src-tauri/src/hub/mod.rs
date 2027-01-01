@@ -57,6 +57,7 @@ mod own_words;
 mod cue_restart;
 mod message_step;
 mod needs_sound;
+mod no_link;
 mod not_reading;
 mod kept_history;
 mod kept_tick;
@@ -278,6 +279,8 @@ pub(crate) struct Store {
     unreachable_since: HashMap<String, u64>,
     /// Hosted sessions on machines that didn't answer as Cue started, still to be picked up.
     pub(crate) out_of_reach: out_of_reach::OutOfReach,
+    /// The network where a session can't connect, as last looked at (#2126).
+    pub(crate) ways: no_link::Ways,
     /// Your machines that answered Cue's last try but couldn't run its check (out of processes or sessions, #1358),
     /// and since when (ms): not out of reach, and their sessions are kept as they were.
     busy_since: HashMap<String, u64>,
@@ -655,6 +658,8 @@ impl Hub {
             "restarted": st.restarted,
             "review_queue": Self::review_queue_view(st),
             "unreachable": st.unreachable,
+            // No internet here (#2126): why a machine doesn't answer, then.
+            "offline": st.ways.offline_here(),
             // The board's cards' cache and context numbers (cache_tick), so a card says them as it lands.
             "insight": st.insight,
             // Cold sessions that would close by themselves, until you answer whether Cue closes them (close_cold.rs).

@@ -903,6 +903,8 @@ impl Hub {
         self.desk_park_due_tick();
         // Pull requests open for review: read once a minute (desk/hub/landing/pr.rs).
         self.desk_pr_tick();
+        // Pushes that had no connection (desk/hub/landing/no_link.rs).
+        self.push_waits_tick();
         // Folders left on an item's branch with nobody at work on it put back first, so one waiting may start there.
         self.desk_in_place_tick();
         self.desk_trees_catch_up();

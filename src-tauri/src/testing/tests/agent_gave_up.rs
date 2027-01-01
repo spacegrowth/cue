@@ -26,7 +26,7 @@ fn pass(w: &World, ms: u64, usage: bool) {
 }
 
 #[test]
-fn a_claude_retry_whose_next_try_never_came_says_it_stopped_trying() {
+fn a_claude_retry_whose_next_try_never_came_isnt_shown_as_trying() {
     let w = World::new();
     let a = w.session("a");
     a.prompt("go");
@@ -36,12 +36,15 @@ fn a_claude_retry_whose_next_try_never_came_says_it_stopped_trying() {
     pass(&w, 1000, true);
     assert!(rec(&w, "a").retry.is_some());
     // Its next try was due 30s on; nothing for 12 minutes: Claude Code isn't trying any more.
-    for _ in 0..12 {
+    for _ in 0..6 {
         pass(&w, MIN, true);
     }
     let s = rec(&w, "a");
-    assert!(s.retry.is_none(), "12 min past its last try's due time it's still shown retrying: {:?}", s.retry);
-    assert_ne!(s.state, "working", "{} {:?}", s.state, s.doing);
+    assert!(s.waits_for_link() && s.doing == "Claude is overloaded", "no try of its own shown, and Cue sends it on (#2126): {:?}", s.doing);
+    for _ in 0..3 {
+        pass(&w, MIN, true);
+    }
+    assert_eq!(w.terminal.typed("a"), [crate::sessions::no_link::CARRY_ON]);
 }
 
 #[test]

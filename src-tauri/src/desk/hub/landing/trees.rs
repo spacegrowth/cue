@@ -478,6 +478,8 @@ impl Hub {
                     .items
                     .iter()
                     .filter(|i| i.state == "finishing" && i.tree.is_some() && !later.contains(&i.id) && !held.contains(&i.id))
+                    // It waits for the connection, tried a moment ago (#2126, no_link.rs).
+                    .filter(|i| !crate::desk::hub::landing::no_link::rests(st, i))
                     // Its Desk paused (#969): it waits in the line for Resume; one landing now finishes.
                     .filter(|i| !crate::desk::hub::away::pause::landing_held(i))
                     // A remote item at "commit" is still to be fetched (its copy here an older round's).
@@ -823,16 +825,6 @@ impl Hub {
             it.and_then(|i| i.holder.as_ref()).map(|h| h.to().to_string()).into_iter().chain(it.and_then(|i| st.desk.lead_sid(&i.project)).map(str::to_string)).collect()
         });
         self.desk_done(Effects { sends: to.into_iter().map(|s| (s, words.to_string(), crate::sessions::Kind::Route)).collect(), ..Default::default() });
-    }
-
-    /// Item `id` waits in the landing line on `why` (said on it; nobody asked).
-    pub(super) fn land_wait(&self, id: &str, why: &str) -> Landed {
-        let (why, lock, lock_at) = self.lock_said(id, why);
-        let same = self.read(|st| st.desk.item(id).and_then(|i| i.finish.as_ref()).is_some_and(|f| f.step == "line" && f.wait == why && f.lock == lock));
-        if !same {
-            self.finish_fin(id, |f| (f.step, f.wait, f.lock, f.lock_at) = ("line".into(), why, lock, lock_at));
-        }
-        Landed::Wait
     }
 
     /// Item `it` goes back to its holder with `question` (a clash, a failed check), its copy kept for the fix.

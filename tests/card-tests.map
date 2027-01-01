@@ -107,6 +107,15 @@ src-tauri/src/logs/transcript/mod.rs       rust logs::transcript::
 src-tauri/src/logs/transcript/tests.rs     rust logs::transcript::
 src-tauri/src/machines/log_mirror.rs       rust machines:: hub::doing::
 src-tauri/src/send_timing.rs         rust send_timing::
+# no connection, every way it goes (#2126, docs/reviews/connection-drops.md)
+src-tauri/src/reach.rs               rust reach:: drops drops_desk drops_machines
+src-tauri/src/hub/no_link.rs         rust hub::no_link:: drops drops_desk drops_machines retrying agent_gave_up helper_told
+src-tauri/src/sessions/no_link.rs    rust drops drops_desk drops_machines retrying
+src-tauri/src/desk/hub/landing/no_link.rs  rust drops_desk drops_machines desk_pr
+src-tauri/src/db/push_waits.rs       rust drops_desk
+src-tauri/src/db/answers_on_way.rs   rust machine_away_at_start
+src-tauri/src/testing/net.rs         rust drops drops_desk drops_machines
+src-tauri/src/remote_poll.rs         rust remote_poll::
 # each line of a turn carried out once, across restarts (#2073)
 src-tauri/src/desk/hub/turn/once.rs  rust turn_once desk_to_lead desk_notes desk_lead_lines desk_lead_error desk_peer_ask
 src-tauri/src/desk/hub/stall/**      rust desk::hub::stall:: desk_stuck desk_stops

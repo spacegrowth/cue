@@ -79,7 +79,11 @@ fn read_due_machines(a: &Arc<Hub>, s: &Arc<Mutex<Schedule>>) {
     let busy: std::collections::HashSet<String> = a.saved_sessions().into_iter().map(|s| s.origin.machine).filter(|m| !m.is_empty()).collect();
     let list = machines::list();
     let marks: Vec<(String, bool)> = list.iter().map(|m| (m.name.clone(), busy.contains(&m.name))).collect();
-    let due = crate::locking::lock(s, "remote poll schedule").due(&marks, std::time::Instant::now());
+    let due = {
+        let mut s = crate::locking::lock(s, "remote poll schedule");
+        s.network(crate::reach::changes());
+        s.due(&marks, std::time::Instant::now())
+    };
     for m in list.into_iter().filter(|m| due.contains(&m.name)) {
         let (a, s, has_sessions) = (a.clone(), s.clone(), busy.contains(&m.name));
         std::thread::spawn(move || read_machine(&a, &s, &m, has_sessions));

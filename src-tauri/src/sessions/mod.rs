@@ -14,6 +14,7 @@ mod cue_said;
 pub use cue_said::{new_request, Kind, Said};
 mod delivery;
 mod kept_message;
+pub mod no_link;
 mod own_words;
 mod queued_ids;
 pub mod send_at;
@@ -169,6 +170,9 @@ pub struct Session {
     /// which try, when the next one is. Cleared when its state changes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry: Option<crate::logs::usage::Retry>,
+    /// Its turn ended for want of a connection and it waits to be sent on (no_link.rs, #2126): `retry` says what's down.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_link: Option<no_link::NoLink>,
     /// What it's doing right now ("Running: cargo test"): a working Claude Code session's latest step,
     /// read from its transcript every second; cleared when its state changes. And since when.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -443,7 +447,7 @@ impl Session {
             if state == "deciding" {
                 self.asked_on = std::mem::take(&mut self.doing);
             }
-            self.state = state.to_string();
+            let was = std::mem::replace(&mut self.state, state.to_string());
             self.doing.clear();
             if let Some(doing) = goes_on {
                 (self.doing, self.doing_ms) = (doing, now);
@@ -451,7 +455,11 @@ impl Session {
             self.nothing_heard();
             self.gist.clear();
             self.spinner.clear();
-            self.retry = None;
+            // Waiting for its connection, it's asked you something (#2126): it waits on once you've answered.
+            if !(self.waits_for_link() && (state == "deciding" || was == "deciding" && state == "working")) {
+                self.retry = None;
+                self.no_link = None;
+            }
             self.since_ms = now;
         }
         if state != "limited" {
@@ -511,7 +519,12 @@ impl Sessions {
         }
         if state == "working" {
             s.back_at_work();
+            // A turn begins; or you answered what it asked while it waited for its connection, and it waits on.
+            if s.state != "deciding" {
+                self.link_taken(&origin.session_id);
+            }
         }
+        let Some(s) = self.0.get_mut(&origin.session_id) else { return };
         s.enter_state(state, now);
         s.extend_bar(state, now);
     }
@@ -618,7 +631,8 @@ impl Sessions {
             // was in ended there too), so a message to it starts a turn rather than waiting behind one.
             if s.origin.hosted {
                 s.origin.agent_pid = None;
-                if matches!(s.state.as_str(), "working" | "deciding" | "agent") {
+                // One that only waited for its connection had no turn to cut (#2126): it waits on.
+                if matches!(s.state.as_str(), "working" | "deciding" | "agent") && !s.waits_for_link() {
                     s.state = "stopped".into();
                     s.cut_by_restart = true;
                     cut.push(s.origin.session_id.clone());

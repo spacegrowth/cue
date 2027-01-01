@@ -132,6 +132,7 @@ pub use session::Session;
 pub use wire::cancel_queued;
 pub use driver::unanswered;
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// Set in a hosted session's environment, so Cue's own hook (hook.rs), run by that session, stays out of the
@@ -380,7 +381,7 @@ pub enum AskKind {
 }
 
 /// Your answer to an `Ask`.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Answer {
     /// To a permission, a question or a network request: Cue's decision, as the hook answers it.
     Decision(crate::model::Decision),
@@ -388,7 +389,7 @@ pub enum Answer {
     Input { action: InputAction, content: Value },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum InputAction {
     Accept,
     Decline,

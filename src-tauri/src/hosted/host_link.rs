@@ -328,7 +328,10 @@ impl HostLink {
         std::thread::spawn(move || {
             let mut pause = RETRY_FIRST;
             loop {
-                std::thread::sleep(pause);
+                // At once when this Mac's network changes or it wakes (#2126), and from the shortest pause again.
+                if crate::reach::pause(pause) {
+                    pause = RETRY_FIRST;
+                }
                 let Some(link) = me.upgrade() else { return };
                 // Let go meanwhile (an older host found gone: hosts.rs drain): not made again.
                 if !link.comes_back() {

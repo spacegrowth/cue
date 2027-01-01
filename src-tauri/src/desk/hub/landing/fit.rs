@@ -407,6 +407,7 @@ impl Hub {
             let said = match run_at(&m, &ask_script(folder.as_deref(), &progs), ASK_LIMIT) {
                 Ok(s) => s,
                 Err(e) => {
+                    self.look_here_now();
                     said_any |= self.write(|st| health::no_answer(st, &m, &e, now));
                     continue;
                 }

@@ -27,6 +27,8 @@ struct Slot {
 #[derive(Default)]
 pub struct Schedule {
     slots: HashMap<String, Slot>,
+    /// How often this Mac's network had changed (reach.rs) when last asked.
+    changes: u64,
 }
 
 /// How long after a read started the next one is due.
@@ -41,6 +43,16 @@ fn wait(live_here: bool, fails: u32) -> Duration {
 }
 
 impl Schedule {
+    /// This Mac's network has changed `changes` times by now: changed since last asked, a machine that couldn't be
+    /// reached is due at once, whatever pause had grown (#2126).
+    pub fn network(&mut self, changes: u64) {
+        if std::mem::replace(&mut self.changes, changes) != changes {
+            for slot in self.slots.values_mut().filter(|s| s.fails > 0) {
+                (slot.last, slot.fails) = (None, 1);
+            }
+        }
+    }
+
     /// The machines to read now, from (name, whether Cue has a live session there): each is marked as
     /// being read until `done`. Machines no longer listed are dropped.
     pub fn due(&mut self, machines: &[(String, bool)], now: Instant) -> Vec<String> {
@@ -114,6 +126,21 @@ mod tests {
         s.done("m", true);
         assert!(s.due(&[("m".into(), false)], at(t0, 10)).is_empty(), "a minute's pace");
         assert_eq!(s.due(&[("m".into(), true)], at(t0, 10)), vec!["m"], "something live there now: 10 s");
+    }
+
+    #[test]
+    fn a_machine_out_of_reach_is_read_at_once_when_this_macs_network_changes() {
+        let mut s = Schedule::default();
+        let (t0, ms) = (Instant::now(), vec![("m".to_string(), true)]);
+        for k in 0..8 {
+            s.due(&ms, at(t0, 1000 * k));
+            s.done("m", false);
+        }
+        s.network(0);
+        assert!(s.due(&ms, at(t0, 7060)).is_empty(), "minutes apart by now");
+        s.network(1);
+        assert_eq!(s.due(&ms, at(t0, 7060)), vec!["m"]);
+        assert_eq!(s.done("m", true), Some(true), "said to be back, as ever");
     }
 
     #[test]

@@ -96,10 +96,19 @@ pub fn run_env(machine: &str, dir: &str, extra: &[String], env: &[(&str, &str)],
         let out = cmd.output().map_err(|e| e.to_string())?;
         return Ok((String::from_utf8_lossy(&out.stdout[..out.stdout.len().min(OUT_LIMIT)]).to_string(), out.status.code().unwrap_or(1)));
     }
+    there(machine, &format!("{}; printf '\\n@@cue-exit %s\\n' $?", with_env(env, &w)))
+}
+
+/// git's words `w` as a shell on a machine runs them, with `env` set.
+fn with_env(env: &[(&str, &str)], w: &[String]) -> String {
     let vars: Vec<String> = env.iter().map(|(k, v)| format!("{k}={v}")).collect();
     let prefix = if vars.is_empty() { String::new() } else { format!("env {} ", sh_words(&vars)) };
-    let script = format!("{prefix}{}; printf '\\n@@cue-exit %s\\n' $?", sh_words(&w));
-    let o = on_machine(machine, &script)?;
+    format!("{prefix}{}", sh_words(w))
+}
+
+/// `script` on `machine`, which prints git's exit code last: what came before that, and the code.
+fn there(machine: &str, script: &str) -> Result<(String, i32), String> {
+    let o = on_machine(machine, script)?;
     Ok(match o.rfind("\n@@cue-exit ") {
         Some(i) => (o[..i].to_string(), o[i + 12..].trim().parse().unwrap_or(1)),
         None => (o, 1),
@@ -114,10 +123,13 @@ pub fn run_bytes(dir: &str, extra: &[String], rest: &[&str]) -> Result<(Vec<u8>,
 }
 
 /// `run_env` that says why a run failed: its stdout when git exits 0, else git's own last words (its error, a hook's
-/// output, "nothing to commit"), a few lines at most; "" when it said nothing. On a machine, only what it printed.
+/// output, "nothing to commit"), a few lines at most; "" when it said nothing. On a machine too
+/// (#2126: its error was lost there, so no connection looked like any other failure).
 pub fn run_said(machine: &str, dir: &str, extra: &[String], env: &[(&str, &str)], rest: &[&str]) -> Result<String, String> {
     if !machine.is_empty() {
-        let (out, code) = run_env(machine, dir, extra, env, rest)?;
+        let git = with_env(env, &words(dir, extra, rest));
+        let script = format!("{{ err=$({git} 2>&1 >&3); code=$?; }} 3>&1; [ $code = 0 ] || printf '\\n%s\\n' \"$err\"; printf '\\n@@cue-exit %s\\n' $code");
+        let (out, code) = there(machine, &script)?;
         return if code == 0 { Ok(out) } else { Err(last_words(&out)) };
     }
     let w = words(dir, extra, rest);
@@ -135,10 +147,13 @@ pub fn run_said(machine: &str, dir: &str, extra: &[String], env: &[(&str, &str)]
     Err(last_words(&format!("{stderr}\n{stdout}")))
 }
 
-/// The last few lines of what git printed, without "hint:" lines, cut to a sentence's length.
+/// The last few lines of what git printed, without "hint:" lines, cut to a sentence's length. A line saying there was no
+/// connection is kept first wherever it came (#2126): git's own last lines then blame the access rights.
 pub fn last_words(said: &str) -> String {
     let lines: Vec<&str> = said.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("hint:")).collect();
-    let kept = lines[lines.len().saturating_sub(3)..].join(" / ");
+    let last = lines.len().saturating_sub(3);
+    let cause = lines[..last].iter().rev().find(|l| crate::reach::no_connection(l));
+    let kept = cause.into_iter().chain(&lines[last..]).copied().collect::<Vec<_>>().join(" / ");
     match kept.char_indices().nth(300) {
         Some((i, _)) => format!("{}…", &kept[..i]),
         None => kept,

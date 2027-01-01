@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 
 /// A Desk whose new items start on `machines` (box's clone known), with an item started on box a moment ago, so Cue
 /// has just heard from it: (its project, its lead, box).
-fn just_heard_from_box(w: &World, machines: Value) -> (String, String, FakeSsh) {
+pub(super) fn just_heard_from_box(w: &World, machines: Value) -> (String, String, FakeSsh) {
     let ((_, _, there, project, _, _), ssh) = routed_there(w);
     let lead = w.hub().desk_lead_sid(&project).unwrap();
     free_on_box(&ssh, 50 * 1024 * 1024);
@@ -23,14 +23,14 @@ fn just_heard_from_box(w: &World, machines: Value) -> (String, String, FakeSsh) 
     (project, lead, ssh)
 }
 
-fn files(w: &World, project: &str, lead: &str, title: &str) -> Value {
+pub(super) fn files(w: &World, project: &str, lead: &str, title: &str) -> Value {
     ends(w, lead, &format!("ITEM: bug | {title} | done when: it stays put\nROUTE: #new -> new | why: next"));
     w.advance(1000);
     item(w, project, title)
 }
 
 /// `n` minutes and a bit on, with Cue's ticks.
-fn minutes(w: &World, n: usize) {
+pub(super) fn minutes(w: &World, n: usize) {
     for _ in 0..n {
         w.advance(61_000);
         for _ in 0..2 {
@@ -40,7 +40,7 @@ fn minutes(w: &World, n: usize) {
     }
 }
 
-fn started(it: &Value) -> bool {
+pub(super) fn started(it: &Value) -> bool {
     it["holder"]["sid"].is_string()
 }
 
@@ -59,7 +59,7 @@ fn waits_for_box(it: &Value) {
 
 /// The rows about box itself `lead` was told or will be that say `words`, its
 /// messages' lines, then its Desk's rows not sent yet. Not an item's own "won't start on box", which gives the reason too.
-fn told(w: &World, project: &str, lead: &str, words: &str) -> usize {
+pub(super) fn told(w: &World, project: &str, lead: &str, words: &str) -> usize {
     let sent: Vec<String> = w.hosted.sent().into_iter().filter(|(s, _)| s == lead).map(|(_, t)| t).collect();
     let rows: Vec<String> = w.hub().read(|st| st.desk.feed.get(project).map(|f| f.rows.iter().map(|r| r.words.clone()).collect()).unwrap_or_default());
     let lines = sent.iter().flat_map(|t| t.lines()).filter(|l| l.contains(words) && !l.contains("won't start on")).count();

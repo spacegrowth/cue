@@ -14,20 +14,24 @@ impl Hub {
     }
 
     /// A turn ended on an API error. A usage limit leaves the session "limited" (no card: there's
-    /// nothing to answer until it resets); any other error is a finished turn that needs you.
-    pub fn failed(&self, origin: Origin, error_type: &str, details: &str) {
+    /// nothing to answer until it resets); no connection leaves it waiting for that (#2126, no_link.rs: true, its turn
+    /// isn't over); any other error is a finished turn that needs you.
+    pub fn failed(&self, origin: Origin, error_type: &str, details: &str) -> bool {
         let sid = origin.session_id.clone();
         if sid.is_empty() {
-            return;
+            return false;
         }
         let now = now_ms();
         let Some(mut limit) = crate::usage::parse(error_type, details, now) else {
+            if self.hold_for_link(&origin, error_type, details) {
+                return true;
+            }
             // It gave up on a request it was retrying (#2050): said as its retry line was, not as an error's words.
             let retry = self.read(|st| st.sessions.get(&sid).and_then(|s| s.retry.clone()));
             let what = if details.trim().is_empty() { error_type.replace('_', " ") } else { details.trim().to_string() };
             let said = retry.map(|r| r.gave_up()).unwrap_or_else(|| format!("Stopped on an error: {what}"));
             self.event(origin, "stopped", said, vec![], "");
-            return;
+            return false;
         };
         // Codex's or Pi's own plan (#2050): out of usage as that agent, never as Claude Code.
         let agent = agent_name(&origin.harness);
@@ -50,13 +54,14 @@ impl Hub {
             Self::carry_on_after_limit(st, &sid);
             Some(st.told_out.insert(key))
         });
-        let Some(announce) = announce else { return };
+        let Some(announce) = announce else { return false };
         self.changed();
         // A crew member: its turn won't end to report to its lead, so its row and its lead hear it here (#2049).
         self.crew_member_limited(&sid, &limit);
         if announce {
             self.tell_limit_hit(&limit, now);
         }
+        false
     }
 
     /// A usage limit was hit: once per scope and reset.
@@ -161,7 +166,7 @@ impl Hub {
             let all = st.sessions.all();
             let stuck: Vec<Origin> = all
                 .iter()
-                .filter(|s| s.state == "working" && s.origin.harness == "claude" && !s.origin.transcript_path.is_empty() && now.saturating_sub(s.since_ms) > 20_000)
+                .filter(|s| s.state == "working" && !s.waits_for_link() && s.origin.harness == "claude" && !s.origin.transcript_path.is_empty() && now.saturating_sub(s.since_ms) > 20_000)
                 .map(|s| s.origin.clone())
                 .collect();
             let limited: Vec<crate::usage::Limit> = all.iter().filter(|s| s.state == "limited").filter_map(|s| s.limit.clone()).collect();
@@ -187,7 +192,7 @@ impl Hub {
         let retrying: Vec<Origin> = self.read(|st| st.sessions.all().iter().filter(|s| s.origin.harness == "claude" && !s.origin.hosted && !s.origin.transcript_path.is_empty() && (s.state == "working" || s.retry.is_some())).map(|s| s.origin.clone()).collect());
         let mut retry_changed = false;
         for o in retrying {
-            let r = crate::usage::retrying(&o.transcript_path);
+            let r = crate::usage::retrying(&o.transcript_path).map(|r| self.named_down(&o.session_id, r));
             retry_changed |= self.write(|st| st.sessions.set_retry(&o.session_id, r));
         }
         if retry_changed {

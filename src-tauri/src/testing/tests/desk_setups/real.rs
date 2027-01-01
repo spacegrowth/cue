@@ -281,6 +281,45 @@ pub(in super::super) fn cue_restarted_while_it_is_away() {
     evening(&d, &[&header]);
 }
 
+/// Box loses its own internet while the link to it holds: Cue's look there says so, its session's agent gives up, and it
+/// waits on box with nobody told; with the internet back it's sent on once, and its work lands.
+pub(in super::super) fn it_loses_its_own_internet() {
+    use crate::reach::{Net, Reach, Real};
+    let d = Day::start(real("A real box without internet", At::Sessions));
+    let header = d.files("Header jumps", None);
+    d.writes(&header, "header.txt", "fixed\n");
+    let h = d.holder(&header);
+    d.takes(&h);
+    let b = d.far().unwrap();
+    b.m.internet(false);
+    let found = Real.look("box", "Claude");
+    assert_eq!(found, Reach::Offline);
+    d.w.net.is("box", found);
+    let said = "API Error: Unable to connect to API (ConnectionRefused)";
+    let error = json!({ "type": "assistant", "isApiErrorMessage": true, "error": "server_error", "message": { "model": "<synthetic>", "content": [{ "type": "text", "text": said }] } });
+    let result = json!({ "type": "result", "subtype": "success", "is_error": true, "result": said, "total_cost_usd": 0.01 });
+    b.has_it(&h, "out", &format!("{error}\n{result}\n"));
+    let row = || d.w.snapshot().session(&h).clone();
+    d.waits_for("its session to wait for the connection", || row()["no_link"]["held"] == true);
+    let goes_by = |n: u32| (0..n).for_each(|_| { d.w.advance(1000); d.w.tick(false); d.w.settle(); });
+    goes_by(90);
+    assert_eq!(row()["doing"], "box has no internet", "{}", row());
+    d.is(&header, "working", "it waits, and you have nothing to do");
+    let carried = || Day::heard_there(b, &h).0.iter().filter(|t| t.contains(crate::sessions::no_link::CARRY_ON)).count();
+    assert_eq!(carried(), 0);
+    b.m.internet(true);
+    let found = Real.look("box", "Claude");
+    assert_ne!(found, Reach::Offline, "its internet is back");
+    d.w.net.is("box", Reach::Up);
+    goes_by(90);
+    d.waits_for("its session to be sent on", || carried() == 1);
+    d.takes(&h);
+    d.done(&header);
+    lands(&d, &header, "Header jumps");
+    assert_eq!(carried(), 1, "once");
+    evening(&d, &[&header]);
+}
+
 impl Day {
     /// Box, when it's real.
     pub(super) fn far(&self) -> Option<&RealBox> {

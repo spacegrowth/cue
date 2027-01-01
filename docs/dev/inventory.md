@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 447 |
 | Lock-graph edges | 88 |
 | Spawn sites | 121 |
-| External calls: fs / db / process / notify / login / socket | 857 / 610 / 95 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 857 / 625 / 96 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -1420,7 +1420,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::set` | write | 1 |
 | `voice/turn_log.rs::append` | OpenOptions::new | 1 |
 
-### db (610)
+### db (625)
 
 | In | Call | Times |
 |---|---|---|
@@ -1432,6 +1432,9 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `commands.rs::on_host` | db::all_commands | 1 |
 | `commands.rs::reread` | db::stale_commands | 1 |
 | `commands.rs::reread_all` | db::stale_commands | 1 |
+| `db/answers_on_way.rs::drop_answers_on_way` | db::with | 1 |
+| `db/answers_on_way.rs::put_answer_on_way` | db::with | 1 |
+| `db/answers_on_way.rs::take_answer_on_way` | db::with | 2 |
 | `db/commands.rs::all_commands` | db::with | 1 |
 | `db/commands.rs::commands` | db::with | 1 |
 | `db/commands.rs::set_commands` | db::with | 1 |
@@ -1627,6 +1630,9 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `db/modes.rs::tighten_tree` | db::tighten | 2 |
 | `db/modes.rs::tighten_tree` | db::tighten_tree | 1 |
 | `db/modes.rs::write_private` | db::private_file | 1 |
+| `db/push_waits.rs::drop_push_wait` | db::with | 1 |
+| `db/push_waits.rs::push_waits` | db::with | 1 |
+| `db/push_waits.rs::put_push_wait` | db::with | 1 |
 | `db/said_once.rs::put_turn_end` | db::with | 1 |
 | `db/said_once.rs::put_turns_said` | db::with | 1 |
 | `db/said_once.rs::turn_end_done` | db::with | 1 |
@@ -1712,6 +1718,9 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/left_over.rs::Hub::desk_waiting_copies` | db::desk_drop_kept | 1 |
 | `desk/hub/landing/machine_inbox.rs::Hub::desk_machine_inbox` | db::inbox_mark | 1 |
 | `desk/hub/landing/machine_inbox.rs::put` | db::inbox_change | 1 |
+| `desk/hub/landing/no_link.rs::Hub::push_or_wait` | db::put_push_wait | 1 |
+| `desk/hub/landing/no_link.rs::Hub::push_waits_tick` | db::drop_push_wait | 3 |
+| `desk/hub/landing/no_link.rs::Hub::push_waits_tick` | db::push_waits | 1 |
 | `desk/hub/landing/own_work.rs::Hub::anothers_helper` | db::handoff | 1 |
 | `desk/hub/landing/remote_item.rs::Hub::remote_drop` | db::desk_put_item | 1 |
 | `desk/hub/landing/trees.rs::Hub::desk_tree_dropped` | db::desk_put_kept | 1 |
@@ -1759,6 +1768,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/hand_off_note.rs::notice_handoff_in` | db::handoff_drop | 1 |
 | `hub/hand_off_note.rs::notice_handoff_in` | db::handoff_noted | 1 |
 | `hub/hand_off_note.rs::record_insight` | db::insight_event | 1 |
+| `hub/hosted.rs::Hub::on_hosted` | db::drop_answers_on_way | 1 |
 | `hub/inbox.rs::Hub::inbox_add` | db::inbox_put_folding | 1 |
 | `hub/inbox.rs::Hub::inbox_clear` | db::inbox_clear | 1 |
 | `hub/inbox.rs::Hub::inbox_done_said` | db::fold_key | 1 |
@@ -1910,6 +1920,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/mod.rs::Hub::with_ports` | db::review_queue | 1 |
 | `hub/mod.rs::apart_view` | db::ahead_watched | 1 |
 | `hub/mod.rs::apart_view` | db::handoffs | 1 |
+| `hub/no_link.rs::Hub::answered_on_way` | db::take_answer_on_way | 1 |
+| `hub/no_link.rs::answer_on_way` | db::put_answer_on_way | 1 |
 | `hub/resuming.rs::closed_record` | db::ended_session | 1 |
 | `hub/saves.rs::Hub::save_queued_review` | db::queue_review | 1 |
 | `hub/saves.rs::Hub::save_queued_review` | db::unqueue_review | 1 |
@@ -1978,7 +1990,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `uploads.rs::save` | db::private_dir | 1 |
 | `uploads.rs::save_kept` | db::private_dir | 1 |
 
-### process (95)
+### process (96)
 
 | In | Call | Times |
 |---|---|---|
@@ -2044,6 +2056,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `machines/mod.rs::end_streams` | /bin/ps | 1 |
 | `machines/mod.rs::ssh` | (program computed) | 1 |
 | `notify/sounds.rs::preview` | /usr/bin/afplay | 1 |
+| `reach.rs::Real::look` | /bin/sh | 1 |
 | `safe_git.rs::developer_git` | /usr/bin/xcode-select | 1 |
 | `safe_git.rs::run_bytes` | (program computed) | 1 |
 | `safe_git.rs::run_env` | (program computed) | 1 |

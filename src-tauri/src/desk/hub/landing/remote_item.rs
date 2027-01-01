@@ -704,6 +704,10 @@ impl Hub {
     /// Item `id`'s DONE stopped on `why`, which a minute won't mend by itself (a push refused, a fetch here failing):
     /// tried again by the tick, and after `STUCK_AFTER` tries in a row it stops and asks you.
     pub(super) fn remote_stuck(&self, id: &str, why: &str) {
+        // No connection (#2126): it only waits, however long, and nobody is asked.
+        if crate::reach::no_connection(why) {
+            return self.remote_wait(id, crate::desk::hub::landing::no_link::WAITS);
+        }
         let fails = self.write(|st| st.desk.item_mut(id).and_then(|i| i.remote.as_mut()).map(|r| r.fails + 1)).unwrap_or(0);
         if fails < STUCK_AFTER {
             self.remote_set(id, |r| r.fails = fails);
@@ -788,6 +792,10 @@ impl Hub {
                 })
                 .collect();
             for (id, project, machine, since) in quiet {
+                // No internet here (#2126): that's why it doesn't answer, and moving the item wouldn't help.
+                if since > 0 && st.ways.offline_here() {
+                    continue;
+                }
                 let Some(r) = st.desk.item_mut(&id).and_then(|i| i.remote.as_mut()) else { continue };
                 if since == 0 {
                     if std::mem::take(&mut r.quiet_told) {

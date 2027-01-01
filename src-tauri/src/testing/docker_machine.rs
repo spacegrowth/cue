@@ -231,6 +231,13 @@ impl DockerMachine {
         std::fs::remove_file(&self.gate).unwrap();
     }
 
+    /// The container loses its own internet (`false`), or has it back, while Cue still reaches it: Cue's way in is
+    /// through `docker exec`, not its network.
+    pub fn internet(&self, on: bool) {
+        assert!(self.is_container(), "only a container of the test's");
+        docker(&["network", if on { "connect" } else { "disconnect" }, "bridge", &self.id]);
+    }
+
     /// `script` run in the container as its user, with `input`, whether or not Cue reaches it: what it printed, or
     /// what it said when it failed.
     pub fn on_it(&self, script: &str, input: &[u8]) -> Result<String, String> {

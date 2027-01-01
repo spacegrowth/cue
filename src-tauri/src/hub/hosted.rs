@@ -442,6 +442,9 @@ impl Hub {
             // A turn begins (or its agent is gone: the next one starts afresh).
             HostedEvent::TurnStarted | HostedEvent::Taken { .. } | HostedEvent::Exited { .. } => {
                 self.hosted_turn_begins(&origin.session_id);
+                if !matches!(e, HostedEvent::Exited { .. }) {
+                    self.write(|st| st.sessions.link_taken(&origin.session_id));
+                }
                 if matches!(e, HostedEvent::Exited { .. }) {
                     self.peer_sends_stopped(&origin.session_id);
                 }
@@ -499,6 +502,9 @@ impl Hub {
             HostedEvent::Retrying(r) => self.retrying(&origin.session_id, Some(r)),
             HostedEvent::TurnEnded { text, failed, cost_usd, unprompted } => {
                 let sid = origin.session_id.clone();
+                if !origin.machine.is_empty() {
+                    crate::db::drop_answers_on_way(&sid);
+                }
                 self.turn_end_once(&sid, || self.hosted_turn_ended(origin, base + cost_usd, text, failed, unprompted));
             }
             // Taken above (turn_once.rs).
@@ -552,11 +558,9 @@ impl Hub {
             // Its turn ended on an API error (a usage limit, say): handled as a terminal session's StopFailure.
             let said = if said.trim().is_empty() { text } else { said };
             let sid = origin.session_id.clone();
-            self.lead_lines_before_error(&origin, &said, unprompted);
-            let news = self.crew_news_taken(&sid);
-            self.failed(origin, &error, &said);
-            self.crew_news_again(&sid, news);
-            self.loops_turn_ended(&sid, super::loops::TurnEnd::Failed(said));
+            if !self.hosted_turn_failed(origin, &error, &said, unprompted) {
+                self.loops_turn_ended(&sid, super::loops::TurnEnd::Failed(said));
+            }
             return;
         }
         if let Some(by_you) = stopped.filter(|_| failed || origin.harness != "claude") {
@@ -570,10 +574,9 @@ impl Hub {
             if self.desk_away_turn_over(&origin.session_id, true) {
                 self.changed();
             }
-            self.lead_lines_before_error(&origin, &text, unprompted);
-            let news = self.crew_news_taken(&sid);
-            self.failed(origin, "error", &text);
-            self.crew_news_again(&sid, news);
+            if self.hosted_turn_failed(origin, "error", &text, unprompted) {
+                return;
+            }
         } else {
             let turn = turn_parts(&origin.transcript_path, &text);
             let lead_turn = super::team::review::LeadTurn::read(&origin.transcript_path, &turn, &text, unprompted);
@@ -590,6 +593,19 @@ impl Hub {
             self.desk_turn_ended(&lead, &all, &parts);
         }
         self.loops_turn_ended(&sid, ended);
+    }
+
+    /// A hosted session's turn ended on error `kind` (`said`). True when it waits for its connection (#2126): its turn goes
+    /// on, with the crew news it took in it.
+    fn hosted_turn_failed(&self, origin: Origin, kind: &str, said: &str, unprompted: bool) -> bool {
+        let sid = origin.session_id.clone();
+        self.lead_lines_before_error(&origin, said, unprompted);
+        let news = self.crew_news_taken(&sid);
+        let waits = self.failed(origin, kind, said);
+        if !waits {
+            self.crew_news_again(&sid, news);
+        }
+        waits
     }
 
     /// A Desk lead's turn ended on an error (`last`: what the error said): the Desk lines it wrote before it, read off
@@ -751,6 +767,10 @@ impl Hub {
     fn hosted_ask(&self, origin: Origin, a: Ask) {
         let input = a.kind == AskKind::Input;
         let sid = origin.session_id.clone();
+        // You answered it while its machine was out of reach, and Cue restarted before that went (#2126).
+        if self.answered_on_way(&sid, &a.request_id) {
+            return;
+        }
         // Why it asks (a Codex asking to run outside its sandbox says so), and a network ask: never answered from
         // your allowed commands, which say nothing about leaving the sandbox (#1713).
         let (reason, network) = (a.message.clone(), a.kind == AskKind::Network);
@@ -805,6 +825,7 @@ impl Hub {
                 crate::approval_trace::record(&sid, &request_id, &card, "write_failed");
                 eprintln!("cue: couldn't answer hosted session {sid}: {e}");
             } else {
+                super::no_link::answer_on_way(&*hosted, &sid, &request_id, &given);
                 crate::approval_trace::record(&sid, &request_id, &card, "handed_to_transport");
             }
         });

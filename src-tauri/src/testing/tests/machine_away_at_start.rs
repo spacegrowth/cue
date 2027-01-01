@@ -250,3 +250,29 @@ fn a_machine_removed_while_away_is_let_go() {
     goes_by(&w, 30 * MINUTE);
     assert_eq!(w.hosted.tried_away("box"), 1);
 }
+
+/// Answered while its machine was out of reach, before Cue restarted: picked up, it asks again and your answer goes, with
+/// nothing put to you twice (#2126).
+#[test]
+fn what_you_answered_while_its_machine_was_away_isnt_asked_again_after_a_restart() {
+    let (mut w, _ssh, sids) = at_work_on(&["box"]);
+    let sid = &sids[0];
+    let input = json!({ "questions": [{ "question": "Which?", "options": [{ "label": "A" }, { "label": "B" }] }] });
+    let ask = Ask { request_id: "r1".into(), kind: AskKind::Question, tool_name: "AskUserQuestion".into(), input, suggestions: json!([]), agent_id: String::new(), tool_use_id: "t1".into(), server: String::new(), message: String::new(), form: json!({}) };
+    w.hosted_says(sid, HostedEvent::Ask(ask.clone()));
+    let card = w.snapshot().card(sid)["id"].as_str().unwrap().to_string();
+    away(&w, "box");
+    w.hosted.connection_down(true);
+    w.answer(&card, json!({ "behavior": "allow", "answers": { "Which?": "B" } }));
+    crate::testing::until("the answer is handed over", || !w.hosted.answers().is_empty());
+    crate::testing::until("the answer is kept", || crate::db::answer_on_way_kept(sid, "r1"));
+    w.hosted.connection_down(false);
+    w.relaunch();
+    w.hosted.says_unheard(sid, vec![HostedEvent::Ask(ask)], false);
+    goes_by(&w, MINUTE);
+    back(&w, "box");
+    goes_by(&w, 12 * MINUTE);
+    assert!(w.snapshot().cards_of(sid).is_empty(), "{:?}", w.snapshot().cards_of(sid));
+    let all = w.hosted.answers();
+    assert_eq!((all.len(), all[1].1.as_str(), format!("{:?}", all[1].2)), (2, "r1", format!("{:?}", all[0].2)));
+}
