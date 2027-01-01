@@ -236,6 +236,7 @@ pub(crate) fn any_session_said(st: &mut Store, sid: &str, text: &str, now: u64, 
     plan_said(st, sid, text, now, fx);
     next_said(st, sid, text, fx);
     picked_said(st, sid, text, now, fx);
+    crate::desk::hub::turn::pick_explain::pick_explained(st, sid, text, fx);
     to_lead_said(st, sid, text, now, fx);
     crate::desk::hub::turn::peer::peer_said(st, sid, text, now, fx);
 }

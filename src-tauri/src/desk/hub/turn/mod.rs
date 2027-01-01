@@ -6,6 +6,7 @@ pub(crate) mod done_when;
 pub(crate) mod once;
 pub(crate) mod one_way_yes;
 pub(crate) mod pick;
+pub(crate) mod pick_explain;
 pub(crate) mod route;
 pub(crate) mod queue;
 pub(crate) mod slots;

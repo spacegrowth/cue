@@ -49,7 +49,8 @@ fn parks_at_work(w: &World, project: &str, id: &str, h: &str) {
 /// Park on item `id` whose holder `h` ended its turn on a question to you: parked with that question kept; Start
 /// brings it back waiting on you with it.
 fn parks_asking(w: &World, project: &str, id: &str, h: &str) {
-    ends(w, h, "Two ways to fix it. Which one: A or B?");
+    // What each option is, or Cue holds the pick back and asks it first (#2149).
+    ends(w, h, "Two ways to fix it.\nA: patch the parser\nB: rewrite it\nWhich one: A or B?");
     let it = shown(w, project, id);
     assert_eq!((it["state"].as_str(), it["latest"].as_str()), (Some("needs_you"), Some("Which one: A or B?")), "{it}");
     act(w, id, "park");
@@ -103,7 +104,7 @@ fn the_leads_park_on_an_item_asking_you_or_at_work_on_another_machine_is_carried
         assert!(!sent_to(w, &l).iter().any(|t| t.contains(&format!("#{id} not parked"))), "{:?}", sent_to(w, &l));
         assert_eq!(shown(w, &project, &id)["state"], "held");
     };
-    ends(&w, &h, "Which one: A or B?");
+    ends(&w, &h, "A: patch the parser\nB: rewrite it\nWhich one: A or B?");
     assert_eq!(shown(&w, &project, &id)["state"], "needs_you");
     // Its Desk block says so while one asks.
     let block = w.hub().desk_summary(&project, &l, false).0;

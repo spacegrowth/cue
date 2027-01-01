@@ -65,7 +65,9 @@ fn desk_turn_is_yours(st: &Store, s: &crate::sessions::Session) -> bool {
     if st.desk.lead_of(sid).is_some() {
         return s.thread.iter().rev().find(|e| e.role == "agent").is_some_and(|e| e.answers != "cue");
     }
-    !st.desk.items.iter().any(|i| i.state == "working" && i.holder.as_ref().is_some_and(|h| h.is(sid)) && crate::desk::hub::away::away::away_in_force(st, &i.project))
+    // A pick of bare options held back from you until its holder explains it (#2149, desk/hub/turn/pick_explain.rs): quiet.
+    let mine = |i: &&crate::desk::DeskItem| i.holder.as_ref().is_some_and(|h| h.is(sid));
+    !st.desk.items.iter().filter(mine).any(|i| crate::desk::hub::turn::pick_explain::held_now(i) || (i.state == "working" && crate::desk::hub::away::away::away_in_force(st, &i.project)))
 }
 
 /// What waits on you that hasn't been looked at, now looked at. `prompts`: "Permission prompts" is on in Settings.

@@ -107,15 +107,21 @@ fn a_relaunch_doesnt_ring_again_for_what_waited() {
 #[test]
 fn a_desk_leads_ask_and_a_holders_question_ring() {
     let w = on();
-    let (_, project, _, h) = routed_with(&w, |_, _, _| {}, |_, _, _| {});
+    let (_, project, id, h) = routed_with(&w, |_, _, _| {}, |_, _, _| {});
     let before = rings(&w);
     ends(&w, &h, "Both work.\nWhich one: A or B?");
-    assert_eq!(rings(&w), before + 1, "its holder's question");
+    let it = super::desk::desk(&w, &project)["items"].as_array().unwrap().iter().find(|i| i["id"] == id).cloned().unwrap();
+    assert_eq!(it["pick_held"], true, "held: {it}");
+    assert_eq!(rings(&w), before, "a pick of bare options is held back, quiet (#2149)");
+    w.advance(1000);
+    // Its next turn sends it on (asked once), here with what each option is.
+    ends(&w, &h, "Which header the list gets.\nA: compact rows\nB: a strip across the top\nWhich one: A or B?");
+    assert_eq!(rings(&w), before + 1, "released: its holder's question rings");
     let l = new_lead(&w, &project);
     you_write(&w, &project, &l, "what's open?");
     ends(&w, &l, "Nothing yet.");
     let before = rings(&w);
-    ends(&w, &l, "ASK: Which header? | choices: A / B / C");
+    ends(&w, &l, "ASK: Which header? | choices: A — compact rows / B — a strip / C — a calm list");
     assert_eq!(rings(&w), before + 1, "the lead's ASK, once");
     w.hub().desk_away_set(&project, &json!({ "on": true })).unwrap();
     let before = rings(&w);

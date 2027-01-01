@@ -42,7 +42,7 @@ pub(crate) fn judge(s: &Said, h: &Heard, set: bool) -> Result<Is, String> {
     let when = !when_items(&s.title).is_empty() || crate::desk::notify_desk::when_desk(&s.title);
     // A `when` line tells you once the item is done, so it's news however it's worded.
     if !when && (!s.needs.is_empty() || asks_you(&format!("{}\n{}", s.title, s.body))) {
-        return Ok(Is::Stuck);
+        return bare_pick(s).map_or(Ok(Is::Stuck), Err);
     }
     if set || h.answering.as_deref().is_some_and(hears) {
         return Ok(Is::Told);
@@ -59,6 +59,16 @@ pub(crate) fn judge(s: &Said, h: &Heard, set: bool) -> Result<Is, String> {
         return Err(format!("Refused: INBOX: {}: you told them already, for “{}”. Once is enough.", s.title, s.asked));
     }
     Ok(Is::Told)
+}
+
+/// Why a line asking you to pick can't go (#2149): it names a run of options ("B or C?") without what each means, and
+/// with no link nor item number (#id, which the Inbox turns into the item's words and link). None when it can.
+fn bare_pick(s: &Said) -> Option<String> {
+    let run = crate::desk::hub::turn::pick_explain::bare_run(&format!("{}\n{}\n{}", s.title, s.body, s.needs));
+    (!run.is_empty()).then(|| {
+        let keys = run.join(", ");
+        format!("Refused: INBOX: {}: it asks the user to pick between {keys} without saying what's being decided or what each means, and with no item number or link, so they can't tell what they're choosing. Send it again saying in one plain sentence what's being decided, then each option on its own (\"{}: <what it means>\"), and name the item (#<id>) or give the link to its designs or page.", s.title, run[0])
+    })
 }
 
 /// Why news isn't sent, and what to write instead.
@@ -145,12 +155,28 @@ mod tests {
             "INBOX: Serif or sans for the footer? | It's on the Desk chat too.",
             "INBOX: #13 needs your OK to remove files | They're kept on a branch. Allow the removal?",
             "INBOX: Held deletes on this Mac | Builds have stopped. Allow them so building can carry on?",
-            "INBOX: Which one? | B or C? Both are ready.",
+            "INBOX: Which header for #12? | B or C? Both are ready.",
+            "INBOX: Which header? | B: a strip across the top, C: a calm list. Which one?",
+            "INBOX: Which header? | B or C? They're at https://example.com/headers",
             "INBOX: Sign in on box | Its login ran out, so #14 stopped. | needs: sign in on box",
             "INBOX: This Mac's screen is locked | The screen tests can't run. | needs: unlock this Mac",
             "INBOX: #15 needs test accounts | needs: make the two accounts",
+            // Several things to do, not a choice (#2149).
+            "INBOX: Unlock Mac A and B | needs: unlock Mac A and B",
+            "INBOX: Sign in on A, B and C | needs: sign in on A, B and C",
+            "INBOX: Builds wait on M1 or M2 | needs: wake M1 or M2",
         ] {
             assert_eq!(read(line, &h), Ok(Is::Stuck), "{line}");
+        }
+    }
+
+    /// A pick of bare options (#2149): the user can't tell what they're deciding, so it goes back with what to write.
+    #[test]
+    fn a_pick_of_bare_options_goes_back() {
+        let h = Heard::default();
+        for line in ["INBOX: Which one? | B or C? Both are ready.", "INBOX: Pick one | A, B or C?", "INBOX: Mocks are up | Which mock, 1 to 4?"] {
+            let no = read(line, &h).unwrap_err();
+            assert!(no.starts_with("Refused: INBOX: ") && no.contains("what's being decided") && no.contains("#<id>") && no.contains("link"), "{line}: {no}");
         }
     }
 

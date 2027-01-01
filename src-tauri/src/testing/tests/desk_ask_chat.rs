@@ -70,3 +70,23 @@ fn cues_own_yes_no_card_stays_open_while_you_chat() {
     you_write(&w, &project, &l, "how long will it take?");
     assert_eq!(questions(&w, &l), vec!["Push main now?"], "needs its own Yes or No");
 }
+
+/// An ASK of bare letters (#2149) goes back to the lead with why: no card, and while you're Away it isn't kept to send
+/// back either (nothing for the lead to decide from it).
+#[test]
+fn a_bare_ask_goes_back_to_the_lead_with_why_away_or_not() {
+    let w = World::new();
+    let (project, l) = desk_here(&w);
+    ends(&w, &l, "ASK: Which one? | choices: A / B / C");
+    assert!(questions(&w, &l).is_empty(), "no card");
+    let last = sent_to(&w, &l).last().cloned().unwrap_or_default();
+    assert!(last.contains("Refused: ASK: Which one?") && last.contains("ASK: #<id>"), "{last}");
+    w.hub().desk_away_set(&project, &serde_json::json!({ "on": true })).unwrap();
+    w.advance(1000);
+    ends(&w, &l, "ASK: Which footer? | choices: B / C");
+    let last = sent_to(&w, &l).last().cloned().unwrap_or_default();
+    // Not kept to send back as an away ASK ("The owner is away: Cue didn't show them …", away.rs).
+    assert!(last.contains("Refused: ASK: Which footer?") && !last.contains("The owner is away"), "{last}");
+    assert!(questions(&w, &l).is_empty());
+    assert!(w.hub().read(|st| st.desk.run.away_asked.get(&l).is_none_or(|v| v.is_empty())), "nothing kept for the lead to decide");
+}

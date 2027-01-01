@@ -79,6 +79,14 @@
 .inb-qa .qtext p { margin: 0 0 6px; }
 .inb-qa .qtext p:last-child { margin-bottom: 0; }
 .inb-qa > .foot.inb-qbox { padding: 0; border-top: 0; background: none; }
+/* What a question is about (#2149): its Desk item's number and title, one sentence, the way to its designs and to it. */
+.inb-about { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border-radius: 10px; background: var(--panel-2); }
+.inb-ab-t { margin: 0; color: var(--muted); font-size: 12px; font-weight: 700; overflow-wrap: anywhere; }
+.inb-ab-s { margin: 0; color: var(--ink); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.inb-ab-ls { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 2px; }
+.inb-ab-l { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; text-decoration: none; cursor: pointer; }
+.inb-ab-l:hover { text-decoration: underline; }
+.inb-msg a[data-href], .inb-qa .qtext a[data-href] { color: var(--accent); }
 .inb-cmd { padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--deny) 30%, var(--panel)); border-radius: 8px; background: var(--panel); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .inb-req { min-width: 0; }
 .inb-acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

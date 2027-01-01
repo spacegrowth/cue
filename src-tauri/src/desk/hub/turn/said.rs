@@ -277,7 +277,7 @@ fn work_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, (repos, loops
     let (project, lsid, name, now, by) = (r.project, r.lsid, r.name, r.now, r.by());
     match line {
         route @ Line::Route { .. } => route_line(st, project, &by, route, (r.last_new.as_deref(), model_names, routed), now, fx, &mut r.answers),
-        Line::Ask { question, choices, item } => ask_said(st, project, lsid, (question, choices, item), r.away.then_some(&mut r.back), fx),
+        Line::Ask { question, choices, item } => r.answers.extend(crate::desk::hub::turn::pick_explain::ask_said(st, project, lsid, (question, choices, item), r.away.then_some(&mut r.back), fx)),
         Line::Context { who, what, why } if what == "keep" => r.answers.extend(keep(st, project, &by, &who, &why, now, fx)),
         Line::Context { who, what, .. } => r.answers.push(format!("Refused: CONTEXT: {who} -> {what}: keep is the only thing CONTEXT does (CONTEXT: <session or me> -> keep | why: …).")),
         Line::Copy { id, repo, branch, why } => copy_line(st, project, &by, (new_or_canon(st, &id, r.last_new.as_deref()), repo, branch, why), repos, now, fx, &mut r.answers),
@@ -428,6 +428,8 @@ fn turn_said(st: &mut Store, sid: &str, text: &str, turn: &[crate::model::TurnPa
         on = held;
     }
     if !said {
+        // A bare pick asked in plain words, no Desk line (#2149); one with them is read in any_session_said.
+        crate::desk::hub::turn::pick_explain::pick_explained(st, sid, text, &mut fx);
         crate::desk::hub::stall::stall::stalls_asked(st, sid, text, &on, now, &mut fx);
         return fx;
     }
@@ -442,17 +444,6 @@ fn turn_said(st: &mut Store, sid: &str, text: &str, turn: &[crate::model::TurnPa
     }
     crate::desk::hub::stall::stall::stalls_asked(st, sid, text, &on, now, &mut fx);
     fx
-}
-
-/// Lead `lsid`'s ASK line: a card asking you, or, while the owner is away (`back`: Some), kept to send back to it to
-/// decide itself (#471). About an item of this Desk's: it shows on that item as waiting on you (`shown`).
-type Ask = (String, Vec<String>, Option<String>);
-fn ask_said(st: &Store, project: &str, lsid: &str, (question, choices, item): Ask, back: Option<&mut Vec<(String, Option<String>)>>, fx: &mut Effects) {
-    let item = item.map(|i| st.desk.canon(&i)).filter(|i| st.desk.item(i).is_some_and(|x| x.project == project));
-    match back {
-        Some(back) => back.push((question, item)),
-        None => fx.asks.push((lsid.to_string(), project.to_string(), question, choices, item)),
-    }
 }
 
 /// Lead `by`'s DECIDED lines in `text`, each a call on the Desk. Those made in place of ASKs sent back before this

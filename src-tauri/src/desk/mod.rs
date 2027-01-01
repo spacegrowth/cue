@@ -274,6 +274,9 @@ fn pick_words(id: &str) -> String {
         "\nWhen you ask the owner to pick between options, say what follows each, a line apiece: IF PICKED: #{} | <option, \
          or any> | <bug|feature|task> | <title> | you'll see: <…> | done when: <…> | by: <me, new, or a session's name>. \
          A pick closes #{0}, and Cue files and routes what follows it. \
+         Say too, in one plain sentence, what is being decided, then what each option means, one line each (\"A: compact rows\"), \
+         and give the DESIGNS: #{0} <link> line or a link to the page that shows them: the owner can't pick from a bare \
+         \"A, B or C?\". A pick with neither words on each option nor a link is held back from the owner, and Cue asks you for them. \
          When the owner answers in their own words instead (\"B might be best\", \"go with C\", \"C, but add search\"), that's \
          their pick: say PICKED: #{0} | <option> | add: <anything more they asked for, or leave this part out> on a line of \
          its own, and Cue does what that option's Pick button does. If you can't tell which option they mean (\"B or C?\"), \

@@ -70,6 +70,12 @@ pub(crate) fn pick_letters(text: &str) -> Vec<String> {
     let asks: Vec<&str> = lines.into_iter().filter(|l| words(l).iter().any(|w| w == "pick" || w == "choose")).collect();
     let starts = |l: &str| words(l).first().is_some_and(|w| matches!(w.as_str(), "pick" | "choose" | "which"));
     let Some(line) = asks.iter().find(|l| starts(l)).or(asks.first()) else { return vec![] };
+    option_run(line)
+}
+
+/// The first run of two or more option keys in `line` ("A, B or C", "B or C", "M1/M2", "4, 6 or 9"), else a range
+/// ("1 to 10", "A–F"); empty for none. As `pick_letters` reads its pick line, on any line.
+pub(crate) fn option_run(line: &str) -> Vec<String> {
     // Words, with "," and "/" as their own; anything else breaks a run.
     let mut toks: Vec<String> = vec![];
     let mut word = String::new();

@@ -54,10 +54,10 @@ function inbBoxHtml(sid, placeholder) {
 const inbDoneHtml = (rec) => (rec.done_ms ? `<button class="btn primary" data-inb-restore="${esc(rec.id)}">Restore</button>` : `<button class="btn primary" data-inb-done="${esc(rec.id)}">Archive</button>`);
 /** When a record was archived, for its reader's line: by you, or by itself after three days. */
 const inbArchivedWords = (rec) => (!rec?.done_ms ? "" : rec.auto_archived ? "archived by itself after 3 days" : `archived ${inbWhen(rec.done_ms)}`);
-/** Words as paragraphs, plain. */
-/** Words of a message as paragraphs, each item number a link to the item on the Desk it's on now and each session's
- *  name a link to its chat, as in the lead's chat (desk/lead_lines.js deskRefs, #1730). */
-const inbParaHtml = (p) => (typeof deskRefs === "function" ? deskRefs(esc(p)) : esc(p));
+/** Words of a message as paragraphs, each link and path in them one to open (core/md.js linkify, #2149), each item
+ *  number a link to the item on the Desk it's on now and each session's name a link to its chat, as in the lead's chat
+ *  (desk/lead_lines.js deskRefs, #1730). Links first: deskRefs leaves what's inside a link alone. */
+const inbParaHtml = (p) => { const linkedHtml = linkify(esc(p)); return typeof deskRefs === "function" ? deskRefs(linkedHtml) : linkedHtml; };
 const inbTextHtml = (t) => String(t || "").split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${inbParaHtml(p)}</p>`).join("");
 /** A round's last words as a list: one line each, its own bullets left off. */
 function inbDidHtml(said) {
@@ -120,7 +120,7 @@ function inbMsgHtml(row, fresh) {
   const openHtml = lead && d ? `<button class="btn" data-inb-chat="${esc(rec.session_id)}">Open Desk chat</button>` : "";
   const cue = inbFromCue(rec), from = lead ? "From the Desk lead" : cue ? "From Cue" : "You asked it to send this";
   return `${inbHeadHtml(row, `${openHtml}${inbDoneHtml(rec)}`, [lead ? "Desk lead" : cue ? "Cue" : "Message", inbWhen(rec.at_ms), who])}
-    <div class="inb-body"><div class="inb-meta inb-asked">${esc(from)}</div><div class="inb-msg">${inbTextHtml(rec.body)}</div>${inbFilesHtml(rec)}${inbEarlierHtml(rec)}</div>
+    <div class="inb-body"><div class="inb-meta inb-asked">${esc(from)}</div>${inbLeadAboutHtml(rec)}<div class="inb-msg">${inbTextHtml(rec.body)}</div>${inbFilesHtml(rec)}${inbEarlierHtml(rec)}</div>
     <div class="inb-rf">${lead || cue ? "" : inbBoxHtml(rec.session_id, "Reply…")}${rec.done_ms ? "" : inbFootHtml(row, fresh, "Archive puts it away and opens the next one")}</div>`;
 }
 /** An ask already answered, kept in the Archive: what it was and what you said. */
@@ -141,7 +141,7 @@ function inbPermHtml(row, fresh) {
   const btnsHtml = `<button class="btn primary" data-act="allow" data-id="${esc(it.id)}">Allow</button>${forSession >= 0 ? `<button class="btn" data-always="${esc(String(forSession))}" data-id="${esc(it.id)}">Allow for this session</button>` : ""}<button class="btn deny" data-act="deny" data-id="${esc(it.id)}">Deny</button>`;
   const d = inbOnDesk(it.session_id) ? deskForSession(it.session_id) : null;
   return `${inbHeadHtml(row, `<button class="btn" data-inb-chat="${esc(it.session_id)}" data-id="${esc(it.id)}">${d ? "Open on the Desk" : "Open its chat"}</button>`, [d ? "Desk session" : "Session on no Desk", d ? deskName(d) : "", `asked ${ago(it.created_ms)} ago`, s?.cwd ? shortPath(s.cwd) : it.project ? projLabel(it.project) : ""])}
-    <div class="inb-body">${said ? `<div class="inb-msg"><p class="inb-h">WHAT IT SAID BEFORE ASKING</p>${inbTextHtml(said)}</div>` : ""}
+    <div class="inb-body">${inbAboutHtml(inbSessItem(it.session_id))}${said ? `<div class="inb-msg"><p class="inb-h">WHAT IT SAID BEFORE ASKING</p>${inbTextHtml(said)}</div>` : ""}
     ${inbAskCardHtml(tool(it) === "bash" ? "Run this command?" : "Allow this?", `<div class="inb-req">${reqHtml}</div>`, btnsHtml)}</div>
     <div class="inb-rf">${inbFootHtml(row, fresh, "Answering opens the next one")}</div>`;
 }

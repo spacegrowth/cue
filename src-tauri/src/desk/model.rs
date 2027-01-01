@@ -558,6 +558,10 @@ pub struct DeskItem {
     /// as its holder's next turn on it ends. Saved.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub answer_due: bool,
+    /// Its pick of bare options held back from your Inbox, its holder asked once for them (#2149): kept flat, as
+    /// `pick_held` and `pick_asked` (desk/hub/turn/pick_explain.rs `PickHold`).
+    #[serde(flatten)]
+    pub pick_hold: crate::desk::hub::turn::pick_explain::PickHold,
     /// When it first reached each of its six steps (ms; 0: not yet): picked up, building, tests, commit, landing, to
     /// check (#409, desk/hub/core/steps.rs). The Desk's Progress view shows them, and how long each took. Saved.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -674,6 +678,7 @@ impl DeskItem {
         self.answer_due = !self.said.is_empty();
         if self.picked.is_empty() {
             self.next.clear();
+            self.pick_hold = Default::default();
         }
     }
 
