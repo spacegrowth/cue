@@ -84,10 +84,11 @@ fn a_dragged_order_picks_who_gets_the_next_free_copy_and_survives_a_restart() {
 }
 
 #[test]
-fn your_send_back_on_an_item_whose_copy_is_gone_reaches_its_holder_and_lead_at_once_and_again_with_its_copy() {
+fn your_send_back_on_an_item_whose_copy_is_gone_reaches_its_holder_and_lead_at_once_and_isnt_sent_again_with_its_copy() {
     // #396: an item that landed has no copy any more. Sent back with every copy in use, it waited for one, and the
     // message with your words was dropped: once a copy was free its holder got only the item's own words (#386).
     // #567: and until then your words sat unseen: they go to its holder and its lead at once now.
+    // #2176: and only then: the same words again with its copy could have the work done twice.
     let w = World::new();
     let (_, project, id) = super::desk_commit::ready(&w);
     let top = |w: &World| {
@@ -110,7 +111,7 @@ fn your_send_back_on_an_item_whose_copy_is_gone_reaches_its_holder_and_lead_at_o
     let lead = super::desk_finish::lead_of(&w, &project);
     let heard: Vec<String> = w.hosted.sent().into_iter().filter(|(s, t)| *s == lead && t.contains("(Desk changes ") && t.contains(words)).map(|(_, t)| t).collect();
     assert!(heard.iter().any(|t| t.contains("It waits for a free copy")), "the lead hears your words and that it waits: {heard:?}");
-    // A second Send back while it waits: it goes now too, and both go again with its copy.
+    // A second Send back while it waits: it goes now too, and neither goes again with its copy.
     w.hub().desk_item_act(&id, "send_back", "Lets try A one last time").unwrap();
     w.settle();
     let now = to_holder(&w, before);
@@ -124,7 +125,7 @@ fn your_send_back_on_an_item_whose_copy_is_gone_reaches_its_holder_and_lead_at_o
     let sent = to_holder(&w, mid);
     assert_eq!(sent.len(), 1, "one message: {sent:?}");
     let t = &sent[0];
-    assert!(t.contains(&format!("isn't done: {words}")) && t.contains("isn't done: Lets try A one last time"), "your words, as you wrote them: {t}");
+    assert!(!t.contains(words) && !t.contains("Lets try A one last time") && t.contains("You have the user's words on it already"), "pointed to your words, not sent them again: {t}");
     assert!(t.contains(&path), "with its copy: {t}");
     assert!(it.get("back_waiting").is_none_or(|b| b.is_null()), "{it}");
 }
@@ -148,7 +149,7 @@ fn a_sent_back_item_waiting_for_a_working_folder_names_who_uses_them_and_start_n
     assert_eq!((it["state"].as_str(), it["tree_wait"].as_bool()), (Some("queued"), Some(true)), "{it}");
     assert_eq!(it["copy_users"], serde_json::json!(["held1", "held2", "held3"]), "who uses the working folders: {it}");
     assert!(it["back_waiting"].as_str().is_some_and(|b| b.contains("The dot is too big")), "sent back, and says so: {it}");
-    // Your words went at once (#567); Start now sends them again, with where to work.
+    // Your words went at once (#567); Start now says where to work.
     assert!(w.hosted.sent()[before..].iter().any(|(s, t)| *s == h && t.contains("The dot is too big")), "your words, now");
     // Start now with every folder in use (#712): the window warns first; pressed anyway, it's refused and still waits.
     assert_eq!((it["start_full"]["on"].as_str(), it["start_full"]["n"].as_u64(), it["start_full"]["max"].as_u64()), (Some("This Mac"), Some(3), Some(9)), "{it}");
@@ -159,8 +160,8 @@ fn a_sent_back_item_waiting_for_a_working_folder_names_who_uses_them_and_start_n
     let it = item(&w, &project, "Header jumps");
     assert_eq!((it["state"].as_str(), it["tree_wait"].as_bool()), (Some("queued"), Some(true)), "it keeps waiting: {it}");
     assert_eq!(w.hosted.sent().len(), before, "nothing sent");
-    // Raised (the warning's yes): 4 at once, as if set in Desk settings, and it starts at once in the 4th folder, with
-    // your words; the wait is over.
+    // Raised (the warning's yes): 4 at once, as if set in Desk settings, and it starts at once in the 4th folder,
+    // pointed to your words; the wait is over.
     w.hub().desk_item_act(&id, "start_now_raise", "").unwrap();
     w.settle();
     let c: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(crate::server::cue_dir().join("config.json")).unwrap()).unwrap();
@@ -173,7 +174,7 @@ fn a_sent_back_item_waiting_for_a_working_folder_names_who_uses_them_and_start_n
     assert_eq!((it["tree"]["slot"].as_u64(), it["tree_wait"].as_bool().unwrap_or(false)), (Some(4), false), "{it}");
     let sent: Vec<String> = w.hosted.sent()[before..].iter().filter(|(s, t)| *s == h && t.contains(&format!("#{id}"))).map(|(_, t)| t.clone()).collect();
     assert_eq!(sent.len(), 1, "one message: {sent:?}");
-    assert!(sent[0].contains("isn't done: The dot is too big"), "{}", sent[0]);
+    assert!(!sent[0].contains("The dot is too big") && sent[0].contains("You have the user's words on it already"), "{}", sent[0]);
     // A working folder let go of later isn't its: it has its own already.
     w.hub().desk_let_go_copy(&top(&w), 2);
     w.settle();

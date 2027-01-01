@@ -118,6 +118,7 @@ in `ui/`.
 | `desk/word_list.rs` | A repository's own list of private words, kept outside it; every landing and push is checked for it, and a release stops without it |
 | `lead/lands.rs` | The lead's `LANDS:` line: a change to how work lands, asked of you; only your yes saves it |
 | `landing/trees.rs` | Each item in its own copy (a git worktree), landed as one squash |
+| `landing/back_words.rs` | Your words on an item that waits for a copy: sent at once, and not again with its copy unless they never got there |
 | `landing/tree_files.rs` | An item's copy on disk: made from its branch, linked to its own build folder, checked, removed |
 | `landing/copy_guard.rs` | Sessions stay in their own copy: the edit and git guard stops one that leaves it |
 | `landing/copies.rs` | Copies cleared away once their work is in the app, and old copies found once a launch and offered to remove |

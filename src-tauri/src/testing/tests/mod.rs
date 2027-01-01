@@ -204,6 +204,7 @@ mod desk_asked;
 mod desk_close_on_word;
 mod desk_not_done;
 mod desk_back_at_work;
+mod desk_back_once;
 mod desk_comments;
 mod db_open;
 mod handoffs;

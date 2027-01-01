@@ -7,6 +7,7 @@ pub(crate) mod committed;
 pub(crate) mod partial_build;
 pub(crate) mod shared_check;
 pub(crate) mod trees;
+pub(crate) mod back_words;
 pub(crate) mod left_over;
 pub(crate) mod went_on;
 pub(crate) mod late;

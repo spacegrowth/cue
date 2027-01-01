@@ -105,7 +105,8 @@ session waiting on its helper shown as stopped, the lead's open question gone wi
 told once more that an item looks stuck (#2174); the Desk paused, and a session told of the pause once it was over, an
 answered question asked still, and Resume pressed twice told twice (#2175); an item added with the lead's question to you
 open, or one of Cue's own in its chat, left new with nobody on it and no word (#2181); your message held for the
-connection to a session on this Mac, never sent once Cue restarted (#2177).
+connection to a session on this Mac, never sent once Cue restarted (#2177); your words on an item sent back with every
+copy in use, sent to its session at once and again with its copy (#2176).
 
 "Needs you" while the record says working was no fault: see the table above.
 
@@ -113,7 +114,6 @@ Open when this was written, by item. The short days are in `known.rs` (`OPEN`):
 
 | Item | What you see | Short day |
 | --- | --- | --- |
-| #2176 | You send an item back with every copy in use: your words go to its session at once, and again when a copy is free (or, the Desk paused and the connection down, as it resumes) | `here: file 2/0; done 2/0; file 4/0; file 6/0; file 8/0; back 2/0; done 4/0; quiet 2/0; wait 0/2` |
 | #2199 | The newest item is dropped and Cue restarts: the next item gets the dropped one's number | `here: file 1/0; drop 1/0; restart 0/0; file 2/0` |
 | #2196 | A message of yours that didn't go says so, with Send again; after about five more entries in its chat it's shown as any other | `box: file 3/0; file 4/0; ask 4/0; box-away 0/0; answer 4/0; box-back 0/0; start 4/0; talk 4/0; quiet 4/0; talk 4/0; quiet 4/0; wait 0/15` |
 | #2200 | Cue restarts: the lead is told once more that build files can't be cleared on a machine | `box: two 3/0; done 3/0; done 4/0; restart 0/0; two 5/0; done 5/0; done 6/0; wait 0/2` |

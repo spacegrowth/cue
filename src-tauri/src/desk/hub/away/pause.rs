@@ -237,7 +237,7 @@ impl Hub {
             for a in afters {
                 release_kept(st, &a, now, &mut fx);
             }
-            fx.sends.extend(held);
+            fx.sends.extend(held.into_iter().map(|m| crate::desk::hub::landing::back_words::told_to_wait(st, m)));
             carry_on(st, desk, stopped, &mut fx);
             // Items held from starting: still waiting for a session (nobody took them meanwhile).
             for s in starts {
@@ -312,6 +312,6 @@ impl Hub {
             (it.paused, it.updated) = (Some((secs(now), DESK_PAUSED_WHY.to_string())), secs(now));
             Some(id.clone())
         }).collect::<Vec<_>>());
-        fx.items.extend(marked);
+        fx.items.extend(marked.into_iter().filter(|id| !fx.items.contains(id)).collect::<Vec<_>>());
     }
 }

@@ -12,7 +12,6 @@ pub(super) struct Known {
 }
 
 // One line a fault, by its item: an item may have several, and be done with some of them only.
-const SENT_BACK: &str = "#2176: sent back with every copy in use, your words go twice";
 const NUMBER_AGAIN: &str = "#2199: a dropped item's number is given to the next after a restart";
 const NOT_SENT: &str = "#2196: a message that didn't go stops saying so after a few more in its chat";
 const BUILD_FILES: &str = "#2200: a restart has the lead told again that build files can't be cleared";
@@ -25,9 +24,6 @@ const LEFT_THERE: &str = "#2194: started again while its machine is away, an ite
 
 /// The shortest day that shows each. The long run plays them too, and says when one has gone: its rows come out then.
 pub(super) const OPEN: &[(&str, &str)] = &[
-    (SENT_BACK, "here: file 2/0; done 2/0; file 4/0; file 6/0; file 8/0; back 2/0; done 4/0; quiet 2/0; wait 0/2"),
-    // The Desk paused, and your words not read at once.
-    (SENT_BACK, "here: file 1/0; done 1/0; file 3/0; file 5/0; file 7/0; stop 0/0; line-down 0/0; back 1/0; wait 0/3; go 0/0; wait 0/2"),
     (NUMBER_AGAIN, "here: file 1/0; drop 1/0; restart 0/0; file 2/0"),
     (NOT_SENT, "box: file 3/0; file 4/0; ask 4/0; box-away 0/0; answer 4/0; box-back 0/0; start 4/0; talk 4/0; quiet 4/0; talk 4/0; quiet 4/0; wait 0/15"),
     (BUILD_FILES, "box: two 3/0; done 3/0; done 4/0; restart 0/0; two 5/0; done 5/0; done 6/0; wait 0/2"),
@@ -42,8 +38,6 @@ pub(super) const OPEN: &[(&str, &str)] = &[
 const STOPPED: &str = "working with nothing running, or stopped while at work";
 
 pub(super) const KNOWN: &[Known] = &[
-    // Sent back with every copy in use: your words go at once, and again with the item once a copy is free.
-    Known { item: SENT_BACK, rule: "your message twice, or lost", says: &["was sent 2 times, first while its item waited for a copy"] },
     // The newest item dropped, and Cue restarted: the next one filed has its number.
     Known { item: NUMBER_AGAIN, rule: "one number, two items", says: &["Cue restarted in between"] },
     // Not sent, it says so with Send again; its chat's card keeps the last few entries, and saved ones don't say it.

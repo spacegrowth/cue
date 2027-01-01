@@ -487,7 +487,7 @@ fn asking_refusal(st: &Store, id: &str, h: &Holder) -> Option<String> {
 
 /// Item `id`'s words (`words`, when it goes now) to session `to`, the route just noted. Sent back with the lead's
 /// words (`back`): the step is a send back with its delivery (#657), so it goes now even when the item has to wait for
-/// a free copy (desk/hub/landing/trees.rs `words_now`), and its page shows it as sent.
+/// a free copy (desk/hub/landing/back_words.rs `words_now`), and its page shows it as sent.
 fn routed_out(st: &mut Store, id: &str, to: &str, words: Option<String>, back: Option<&str>, now: u64, fx: &mut Effects) {
     if back.is_some() {
         if let Some(d) = st.desk.decisions.last_mut() {
@@ -551,7 +551,7 @@ pub(crate) fn note(st: &mut Store, from: &str, by: &By, id: &str, words: &str, n
     }
     // Waiting for a free copy (#1510): its holder may have nothing else from Cue yet, so it's told to wait for it.
     if crate::desk::hub::landing::trees::in_line(it) {
-        message.push_str(&crate::desk::hub::landing::trees::wait_words(&it.tree_wait_repo));
+        message.push_str(&crate::desk::hub::landing::back_words::wait_words(&it.tree_wait_repo));
     }
     decide(st, &project, Some(id.to_string()), by.name, by.sid, words, &format!("note to {}", h.name), now, fx);
     if let Some(step) = st.desk.decisions.last_mut() {
