@@ -171,10 +171,14 @@ pub(crate) fn base_of(f: &Finish) -> String {
 }
 
 impl Hub {
-    /// `who_merges` for item `it` (its project's folder `repo` here), as its Desk lands it now (#2110: who merges a pull
-    /// request follows the Desk's setting now).
+    /// `who_merges` for item `it` (its project's folder `repo` here), as its Desk lands it now.
     pub(crate) fn who_merges_for(&self, it: &DeskItem, repo: &str) -> &'static str {
-        who_merges(self.pr_how_now(&it.id, self.saved_how(it, repo)))
+        let how = if it.remote.is_some() {
+            self.remote_lands(&it.project, it.in_repo.as_ref(), Some(&it.id)).map_or("", |(_, l)| l.how)
+        } else {
+            self.item_landing(&it.id, crate::desk::hub::landing::other_repo::lands_project(it), repo, &it.way).how
+        };
+        who_merges(how)
     }
 
     /// Item `it`'s pull request (`f`), landing by plain pull request, open with no failed check and no clash (`v`):

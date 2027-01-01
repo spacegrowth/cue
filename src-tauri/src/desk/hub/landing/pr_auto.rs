@@ -28,38 +28,13 @@ pub(crate) const AUTO_ON: &str = "Merges by itself once its checks pass (GitHub'
 pub(crate) const CUE_WAITS: &str = "Waiting for its checks to pass; Cue merges it then";
 
 impl Hub {
-    /// How item `it` (its project's folder `repo` here) lands, as its answer at DONE says (one on another machine as its
-    /// Desk's setting there says).
-    pub(crate) fn saved_how(&self, it: &DeskItem, repo: &str) -> &'static str {
-        if it.remote.is_some() {
-            return self.remote_lands(&it.project, it.in_repo.as_ref(), Some(&it.id)).map_or("", |(_, l)| l.how);
-        }
-        self.item_landing(&it.id, crate::desk::hub::landing::other_repo::lands_project(it), repo, &it.way).how
-    }
-
-    /// Whether item `it` (its project's folder `repo` here) lands by a pull request merged when its checks pass: by
-    /// pull request as its answer at DONE says, merged by Cue once green as its Desk says now (#2110: a change covers
-    /// pull requests already in review).
+    /// Whether item `it` (its project's folder `repo` here) lands by a pull request merged when its checks pass, as its
+    /// answer at DONE says (one on another machine as its Desk's setting there says).
     pub(crate) fn lands_auto(&self, it: &DeskItem, repo: &str) -> bool {
-        self.pr_how_now(&it.id, self.saved_how(it, repo)) == "pr_auto"
-    }
-
-    /// Item `it`'s pull request (`f`, read as `v`), no longer merged by Cue as its Desk says now (#2110): GitHub's
-    /// auto-merge, which Cue turned on as it opened, turned off once, so nothing merges it; turned on again by a person,
-    /// it's theirs. `v` as it stands after.
-    pub(crate) fn auto_left(&self, it: &DeskItem, f: &Finish, repo: &str, mut v: Value) -> Value {
-        if f.auto_off || !v["autoMergeRequest"].is_object() || self.saved_how(it, repo) != "pr_auto" {
-            return v;
+        if it.remote.is_some() {
+            return self.remote_lands(&it.project, it.in_repo.as_ref(), Some(&it.id)).is_some_and(|(_, l)| l.how == "pr_auto");
         }
-        match self.gh(&f.repo, &["pr", "merge", &f.pr, "--disable-auto"]) {
-            Ok(_) => {
-                self.finish_fin(&it.id, |x| x.auto_off = true);
-                v["autoMergeRequest"] = Value::Null;
-            }
-            // Left on, its row says GitHub's auto-merge merges it; tried again at the next look.
-            Err(e) => eprintln!("cue: desk: #{} couldn't turn GitHub's auto-merge off: {e}", it.id),
-        }
-        v
+        self.item_landing(&it.id, crate::desk::hub::landing::other_repo::lands_project(it), repo, &it.way).how == "pr_auto"
     }
 
     /// Item `id`'s pull request open, in review: GitHub's auto-merge turned on for it, or, when the repository won't,

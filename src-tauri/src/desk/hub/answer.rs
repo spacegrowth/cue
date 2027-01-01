@@ -1,8 +1,8 @@
 //! How an item lands, worked out once (#1333, step 1 of docs/reviews/desk-settings-review.md): as it says DONE, from
 //! its Desk's settings then, saved on it (`DeskItem::landing`) and shown on its page. Its landing's steps read that
 //! answer (`Hub::item_landing`, `Hub::item_check`), never the Desk's setting as it is by then, so a change to the
-//! settings applies to items that finish afterwards, but for who merges an open pull request (`pr_how_now`, #2110).
-//! An item that said DONE before answers were kept has none: its steps read the Desk's setting now, as they always did.
+//! settings applies to items that finish afterwards. An item that said DONE before answers were kept has none: its
+//! steps read the Desk's setting now, as they always did.
 //!
 //! This is the one door from landing to the Desk's settings (#1334, step 2 of the review): files under
 //! desk/hub/landing/ never look a setting up themselves, nor name the main line, and `xtask check` fails the build if
@@ -159,21 +159,6 @@ impl Hub {
         match self.read(|st| st.desk.item(id).and_then(|i| i.landing.clone())) {
             Some(a) => lands_of(&a),
             None => crate::desk::lands::lands_of_way(project, folder, way),
-        }
-    }
-
-    /// Who merges item `id`'s open pull request, its saved answer saying `saved` (#2110): between a person ("pr") and
-    /// Cue once its checks pass ("pr_auto"), the setting now of the Desk whose settings it lands by, so a change covers
-    /// pull requests already in review, both ways; any other answer, or a Desk now set to land another way, `saved`.
-    /// The rest of its answer (its way, its check, its steps after landing) stays as saved.
-    pub(crate) fn pr_how_now(&self, id: &str, saved: &'static str) -> &'static str {
-        if !matches!(saved, "pr" | "pr_auto") {
-            return saved;
-        }
-        let Some((desk, place)) = self.read(|st| st.desk.item(id).and_then(|i| i.landing.as_ref().map(|a| (a.desk.clone(), a.place.clone())))) else { return saved };
-        match crate::desk::lands::of_in(&crate::config::load(), &desk, Place::of_key(&place)).how {
-            now @ ("pr" | "pr_auto") => now,
-            _ => saved,
         }
     }
 

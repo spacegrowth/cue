@@ -112,16 +112,6 @@ fn who_commits(part: &str, to: &str, set: &mut Value) -> Option<Result<String, S
     Some(Ok(format!("who commits crew work → {}", ch.label)))
 }
 
-/// What a change of who merges a pull request says of those already open (#2110, desk/hub/answer.rs `pr_how_now`):
-/// it covers them too. "" for any other change.
-fn open_too(part: &str, to: &str) -> &'static str {
-    match (part, to) {
-        ("how", "pr_auto") => " (pull requests already in review too: Cue merges each once its checks pass, unless a review, a failed check or a clash holds it)",
-        ("how", "pr") => " (pull requests already in review too: Cue stops merging them, and turns off GitHub's auto-merge it turned on for them)",
-        _ => "",
-    }
-}
-
 /// The lead's proposed change to `project`'s setting (`LANDS: <part> -> <choice>`, desk/parse.rs), its folder in
 /// `place`: what would be saved (what you saved, with the change) and the change in plain words ("check before it lands → no, land it").
 /// Nothing is saved here: desk/hub/lead/lands.rs saves it, at once (#1747). What stays yours is refused: the
@@ -174,7 +164,6 @@ pub fn propose(c: &Value, project: &str, place: Place, part: &str, to: &str, ste
             // Named as Settings names the choice (#1335): "once it's on main → run my steps: make deploy".
             w = format!("{} → {}: {}", part_words(p.key), said(ch.label), steps.iter().map(|s| s.trim()).collect::<Vec<_>>().join(STEP_SEP));
         }
-        w.push_str(open_too(p.key, ch.key));
         // You commit, a pull request and merge decide where an item works, as on the screen.
         match (p.key, ch.key) {
             ("how", "owner") => set["where"] = json!("shared"),

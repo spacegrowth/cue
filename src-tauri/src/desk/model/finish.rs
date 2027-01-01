@@ -117,10 +117,6 @@ pub struct Finish {
     /// then taken as Cue's own head, as Cue asked for it; nothing else is.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub updated: String,
-    /// Cue turned GitHub's auto-merge off for its pull request, which it had turned on as it opened, as its Desk no
-    /// longer merges green ones (#2110, desk/hub/landing/pr_auto.rs `auto_left`): turned on again by a person, it's left.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub auto_off: bool,
     /// Its Desk lands through GitHub's merge queue (#1541, desk/hub/landing/pr_queue.rs), and where its pull request is
     /// there: "testing" (GitHub's checks run; it joins once they pass), "queued" (in the merge queue: `wait` says its
     /// place), "out" (not in the queue: `wait` says why). "" for any other landing.
