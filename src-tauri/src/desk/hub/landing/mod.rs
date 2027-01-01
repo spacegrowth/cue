@@ -30,6 +30,7 @@ pub(crate) mod pr_landed;
 pub(crate) mod pr_queue;
 pub(crate) mod tree_files;
 pub(crate) mod warm_check;
+pub(crate) mod check_packages;
 pub(crate) mod main_line;
 pub(crate) mod unlanded;
 pub(crate) mod own_work;

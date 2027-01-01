@@ -84,6 +84,27 @@ fn ci_steps_come_first_for_the_check_and_package_json_gives_the_build() {
     assert_eq!(look["lands"]["check_steps"], json!(["npm run build", "npm run lint", "npm test"]), "the build first, then the check");
 }
 
+/// #2113: a web project whose packages aren't installed is suggested its install step first, by its lock file, in
+/// each project that needs one; once they're installed, none.
+#[test]
+fn a_web_project_without_its_packages_installed_is_suggested_an_install_step_first() {
+    let d = temp("install");
+    write(&d, "package.json", r#"{ "scripts": { "test": "vitest run" }, "devDependencies": { "vitest": "1" } }"#);
+    write(&d, "package-lock.json", "{}");
+    write(&d, "site/package.json", r#"{ "dependencies": { "x": "1" } }"#);
+    write(&d, "site/pnpm-lock.yaml", "");
+    write(&d, "tools/package.json", r#"{ "name": "no-packages" }"#);
+    let look = rows_in(Place::Repo, &json!({ "files": files_found(&d) }));
+    assert_eq!(look["lands"]["check_steps"], json!(["npm ci", "cd site && pnpm install --frozen-lockfile", "npm test"]));
+    let build = row(&look, "build");
+    assert_eq!(build["steps"], json!(["[Install] npm ci", "[Install] cd site && pnpm install --frozen-lockfile"]));
+    assert!(build["why"].as_str().unwrap().starts_with("Its packages aren't installed"), "{build}");
+    std::fs::create_dir_all(d.join("node_modules")).unwrap();
+    std::fs::create_dir_all(d.join("site/node_modules")).unwrap();
+    let look = rows_in(Place::Repo, &json!({ "files": files_found(&d) }));
+    assert_eq!(look["lands"]["check_steps"], json!(["npm test"]), "installed: no install step");
+}
+
 #[test]
 fn a_makefile_gives_its_targets() {
     let d = temp("make");

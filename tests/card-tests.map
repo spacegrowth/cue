@@ -233,6 +233,12 @@ src-tauri/src/desk/hub/landing/in_app.rs       rust desk_in_app desk_served desk
 src-tauri/src/desk/hub/landing/documents.rs    rust desk_full_run desk_land_steps desk_no_code desk_served
 src-tauri/src/desk/hub/landing/full_run_kit.rs rust desk_full_run desk_install_passed
 src-tauri/src/desk/hub/landing/full_run_script.rs rust
+src-tauri/src/desk/hub/landing/check_packages.rs rust desk_lands desk::hub::landing::warm_check::
+src-tauri/src/desk/hub/landing/check_packages_tests.rs rust desk::hub::landing::check_packages::
+src-tauri/src/desk/hub/landing/warm_check.rs   rust desk_lands desk::hub::landing::check_packages::
+src-tauri/src/desk/look.rs                     rust desk::look desk_see
+src-tauri/src/desk/look_rows.rs                rust desk::look
+src-tauri/src/desk/look_tests.rs               rust desk::look
 src-tauri/src/desk/hub/landing/main_closed.rs  rust desk_full_run desk_install_passed desk_main_closed
 src-tauri/src/desk/hub/landing/take_back.rs    rust desk_full_run desk_install_passed desk_take_back desk_helper_files
 src-tauri/src/desk/hub/landing/retry.rs        rust @install desk_stops desk_take_back

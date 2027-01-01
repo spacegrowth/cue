@@ -100,12 +100,16 @@ pub fn rows_in(place: Place, found: &Value) -> Value {
     }
     let f = Found::new(found);
     let mut out = vec![];
-    let (build, build_step) = build_row(&f);
+    let (mut build, build_step) = build_row(&f);
+    let installs = install_steps(&f, &mut build);
     out.push(build);
-    let room = STEPS_MAX - usize::from(build_step.is_some());
+    let room = STEPS_MAX - usize::from(build_step.is_some()) - installs.len();
     let (check, check_steps) = check_row(&f, room);
     out.push(check);
     l.check_steps = build_step.iter().cloned().chain(check_steps.iter().map(|(_, c)| c.clone())).collect();
+    if !l.check_steps.is_empty() {
+        l.check_steps.splice(0..0, installs);
+    }
     if !l.check_steps.is_empty() {
         l.check = "command";
     }
@@ -154,6 +158,25 @@ fn build_row(f: &Found) -> (Value, Option<String>) {
     } else {
         (row("build", "usual", None, vec![], vec![], "Nothing says how it builds, so no build step runs first.".into()), None)
     }
+}
+
+/// The install steps a web project with no packages installed needs first (desk/look.rs `installs`, #2113), at most
+/// three, shown at the top of the build row `build`, which says why.
+fn install_steps(f: &Found, build: &mut Value) -> Vec<String> {
+    let steps: Vec<String> = f.files["install"].as_array().into_iter().flatten().filter_map(Value::as_str).filter(|s| safe_step(s)).take(3).map(String::from).collect();
+    if steps.is_empty() {
+        return steps;
+    }
+    let had: Vec<Value> = build["steps"].as_array().cloned().unwrap_or_default();
+    let before = if had.is_empty() { String::new() } else { build["why"].as_str().unwrap_or("").to_string() };
+    build["steps"] = json!(steps.iter().map(|s| json!(labelled("install", s))).chain(had).collect::<Vec<_>>());
+    build["tag"] = json!("found");
+    let why = format!("{before} Its packages aren't installed in the folder, so the check installs them first.");
+    build["why"] = json!(why.trim());
+    if build["sources"].as_array().is_none_or(|a| a.is_empty()) {
+        build["sources"] = json!([from_file("package.json")]);
+    }
+    steps
 }
 
 /// Adds check step `c` (of kind `k`) while there's `room`, it doesn't push and it isn't in already.

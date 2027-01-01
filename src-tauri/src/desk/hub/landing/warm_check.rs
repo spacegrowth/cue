@@ -97,6 +97,8 @@ pub(crate) fn check_in(checks: &Path, repo: &str, commit: &str, steps: &[String]
         // The window as the running app has it (its check, lands.rs APP_CHECK): with the add-on's part when it's there.
         crate::desk::hub::landing::tree_files::link_addon(repo, &path);
     }
+    // The packages installed in the project folder, a copy of its own (#2113): Cue's own check links its own.
+    let packages = (!cue).then(|| crate::desk::hub::landing::check_packages::bring(repo, &dir, commit));
     let target = warm_target(&dir).to_string_lossy().to_string();
     // A temporary folder of its own: a step's fixed "$TMPDIR/<name>" must never be another check's.
     let tmp = format!("{path}.tmp");
@@ -109,7 +111,10 @@ pub(crate) fn check_in(checks: &Path, repo: &str, commit: &str, steps: &[String]
     }
     let ran = crate::desk::lands::run_steps_env(&path, steps, seen, &env);
     let _ = std::fs::remove_dir_all(&tmp);
-    ran
+    match packages {
+        Some(p) => p.after(ran),
+        None => ran,
+    }
 }
 
 #[cfg(test)]

@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 441 |
 | Lock-graph edges | 85 |
 | Spawn sites | 120 |
-| External calls: fs / db / process / notify / login / socket | 828 / 606 / 94 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 856 / 606 / 95 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -669,7 +669,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (828)
+### fs (856)
 
 | In | Call | Times |
 |---|---|---|
@@ -735,6 +735,25 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/build_files.rs::suggest` | read_dir | 2 |
 | `desk/found_words.rs::claude_account` | read_to_string | 1 |
 | `desk/hub/core/spaces.rs::settled_project` | Path::is_dir | 1 |
+| `desk/hub/landing/check_packages.rs::Brought::after` | Path::exists | 1 |
+| `desk/hub/landing/check_packages.rs::Brought::after` | Path::is_dir | 1 |
+| `desk/hub/landing/check_packages.rs::Brought::after` | symlink_metadata | 1 |
+| `desk/hub/landing/check_packages.rs::Brought::after` | write | 1 |
+| `desk/hub/landing/check_packages.rs::bring` | Path::exists | 2 |
+| `desk/hub/landing/check_packages.rs::bring` | Path::is_dir | 2 |
+| `desk/hub/landing/check_packages.rs::bring` | Path::is_symlink | 1 |
+| `desk/hub/landing/check_packages.rs::bring` | create_dir_all | 1 |
+| `desk/hub/landing/check_packages.rs::bring` | read_to_string | 2 |
+| `desk/hub/landing/check_packages.rs::bring` | remove_dir_all | 2 |
+| `desk/hub/landing/check_packages.rs::bring` | remove_file | 2 |
+| `desk/hub/landing/check_packages.rs::bring` | symlink_metadata | 1 |
+| `desk/hub/landing/check_packages.rs::clone_dir` | remove_dir_all | 1 |
+| `desk/hub/landing/check_packages.rs::own_venv` | Path::is_file | 1 |
+| `desk/hub/landing/check_packages.rs::own_venv` | canonicalize | 1 |
+| `desk/hub/landing/check_packages.rs::own_venv` | read_dir | 1 |
+| `desk/hub/landing/check_packages.rs::own_venv` | read_to_string | 1 |
+| `desk/hub/landing/check_packages.rs::own_venv` | symlink_metadata | 1 |
+| `desk/hub/landing/check_packages.rs::own_venv` | write | 1 |
 | `desk/hub/landing/clear_land.rs::Hub::desk_clear_and_land` | create_dir_all | 1 |
 | `desk/hub/landing/clear_land.rs::Hub::desk_clear_and_land` | write | 1 |
 | `desk/hub/landing/clear_land.rs::same_as_branch` | Path::exists | 1 |
@@ -913,6 +932,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/lead_skills.rs::plugin_in` | read_to_string | 1 |
 | `desk/lead_skills.rs::plugin_in` | write | 1 |
 | `desk/look.rs::ci_in` | read_dir | 1 |
+| `desk/look.rs::installs` | Path::exists | 1 |
+| `desk/look.rs::installs` | Path::is_file | 3 |
 | `desk/look.rs::look` | Path::is_dir | 1 |
 | `desk/look.rs::read` | Path::is_file | 1 |
 | `desk/look.rs::read` | metadata | 1 |
@@ -1945,7 +1966,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `uploads.rs::save` | db::private_dir | 1 |
 | `uploads.rs::save_kept` | db::private_dir | 1 |
 
-### process (94)
+### process (95)
 
 | In | Call | Times |
 |---|---|---|
@@ -1957,6 +1978,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `commands.rs::read_folder` | (program computed) | 1 |
 | `desk/found_words.rs::gh_public` | (program computed) | 1 |
 | `desk/found_words.rs::mac_full_name` | /usr/bin/id | 1 |
+| `desk/hub/landing/check_packages.rs::clone_dir` | cp | 1 |
 | `desk/hub/landing/copies.rs::size_kb` | du | 1 |
 | `desk/hub/landing/fit.rs::remotes_here` | git | 1 |
 | `desk/hub/landing/full_run_script.rs::here` | (program computed) | 1 |

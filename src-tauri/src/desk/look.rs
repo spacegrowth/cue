@@ -137,6 +137,7 @@ fn label_of(kind: &str) -> &'static str {
         "typecheck" => "Types",
         "check" => "Check",
         "build" => "Build",
+        "install" => "Install",
         _ => "Run",
     }
 }
@@ -200,7 +201,36 @@ pub fn files(dir: &str) -> (Vec<Value>, Value) {
         lines.push(line(format!("Found {}", scripts.join(", ")), Some(&scripts[0])));
     }
     readme(dir, &mut lines, &mut commands);
-    (lines, json!({ "commands": commands, "ci": ci, "scripts": scripts }))
+    let install = installs(dir);
+    if !install.is_empty() {
+        lines.push(line(format!("Packages not installed · {}", install.join(", ")), Some("package.json")));
+    }
+    (lines, json!({ "commands": commands, "ci": ci, "scripts": scripts, "install": install }))
+}
+
+/// The install step each web project in `dir` (its top, and folders just under it) needs before a check (#2113): one
+/// whose package.json lists packages and has none installed. A check copies the packages installed in the project
+/// folder (desk/hub/landing/check_packages.rs); with none there, its tests can't run.
+fn installs(dir: &str) -> Vec<String> {
+    let top: Value = read(dir, "package.json").and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    let workspace = !top["workspaces"].is_null() || Path::new(dir).join("pnpm-workspace.yaml").is_file();
+    std::iter::once(String::new())
+        .chain(subfolders(dir))
+        .filter_map(|sub| {
+            let at = Path::new(dir).join(&sub);
+            let pkg: Value = serde_json::from_str(&read(&at.to_string_lossy(), "package.json")?).ok()?;
+            let lists = ["dependencies", "devDependencies", "optionalDependencies"].iter().any(|k| pkg[k].as_object().is_some_and(|o| !o.is_empty()));
+            if !lists || at.join("node_modules").exists() {
+                return None;
+            }
+            // A workspace's packages are installed at its top: a folder under one needs nothing of its own.
+            if !sub.is_empty() && workspace {
+                return None;
+            }
+            let run = crate::desk::hub::landing::check_packages::node_install(&|f| at.join(f).is_file() || Path::new(dir).join(f).is_file());
+            Some(if sub.is_empty() { run.to_string() } else { format!("cd {sub} && {run}") })
+        })
+        .collect()
 }
 
 /// package.json's build, test, lint, check and typecheck scripts; whether there's a package.json.
