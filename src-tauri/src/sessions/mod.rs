@@ -664,8 +664,14 @@ impl Sessions {
     /// Session `sid`, which a restart showed as stopped though it was in state `from`, is found as it was (#2174): back
     /// in that state. False when it wasn't cut from `from`.
     pub fn back_as_cut(&mut self, sid: &str, from: &str) -> bool {
+        self.back_from_cut(sid, from, from)
+    }
+
+    /// The same, back in state `to` instead (a card it was on that isn't kept: at its prompt, "waiting").
+    pub fn back_from_cut(&mut self, sid: &str, from: &str, to: &str) -> bool {
         let Some(s) = self.0.get_mut(sid).filter(|s| s.cut_by_restart && s.state == "stopped" && s.cut_from == from) else { return false };
-        s.state = std::mem::take(&mut s.cut_from);
+        s.state = to.to_string();
+        s.cut_from.clear();
         s.cut_by_restart = false;
         true
     }

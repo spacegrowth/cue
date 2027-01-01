@@ -38,6 +38,11 @@ const FOUND: &[(&str, &str)] = &[
     ("#2174", "here: lead-ask 0/0; restart 0/0; wait 0/6"),
     // Cue restarted: the lead told once more that the same item looks stuck.
     ("#2174", "here: file 1/0; wait 0/25; restart 0/0; wait 0/25"),
+    // Cue restarted with a question of its own open in the lead's chat: the lead shown as stopped, then as working for
+    // good once its memory was shortened.
+    ("#2174", "box: file 3/0; file 4/0; done 4/0; right 4/0; wait 0/30; restart 0/0; lead-compacts 0/0; wait 0/10"),
+    // Cue restarted while a machine is away: a session there shown as stopped, its item as working.
+    ("#2174", "box: file 4/0; file 5/0; box-away 0/0; restart 0/0; wait 0/5"),
     // Paused and resumed with a message of yours unread: told of the pause once it's over.
     ("#2175", "here: file 1/0; permit 1/0; talk 1/0; allow 1/0; stop 0/0; go 0/0; done 1/0"),
     // An item's question answered with the Desk paused: asked still.

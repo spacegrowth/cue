@@ -112,6 +112,18 @@ pub(crate) fn not_heard_since_restart(st: &Store, s: &crate::sessions::Session) 
     s.cut_by_restart && s.state == "stopped" && st.out_of_reach.left(&s.origin.machine, &s.origin.session_id)
 }
 
+/// The window's sessions (`shown`), each not heard from since a restart cut it (its machine away) shown as it was, as
+/// its item says, with Cue unable to hear it over the connection, never as stopped (#2174, fault 7). The store keeps
+/// it as cut: picked up once its machine answers, it's back as it was, or stopped if it ended meanwhile.
+pub(super) fn shown_as_it_was(st: &Store, shown: &mut [crate::sessions::Session], now: u64) {
+    for s in shown.iter_mut().filter(|s| !s.cut_from.is_empty() && not_heard_since_restart(st, s)) {
+        s.state = std::mem::take(&mut s.cut_from);
+        s.cut_by_restart = false;
+        s.unheard = "connection".into();
+        s.unheard_ms = machine_quiet_since(st, &s.origin.machine).unwrap_or(now);
+    }
+}
+
 /// Whether session `sid` is on a machine that hasn't answered since Cue started: nothing of Cue's own is sent to it yet.
 pub(crate) fn not_picked_up(st: &Store, sid: &str) -> bool {
     st.sessions.origin(sid).is_some_and(|o| st.out_of_reach.left(&o.machine, sid))

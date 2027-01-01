@@ -14,6 +14,7 @@ mod projects;
 mod pull_requests;
 pub(super) mod real;
 mod refiled;
+mod restarts;
 mod rig;
 mod start_there;
 mod told_once;

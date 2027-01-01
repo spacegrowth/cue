@@ -262,9 +262,12 @@ it never saw answered is resent on reconnect with the same `msg`; the host refus
 - **Picked up as it was** (#2174). A restart first shows a hosted session that was working, asking or waiting on its
   helpers as stopped (`Session::cut_from` keeps which, over further restarts too). Picked up still running, it's back
   in that state as it was (`Sessions::back_as_cut`): mid-turn, with its time at work going on from before the restart;
-  at its prompt, waiting on its helpers still. A Desk lead's ASK cards are saved with the finished-turn cards and
-  open again (`hub/kept_asks.rs`), their lead still asking you; the cards Cue makes again by itself (a CHOICE, a
-  Yes / No on a push) aren't, or they'd show twice. Which stuck
+  at its prompt, waiting on its helpers still; at its prompt ("waiting") when it was on a card that isn't kept. A
+  Desk lead's ASK cards and Cue's own questions asked once (the upload after an install, a change to how work lands)
+  are saved with the finished-turn cards and open again (`hub/kept_asks.rs`), their lead still asking you; the cards
+  Cue makes again by itself (a CHOICE, old copies, a full disk) aren't, or they'd show twice. One on a machine that
+  hasn't answered since is shown in the window as it was, Cue unable to hear it over the connection, as its item
+  says (`out_of_reach::shown_as_it_was`), never as stopped. Which stuck
   items the lead was told of is saved too (`stuck_told`), so the same quiet spell isn't told again once Cue is back.
   The Desk's change feed goes on past what its lead took (#2185, `desk/hub/lead/feed.rs` `restored`): a message its
   chat shows taken is in its conversation, so a holder's question or a machine's notice isn't told again after a

@@ -93,7 +93,8 @@ fn on_a_machine_away_over_the_restart_it_waits_on_its_helper_again_once_its_back
     w.hosted.machine_away("box", true);
     w.relaunch();
     minutes(&w, 3);
-    assert_ne!(w.snapshot().state(&sid), "agent", "not heard from yet");
+    let s = row(&w, &sid);
+    assert_eq!((s["state"].as_str(), s["unheard"].as_str()), (Some("agent"), Some("connection")), "as it was, not heard from yet (fault 7): {s}");
     w.hosted.machine_away("box", false);
     minutes(&w, 6);
     assert_eq!(w.snapshot().state(&sid), "agent", "{}", row(&w, &sid));

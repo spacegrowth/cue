@@ -652,6 +652,7 @@ impl Hub {
         // A session restarting stays in its place: its record from before while its agent is down, and
         // not on Parked on the way.
         let mut sessions = st.sessions.snapshot();
+        out_of_reach::shown_as_it_was(st, &mut sessions, now);
         for (sid, r) in &st.restarting {
             if let Some(s) = r.held.as_ref().filter(|_| !sessions.iter().any(|x| x.origin.session_id == *sid)) {
                 sessions.push(s.clone());

@@ -209,7 +209,7 @@ impl Day {
         now
     }
 
-    fn runs_on(&self, sid: &str) -> String {
+    pub(super) fn runs_on(&self, sid: &str) -> String {
         self.w.hub().session_origin(sid).map(|o| o.machine).unwrap_or_default()
     }
 }
