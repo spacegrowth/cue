@@ -96,6 +96,15 @@ CueBridge.area("chat", (w) => {
       w.changed();
       return { text: e.text, images: e.images || [] };
     },
+    // Dismiss on a message that says it didn't go (#2196, hub/cancel_send.rs dismiss_unsent): out of its chat, nothing back.
+    dismiss_unsent: ({ sessionId, text, id }) => {
+      const th = w.session(sessionId)?.thread || [];
+      const i = th.findLastIndex((e) => e.role === "you" && (id ? e.msg_id === id : e.text.trim() === String(text).trim()));
+      if (i < 0 || !th[i].unsent) throw "it no longer says it didn't go";
+      th.splice(i, 1);
+      w.changed();
+      return null;
+    },
     // Edit or Cancel on a message queued in a Claude Code session Cue runs (#2023, hub/take_back.rs): Claude Code drops
     // it, so it leaves the chat; one no longer on its way is too late.
     take_back_queued: ({ sessionId, id }) => {

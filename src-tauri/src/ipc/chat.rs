@@ -208,6 +208,13 @@ pub(crate) async fn cancel_send(hub: State<'_, Arc<Hub>>, session_id: String, te
     with_hub(&hub, move |h| h.cancel_send(&session_id, &text, id.as_deref().unwrap_or(""))).await?
 }
 
+/// Dismiss on your message (under id `id`, else saying `text`) to session `session_id` that says it didn't go (#2196):
+/// out of its chat, nothing sent and nothing put back (it may still sit in the agent's box). Err when none says so.
+#[tauri::command]
+pub(crate) async fn dismiss_unsent(hub: State<'_, Arc<Hub>>, session_id: String, text: String, id: Option<String>) -> Result<(), String> {
+    with_hub(&hub, move |h| h.dismiss_unsent(&session_id, &text, id.as_deref().unwrap_or(""))).await?
+}
+
 /// Edit or Cancel on your message `id` queued in Claude Code session `session_id` (#2023): Claude Code drops it, and its
 /// words and pictures come back (Edit puts them in the box). "too late: …" when it was already read.
 #[tauri::command]

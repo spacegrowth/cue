@@ -121,6 +121,14 @@ impl Hub {
         }
     }
 
+    /// Dismiss on your message to `sid` that says it didn't go (#2196): the one under id `id`, or with none the newest
+    /// saying `text`. Out of the chat, so its mark is gone; nothing is sent, and its words don't come back to the box.
+    pub fn dismiss_unsent(&self, sid: &str, text: &str, id: &str) -> Result<(), String> {
+        self.write(|st| st.sessions.take_unsent(sid, text.trim(), id)).ok_or("it no longer says it didn't go")?;
+        self.changed();
+        Ok(())
+    }
+
     /// Err (CANCELLED) when you cancelled your message `text` to `sid` on its way: checked just before it's handed over.
     pub(super) fn not_cancelled(&self, sid: &str, text: &str) -> Result<(), String> {
         if self.flights.goes(sid, text) {

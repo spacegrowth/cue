@@ -377,6 +377,12 @@ fn is_yours(e: &Exchange, text: &str) -> bool {
     e.text.trim() == text.trim() || crate::desk::without_block(&e.text).trim() == text.trim() || (is_long(text) && (crate::logs::transcript::is_message(&e.text, text) || crate::logs::transcript::is_message(text, &e.text)))
 }
 
+/// Your message `text` sent again (Send again, Try again, or the same words sent anew): an earlier copy of it that
+/// said it didn't go is out of the chat, so only the new one shows how it went (#2196).
+pub(super) fn drop_sent_again(s: &mut Session, text: &str) {
+    s.thread.retain(|e| !(e.role == "you" && e.unsent && is_yours(e, text)));
+}
+
 /// Whether `e` is your message under id `id`, or, with none given, the one saying `text`.
 fn named(e: &Exchange, text: &str, id: &str) -> bool {
     if id.is_empty() { is_yours(e, text) } else { e.msg_id == id }

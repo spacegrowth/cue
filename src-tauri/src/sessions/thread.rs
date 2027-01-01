@@ -116,9 +116,26 @@ impl Sessions {
         // reply to them) are saved by moment and speaker, and the second would overwrite the first.
         let at_ms = now_ms().max(not_before).max(s.thread.last().map_or(0, |l| l.at_ms + 1));
         s.thread.push(Exchange { role: role.into(), text, at_ms, images: images.to_vec(), from: String::new(), from_sid: String::new(), unsent: false, pending: false, no_wake: false, joined: false, delivery: vec![], voice: false, decision: false, status_ask: None, written_ms: 0, cue: false, kind: String::new(), cue_parts: vec![], ..Default::default() });
-        let excess = s.thread.len().saturating_sub(keep);
-        let dropped = s.thread.drain(..excess).filter(|e| e.role == "you" && !e.cue && !e.decision && !e.pending && !e.unsent).map(|e| e.at_ms).max();
-        s.yours_dropped_ms = s.yours_dropped_ms.max(dropped.unwrap_or(0));
+        Self::trim(s, keep);
+    }
+
+    /// The last `keep` entries kept, oldest out first. A message of yours that didn't go stays however old (#2196): it
+    /// says so, with Send again, until it goes in, is sent again or is cancelled, and it doesn't count toward `keep`.
+    fn trim(s: &mut Session, keep: usize) {
+        let kept_mark = |e: &Exchange| e.role == "you" && e.unsent;
+        let mut excess = s.thread.iter().filter(|e| !kept_mark(e)).count().saturating_sub(keep);
+        let mut dropped = 0;
+        s.thread.retain(|e| {
+            if excess == 0 || kept_mark(e) {
+                return true;
+            }
+            excess -= 1;
+            if e.role == "you" && !e.cue && !e.decision && !e.pending {
+                dropped = dropped.max(e.at_ms);
+            }
+            false
+        });
+        s.yours_dropped_ms = s.yours_dropped_ms.max(dropped);
     }
 
     /// Cue's own copy of a message it just sent (at `since`). The agent reports what it got (Claude Code's
@@ -151,6 +168,9 @@ impl Sessions {
     pub fn note_yours_sent(&mut self, session_id: &str, text: &str, images: &[String], since: u64, keep: usize) {
         let text = text.trim();
         if let Some(s) = self.0.get_mut(session_id).filter(|_| !text.is_empty() || !images.is_empty()) {
+            if !text.is_empty() {
+                super::delivery::drop_sent_again(s, text);
+            }
             Self::push_from(s, "you", text, images, since, keep);
             self.mark_cue(session_id);
             self.mark_by_you(session_id);

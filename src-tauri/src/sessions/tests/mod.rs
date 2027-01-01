@@ -5,6 +5,7 @@ use super::*;
 mod delivery;
 mod names;
 mod thread;
+mod unsent_kept;
 
 fn named(sessions: &mut Sessions, sid: &str, harness: &str, machine: &str) {
     sessions.mark(&Origin { session_id: sid.into(), harness: harness.into(), cwd: "/x/cue".into(), machine: machine.into(), ..Default::default() }, "waiting", None);

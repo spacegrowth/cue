@@ -15,7 +15,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 
 | What | Count |
 |---|---|
-| `#[tauri::command]` | 239 (3 sync) |
+| `#[tauri::command]` | 240 (3 sync) |
 | Lock declarations (static or field) | 180 |
 | Lock acquisitions | 449 |
 | Lock-graph edges | 88 |
@@ -46,6 +46,7 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `focus_session` | async | `ipc/chat.rs::focus_session` | ipc::with_hub |
 | `choose_option` | async | `ipc/chat.rs::choose_option` | ipc::with_hub |
 | `cancel_send` | async | `ipc/chat.rs::cancel_send` | ipc::with_hub |
+| `dismiss_unsent` | async | `ipc/chat.rs::dismiss_unsent` | ipc::with_hub |
 | `take_back_queued` | async | `ipc/chat.rs::take_back_queued` | ipc::with_hub |
 | `send_to_session` | async | `ipc/chat.rs::send_to_session` | ipc::with_hub |
 | `send_queued_now` | async | `ipc/chat.rs::send_queued_now` | ipc::with_hub |

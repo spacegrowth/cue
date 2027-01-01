@@ -472,7 +472,9 @@ function chatYouHtml(c, e, n) {
   // Typed into its terminal, but it never became a message: say so where you'll see it. Typed, and Cue hasn't yet
   // seen it take it: Queued while it's mid-turn (#531), else Sending until it does (past half a minute, that Cue
   // hasn't seen it yet).
-  const resend = sid ? sendAgainBtn(`data-act="resend" data-sid="${esc(sid)}" data-resend="${esc(original[n].text)}"`) : "";
+  // Its mark stays till it goes in or you deal with it (#2196): Send again, or Dismiss (out of the chat, nothing sent and
+  // nothing back in the box: it may still sit in the agent's, so no Cancel, #1657).
+  const resend = sid ? sendAgainBtn(`data-act="resend" data-sid="${esc(sid)}" data-resend="${esc(original[n].text)}"`) + ` <button class="q-now" data-act="dismiss-unsent" data-sid="${esc(sid)}" data-text="${esc(original[n].text)}" data-id="${esc(e.msg_id || "")}" title="Stop saying it didn't go: out of the chat, nothing sent">Dismiss</button>` : "";
   // Cue started it again for this, and it ended or never took it (#857): said plainly, the message kept. (`m`: queuedActs, #2023.)
   const m0 = e.unsent && e.no_wake ? { st: "failed", head: `${esc(msgTo(s) || "It")} didn't wake`, why: [noWakeWhy(e), "your message is kept here"].filter(Boolean).map(esc).join(" · "), acts: noWakeActs(sid, original[n].text) }
     : e.unsent ? { st: "failed", why: esc(unsentWhy(e)), acts: resend }
