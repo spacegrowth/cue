@@ -15,7 +15,6 @@ use crate::desk::hub::landing::commit::{commit_each, shas_of, words_checked};
 use crate::desk::hub::landing::git::git;
 use crate::desk::hub::landing::install::{installing, stopped_install, tail};
 use crate::desk::hub::landing::main_line::{main_checkout, merge_ref, merge_to_main, same_dir, Merge};
-use crate::desk::hub::landing::shared_check::shared_check_left;
 use crate::desk::hub::theirs::theirs::Part;
 use crate::desk::hub::prelude::*;
 use crate::desk::{DeskItem, Finish};
@@ -348,8 +347,7 @@ impl Hub {
     /// another session is editing or changed too left out, in the folder for that session), its crew's branch merged.
     pub(crate) fn desk_finish_shared(&self, id: &str) {
         let Ok((it, machine, sources)) = self.desk_own_sources(id) else { return };
-        // At its check too when a restart cut that short (shared_check.rs).
-        let Some(_fin) = it.finish.clone().filter(|f| it.state == "finishing" && (f.step == "commit" || shared_check_left(&it))) else { return };
+        let Some(_fin) = it.finish.clone().filter(|f| it.state == "finishing" && f.step == "commit") else { return };
         // A session on another machine: nothing to install here, and its work never closes uncommitted: to check with
         // no `finish`, so Looks right commits it there and Undo takes that back, as before. A project whose work you
         // commit yourself (desk/lands.rs) goes the same way, and Looks right then commits nothing.
@@ -390,10 +388,6 @@ impl Hub {
                     }
                 }
             });
-        }
-        // Its Desk's check, on its changes alone on top of main, before any of it is committed (#2114).
-        if self.shared_check_stopped(&it, &todo, &parts) {
-            return;
         }
         let Some(tops) = self.finish_land(&it, &todo, &parts, &sources) else { return };
         // Its helpers' copies whose work is on the main line now (#376).
