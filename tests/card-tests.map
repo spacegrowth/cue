@@ -205,7 +205,7 @@ tests/ui/baseline/**                 window screens
 
 # ---- the Desk's Rust, by what it does (src-tauri/src/testing/tests/desk_*.rs)
 # desk_combos: one item's story across the supported setting combinations (docs/dev/desk-settings.md); with every landing change
-set land    = desk_others_copies desk_helper_files desk_land desk_land_moved desk_lands desk_finish desk_newer_release desk_commit desk_spec_landing desk_clear_land desk_on_main desk_main_left desk_full_run desk_combos desk_push_passed desk_check_first desk_try_matrix desk_try_preview desk_try_where
+set land    = desk_others_copies desk_helper_files desk_land desk_land_moved desk_lands desk_finish desk_newer_release desk_commit desk_spec_landing desk_clear_land desk_on_main desk_main_left desk_full_run desk_combos desk_push_passed desk_check_first desk_try_matrix desk_try_preview desk_try_where desk_shared_check
 set install = desk_install desk_install_passed desk_served desk_combos desk_take_back desk_install_line desk_addon_install desk_in_app
 set copies  = desk_put_back desk_copies desk_copy_guard desk_copy_wait desk_spec_copies desk_branch desk_main_left desk_cleanup desk_left_over_copy desk_take_copy_land
 set routing = desk_routing desk_routes desk_spec_routing desk_pick desk_session_names
@@ -224,6 +224,7 @@ src-tauri/src/desk/lead_skills.rs              rust
 src-tauri/src/desk/hub/landing/mod.rs          rust @land @install @copies
 src-tauri/src/desk/hub/landing/git.rs          rust @land @install @copies
 src-tauri/src/desk/hub/landing/finish.rs       rust @land
+src-tauri/src/desk/hub/landing/shared_check.rs rust @land desk_shared_check
 src-tauri/src/desk/hub/answer.rs               rust @land @install @copies desk_lands_on desk_named_copy desk_steps_queue desk_reopen
 src-tauri/src/desk/model/landing.rs            rust @land @install
 src-tauri/src/desk/hub/landing/full_run.rs     rust desk_full_run desk_install_passed desk_helper_files
