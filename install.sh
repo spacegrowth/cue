@@ -146,6 +146,7 @@ wait_for_hosted_turns() {
 quit_cue() {
   local pids; pids=$(cue_pids)
   [ -n "$pids" ] || return 0
+  cue_in_front || LAUNCH_BACKGROUND=1
   osascript -e 'quit app "Cue"' 2>/dev/null || true
   # Quitting can take a while: Cue closes the Claudes it hosts (up to ~7 s), and one stopped before that
   # leaves them running on their own (Cue ends any it finds on its next start). Past 30 s, these exact
@@ -157,18 +158,29 @@ quit_cue() {
   gone 20 $pids || true
 }
 
+# Whether Cue is the app in front now (the Dock's idea of it, no permission asked).
+cue_in_front() {
+  local front; front="$(lsappinfo front 2>/dev/null)" || return 1
+  [ -n "$front" ] && lsappinfo info -only bundleid "$front" 2>/dev/null | grep -q '"dev\.spacegrowth\.cue"'
+}
+# 1 once a running Cue was quit while another app was in front (you typing there, or its UI tests holding the screen):
+# the new Cue then starts behind it, never taking the front window or the keyboard (scripts/self-install.sh does the same).
+LAUNCH_BACKGROUND=0
+
 # Start the installed Cue and make sure it is running. Right after a quit-and-replace, Launch
 # Services can refuse the first open (error -609, "connection invalid") and the app silently stays
 # down, so the open is retried until the process is seen.
 launch_cue() {
   # Only a Cue that wasn't running before counts as started.
   local before; before=" $(cue_pids | tr '\n' ' ') "
+  local bg=()
+  [ "$LAUNCH_BACKGROUND" = 1 ] && bg=(-g --env CUE_LAUNCH_BACKGROUND=1)
   for _ in 1 2 3 4 5 6; do
     # A clean environment, as the Dock or Finder starts it: `open` passes on this shell's own, and one
     # inside tmux (an agent's terminal, an action's) would leave Cue thinking it's in tmux too, so every
     # terminal it opens would quit at once ("sessions should be nested with care").
     env -i HOME="$HOME" USER="$USER" LOGNAME="${LOGNAME:-$USER}" SHELL="${SHELL:-/bin/zsh}" TMPDIR="${TMPDIR:-/tmp}" LANG="${LANG:-en_US.UTF-8}" PATH="/usr/bin:/bin:/usr/sbin:/sbin" \
-      open "$HOME/Applications/Cue.app" 2>/dev/null || true
+      open ${bg[@]+"${bg[@]}"} "$HOME/Applications/Cue.app" 2>/dev/null || true
     for _ in $(seq 1 20); do
       for p in $(cue_pids); do
         case "$before" in *" $p "*) ;; *) say "Cue is running"; return 0 ;; esac

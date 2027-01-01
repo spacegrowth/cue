@@ -25,8 +25,22 @@ compile_error!("the `e2e` feature puts a WebDriver server in the app: debug buil
 
 /// The app, built: its plugins, the window's commands, what runs once the window exists (`setup`), the menu
 /// bar and what closing the window does.
-pub(crate) fn build() -> tauri::App {
+/// Set by an update that starts Cue while another app is in front (scripts/self-install.sh, install.sh, and the
+/// built-in updater in ipc/updates.rs): Cue starts behind that app, never taking the front window or the keyboard.
+pub(crate) const STARTED_BEHIND: &str = "CUE_LAUNCH_BACKGROUND";
+
+/// Whether `STARTED_BEHIND`'s value says to start behind: "1" only.
+pub(crate) fn started_behind(value: Option<&std::ffi::OsStr>) -> bool {
+    value.is_some_and(|v| v == "1")
+}
+
+/// `behind`: started behind the app in front (`STARTED_BEHIND`): Cue doesn't bring itself forward as it opens.
+pub(crate) fn build(behind: bool) -> tauri::App {
     let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.activate_ignoring_other_apps(!behind);
+    #[cfg(not(target_os = "macos"))]
+    let _ = behind;
     // The end-to-end tests (tests/e2e) drive this window through a WebDriver server inside the app, on
     // 127.0.0.1 at TAURI_WEBDRIVER_PORT. Only a debug build with the `e2e` feature has it (see E2E_DEBUG_ONLY).
     #[cfg(feature = "e2e")]
@@ -200,4 +214,17 @@ fn start_background_work(app: &tauri::AppHandle) {
     logs::turns::start(); // every session's turns, for the Insights tab, in the background
     // At launch: Cue turns on "Open at login" the first time (it's the default; Settings can undo it).
     config::login::first_run();
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::OsStr;
+
+    #[test]
+    fn cue_starts_behind_only_when_an_update_says_so() {
+        assert!(super::started_behind(Some(OsStr::new("1"))));
+        for no in [None, Some(OsStr::new("")), Some(OsStr::new("0")), Some(OsStr::new("yes"))] {
+            assert!(!super::started_behind(no), "{no:?}");
+        }
+    }
 }

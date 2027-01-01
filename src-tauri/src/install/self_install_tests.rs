@@ -175,6 +175,8 @@ impl Fixture {
         };
         let run = format!("pid=$( ( \"$CUE_INSTALL_APP/Contents/MacOS/cue\" </dev/null >/dev/null 2>&1 & echo $! ) ); echo $pid >> '{r}/launched'");
         let say = "printf '{\"commit\":\"%s\",\"pid\":%s,\"at\":%s}' \"$(cat \"$CUE_INSTALL_APP/Contents/version\")\" $pid \"$(( $(date +%s) * 1000 ))\" > \"$CUE_HOME/install/running.json\"";
+        // Whether each start was behind the app in front (1) or in front (0), a line each.
+        let run = format!("echo \"$CUE_INSTALL_BACKGROUND\" >> '{r}/behind'; {run}");
         let launch = match launcher {
             Launcher::Says => format!("echo launch >> '{l}'; {run}; {say}"),
             Launcher::Silent => format!("echo launch >> '{l}'; {run}"),
@@ -190,6 +192,8 @@ impl Fixture {
             ("CUE_INSTALL_QUIT", format!("echo \"quit $CUE_INSTALL_PIDS\" >> '{l}'; kill $CUE_INSTALL_PIDS")),
             ("CUE_INSTALL_SIGN", ":".to_string()),
             ("CUE_INSTALL_START_WAIT", "2".to_string()),
+            // Another app is in front, unless a test says Cue is.
+            ("CUE_INSTALL_FRONT", "false".to_string()),
         ]
         .into_iter()
         .map(|(k, v)| (k.to_string(), v))
@@ -502,6 +506,23 @@ fn a_commit_calling_an_uncommitted_function_is_refused_before_the_build() {
     let fixed = commit(&f.repo, "fixed");
     assert_eq!(f.run(&fixed, &env), 0);
     assert_eq!(f.installed(), fixed);
+}
+
+#[test]
+fn the_new_cue_starts_behind_the_app_in_front_and_in_front_only_when_cue_was() {
+    for (cue_in_front, behind) in [(false, "1"), (true, "0")] {
+        let mut f = Fixture::new(if cue_in_front { "front" } else { "behind" });
+        let old = commit(&f.repo, "old");
+        let new = commit(&f.repo, "new");
+        let old_pid = f.old_cue_running(&old, true);
+        let mut env = f.env(true, Launcher::Says);
+        // "In front" only while the old Cue runs: asked after it was quit, it would say no.
+        let front = if cue_in_front { format!("kill -0 {old_pid}") } else { "false".into() };
+        env.retain(|(k, _)| k != "CUE_INSTALL_FRONT");
+        env.push(("CUE_INSTALL_FRONT".into(), front));
+        assert_eq!(f.run(&new, &env), 0);
+        assert_eq!(read(&f.root.join("behind")).trim(), behind, "Cue in front before: {cue_in_front}");
+    }
 }
 
 #[test]

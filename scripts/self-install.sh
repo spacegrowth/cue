@@ -35,7 +35,9 @@
 #   CUE_INSTALL_BUILT_APP    the app the build makes               ($CUE_INSTALL_TARGET_DIR/release/bundle/macos/Cue.app)
 #   CUE_INSTALL_QUIT         quits the running Cue; $CUE_INSTALL_PIDS are the PIDs running the installed app's
 #                            program (SIGTERM to those PIDs: Cue quits on it as on its own Quit, src-tauri/src/quit.rs)
-#   CUE_INSTALL_LAUNCH       starts $CUE_INSTALL_APP               (open, with a clean environment)
+#   CUE_INSTALL_LAUNCH       starts $CUE_INSTALL_APP               (open, with a clean environment); $CUE_INSTALL_BACKGROUND
+#                            is 1 when it starts behind the app you're in (Cue wasn't in front when it was quit)
+#   CUE_INSTALL_FRONT        a shell command that succeeds when Cue is the app in front (lsappinfo); ":" for always
 #   CUE_INSTALL_SIGN         signs $CUE_INSTALL_APP, the built app, before Cue is quit; ":" for none
 #                            (your Developer ID, when this Mac has one)
 #
@@ -258,8 +260,25 @@ quit_cue() {
   gone 5 $pids && [ -z "$(app_pids)" ]
 }
 
+# Whether Cue is the app in front now (the Dock's idea of it, no permission asked); the test may say instead.
+cue_in_front() {
+  if [ -n "${CUE_INSTALL_FRONT:-}" ]; then
+    (eval "$CUE_INSTALL_FRONT") >/dev/null 2>&1
+    return
+  fi
+  local front; front="$(lsappinfo front 2>/dev/null)" || return 1
+  [ -n "$front" ] && lsappinfo info -only bundleid "$front" 2>/dev/null | grep -q '"dev\.spacegrowth\.cue"'
+}
+
+# Set once, before Cue is quit: an update started while you're in another app (typing there, or its UI tests holding
+# the screen) brings Cue back behind it, never taking the front window or the keyboard. In front, it comes back in front.
+CUE_INSTALL_BACKGROUND=1
+
 launch() {
-  export CUE_INSTALL_APP="$APP"
+  export CUE_INSTALL_APP="$APP" CUE_INSTALL_BACKGROUND
+  local bg=()
+  # -g: not brought forward; CUE_LAUNCH_BACKGROUND tells Cue not to bring itself forward as it starts (startup/mod.rs).
+  [ "$CUE_INSTALL_BACKGROUND" = 1 ] && bg=(-g --env CUE_LAUNCH_BACKGROUND=1)
   if [ -n "${CUE_INSTALL_LAUNCH:-}" ]; then
     eval "$CUE_INSTALL_LAUNCH" >> "$LOG" 2>&1 || true
   else
@@ -267,7 +286,7 @@ launch() {
     # first open right after a replace.
     for _ in 1 2 3; do
       env -i HOME="$HOME" USER="${USER:-}" LOGNAME="${LOGNAME:-${USER:-}}" SHELL="${SHELL:-/bin/zsh}" TMPDIR="${TMPDIR:-/tmp}" LANG="${LANG:-en_US.UTF-8}" PATH="/usr/bin:/bin:/usr/sbin:/sbin" \
-        open "$APP" >> "$LOG" 2>&1 && return 0
+        open ${bg[@]+"${bg[@]}"} "$APP" >> "$LOG" 2>&1 && return 0
       sleep 1
     done
   fi
@@ -292,6 +311,7 @@ sign() {
 fail_relaunched() { launch; fail "$1"; }
 
 sign || fail "couldn't sign $BUILT_APP (above: why). The running Cue is left alone."
+cue_in_front && CUE_INSTALL_BACKGROUND=0
 quit_cue || fail_relaunched "Cue didn't quit: the installed app is left as it was"
 
 mkdir -p "$APP_DIR" || fail_relaunched "couldn't make $APP_DIR"

@@ -71,6 +71,12 @@ pub(crate) async fn install_update<R: tauri::Runtime>(app: tauri::AppHandle<R>) 
     // The check's wait is for the release server's answer; the download takes as long as your line needs.
     u.timeout = None;
     u.download_and_install(|_, _| {}, || {}).await.map_err(|e| format!("Couldn't install the update: {e}"))?;
+    // You're in another app now (it finished while you worked there): the new Cue starts behind it, never taking the
+    // front window or the keyboard (startup/mod.rs). The restart starts it as this process's child, with this setting.
+    use tauri::Manager;
+    if !app.webview_windows().values().any(|w| w.is_focused().unwrap_or(false)) {
+        std::env::set_var(crate::startup::STARTED_BEHIND, "1");
+    }
     app.restart()
 }
 

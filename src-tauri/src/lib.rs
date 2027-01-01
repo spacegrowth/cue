@@ -206,8 +206,12 @@ pub fn run() {
             std::env::remove_var(&k);
         }
     }
+    // Started behind the app you're in (an update while you worked in another app): read, and dropped so nothing Cue
+    // starts carries it, before any thread starts.
+    let behind = startup::started_behind(std::env::var_os(startup::STARTED_BEHIND).as_deref());
+    std::env::remove_var(startup::STARTED_BEHIND);
     awake::stay_responsive();
-    startup::build().run(startup::window::on_run_event);
+    startup::build(behind).run(startup::window::on_run_event);
 }
 
 #[cfg(test)]
