@@ -139,3 +139,27 @@ fn a_desk_leads_words_are_its_own_tell_me_never_a_ring_of_its_session() {
     super::desk_unstick::you_write(&w, &project, &l, "play a sound when you're done");
     assert_eq!(ring_of(&w, &l), None, "asked of the lead, the Desk's own Tell me has it, as before");
 }
+
+#[test]
+fn every_time_rings_in_a_turn_where_the_moment_came_and_says_nothing_about_stopping() {
+    let w = World::new();
+    let s = w.session("ea");
+    s.prompt("go");
+    w.send_to("ea", "ring each time a test fails");
+    s.stop("One failed.\nRING: a test fails");
+    let h = heard(&w);
+    assert_eq!(h.len(), 1, "rang, and nothing about stopping: {h:?}");
+    assert!(h[0].0.starts_with("ring:ea:"), "{h:?}");
+    // A turn that ends without the moment: said once, as for a ring asked once; it stays set.
+    s.prompt("again").stop("All passed.");
+    let h = heard(&w);
+    assert_eq!(h.len(), 2, "{h:?}");
+    assert!(h[1].0.starts_with("ring-before:ea:"), "{h:?}");
+    s.prompt("more").stop("Still all passed.");
+    assert_eq!(heard(&w).len(), 2, "said once");
+    s.prompt("last").stop("One failed.\nRING: a test fails");
+    let h = heard(&w);
+    assert_eq!(h.len(), 3, "and it rings again when it comes: {h:?}");
+    assert!(h[2].0.starts_with("ring:ea:"), "{h:?}");
+    assert!(ring_of(&w, "ea").is_some_and(|r| r.every));
+}

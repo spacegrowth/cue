@@ -16,10 +16,16 @@ pub struct Ring {
     /// It stopped, failed or asked you something before that moment, and said so: once.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub told: bool,
+    /// Rang this turn (every time): its end isn't a stop before the moment. Neither kept nor sent: this turn's only.
+    #[serde(skip)]
+    pub rang_now: bool,
 }
 
 /// Back at work: a ring for every time its work is over waits on this turn too.
 pub(super) fn again(s: &mut Session) {
+    if let Some(r) = s.ring.as_mut() {
+        r.rang_now = false;
+    }
     if s.ring.as_ref().is_some_and(|r| r.moment.is_empty() && r.every) && s.watch_ms == 0 {
         s.watch_ms = crate::model::now_ms();
     }
@@ -48,7 +54,7 @@ impl Sessions {
     pub fn ring_spent(&mut self, session_id: &str, rang: bool) {
         let Some(s) = self.0.get_mut(session_id) else { return };
         match s.ring.as_mut() {
-            Some(r) if rang && r.every => r.told = false,
+            Some(r) if rang && r.every => (r.told, r.rang_now) = (false, true),
             Some(_) if rang => s.ring = None,
             Some(r) => r.told = true,
             None => {}

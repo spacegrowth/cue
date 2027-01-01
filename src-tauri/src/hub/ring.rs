@@ -58,7 +58,7 @@ impl Hub {
         let now = now_ms();
         let (ring, note) = match asked(text) {
             Some(Asked::Done { every }) => (Some(Ring { every, at_ms: now, ..Default::default() }), false),
-            Some(Asked::At { moment, every }) => (Some(Ring { moment, every, at_ms: now, told: false }), true),
+            Some(Asked::At { moment, every }) => (Some(Ring { moment, every, at_ms: now, ..Default::default() }), true),
             Some(Asked::Off) => (None, false),
             None => {
                 self.ring_for_desk(sid, text);
@@ -110,7 +110,7 @@ impl Hub {
     /// over): said once, the sound staying set for when it does.
     pub(super) fn ring_before(&self, sid: &str, why: Before) {
         let over = matches!(why, Before::Prompt | Before::Limited | Before::Ended);
-        let Some(ring) = self.read(|st| st.sessions.ring(sid)).filter(|r| !r.told && (over || !r.moment.is_empty())) else { return };
+        let Some(ring) = self.read(|st| st.sessions.ring(sid)).filter(|r| !r.told && !r.rang_now && (over || !r.moment.is_empty())) else { return };
         let moment = if ring.moment.is_empty() { "it was done".to_string() } else { ring.moment.clone() };
         self.write(|st| st.sessions.ring_spent(sid, false));
         let name = self.session_name(sid);
