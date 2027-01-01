@@ -57,6 +57,7 @@ wake · **G** change of network · **H** Cue restarted meanwhile · **I** two ma
 | The carry-on never taken | A C | Not sent again and again | `drops_machines::a_carry_on_that_is_never_taken_…` |
 | Sending and queued messages | A | Your message goes, once, in place of the carry-on | `drops::a_message_you_write_while_it_waits_…` |
 | | D H | Kept, goes once under its own id | `machine_away_at_start::what_you_wrote_to_it_while_its_machine_was_away_…` |
+| | D H, this Mac | The same, in order, files too; its agent gone or its host not answering: says it didn't go, with Send again (#2177) | `sent_in_the_drop::*` |
 | A question put to you while it waits | A | You answer it, it waits on, and goes on once | `drops_machines::a_question_that_comes_while_it_waits_is_answered_and_it_waits_on` |
 | Files | A | Go with your message, once | `drops_machines::a_file_sent_while_it_waits_…` |
 | | D | A copy cut midway says so and leaves nothing half there | `uploads::a_machine_that_drops_mid_copy_says_so_and_types_no_path` |

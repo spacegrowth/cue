@@ -178,10 +178,10 @@ impl Hub {
 
     /// `pick_up_hosted`, then what you wrote to it that was held for its machine.
     fn pick_up_there(&self, o: &Origin, config: &Value) -> Result<bool, String> {
-        let runs = self.pick_up_hosted(o, config)?;
-        if !o.machine.is_empty() {
-            self.hand_held(o);
-        }
+        // On this Mac too (#2177): its host's connection can drop as well, and what was held for it went with Cue. This
+        // Mac's host not answering isn't tried again as a machine's is: what was held says it didn't go, with Send again.
+        let runs = self.pick_up_hosted(o, config).inspect_err(|_| if o.machine.is_empty() { self.hand_held(o) })?;
+        self.hand_held(o);
         Ok(runs)
     }
 
