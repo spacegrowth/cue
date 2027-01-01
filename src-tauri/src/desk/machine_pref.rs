@@ -21,6 +21,8 @@ pub struct Pref {
     /// The machine the Desk's work lands on (#1020), as you picked it in How work lands ("" for this Mac). None: not
     /// picked, so it lands where the Desk's folder is (desk/hub/landing/lands_on.rs).
     pub lands_on: Option<String>,
+    /// You picked this Mac alone (#2116): told from a Desk nobody picked a place for (`start_there`).
+    pub here: bool,
 }
 
 /// The most items a Desk may have at work on one machine at once (#711): the range you can set, and the number for a
@@ -53,7 +55,8 @@ pub fn of_in(c: &Value, desk: &str) -> Pref {
     let machines = v.get("machines").and_then(Value::as_array).map(|a| a.iter().filter_map(|m| m.as_str().map(str::to_string)).collect()).unwrap_or_default();
     let at_once = v.get("at_once").and_then(Value::as_object).map(|m| m.iter().filter_map(|(k, n)| Some((k.clone(), n.as_u64()?.clamp(AT_ONCE.0 as u64, AT_ONCE.1 as u64) as u32))).collect()).unwrap_or_default();
     let lands_on = v.get("lands_on").and_then(Value::as_str).map(str::to_string);
-    Pref { machine, folders, machines, at_once, lands_on }
+    let here = v.get("here").and_then(Value::as_bool).unwrap_or(false);
+    Pref { machine, folders, machines, at_once, lands_on, here }
 }
 
 /// Desk `desk`'s setting as saved.
@@ -124,6 +127,9 @@ fn write(desk: &str, f: impl FnOnce(&mut Pref)) -> Result<Pref, String> {
         if let Some(m) = &p.lands_on {
             v["lands_on"] = json!(m);
         }
+        if p.here && p.machine.is_empty() && p.machines.is_empty() {
+            v["here"] = json!(true);
+        }
         map[desk] = v;
         out = Some(p);
         Some(map)
@@ -139,6 +145,7 @@ pub fn save(desk: &str, machine: &str, folder: Option<&str>) -> Result<Pref, Str
         return write(desk, |p| {
             p.machine.clear();
             p.machines.clear();
+            p.here = true;
         });
     }
     if crate::machines::get(machine).is_none() {
@@ -154,6 +161,26 @@ pub fn save(desk: &str, machine: &str, folder: Option<&str>) -> Result<Pref, Str
         p.machines.clear();
         p.folders.insert(machine.to_string(), folder);
     })
+}
+
+/// A Desk made for `folder` on `machine` starts its new sessions there (#2116), when no place is saved for them: one
+/// you picked, this Mac too, is never overwritten. Whether it was set now. A machine Cue no longer has is left alone.
+pub fn start_there(desk: &str, machine: &str, folder: &str) -> Result<bool, String> {
+    let unset = |p: &Pref| p.machine.is_empty() && p.machines.is_empty() && !p.here;
+    if crate::machines::get(machine).is_none() || !unset(&of(desk)) {
+        return Ok(false);
+    }
+    let folder = clean_folder(folder)?;
+    let mut set = false;
+    write(desk, |p| {
+        // Looked at again as it's saved: you may have picked one meanwhile.
+        if unset(p) {
+            p.machine = machine.to_string();
+            p.folders.entry(machine.to_string()).or_insert(folder);
+            set = true;
+        }
+    })?;
+    Ok(set)
 }
 
 /// Set the machines Desk `desk`'s new items spread over (#661): `list` in your order ("" for this Mac), each of Cue's

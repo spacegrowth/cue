@@ -319,7 +319,8 @@ src-tauri/src/desk/hub/landing/remote_setup.rs rust desk_remote
 
 # a turn: who gets an item, and in what order (act.rs, heard.rs, said.rs and mod.rs have no line: wide)
 src-tauri/src/desk/hub/turn/route.rs           rust @routing
-src-tauri/src/desk/machine_pref.rs             rust @routing
+src-tauri/src/desk/machine_pref.rs             rust @routing desk_remote_lead desk_machine_slots desk_machine_add
+src-tauri/src/desk/hub/lead/start_there.rs     rust desk_remote_lead
 src-tauri/src/desk/model_pick.rs               rust @routing
 src-tauri/src/desk/hub/turn/pick.rs            rust desk_pick desk_follow_repo
 # sessions asking each other (#1824)

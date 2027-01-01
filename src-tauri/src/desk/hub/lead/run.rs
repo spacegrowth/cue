@@ -304,7 +304,7 @@ impl Hub {
                 // A copy of its own there (#679), so items on one machine never mix their work.
                 .and_then(|_| self.remote_start_dir(&s.project, &s.id, &o.machine, &o.folder)),
             _ => {
-                let local = self.desk_folder(&s.project).ok_or_else(|| format!("no folder known for {}", s.project))?;
+                let local = self.desk_folder(&s.project).ok_or_else(|| format!("{} {}", super::start_there::NO_FOLDER, s.project))?;
                 // Its Desk lands on another machine (#1020): a copy of its own here too, cut from that machine's main as
                 // Cue sent it here, and sent there at its DONE.
                 if self.read(|st| crate::desk::hub::landing::lands_on::lands_elsewhere(st, &s.project)) {

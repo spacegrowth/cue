@@ -110,6 +110,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(hub.clone());
     // A Desk saved with a project that isn't its folder's gets its folder's, once (#1869).
     crate::desk::hub::core::spaces::settle_projects_later(&hub);
+    // One made for a folder on another machine before its sessions started there starts them there (#2116).
+    crate::desk::hub::lead::start_there::settle_later(&hub);
     quit::on_signals(app.handle().clone());
     // Past its memory limit, or with the test run that started it gone, Cue quits itself (self_watch.rs).
     let quitting = app.handle().clone();

@@ -7,6 +7,7 @@ mod ask_offer;
 pub(crate) mod feed;
 pub(crate) mod run;
 pub(crate) mod new_start;
+pub(crate) mod start_there;
 pub(crate) mod work_names;
 mod item_lines;
 pub(crate) mod block;
@@ -221,8 +222,8 @@ pub(crate) fn desk_start_on_lands(h: &Arc<Hub>, machine: &str, folder: &str, tru
     let id = format!("desk-{}", crate::focus::new_session_id());
     let space = crate::desk::model::DeskSpace { id: id.clone(), name, project: workspace.clone(), folder: dir.clone(), machine_folders: Default::default(), machine: m.name.clone(), ..Default::default() };
     h.desk_put_space(space)?;
-    // Its sessions there start in that folder too.
-    crate::desk::machine_pref::remember(&id, &m.name, &dir);
+    // Its new sessions start there, in that folder (#2116), unless `lands` below names another place.
+    lead_place::put_back_on_err(h, &id, crate::desk::machine_pref::start_there(&id, &m.name, &dir))?;
     pick_model(&id, model)?;
     first_lands_or_back(h, &id, lands)?;
     let r = start_lead_on(h, &id, trust, &m.name, dir, agent, true)?;
