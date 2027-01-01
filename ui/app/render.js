@@ -171,10 +171,12 @@ function beforeDraw() {
 }
 
 /** The add-on's views as buttons of the header's switch: the ones that go before Board (`first`), or the rest. */
-const addOnTabsHtml = (first) => addOn.views.filter((v) => !!v.first === first).map((v) => `<button class="${view === v.id ? "on" : ""}" data-view="${v.id}">${v.label()}</button>`).join("");
+const addOnTabsHtml = (first) => addOn.views.filter((v) => !v.full && !!v.first === first).map((v) => `<button class="${view === v.id ? "on" : ""}" data-view="${v.id}">${v.label()}</button>`).join("");
+/** The add-on's HTML right after Cue's mark (none from an add-on built before it had this slot). */
+const addOnMarkHtml = () => addOn.markAfterHtml?.() || "";
 /** The header: + New, the asking-you chip and the area that follows the view (app/head_view.js); usage, search, the terminal, Extensions, Insights and Settings; then the views (the add-on's first ones, Board, Desk, the add-on's others, Read) at the right edge. */
 function topBarHtml(counts) {
-  return `<div class="top" data-tauri-drag-region><span class="wordmark" data-tauri-drag-region role="img" aria-label="Cue">${CUE_MARK}</span><span class="hchips">${newChip()}${counts}${typeof hfSignHtml === "function" ? hfSignHtml() : ""}${headViewHtml()}</span><span class="grow" data-tauri-drag-region></span>${cueInstallChip()}
+  return `<div class="top" data-tauri-drag-region><span class="wordmark" data-tauri-drag-region role="img" aria-label="Cue">${CUE_MARK}</span>${addOnMarkHtml()}<span class="hchips">${newChip()}${counts}${typeof hfSignHtml === "function" ? hfSignHtml() : ""}${headViewHtml()}</span><span class="grow" data-tauri-drag-region></span>${cueInstallChip()}
       ${updateCard()}${usageChip()}<button class="top-btn icon top-find" data-act="open-search" aria-label="Find (⌘K)">${SEARCH_ICON}</button>${shellsBtn()}${extPanelBtn()}<button class="top-btn icon insights-btn" data-view="insights" aria-pressed="${view === "insights"}" aria-label="Insights">${INSIGHTS_ICON}</button><button class="top-btn icon" data-act="open-settings" aria-label="Settings">${GEAR_ICON}</button>
       <div class="switch-view">${addOnTabsHtml(true)}<button class="${view === "board" ? "on" : ""}" data-view="board">Board</button><button class="${view === "desk" ? "on" : ""}" data-view="desk">Desk</button>${addOnTabsHtml(false)}<button class="${view === "read" ? "on" : ""}" data-view="read">Read</button></div></div>`;
 }
@@ -213,7 +215,8 @@ function drawWindow() {
   const counts = headerChips();
   const lifted = liftChat();
   const focusMode = focus && view === "board";
-  const topBar = focusMode ? "" : topBarHtml(counts);
+  const fullView = addOn.views.some((v) => v.full && v.id === view);   // an add-on view that fills the window
+  const topBar = focusMode || fullView ? "" : topBarHtml(counts);
   const html = `${focusMode ? "" : `<div class="dragbar" data-tauri-drag-region></div>`}<div class="app ${focusMode ? "focus" : ""}">
     ${topBar}
     ${viewHtml()}

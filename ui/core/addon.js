@@ -3,8 +3,11 @@
  *  that file's place). It sets these; as here, the window has none of it. */
 const addOn = {
   /** Its views in the header's switch, after Desk: { id, label() → the button's inside, html() → the view }; one with
-   *  `first` goes before Board. */
+   *  `first` goes before Board. One with `full` fills the window: no button in the switch, drawn without the top bar
+   *  (the strip that drags the window stays); it's opened from the add-on's own button. */
   views: [],
+  /** HTML drawn right after Cue's mark in the top bar. */
+  markAfterHtml: () => "",
   /** A session's name as shown (the add-on may tidy it), and a mark drawn before it wherever its name is shown. */
   name: (sid, name) => name,
   nameMark: (sid) => "",
