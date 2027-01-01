@@ -145,6 +145,9 @@ pub struct DeskRun {
     pub lead_asked: HashMap<String, u64>,
     /// Desks whose stand-in lead is starting or handing back now (#1719): one at a time each. Not saved.
     pub lead_moving: HashSet<String>,
+    /// Desks whose lead's move, on your yes to trusting its folder on the machine (#2106,
+    /// desk/hub/lead/lead_trust.rs), is under way in this run: one kept from before a restart starts again. Not saved.
+    pub lead_trust_moving: HashSet<String>,
     /// Machines a Pi item couldn't start on for want of Pi, and when (#1700, desk/hub/landing/no_pi.rs): only Pi items
     /// skip them. Not saved.
     pub no_pi: HashMap<String, u64>,
