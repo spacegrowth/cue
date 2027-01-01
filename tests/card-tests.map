@@ -92,6 +92,8 @@ tests/card-pick.js                   node
 src-tauri/src/testing/tests/typing_support.rs   rust typing typing_edges typing_failures
 # the Desk's end-to-end cases need Docker and a Linux machine (scripts/test-desk-e2e.sh): a card only builds them
 src-tauri/src/testing/tests/desk_e2e/**  rust desk_e2e::
+# whole Desks from New Desk to closed, and every setting with every other (docs/dev/desk-setups.md)
+src-tauri/src/testing/tests/desk_setups/**  rust desk_setups::
 src-tauri/src/hosted/**             rust hosted::
 # cue-host, a crate of its own: its own tests, and Cue's side of it
 src-tauri/host/**                    run cargo test --manifest-path src-tauri/Cargo.toml -p cue-host
@@ -205,7 +207,7 @@ tests/ui/baseline/**                 window screens
 
 # ---- the Desk's Rust, by what it does (src-tauri/src/testing/tests/desk_*.rs)
 # desk_combos: one item's story across the supported setting combinations (docs/dev/desk-settings.md); with every landing change
-set land    = desk_others_copies desk_helper_files desk_land desk_land_moved desk_lands desk_finish desk_newer_release desk_built_on desk_commit desk_spec_landing desk_clear_land desk_on_main desk_main_left desk_full_run desk_combos desk_push_passed desk_check_first desk_try_matrix desk_try_preview desk_try_where desk_shared_check
+set land    = desk_others_copies desk_helper_files desk_land desk_land_moved desk_lands desk_finish desk_newer_release desk_built_on desk_commit desk_spec_landing desk_clear_land desk_on_main desk_main_left desk_full_run desk_combos desk_push_passed desk_check_first desk_try_matrix desk_try_preview desk_try_where desk_shared_check desk_setups::alone:: desk_setups::pairs::the_ desk_setups::pairs::what_ desk_setups::pairs::every_
 set install = desk_install desk_install_passed desk_served desk_combos desk_take_back desk_install_line desk_addon_install desk_in_app
 set copies  = desk_put_back desk_copies desk_copy_guard desk_copy_wait desk_spec_copies desk_branch desk_main_left desk_cleanup desk_left_over_copy desk_take_copy_land
 set routing = desk_routing desk_routes desk_spec_routing desk_pick desk_session_names
@@ -328,7 +330,7 @@ src-tauri/src/desk/hub/landing/remote_setup.rs rust desk_remote
 # a turn: who gets an item, and in what order (act.rs, heard.rs, said.rs and mod.rs have no line: wide)
 src-tauri/src/desk/hub/turn/route.rs           rust @routing
 src-tauri/src/desk/machine_pref.rs             rust @routing desk_remote_lead desk_machine_slots desk_machine_add
-src-tauri/src/desk/hub/lead/start_there.rs     rust desk_remote_lead
+src-tauri/src/desk/hub/lead/start_there.rs     rust desk_remote_lead desk_setups::start_there
 src-tauri/src/desk/model_pick.rs               rust @routing
 src-tauri/src/desk/hub/turn/pick.rs            rust desk_pick desk_follow_repo
 # sessions asking each other (#1824)

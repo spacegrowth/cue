@@ -105,10 +105,14 @@ impl Hub {
         if !sent.is_empty() {
             let _ = git("", &t.repo, &[], &["update-ref", "-m", "desk: sent to GitHub's merge queue", &format!("refs/heads/{}", t.branch), &sent]);
         }
-        self.write(|st| {
-            if let Some(i) = st.desk.item_mut(id) {
+        // Saved now: a restart must not bring back a copy that's gone.
+        self.desk_saving(|| {
+            let it = self.write(|st| {
+                let i = st.desk.item_mut(id)?;
                 i.tree = None;
-            }
+                Some(i.clone())
+            });
+            it.inspect(crate::db::desk_put_item);
         });
         let _ = self.desk_trees_free(&t.repo);
         true

@@ -544,7 +544,7 @@ impl Hosted for FakeHosted {
         crate::locking::lock(&self.closed, "fake hosted closes").extend(all);
     }
 
-    /// A session cue-host kept running, picked up again at its prompt.
+    /// A session cue-host kept running, picked up again: at its prompt, or mid-turn when its agent says so (`mid_turn`).
     fn reattach(&self, spec: &Spec, _report: Report) -> Option<crate::hosted::Reattached> {
         let sid = spec.start.session_id().to_string();
         let ms = {
@@ -557,6 +557,6 @@ impl Hosted for FakeHosted {
         std::thread::sleep(std::time::Duration::from_millis(ms));
         crate::locking::lock(&self.reattaching, "fake hosted pickups").remove(&sid);
         let kept = crate::locking::lock(&self.in_host, "fake hosted under the host").contains(&sid) && self.running(&sid);
-        kept.then(|| crate::hosted::Reattached { started: Some(Started { pid: FIRST_PID - 1, session_id: sid, transcript: None, in_turn: false }), go: Box::new(|| {}) })
+        kept.then(|| crate::hosted::Reattached { started: Some(Started { pid: FIRST_PID - 1, in_turn: self.in_turn(&sid), session_id: sid, transcript: None }), go: Box::new(|| {}) })
     }
 }

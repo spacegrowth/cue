@@ -1,0 +1,152 @@
+# The ways developers set up a Desk, and whether each works
+
+Each row is a kind of Desk, taken from New Desk to its last item closed by a test that runs from now on (#2100). The
+tests are `src-tauri/src/testing/tests/desk_setups/`; the names below leave off `desk_setups::`. Run one kind with
+`cd src-tauri && cargo test --lib -- desk_setups::folders::`, or one row by its name.
+
+**Works** means its test passes. **Broke** names the bug (none today); its failing test is in
+docs/reviews/desk-setups-bugs.md until the fix takes it into the suite. **Couldn't test** says why.
+
+## The day each Desk goes through (`day.rs`)
+
+Made in New Desk; three items added and routed, two of them on the same file and one waiting on another; a question
+asked and answered; a check that fails and is fixed; the first lands; Cue restarts; the second clashes and takes the
+first one's work in; the first is sent back, lands again and looks right; the one that waited starts by itself; its
+session dies and is started again, stops without a word, then hands off; a step after landing fails and is run again;
+the lead asks you something; a setting changes midday; Away on and off; the disk fills and gets room; everything is
+closed and no copy is left behind (on another machine the copies go later, when the next item there is made: not checked
+here).
+
+After every step `Day::look` reads the Desk as the window is given it, and fails when an item sits anywhere without a
+reason you can read, a question is open twice, a session is sent the same words twice, work is gone from where it was
+made before it's on the line, something that landed is undone by a later one, or the line holds anything but what
+landed. "Whole day" below is this day; the other rows follow what is special to that kind.
+
+## How finished work gets in
+
+| Desk | Result | Test |
+| --- | --- | --- |
+| Alone, straight onto main, no checks, no steps after | works, whole day | `alone::alone_on_main_with_no_pull_requests` |
+| Alone, with a check and a deploy after landing | works, whole day | `alone::with_a_check_and_a_deploy_after_landing` |
+| Alone, its check and its deploy set by telling the lead | works, whole day | `alone::with_a_check_and_a_deploy_set_by_telling_the_lead` |
+| Alone on one Mac whose disk is full | works, in every whole day (new sessions started anyway until #2117) | `day::low_disk`, in each |
+| A team by pull request, a person merges | works, whole day | `pull_requests::a_team_by_pull_request_a_person_merges` |
+| Pull requests merged when their checks pass, with a check and a deploy here | works, whole day | `pull_requests::merged_when_checks_pass_with_a_check_and_a_deploy_here` |
+| The same, turned on by chat while a pull request is in review | works: the one in review merges too (it stayed unmerged until #2110) | `pull_requests::merging_green_ones_asked_by_chat_while_one_is_in_review` |
+| GitHub's merge queue | works, whole day (a restart lost an item's folder: fixed with this) | `pull_requests::through_githubs_merge_queue`, `cue_restarted_while_in_the_merge_queue`, `dropped_from_the_queue_…` |
+| Onto another branch, by pull request | works, whole day, both ways of merging | `pull_requests::onto_a_branch_by_pull_request`, `onto_a_branch_merged_when_checks_pass` |
+| Onto another branch, landed by Cue | works, whole day, with and without a remote | `pull_requests::cue_lands_onto_a_branch_with_no_remote`, `cue_lands_onto_a_branch_and_pushes_right_after` |
+| On main, sent to GitHub right after | works, whole day | `pull_requests::cue_lands_on_main_and_pushes_right_after` |
+| A pull request closed without merging; a check that fails on GitHub; a clash there; a push that's refused; someone else's commits in between; a restart while in review | works | the other tests of `pull_requests` |
+| Steps after landing one by one, and together in a batch | works, one failing and run again | `projects::steps_after_landing_one_by_one`, `steps_after_landing_together_in_a_batch` |
+
+## Where the project is, and where items work
+
+| Desk | Result | Test |
+| --- | --- | --- |
+| No remote at all, set to send to GitHub | works, whole day | `folders::no_remote_and_sending_to_github_right_away` |
+| A new empty folder that becomes a repository | works | `folders::a_new_empty_folder_that_becomes_a_repository` |
+| A repository with no commit yet | works | `folders::a_repository_with_no_commit_yet` |
+| A folder that isn't a repository | works, whole day | `folders::a_folder_that_isnt_a_repository` |
+| A folder inside a repository; a main line called master | works, whole day | `folders::a_desk_on_a_folder_inside_a_repository`, `a_main_line_called_master` |
+| A Desk made for the wrong folder, moved by telling the lead | works | `folders::a_desk_moved_to_the_right_folder_by_telling_the_lead` |
+| You commit it yourself | works, whole day | `folders::a_repository_where_you_commit` |
+| Everyone in the shared folder, Cue commits | works, whole day | `folders::everyone_in_the_shared_folder_and_cue_commits` |
+| The same with a check and a deploy | works, whole day (its check never ran until #2114) | `folders::everyone_in_the_shared_folder_with_a_check_and_a_deploy` |
+| Each item on a branch in the project's folder | works, whole day | `folders::each_item_on_a_branch_in_the_projects_folder`, `an_item_sent_back_while_another_has_the_folder_waits_its_turn` |
+| Your own changes there, not committed | works: kept, and an item on the same lines waits and names the file | `folders::your_own_changes_…` |
+| The next item improves a line a finished one changed (any Desk) | works: the finished one stays where you check it (it was opened again until #2111) | `folders::a_line_changed_again_by_the_next_item_isnt_taken_out`, and every whole day |
+| Two Desks on one repository | works, a day of its own | `two_desks::two_desks_on_one_repository_a_whole_day` |
+
+## What the project is made of
+
+| Desk | Result | Test |
+| --- | --- | --- |
+| Python, Rust, Go, Swift or Xcode | works, whole day | `projects::a_python_project`, `a_rust_project`, `a_go_project`, `a_swift_project` |
+| Web | works, whole day; a check that needs its packages finds them (nothing landed until #2113) | `projects::a_web_project`, `a_web_projects_check_finds_its_node_modules` |
+| Several projects in one repository | works | `projects::several_projects_in_one_repository`, `two_packages_at_once_and_the_check_of_one` |
+| A very large repository (20,000 files) | works, whole day | `projects::a_very_large_repository` |
+| Slow checks, and one that hangs | works: the others wait saying so, or land past it | `projects::two_items_behind_a_check_that_takes_long`, `a_check_past_its_limit_with_two_items_behind_it`, `the_step_limits_you_set_are_kept_and_shown` |
+
+## Who runs it, and where
+
+| Desk | Result | Test |
+| --- | --- | --- |
+| Claude Code, Codex or Pi all round | works, whole day each | `agents::claude_lead_and_claude_sessions_a_whole_day` and the same for `codex`, `pi` |
+| A Claude Code lead with sessions on all three | works, whole day | `agents::a_claude_lead_with_an_item_each_on_claude_codex_and_pi_a_whole_day` |
+| The other six mixes of lead and sessions | works, a shorter day | `agents::a_codex_lead_with_pi_sessions` and so on |
+| Sessions, lead, or both on another machine | works, whole day, and a day with the machine going away, coming back and filling up | `machines::…_a_whole_day`, `machines::…_which_goes_away` |
+| This Mac and another machine both ticked | works, both days | `machines::this_mac_and_box_both_ticked_…` |
+| The folder itself on another machine | works, both days (nothing started there until #2116) | `machines::a_folder_on_box_…`, `start_there::…` |
+| The lead moved by telling it, on a Desk begun with its lead on the other machine | works, both ways | `machines::the_lead_moved_here_and_back_to_box_by_telling_it` |
+| The lead moved by telling it to a machine it never ran on | works : you're asked to trust the folder there first, and once more after it moved (it stayed here and was told it's done, until #2106) | `machines::the_lead_moved_by_telling_it_to_a_machine_never_used_before` |
+| Where work lands moved to another machine and back by telling the lead | works | `machines::work_lands_on_box_by_telling_the_lead_and_back_here` |
+| An item filed just as the only machine goes away | works: it waits, and starts by itself once it's back (it never did until #2118) | `machines::an_item_filed_just_after_the_only_machine_went_away_starts_once_its_back` |
+| A real second machine, over a real connection | **couldn't test here**: it needs Docker, which wasn't running. Written, and run by `scripts/test-desk-e2e.sh` | `desk_e2e::whole_day::a_whole_day_with_a_session_on_the_machine` |
+
+## Every setting with every other (`pairs.rs`)
+
+Each choice of 23 settings is together with each choice of every other in at least one Desk, which takes an item from
+New Desk to closed. The Desks are worked out from the settings table in the code, not written by hand: as few as hold
+every pair, run in twelve shares, `pairs::pairs_01` to `pairs_12`. A pair counts only on a Desk where nothing else
+switches one of the two off.
+
+The settings: where an item works, how it lands, its check, steps after landing, when those run, when you check, sending
+to GitHub, tests, what the next one waits for, the three crew settings, the line it lands on, a remote or none, items at
+once, a second way to land, Ask me before, Away, the lead handing work off, the thirteen limits (as they come, at their
+lowest, at their highest), crew numbers, and which agent leads.
+
+Left out, because they can't go together (Settings refuses each, which `pairs::what_cant_go_together_settings_refuses`
+checks where it has a say):
+
+| Choice | Can't go with | Why |
+| --- | --- | --- |
+| I commit it | its own copy, a branch, another line than main, before it lands | it works only in the shared folder |
+| A pull request, or GitHub's merge queue | the shared folder, no remote | it needs a branch to send and somewhere to send it |
+| Merge | the shared folder | it needs a copy or a branch |
+| Another line than main | a branch, the shared folder | each item needs its own copy |
+| Before it lands | a branch, the shared folder | each item needs its own copy (#2109) |
+
+"I commit it" with a check is among the pairs, and the check doesn't run: nothing lands, so there is nothing to check
+before it does. Steps after landing don't run there either.
+
+Tested elsewhere instead: installing only what passed the full run (Cue's own source alone, `desk_install_passed.rs`);
+which machine, in the rows above; the model a session starts on and the words never committed, each with tests of its
+own.
+
+**A setting, or a choice of one, added later fails `pairs::every_setting_and_choice_has_a_column` until it has a column
+and its story there.** So does a new rule of Away or a new kind in Ask me before.
+
+## What was covered already, and isn't written again
+
+- One item from DONE to closed on each way to land, Cue's own source too: `desk_combos.rs` (docs/dev/desk-settings.md).
+- What Cue asks GitHub and how it reads each answer: `desk_pr*.rs`. What you check before it lands: `desk_check_first.rs`,
+  `desk_try_where.rs`.
+- Routing, the queue, copies, sending back, questions, hand-offs and the lead's lines, each rule by itself:
+  `desk_spec_*.rs` (docs/desk-test-gaps.md). What each state lets you do: docs/desk-state-limits.md.
+- Settings changed by telling the lead, each by itself: `desk_lands.rs`, `desk_lead.rs`, `desk_place_said.rs`.
+- A machine's disk, health and link: `desk_disk.rs`, `desk_health.rs`, `desk_remote*.rs`, and the Docker cases in
+  `desk_e2e/`.
+
+## What a stand-in can't show
+
+- **The agents.** Every session is a stand-in told what to say; a hand-off's note is said to be written, not written.
+  Whether Claude Code, Codex and Pi write the lead's lines as asked, and settle a clash as told, only a real run shows.
+- **GitHub.** Clashes and merges are real git on a local repository; the wording of GitHub's refusals, its delay after a
+  push and the groups its queue tests are not.
+- **The project's tools.** No real npm, pytest, cargo, go or xcodebuild runs: checks are small shell steps, and what a
+  build leaves behind is written by the rig.
+- **The other machine** runs on this Mac behind a stand-in connection, and hands a session back even while it's "away".
+- **The window.** What you see is read from what the window is given, not from the drawn page; `tests/ui/specs/desk-*`
+  draw it, from scenarios of their own.
+
+## Not covered
+
+Forks; GitHub's sign-in lost or its limits reached; repositories that take only merge commits or rebases; git LFS and
+submodules; two people's Cues on one repository; a Windows or Linux Cue.
+
+## When it runs
+
+The days take about ten seconds each on a quiet Mac, so a card runs only the three in `alone` and the checks of the pairs'
+list, with every landing change (`tests/card-tests.map`, set `land`). The rest are ordinary Rust tests in the full run
+on main, dealt out over several programs at once (`scripts/rust-tests.sh`).

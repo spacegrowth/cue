@@ -72,6 +72,10 @@ the setting mid-landing.
 **A new setting isn't done until it has a column in this table, and each of its choices a row.** A bug of the kind
 "works on Cue's Desk, not on others" (or "on main, not on another branch") gets its row here with its fix.
 
+**It needs a column in the pairs too:** `desk_setups/pairs.rs` has every setting's choices together with every other's in
+some Desk, and fails until a new one is there. Whole Desks as developers have them, a day each, and which of them work:
+docs/dev/desk-setups.md.
+
 The table runs with the related tests: `tests/card-tests.map` puts `desk_combos` in the `land` and `install` sets.
 
 ## One set of words (#1335)

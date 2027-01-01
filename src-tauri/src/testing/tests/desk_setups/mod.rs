@@ -1,0 +1,15 @@
+//! Every common kind of Desk, from start to finish (#2100): docs/dev/desk-setups.md is the table, a row a kind. `rig.rs`
+//! makes the Desk and reads it as you'd see it, `day.rs` is the day each one goes through, the rest are the kinds.
+
+mod agents;
+mod alone;
+mod day;
+mod folders;
+mod github;
+mod machines;
+mod pairs;
+mod projects;
+mod pull_requests;
+mod rig;
+mod start_there;
+mod two_desks;

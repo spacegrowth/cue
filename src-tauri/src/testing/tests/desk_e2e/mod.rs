@@ -22,6 +22,7 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 
 mod rig;
+mod whole_day;
 mod words;
 use rig::*;
 use words::*;
