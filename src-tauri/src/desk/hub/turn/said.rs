@@ -7,6 +7,7 @@ use crate::desk::DeskItem;
 use crate::desk::hub::core::desk::{Effects, resolve, secs, shown_name};
 use crate::desk::hub::turn::route::{By, decide, decide_call, note, route, waits_on};
 use crate::desk::hub::turn::once;
+use crate::desk::hub::turn::same_message::{self, Same};
 use crate::desk::hub::turn::heard::{desk_line_start, holder_said, kind_of, new_item, replied, session_items};
 
 use crate::desk::one_cause;
@@ -202,7 +203,7 @@ fn item_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, loops: &[(Str
 
 /// An ITEM: line of the lead's: the item it names (item_said), with the way it lands by and the item it carries on
 /// from when the line said them; the item a later line without an id means.
-fn new_item_said(st: &mut Store, r: &mut Reading<'_>, (kind, title, see, done_when): (&str, &str, &str, &str), (follows, picked, way): (&str, &str, &str), (from_loop, checks, loops): (&str, &str, &[(String, Option<String>)]), fx: &mut Effects) {
+fn new_item_said(st: &mut Store, r: &mut Reading<'_>, (kind, title, see, done_when): (&str, &str, &str, &str), (follows, picked, way, why): (&str, &str, &str, &str), (from_loop, checks, loops): (&str, &str, &[(String, Option<String>)]), fx: &mut Effects) {
     let (project, now) = (r.project, r.now);
     let run = if from_loop.is_empty() { None } else { loops.iter().find(|(k, _)| *k == run_key(from_loop)).and_then(|(_, f)| f.as_deref()).and_then(loop_run) };
     // From a loop's problem (#1403): it starts as "find the cause", since the tester only saw the fault.
@@ -214,8 +215,17 @@ fn new_item_said(st: &mut Store, r: &mut Reading<'_>, (kind, title, see, done_wh
     if one_cause_said::joined(st, r, title, &checks, run.as_ref(), fx) {
         return;
     }
-    let (id, fresh) = item_said(st, project, kind, title, see, done_when, r.name, now, fx);
+    // One message, one item for one piece of work (#2127): what it gave already, in any state, takes the line.
+    let (id, fresh) = match if from_run { Same::No } else { same_message::same_work(st, r.lsid, project, (title, see, why), now) } {
+        Same::Clear(id) => (id, false),
+        Same::Unclear(id) => return r.answers.extend(same_message::unclear_answer(st, r.lsid, &id, title)),
+        Same::No => item_said(st, project, kind, title, see, done_when, r.name, now, fx),
+    };
     r.answers.extend(reused_answer(st, r.lsid, &id, title, fresh, &mut r.items));
+    // A dropped one stays dropped: nothing more of the line goes onto it.
+    if st.desk.item(&id).is_none() {
+        return;
+    }
     // Filed answering a message of yours (#1634): that message goes with it.
     if fresh {
         item_said::link_your_message(st, r.lsid, &id, now);

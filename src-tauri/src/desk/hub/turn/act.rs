@@ -612,6 +612,7 @@ pub(crate) fn drop_as_asked(st: &mut Store, id: &str, now: u64, fx: &mut Effects
 
 fn drop_item(st: &mut Store, id: &str, pr_open: &str, now: u64, fx: &mut Effects) -> bool {
     let gone = st.desk.items.iter().position(|i| i.id == id).map(|p| st.desk.items.remove(p));
+    gone.iter().for_each(|g| crate::desk::hub::turn::same_message::keep_dropped(st, g));
     if let Some(h) = gone.as_ref().and_then(|g| g.holder.as_ref().filter(|_| g.state == "working")) {
         fx.sends.push(crate::desk::hub::core::desk::kinded((h.to().to_string(), format!("Desk item #{id} was dropped: stop work on it.")), crate::sessions::Kind::Route));
     }

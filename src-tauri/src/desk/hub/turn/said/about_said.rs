@@ -6,9 +6,9 @@ use super::*;
 /// A lead's ITEM line (filed by said.rs `new_item_said`, then its `| about: …` on that item) or ABOUT line.
 pub(in crate::desk::hub::turn::said) fn line(st: &mut Store, r: &mut Reading<'_>, line: Line, loops: &[(String, Option<String>)], fx: &mut Effects) {
     match line {
-        Line::Item { kind, title, see, done_when, follows, picked, way, from_loop, checks, about, .. } => {
+        Line::Item { kind, title, see, done_when, why, follows, picked, way, from_loop, checks, about } => {
             let before = r.last_new.clone();
-            new_item_said(st, r, (&kind, &title, &see, &done_when), (&follows, &picked, &way), (&from_loop, &checks, loops), fx);
+            new_item_said(st, r, (&kind, &title, &see, &done_when), (&follows, &picked, &way, &why), (&from_loop, &checks, loops), fx);
             on_filed(st, r, before, &about, fx);
         }
         Line::About { id, text } => r.answers.extend(said(st, r.project, &id, &text, r.now, fx).err()),

@@ -93,6 +93,9 @@ pub struct DeskRun {
     /// session: (the request tag it opened, your words), the last few. A turn of a lead's that took in a message
     /// carrying one acts on your word (desk/hub/stall/unstick.rs `yours_answered`). Not saved.
     pub direct: HashMap<String, Vec<(u64, String)>>,
+    /// Items dropped lately that were filed from a message of yours, newest last: an ITEM line from that message still
+    /// finds them (#2127, desk/hub/turn/same_message.rs). Not saved.
+    pub dropped: Vec<crate::desk::DeskItem>,
     /// When Cue last sent each working item to its holder (item → (holder, ms)): a turn that ended before it isn't a
     /// stall on it. Not saved: after a restart, `held_from` stands in.
     pub sent_at: HashMap<String, (String, u64)>,

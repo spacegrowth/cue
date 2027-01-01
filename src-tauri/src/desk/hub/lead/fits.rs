@@ -47,7 +47,7 @@ pub(crate) struct Moment {
 const BASIC: &[(&str, &str)] = &[
     ("route", "ROUTE: #<id> -> <session name, or new> | why: <one short reason>"),
     ("note", "NOTE: #<id> | <words>"),
-    ("item", "ITEM: <bug|feature|task> | <title> | you'll see: <…> | done when: <…>   (one open already: none filed, Cue names it; in a code block or > quote: skipped)"),
+    ("item", "ITEM: <bug|feature|task> | <title> | you'll see: <…> | done when: <…>   (one open already, or from the same message: none filed, Cue names it; in a code block or > quote: skipped)"),
     ("see", "SEE: #<id> | <what the owner sees when it's done> | done when: <the check>"),
     ("about", "ABOUT: #<id> | <2-3 plain sentences: what's wrong or wanted, what will change>"),
     ("done", "DONE: #<id>"),

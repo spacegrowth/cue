@@ -397,7 +397,8 @@ impl Hub {
         let lands = self.lands_for(project, lead);
         let (body, failed) = self.read(|st| {
             let p = block_parts(st, project, lead, &lands, &[], now);
-            (format!("{}{}", block::whole(&p.lines), p.notes), p.failed)
+            let filed = crate::desk::hub::turn::same_message::block_note(st, project, lead, now);
+            (format!("{}{}{filed}", block::whole(&p.lines), p.notes), p.failed)
         });
         (wrapped(&self.read(|st| block_open(st, project, "")), &body, Some(with_skill), lead), failed)
     }
@@ -430,7 +431,7 @@ impl Hub {
             let compacted = st.sessions.get(lead).map_or(0, |s| s.compacted_ms);
             let sent = st.desk.run.blocks.get(project);
             let kind = if first { block::Kind::First } else { block::kind_for(sent, lead, compacted) };
-            p.notes.push_str(&super::desk_when::note(st, project, text, now));
+            p.notes.push_str(&format!("{}{}", super::desk_when::note(st, project, text, now), crate::desk::hub::turn::same_message::first_note(st, project, lead, kind == block::Kind::First, now)));
             let mut quiet = false;
             let body = match (kind, sent) {
                 (block::Kind::Changes, Some(s)) => {

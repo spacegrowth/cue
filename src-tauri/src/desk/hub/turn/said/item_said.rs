@@ -53,6 +53,10 @@ pub(crate) fn reused_answer(st: &mut Store, sid: &str, id: &str, title: &str, fr
     if fresh || !(first || again && crate::desk::hub::turn::once::sent_once(st, sid, &format!("item again|{id}"))) {
         return None;
     }
-    let state = crate::desk::hub::stall::unstick::shown_state(st, id);
-    Some(format!("ITEM: {} is #{id} already ({state}); nothing new filed.", title.trim()))
+    // In any state, dropped too (#2127); named by its own title when the line worded it differently.
+    let (state, theirs) = crate::desk::hub::turn::same_message::state_title(st, id);
+    if theirs.eq_ignore_ascii_case(title.trim()) || theirs.is_empty() {
+        return Some(format!("ITEM: {} is #{id} already ({state}); nothing new filed.", title.trim()));
+    }
+    Some(format!("ITEM: {} is #{id} already (\"{theirs}\", {state}), filed from the same message; nothing new filed. If it's different work, say the line again with | why: not #{id}, <how it differs>.", title.trim()))
 }
