@@ -50,7 +50,8 @@ the line it lands on, the machine, its way, its check and steps after landing an
 GitHub, with the plain words its page shows under "How it lands". `desk/hub/answer.rs` works it out
 (`work_out`, safe under the store's lock) and reads it back (`Hub::item_landing`, `item_check`, `item_updates_app`,
 `item_onto`, `item_machine`, `item_landing_place`; under the lock `lands_in`, `onto_in`, `machine_in`). A change to the
-Desk's settings applies to items that finish afterwards. An item with no answer (it said DONE before answers were kept)
+Desk's settings applies to items that finish afterwards, but for who merges an open pull request (#2110, below). An
+item with no answer (it said DONE before answers were kept)
 reads the Desk's setting now, as before.
 
 **Every landing step reads it (#1334).** `desk/hub/answer.rs` is the one door from landing to the settings: no file
@@ -153,7 +154,15 @@ main, landed here once merged, never sent twice). `landing/pr_auto.rs`:
   with no checks at all it waits two minutes for some to show first.
 - A failed check keeps it In review, its row naming the check; nothing merges. A re-run that passes merges it. A clash
   goes back to its holder as for "A pull request".
-- Tests: `testing/tests/desk_pr_auto.rs` (green, red, already merged onto the Desk's branch).
+- Switching between "A pull request" and this one covers pull requests already in review (#2110): who merges an open
+  one follows the Desk's setting now (`Hub::pr_how_now` in `desk/hub/answer.rs`; the rest of its saved answer, its way,
+  check and steps after landing, stays). Switched on, a green one in review merges at the next look; switched off, Cue
+  stops merging them and turns off GitHub's auto-merge it turned on as each opened (`auto_left`, once: `Finish::auto_off`;
+  one a person turns on again stays on). A Desk switched to land another way leaves open pull requests as they were
+  saved. Each choice's help says it covers those in review, the same words in Settings and the lead's <desk> block; the
+  change itself is named as Settings names the choice.
+- Tests: `testing/tests/desk_pr_auto.rs` (green, red, already merged onto the Desk's branch),
+  `testing/tests/desk_pr_switch.rs` (switched on and off with pull requests in review, after a restart).
 
 ## Landing through GitHub's merge queue (#1541)
 

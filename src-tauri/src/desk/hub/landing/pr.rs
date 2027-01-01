@@ -94,7 +94,7 @@ impl Hub {
                     i.updated = crate::desk::hub::core::desk::secs(now);
                     if let Some(f) = i.finish.as_mut() {
                         (f.step, f.at, f.pr, f.base, f.commit, f.repo, f.wait, f.wait_from, f.question) = ("review".into(), now, url, base, squash, repo, String::new(), 0, String::new());
-                        (f.you, f.told, f.updated) = (false, false, String::new());
+                        (f.you, f.told, f.updated, f.auto_off) = (false, false, String::new(), false);
                     }
                 });
                 self.write(|st| {
@@ -179,7 +179,8 @@ impl Hub {
             _ if self.pr_trouble(&it, &f, &t, &v) => {}
             _ if !f.queue.is_empty() => self.queue_look(&it, &f),
             // Plain pull request: Cue never merges it; its row says it's ready for a person to, or what holds it (#2013).
-            _ => self.pr_person_look(&it, &f, &v),
+            // Its Desk no longer merging green ones (#2110): GitHub's auto-merge Cue turned on turned off first.
+            _ => self.pr_person_look(&it, &f, &self.auto_left(&it, &f, &t.repo, v.clone())),
         }
     }
 

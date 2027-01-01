@@ -80,14 +80,14 @@ CueBridge.area("settings", (w) => {
           {
             "key": "pr",
             "label": "A pull request",
-            "help": "A pull request per item. It lands once that's merged.",
-            "hint": "The Desk checks each item, pushes its branch and opens a pull request. It lands once the pull request is merged."
+            "help": "A pull request per item. It lands once that's merged; Cue never merges it, one already in review included.",
+            "hint": "The Desk checks each item, pushes its branch and opens a pull request. It lands once the pull request is merged. Cue never merges it: picked, this covers pull requests already in review too."
           },
           {
             "key": "pr_auto",
             "label": "Pull request, merged when checks pass",
-            "help": "A pull request per item. It merges by itself once its checks pass.",
-            "hint": "The Desk checks each item, pushes its branch and opens a pull request, which merges by itself as soon as GitHub's checks pass (GitHub's auto-merge, or Cue merging it). Then it lands here as usual. A failed check shows on the item and nothing merges."
+            "help": "A pull request per item. It merges by itself once its checks pass, one already in review included.",
+            "hint": "The Desk checks each item, pushes its branch and opens a pull request, which merges by itself as soon as GitHub's checks pass (GitHub's auto-merge, or Cue merging it). Then it lands here as usual. A failed check shows on the item and nothing merges. Picked, this covers pull requests already in review too."
           },
           {
             "key": "merge_queue",

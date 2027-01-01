@@ -100,7 +100,7 @@ impl Hub {
         self.finish_set(id, |i| {
             i.updated = crate::desk::hub::core::desk::secs(now);
             if let Some(f) = i.finish.as_mut() {
-                (f.step, f.at, f.pr, f.base, f.commit, f.repo, f.wait, f.wait_from, f.question, f.you, f.told, f.updated) = ("review".into(), now, url, onto, sha, here, String::new(), 0, String::new(), false, false, String::new());
+                (f.step, f.at, f.pr, f.base, f.commit, f.repo, f.wait, f.wait_from, f.question, f.you, f.told, f.updated, f.auto_off) = ("review".into(), now, url, onto, sha, here, String::new(), 0, String::new(), false, false, String::new(), false);
             }
         });
         self.write(|st| {
