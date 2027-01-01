@@ -27,6 +27,7 @@ pub(crate) mod desk_when;
 mod desk_tell_pick;
 pub(crate) mod risk_inbox;
 pub(crate) mod lead_place;
+pub(crate) mod lands_place;
 pub(crate) mod lead_guard;
 mod lead_shell;
 

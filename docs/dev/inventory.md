@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 441 |
 | Lock-graph edges | 85 |
 | Spawn sites | 120 |
-| External calls: fs / db / process / notify / login / socket | 856 / 606 / 95 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 857 / 606 / 95 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -669,7 +669,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (856)
+### fs (857)
 
 | In | Call | Times |
 |---|---|---|
@@ -915,6 +915,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/lead/checks.rs::builds_this_cue` | Path::exists | 1 |
 | `desk/hub/lead/checks.rs::builds_this_cue` | read_to_string | 1 |
 | `desk/hub/lead/checks.rs::note_installed` | metadata | 1 |
+| `desk/hub/lead/lands_place.rs::Hub::folder_propose` | Path::exists | 1 |
 | `desk/hub/lead/lead_guard.rs::in_work_tree` | Path::exists | 1 |
 | `desk/hub/lead/mod.rs::folder_here` | Path::is_dir | 1 |
 | `desk/hub/lead/mod.rs::folder_here` | canonicalize | 1 |
@@ -2116,6 +2117,7 @@ Paths from the repo root; `cargo run -p xtask -- sizes` prints the lengths. Func
 | `src-tauri/src/testing/tests/desk_lead_lines.rs::every_lead_line_is_done_or_answered` | test |  |
 | `src-tauri/src/testing/tests/desk_loop.rs::a_check_that_fails_after_its_fix_landed_is_repeated_and_goes_to_a_fresh_review` | test |  |
 | `src-tauri/src/testing/tests/desk_pause.rs::a_paused_desk_holds_its_sessions_and_queue_and_resume_picks_them_up` | test |  |
+| `src-tauri/src/testing/tests/desk_place_said.rs::the_lead_moves_from_chat_once_its_turn_ends_keeping_its_chat_and_waiting_messages` | test |  |
 | `src-tauri/src/testing/tests/loops/loops_fixes.rs::a_result_waiting_for_review_lets_the_next_scheduled_run_go_but_a_question_holds_it` | test |  |
 
 Files over 1000 lines: .

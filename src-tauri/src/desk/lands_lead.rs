@@ -75,6 +75,43 @@ fn yours_only(part: &str) -> Option<String> {
     None
 }
 
+/// `LANDS: install after -> <minutes>` (#2106): Install after on the settings screen (#1550), how long a batch waits
+/// after the first item lands. None when `part` isn't it. `part` and `to`: lower case.
+fn install_after(part: &str, to: &str, set: &mut Value) -> Option<Result<String, String>> {
+    if !matches!(part, "install after" | "install wait" | "install waits") {
+        return None;
+    }
+    let (lo, hi) = wait::INSTALL_WAIT;
+    let n = to.trim_end_matches("minutes").trim_end_matches("minute").trim_end_matches("min").trim();
+    let n = if matches!(n, "none" | "no wait" | "nothing") { "0" } else { n };
+    let Some(n) = n.parse::<u64>().ok() else { return Some(Err(format!("install after is in minutes, {lo} to {hi}"))) };
+    let Some(n) = wait::minutes(&json!(n)) else { return Some(Err(format!("install after is {lo} to {hi} minutes"))) };
+    set[wait::KEY] = json!(n);
+    Some(Ok(if n == 0 { "install after → no wait".into() } else { format!("install after → {n} {}", if n == 1 { "minute" } else { "minutes" }) }))
+}
+
+/// `LANDS: who commits -> <choice>` (#2106): Who commits crew work on the settings screen, its choices (`CREW_COMMIT`)
+/// by key or words, saved as Review crew work is (`crew_review`): after a clean review keeps a review already picked.
+fn who_commits(part: &str, to: &str, set: &mut Value) -> Option<Result<String, String>> {
+    if !matches!(part, "who commits" | "who commits crew work" | "crew commit" | "crew commits") {
+        return None;
+    }
+    let names = || CREW_COMMIT.choices.iter().map(|c| c.label).collect::<Vec<_>>().join("; ");
+    let Some(ch) = CREW_COMMIT.choices.iter().find(|c| c.key == to || c.label.eq_ignore_ascii_case(to)) else {
+        return Some(Err(format!("{to} isn't a choice for who commits crew work: {}", names())));
+    };
+    let review = match ch.key {
+        "review" => match set.get("crew_review").and_then(Value::as_str) {
+            Some(r @ ("code" | "always")) => r.to_string(),
+            _ => "code".to_string(),
+        },
+        k => k.to_string(),
+    };
+    set["crew_review"] = json!(review);
+    // Its words as Settings shows them: "Cue, right away" names Cue.
+    Some(Ok(format!("who commits crew work → {}", ch.label)))
+}
+
 /// The lead's proposed change to `project`'s setting (`LANDS: <part> -> <choice>`, desk/parse.rs), its folder in
 /// `place`: what would be saved (what you saved, with the change) and the change in plain words ("check before it lands → no, land it").
 /// Nothing is saved here: desk/hub/lead/lands.rs saves it, at once (#1747). What stays yours is refused: the
@@ -90,6 +127,8 @@ pub fn propose(c: &Value, project: &str, place: Place, part: &str, to: &str, ste
         let n: u64 = to.parse().map_err(|_| format!("items at once is a number, {} to {}", AT_ONCE.0, AT_ONCE.1))?;
         set["at_once"] = json!(n);
         if n == 0 { "items at once on this Mac → 0 (no new items start there)".to_string() } else { format!("items at once → {n}") }
+    } else if let Some(w) = install_after(&part, &to, &mut set).or_else(|| who_commits(&part, &to, &mut set)) {
+        w?
     } else if let Some((key, label, (lo, hi))) = CREW_NUMBERS.iter().find(|(k, _, _)| k.replace('_', " ") == part) {
         let n = to.parse::<u64>().ok().map(Value::from).and_then(|v| crew_number(key, &v)).ok_or(format!("{} is a number, {lo} to {hi}", label.to_lowercase()))?;
         set[*key] = json!(n);
@@ -100,7 +139,7 @@ pub fn propose(c: &Value, project: &str, place: Place, part: &str, to: &str, ste
         return crate::desk::ways::propose(c, project, place, &ch);
     } else {
         let p = PARTS.iter().find(|p| p.key.replace('_', " ") == part)
-            .ok_or(format!("{part} isn't a part: where, how, check, after, after when, push, tests, install, waits, at once, crew split, crew back, crew review, crew at once, crew rounds or limit <name>"))?;
+            .ok_or(format!("{part} isn't a part: where, how, check, after, after when, push, tests, install, waits, at once, crew split, crew back, crew review, crew at once, crew rounds, install after, who commits or limit <name>"))?;
         let ch = p.choices.iter().find(|c| c.key == to || c.label.eq_ignore_ascii_case(&to)).ok_or(format!("{to} isn't a choice for {part}"))?;
         // A push after each landing, or once its steps pass (#1457), pushes without asking: made only on the user's own
         // words (desk/hub/lead/lands.rs asks_less_ok, #2097).
