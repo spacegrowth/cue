@@ -1,6 +1,6 @@
 //! A release item's work is its version lines; the next release's version commit replaces them with a newer version.
 //! That is a newer release, not the earlier one's work taken back out: the earlier item stays done (#2063). Putting the
-//! older version back still takes it out (desk/hub/landing/main_line.rs `taken_out_by`).
+//! older version back still takes it out (desk/hub/landing/taken_out.rs).
 
 use super::desk::desk;
 use super::desk_commit::{done_with, item, log_edit, tick};

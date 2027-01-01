@@ -143,6 +143,7 @@ mod desk_theirs_hunks;
 mod desk_features;
 mod desk_finish;
 mod desk_newer_release;
+mod desk_built_on;
 mod desk_full_run;
 mod desk_full_run_not_made;
 mod desk_full_run_sleep;

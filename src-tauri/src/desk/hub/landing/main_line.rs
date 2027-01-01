@@ -126,116 +126,6 @@ fn merge_into(project: &str, main: &str, onto: &str, sha: &str, branch: &str, wh
     Ok(Some(main))
 }
 
-/// Lines worth matching in a diff: with a letter or digit, four characters or more once trimmed (not a lone brace).
-fn counts(line: &str) -> bool {
-    let t = line.trim();
-    t.chars().count() >= 4 && t.chars().any(char::is_alphanumeric)
-}
-
-/// `line` with each version number in it ("0.2.10": three or more dot-separated runs of digits) put as `#`, and the
-/// numbers found, in order.
-fn versions_in(line: &str) -> (String, Vec<Vec<u64>>) {
-    let (mut shape, mut found, mut run) = (String::new(), Vec::new(), String::new());
-    let flush = |run: &mut String, shape: &mut String, found: &mut Vec<Vec<u64>>| {
-        let parts: Vec<&str> = run.split('.').collect();
-        if parts.len() >= 3 && parts.iter().all(|p| !p.is_empty() && p.len() <= 18 && p.bytes().all(|b| b.is_ascii_digit())) {
-            found.push(parts.iter().map(|p| p.parse().unwrap_or(0)).collect());
-            shape.push('#');
-        } else {
-            shape.push_str(run);
-        }
-        run.clear();
-    };
-    for c in line.chars() {
-        if c.is_ascii_digit() || c == '.' {
-            run.push(c);
-        } else {
-            flush(&mut run, &mut shape, &mut found);
-            shape.push(c);
-        }
-    }
-    flush(&mut run, &mut shape, &mut found);
-    (shape, found)
-}
-
-/// Whether `new` is `old` with its version numbers moved forward (none back, one at least on): a later release's
-/// version line, as `"version": "0.2.9",` to `"version": "0.2.10",`. Putting an older version back is not.
-fn newer_version_of(old: &str, new: &str) -> bool {
-    let ((so, vo), (sn, vn)) = (versions_in(old), versions_in(new));
-    !vo.is_empty() && so == sn && vo.len() == vn.len() && vo.iter().zip(&vn).all(|(o, n)| n >= o) && vo != vn
-}
-
-/// Commit `sha`'s added ('+') or removed ('-') lines, by file (its path after the change), trimmed; a merge's are what it
-/// brought onto the line.
-fn lines_of(top: &str, sha: &str, sign: char) -> Vec<(String, String)> {
-    let diff = git("", top, &[], &["show", "-m", "--first-parent", "-U0", "--format=", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", sha]).unwrap_or_default();
-    let mut file = String::new();
-    let mut out: Vec<(String, String)> = Vec::new();
-    for l in diff.lines() {
-        if let Some(rest) = l.strip_prefix("diff --git ") {
-            file = rest.rsplit_once(" b/").map(|(_, b)| b.to_string()).unwrap_or_default();
-        } else if l.starts_with("+++ ") || l.starts_with("--- ") {
-            continue;
-        } else if let Some(body) = l.strip_prefix(sign) {
-            if counts(body) {
-                out.push((file.clone(), body.trim().to_string()));
-            }
-        }
-    }
-    out
-}
-
-/// The first of `new` (commits on `top`'s main line, oldest first; `head` the newest) that takes item `it`'s work
-/// back out: made after it, not its own, removing at least half its added lines, which `head` no longer has.
-/// "<short> (<subject>)", when one does.
-fn taken_out_by(top: &str, head: &str, it: &DeskItem, new: &[&str]) -> Option<String> {
-    let shas: Vec<&str> = it.commit_in.iter().map(|(_, s)| s.as_str()).collect();
-    let is_ancestor = |a: &str, b: &str| matches!(crate::safe_git::run("", top, &[], &["merge-base", "--is-ancestor", a, b]), Ok((_, 0)));
-    // Its commits on this main line (a commit taken back by Undo, or in another repository, isn't).
-    let on: Vec<&str> = shas.iter().copied().filter(|s| is_ancestor(s, head)).collect();
-    if on.is_empty() {
-        return None;
-    }
-    let added: Vec<(String, String)> = on.iter().flat_map(|s| lines_of(top, s, '+')).collect();
-    if added.is_empty() {
-        return None;
-    }
-    for c in new {
-        if shas.iter().any(|s| c.starts_with(s)) || !on.iter().all(|s| is_ancestor(s, c)) {
-            continue;
-        }
-        let removed = lines_of(top, c, '-');
-        if removed.is_empty() {
-            continue;
-        }
-        // A line it removes and adds again elsewhere was moved (a file renamed or split, #475), not taken out.
-        let put_back = lines_of(top, c, '+');
-        let mut now_in: Vec<(String, Vec<String>)> = Vec::new();
-        let mut gone = 0;
-        for (file, line) in &added {
-            if !removed.iter().any(|(f, l)| f == file && l == line) || put_back.iter().any(|(_, l)| l == line) {
-                continue;
-            }
-            // A version line it moves on to a newer version is a later release, not this work taken out (#2063).
-            if put_back.iter().any(|(f, l)| f == file && newer_version_of(line, l)) {
-                continue;
-            }
-            if !now_in.iter().any(|(f, _)| f == file) {
-                let text = git("", top, &[], &["show", &format!("{head}:{file}")]).unwrap_or_default();
-                now_in.push((file.clone(), text.lines().map(|l| l.trim().to_string()).collect()));
-            }
-            if now_in.iter().find(|(f, _)| f == file).is_some_and(|(_, ls)| !ls.contains(line)) {
-                gone += 1;
-            }
-        }
-        if gone > 0 && gone * 2 >= added.len() {
-            let short = git("", top, &[], &["log", "-1", "--format=%h (%s)", c]).map(|l| l.trim().to_string()).unwrap_or_else(|| c[..c.len().min(8)].to_string());
-            return Some(short);
-        }
-    }
-    None
-}
-
 /// What `main`'s checkout is in the middle of, when it is: a merge, a rebase, a cherry-pick or a revert.
 pub(crate) fn in_progress(main: &str) -> Option<&'static str> {
     let path = |p: &str| -> Option<std::path::PathBuf> {
@@ -296,7 +186,8 @@ impl Hub {
         let mut taken: Vec<(String, String)> = Vec::new();
         for (top, head, before) in seen {
             let Some(before) = before.filter(|b| *b != head) else { continue };
-            let list = git("", &top, &[], &["rev-list", "--no-merges", "--reverse", "--max-count=50", &format!("{before}..{head}")]).unwrap_or_default();
+            // Merges too: one that keeps the old side over an item's work takes it out (#2111).
+            let list = git("", &top, &[], &["rev-list", "--reverse", "--max-count=50", &format!("{before}..{head}")]).unwrap_or_default();
             let new: Vec<&str> = list.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
             if new.is_empty() {
                 continue;
@@ -305,7 +196,7 @@ impl Hub {
                 if taken.iter().any(|(id, _)| *id == it.id) {
                     continue;
                 }
-                if let Some(by) = taken_out_by(&top, &head, it, &new) {
+                if let Some(by) = crate::desk::hub::landing::taken_out::taken_out_by(&top, &head, it, &new) {
                     taken.push((it.id.clone(), by));
                 }
             }
