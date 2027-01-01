@@ -304,6 +304,12 @@ impl Day {
 
     /// Cue quits and opens again, its sessions kept.
     pub(super) fn restart(&mut self) {
+        self.relaunches();
+        self.ticks(2);
+    }
+
+    /// Cue quits and opens again, and no time passes yet.
+    pub(super) fn relaunches(&mut self) {
         // Under cue-host, as every session runs: they go on without Cue, and it picks them up again.
         for s in self.w.snapshot().0["sessions"].as_array().unwrap() {
             self.w.hosted.under_host(s["session_id"].as_str().unwrap());
@@ -313,7 +319,6 @@ impl Day {
             super::github::in_use(&self.w);
         }
         self.w.settle();
-        self.ticks(2);
     }
 
     /// This Mac's free space reads `kb` from now on: a `df` of the World's own, on the PATH a login shell of its own
@@ -348,7 +353,9 @@ impl Day {
     /// Item `id` as the window has it (one done before today too), on whichever Desk it is.
     pub(super) fn it(&self, id: &str) -> Value {
         let (project, title) = self.w.hub().read(|st| st.desk.items.iter().find(|i| i.id == id).map(|i| (i.project.clone(), i.title.clone()))).unwrap_or_else(|| panic!("{}: item #{id} is gone", self.s.name));
-        item(&self.w, &project, &title)
+        // By its id: another may have the same title (asked for again once the first was done).
+        let listed = desk(&self.w, &project)["items"].as_array().and_then(|all| all.iter().find(|i| i["id"] == id).cloned());
+        listed.or_else(|| self.w.hub().read(|st| st.desk.item(id).map(|i| serde_json::to_value(crate::desk::hub::core::view::with_pieces(st, i)).unwrap()))).unwrap_or_else(|| item(&self.w, &project, &title))
     }
 
     pub(super) fn state(&self, id: &str) -> String {

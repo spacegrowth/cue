@@ -97,6 +97,13 @@ STUB
 echo "build-host.sh $*" >>"$CALLS"
 STUB
   chmod +x "$repo/scripts/build-host.sh"
+  # The long day (scripts/test-long-day.sh), as tests/run.sh's suites: it passes unless $STUB_FAILS is "long-day".
+  cat >"$repo/scripts/test-long-day.sh" <<'STUB'
+#!/bin/bash
+echo "test-long-day.sh $*" >>"$CALLS"
+[ "${STUB_FAILS:-}" != long-day ] || { echo "1 day(s) broke a rule"; exit 1; }
+STUB
+  chmod +x "$repo/scripts/test-long-day.sh"
   # Its private words, outside the repo by its GitHub name; the remote is only a name here, never reached.
   mkdir -p "$WORK/home/.cue/private-words/pat-example"
   printf '# names\nRobin Sample\n' >"$WORK/home/.cue/private-words/pat-example/widget.txt"
@@ -141,7 +148,7 @@ make_stubs
 
 start "a dry run with every gate green stops before building"
 release 0.2.0 "Notes." --beta --dry-run
-passed; says "dry run: Cue 0.2.0 (beta) would be built now"; says "gates passed: clean tree, private words, xtask check, inventory current, swift helpers, node packages, unit tests, ui tests, e2e tests, desk e2e, other machine (last night), soak 10 min"
+passed; says "dry run: Cue 0.2.0 (beta) would be built now"; says "gates passed: clean tree, private words, xtask check, inventory current, swift helpers, node packages, unit tests, ui tests, e2e tests, desk e2e, other machine (last night), long day 15 min, soak 10 min"
 called "npm ci --no-audit --no-fund"; called "tests/run.sh unit"; called "tests/run.sh ui"; called "tests/run.sh e2e"; called "tests/run.sh desk-e2e"; called "tests/run.sh soak 10"; called "swift build -c release"
 not_called "security"; not_called "gh release create"
 [ -z "$(cd "$REPO" && git status --porcelain)" ] || fail "the dry run changed the tree (a version bumped?)"
@@ -193,6 +200,12 @@ refused; says "the other machine (last night) gate failed"
 nightly PASS "$(git -C "$REPO" rev-parse HEAD)" $((37 * 3600))
 release 0.2.0 "Notes." --beta --dry-run
 refused; says "the other machine (last night) gate failed"
+done_case
+
+start "a long day that breaks a rule stops the release"
+export STUB_FAILS=long-day
+release 0.2.0 "Notes." --beta --dry-run
+refused; called "test-long-day.sh 15"; says "the long day 15 min gate failed: not releasing"; not_called "tests/run.sh soak"
 done_case
 
 start "--skip-machine skips only the machine gate, runs every other one, and records why"

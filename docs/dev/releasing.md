@@ -49,7 +49,10 @@ Run in this order. The first one that fails stops the release, and its log is in
    that broke it: fix that, or wait for a night that passes. Don't run the rig on the machine by hand for a release.
    With no machine to run it on, `--skip-machine "<why>"` skips this gate alone (every other gate still runs); the
    reason goes in the record and, as "Not checked on another machine: …", in the notes on GitHub.
-9. **soak 10 min:** `tests/run.sh soak 10` (docs/dev/soak.md).
+9. **long day 15 min:** `scripts/test-long-day.sh 15`, full days of made-up Desk work with new seeds, and the rules that
+   must always hold (docs/dev/long-day.md). One that breaks a rule stops the release, its seed and shortest steps in the
+   gate's log: file it, or, when it's a fault already on the Desk, list it by its item (`long_day/known.rs`).
+10. **soak 10 min:** `tests/run.sh soak 10` (docs/dev/soak.md).
 
 Before the gates and before anything in `dist/` is removed, every build (dry or not, published or not)
 checks that its version isn't tagged here or released on GitHub: a released version's `dist/v<version>` holds
@@ -99,11 +102,12 @@ An example (the timings left out):
   passed  e2e tests (… s)
   passed  desk e2e (… s)
   passed  other machine (last night) (0 s)
+  passed  long day 15 min (… s)
   passed  soak 10 min (… s)
   dry run: Cue 0.1.90 (beta) would be built now; nothing built, nothing published
     Cue 0.1.90 (beta), 2026-11-08 09:12 PST
     commit: …
-    gates passed: clean tree, xtask check, inventory current, swift helpers, node packages, unit tests, ui tests, e2e tests, desk e2e, other machine (last night), soak 10 min
+    gates passed: clean tree, xtask check, inventory current, swift helpers, node packages, unit tests, ui tests, e2e tests, desk e2e, other machine (last night), long day 15 min, soak 10 min
     …
 ```
 

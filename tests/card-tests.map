@@ -182,6 +182,8 @@ tests/real/run.sh                    run bash -n tests/real/run.sh
 scripts/loop-checks.sh               run bash -n scripts/loop-checks.sh
 # the website's videos are recorded by hand (scripts/site-videos/make.sh, two minutes): a card only checks it parses
 scripts/site-videos/**               run bash -n scripts/site-videos/make.sh
+# the long day's days run with desk_setups (its short run); its script is only checked to parse
+scripts/test-long-day.sh             run bash -n scripts/test-long-day.sh
 # the Desk's end-to-end script, against stand-ins (no Docker)
 scripts/test-desk-e2e.sh             run tests/release/desk_e2e.test.sh
 scripts/machine-images.sh            run tests/release/desk_e2e.test.sh

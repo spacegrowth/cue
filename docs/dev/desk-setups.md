@@ -161,3 +161,6 @@ submodules; two people's Cues on one repository; a Windows or Linux Cue.
 The days take about ten seconds each on a quiet Mac, so a card runs only the three in `alone` and the checks of the pairs'
 list, with every landing change (`tests/card-tests.map`, set `land`). The rest are ordinary Rust tests in the full run
 on main, dealt out over several programs at once (`scripts/rust-tests.sh`).
+
+These days each go one way, planned. A longer one, everything mixed by chance and held to rules that must always be true,
+is [long-day.md](long-day.md) (#2128); its short run is in `desk_setups` too.

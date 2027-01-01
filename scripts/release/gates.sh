@@ -3,6 +3,7 @@
 # `if` condition, where `set -e` doesn't apply, so each one chains its steps with && or returns its own status.
 
 SOAK_MINUTES=10
+LONG_DAY_MINUTES=15
 GATES_PASSED=""   # the gates passed so far, for the release's record
 GATE_LOGS=""
 
@@ -124,5 +125,7 @@ run_gates() {
   else
     run_gate "other machine (last night)" gate_other_machine
   fi
+  # Days of made-up Desk work with new seeds, and the rules that must always hold (docs/dev/long-day.md).
+  run_gate "long day $LONG_DAY_MINUTES min" scripts/test-long-day.sh "$LONG_DAY_MINUTES"
   run_gate "soak $SOAK_MINUTES min" tests/run.sh soak "$SOAK_MINUTES"
 }

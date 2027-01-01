@@ -6,6 +6,7 @@ mod alone;
 mod day;
 mod folders;
 mod github;
+mod long_day;
 mod machines;
 mod pairs;
 mod paused;
