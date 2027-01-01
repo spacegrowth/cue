@@ -257,6 +257,8 @@ impl Hub {
             match step(it).as_str() {
                 // On another machine: fetched from there first (desk/hub/landing/remote_item.rs).
                 "commit" if it.tree.is_none() || it.remote.is_some() => self.desk_finish_commit(&it.id),
+                // In the shared folder, its check cut short (a quit, #2114): run again off the tick, before anything lands.
+                _ if crate::desk::hub::landing::shared_check::shared_check_left(it) => self.later(0, { let id = it.id.clone(); move |h| h.desk_finish_commit(&id) }),
                 // Its code check before the line (#1427), left to run (or cut short by a quit): off the tick, once.
                 _ if crate::desk::hub::landing::code_first::code_first(it) => self.later(0, { let id = it.id.clone(); move |h| h.desk_finish_commit(&id) }),
                 // In its own copy: the landing line takes it (below).

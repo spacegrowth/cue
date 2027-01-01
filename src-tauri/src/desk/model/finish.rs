@@ -85,6 +85,10 @@ pub struct Finish {
     /// desk/hub/landing/steps_queue.rs), not for an install of the app: the app's installer never takes it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub steps_wait: bool,
+    /// Its "checking" is its check in the shared folder before it's committed (#2114,
+    /// desk/hub/landing/shared_check.rs): cut short by a quit, the tick runs it again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shared_check: bool,
     /// Files left out of its commit in a shared folder (absolute paths): another session was editing them, or changed
     /// them too in a way that can't be told apart from the item's. They stay in the folder, uncommitted.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
