@@ -593,6 +593,8 @@ pub(crate) fn tick(h: &Hub, usage: bool) {
     }
     h.refresh_activity();
     settle_the_gone(h);
+    // Sessions on a machine that was away as Cue started (hub/out_of_reach.rs): picked up once it answers.
+    h.out_of_reach_tick();
     // Teammates gone quiet (hub/team.rs): seen to once a quiet stretch.
     h.team_quiet_tick();
     // Desk items whose holder is stuck mid-turn (desk/hub/stall/stuck.rs): its lead told once a stuck spell.

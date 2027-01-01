@@ -31,7 +31,7 @@ pub(crate) fn can_close_over_cap(st: &Store, s: &Session, now: u64) -> bool {
     if now.saturating_sub(s.since_ms) < CAP_GRACE_MS {
         return false;
     }
-    if !s.origin.machine.is_empty() && st.unreachable.contains(&s.origin.machine) {
+    if super::out_of_reach::cant_hear(st, &s.origin) {
         return false;
     }
     // Any item not done keeps its holder open, one waiting for your check too (#1738).
@@ -87,7 +87,7 @@ impl Hub {
         let Some(sid) = gone else { return false };
         let Ok(record) = super::resuming::closed_record(self, &sid) else { return false };
         let o = &record.session.origin;
-        if !o.hosted || (!o.machine.is_empty() && self.read(|st| st.unreachable.contains(&o.machine))) {
+        if !o.hosted || self.read(|st| super::out_of_reach::cant_hear(st, &o)) {
             return false;
         }
         match super::resuming::resume_record(self, record, "") {

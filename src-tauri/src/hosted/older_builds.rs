@@ -24,6 +24,13 @@ pub(super) struct OldHost {
     pub machine: Option<(String, String)>,
 }
 
+impl OldHost {
+    /// Whether it's on the machine reached as `host`.
+    pub fn on(&self, host: &str) -> bool {
+        self.machine.as_ref().is_some_and(|(h, _)| h == host)
+    }
+}
+
 /// Hosts under `root` other than the one in `current` that still answer; any that don't are gone (their agents went
 /// with them), and their folders are cleared.
 pub(super) fn find(root: &Path, current: &Path) -> Vec<OldHost> {
@@ -118,12 +125,13 @@ fn stop_there(pid: i32, build: &str) -> String {
 
 /// The hosts of other builds on machine `host` (`m_name`, for saying so) that still run: each reached through its own
 /// program there (`connect --only-running`, never starting one). A build's folder whose host doesn't answer is
-/// cleared with its program; so is a program whose build has no folder.
-pub(super) fn find_there(host: &str, m_name: &str, current: &str) -> Vec<OldHost> {
-    let listed = crate::machines::run(host, "cd \"$HOME/.cue\" 2>/dev/null || exit 0; ls -d host/b-* bin/b-* 2>/dev/null; true").unwrap_or_default();
+/// cleared with its program; so is a program whose build has no folder. Err when the machine doesn't answer, or one that
+/// still runs there doesn't: none found, to be looked for again.
+pub(super) fn find_there(host: &str, m_name: &str, current: &str) -> Result<Vec<OldHost>, String> {
+    let listed = crate::machines::run(host, "cd \"$HOME/.cue\" 2>/dev/null || exit 0; ls -d host/b-* bin/b-* 2>/dev/null; true")?;
     let builds_of = |prefix: &str| -> Vec<String> { listed.lines().filter_map(|l| l.trim().strip_prefix(prefix)).filter(|b| !b.is_empty() && b.chars().all(|c| c.is_ascii_hexdigit()) && *b != current).map(str::to_string).collect() };
     let (homes, programs) = (builds_of("host/b-"), builds_of("bin/b-"));
-    let mut found = vec![];
+    let mut found: Vec<OldHost> = vec![];
     for b in programs.iter().filter(|b| !homes.contains(b)) {
         let _ = crate::machines::run(host, &format!("rm -rf \"$HOME/.cue/bin/b-{b}\""));
     }
@@ -138,11 +146,16 @@ pub(super) fn find_there(host: &str, m_name: &str, current: &str) -> Vec<OldHost
             // Not reached: cleared, unless its host still runs (the connection may have failed, not the host).
             Err(e) => {
                 let clear = format!("p=$(cat \"$HOME/.cue/host/b-{b}/host.pid\" 2>/dev/null); if [ -n \"$p\" ] && kill -0 \"$p\" 2>/dev/null; then echo \"still running\"; else {}; fi", stop_there(0, &b));
-                eprintln!("cue: an older cue-host on {m_name} ({b}) didn't answer ({e}): {}", crate::machines::run(host, &clear).map(|o| if o.contains("still running") { "it still runs, left alone" } else { "cleared" }).unwrap_or("left alone"));
+                let runs = crate::machines::run(host, &clear).map_or(true, |o| o.contains("still running"));
+                eprintln!("cue: an older cue-host on {m_name} ({b}) didn't answer ({e}): {}", if runs { "left alone" } else { "cleared" });
+                if runs {
+                    found.iter().for_each(|o| o.link.shut());
+                    return Err(format!("an older cue-host on {m_name} didn't answer ({e})"));
+                }
             }
         }
     }
-    found
+    Ok(found)
 }
 
 /// Process `pid` asked to end, then ended. Never this process (a host can run inside it: the tests'), nor nothing.

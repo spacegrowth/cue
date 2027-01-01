@@ -177,7 +177,7 @@ fn a_cue_that_quits_with_an_ask_open_and_starts_again_asks_again_and_the_turn_fi
         drop(first);
         let again = cue.hosts();
         let (r2, rx2) = report();
-        let back = again.reattach(&Spec { start: Start::Resume(sid.clone()), ..s }, r2).expect("still running there");
+        let back = again.reattach(&Spec { start: Start::Resume(sid.clone()), ..s }, r2).unwrap().expect("still running there");
         assert!(back.started.as_ref().is_some_and(|st| st.in_turn), "mid-turn");
         (back.go)();
         let Ok(HostedEvent::Ask(a)) = rx2.recv_timeout(Duration::from_secs(10)) else { panic!("the ask, again") };
@@ -265,6 +265,9 @@ fn a_session_cue_lost_sight_of_is_picked_up_by_the_next_message_never_started_tw
         let (r2, rx2) = report();
         let started = again.start(&Spec { start: Start::Resume(sid.clone()), ..s }, r2).expect("picked up");
         assert_eq!(started.session_id, sid);
+        // Cue's own try for it comes just after: it's there already, and nothing is reported twice (#2122).
+        let (r3, _rx3) = report();
+        assert!(again.reattach(&spec_on(b, Start::Resume(sid.clone())), r3).unwrap().is_none());
         again.send(&sid, "again").unwrap();
         let rest = until_event(&rx2, |e| matches!(e, HostedEvent::TurnEnded { .. }));
         assert!(matches!(rest.last(), Some(HostedEvent::TurnEnded { text, .. }) if text == "second"), "{rest:?}");
@@ -299,9 +302,9 @@ fn older_cue_host_builds_on_a_machine_are_cleared_once_they_run_nothing_and_left
         assert!(b.run("ps -eo args").contains(older));
         let again = cue.hosts();
         let (r2, _rx2) = report();
-        let back = again.reattach(&Spec { start: Start::Resume(sid.clone()), ..s }, r2).expect("its session, on this build's host");
+        let back = again.reattach(&Spec { start: Start::Resume(sid.clone()), ..s }, r2).unwrap().expect("its session, on this build's host");
         (back.go)();
-        again.settled();
+        again.settled(&[]);
         until("the older host stopped", || !b.run("ps -eo args").contains(older));
         let left = b.run("cd \"$HOME/.cue\" && ls bin host");
         for gone in ["b-00000000000000aa", "b-00000000000000bb", "b-00000000000000cc"] {
@@ -428,7 +431,7 @@ fn live_on_a_real_machine_claude_code_asks_runs_a_command_past_a_dropped_connect
     drop(hosts);
     let again = cue.hosts();
     let (r2, rx2) = report();
-    let back = again.reattach(&Spec { start: Start::Resume(sid.clone()), ..spec }, r2).expect("picked up");
+    let back = again.reattach(&Spec { start: Start::Resume(sid.clone()), ..spec }, r2).unwrap().expect("picked up");
     assert_eq!(back.started.as_ref().map(|s| s.pid), Some(started.pid), "the same agent, not a new one");
     (back.go)();
     again.send(&sid, "Reply with the word picked-up and nothing else.").unwrap();

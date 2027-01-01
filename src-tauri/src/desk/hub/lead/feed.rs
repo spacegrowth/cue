@@ -225,6 +225,10 @@ fn lead_of(st: &Store, desk: &str) -> Option<Lead> {
         return Some(Lead::Busy);
     }
     let Some(s) = st.sessions.get(&sid) else { return Some(Lead::Parked(sid)) };
+    // On a machine that hasn't answered since Cue started (#2122): its rows wait for it.
+    if crate::hub::not_picked_up(st, &sid) {
+        return Some(Lead::Busy);
+    }
     let asking = s.state == "deciding" || st.items.iter().any(|c| c.status == "pending" && c.kind != "waiting" && c.origin.session_id == sid);
     let free = matches!(s.state.as_str(), "" | "idle" | "waiting") && s.held.is_none() && s.queued.is_none();
     Some(if s.state == "limited" || asking || !free { Lead::Busy } else { Lead::Free(sid) })

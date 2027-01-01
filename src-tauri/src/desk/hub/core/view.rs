@@ -85,7 +85,7 @@ fn giving_out(st: &Store, it: &DeskItem) -> bool {
 /// At work on a turn: only this turn's words (#484: what it said last round isn't what it's doing now).
 fn last_words(s: &Session) -> String {
     let from = if s.state == "working" { s.since_ms } else { 0 };
-    s.thread.iter().rev().find(|e| e.role == "agent" && e.at_ms >= from).and_then(|e| e.text.lines().map(str::trim).find(|l| !l.is_empty())).unwrap_or("").chars().take(160).collect()
+    crate::desk::hub::stall::stall::last_said(s).filter(|e| e.at_ms >= from).and_then(|e| e.text.lines().map(str::trim).find(|l| !l.is_empty())).unwrap_or("").chars().take(160).collect()
 }
 
 /// Its holder as shown: a teammate's or a session's name, and what it's at on this item (its latest, its files).
@@ -183,7 +183,7 @@ fn asks_view(st: &Store, it: &DeskItem, h: &Holder, out: &mut DeskItem) {
         if let Some(a) = ask_of(st, h) {
             out.state = "needs_you".into();
             out.ask = Some(ask_view(a));
-        } else if let Some(q) = crate::desk::hub::stall::stall::stalled(st, it, h).and_then(|s| s.thread.iter().rev().find(|e| e.role == "agent")).and_then(|e| crate::desk::hub::stall::stall::question_in(&e.text)) {
+        } else if let Some(q) = crate::desk::hub::stall::stall::stalled(st, it, h).and_then(crate::desk::hub::stall::stall::last_said).and_then(|e| crate::desk::hub::stall::stall::question_in(&e.text)) {
             out.state = "needs_you".into();
             out.latest = q;
         }
@@ -220,7 +220,14 @@ fn stops_view(st: &Store, it: &DeskItem, h: &Holder, out: &mut DeskItem) {
         out.stopped = false;
         out.waiting.clear();
     }
-    if out.state == "working" && !out.stopped && out.waiting.is_empty() {
+    // Its machine hasn't answered since Cue restarted (#2122): at work as far as anyone knows. An item with work there
+    // says so by its machine (`quiet_since`), any other here.
+    let unheard = st.sessions.get(h.to()).filter(|s| crate::hub::not_heard_since_restart(st, s));
+    if let Some(s) = unheard.filter(|_| out.remote.is_none() && out.state == "working") {
+        out.waiting = format!("{} isn't answering; Cue picks it up again once it does", crate::machines::display_name(&s.origin.machine));
+        out.latest = out.waiting.clone();
+    }
+    if out.state == "working" && !out.stopped && out.waiting.is_empty() && unheard.is_none() {
         // Work handed to a live session is under way while it takes the message, or while its crew finishes.
         let active = if crew_parts(h).is_some() {
             at_work(st, h)

@@ -61,13 +61,16 @@ impl OnMachines {
     }
 
     /// The older builds' hosts on machine `name` still running, the first time it's asked of that machine (none
-    /// after): for the caller to keep and let finish.
-    pub(super) fn older(&self, name: &str) -> Vec<OldHost> {
-        if !crate::locking::lock(&self.looked, "machine hosts: looked").insert(name.to_string()) {
-            return vec![];
+    /// after): for the caller to keep and let finish. Err when it couldn't be asked (#2122): asked again next time, or
+    /// what an older build's host there runs would never be found.
+    pub(super) fn older(&self, name: &str) -> Result<Vec<OldHost>, String> {
+        if crate::locking::lock(&self.looked, "machine hosts: looked").contains(name) {
+            return Ok(vec![]);
         }
-        let Some(m) = crate::machines::get(name) else { return vec![] };
-        older_builds::find_there(&m.host, &m.name, cue_host::proto::BUILD)
+        let Some(m) = crate::machines::get(name) else { return Ok(vec![]) };
+        let found = older_builds::find_there(&m.host, &m.name, cue_host::proto::BUILD)?;
+        crate::locking::lock(&self.looked, "machine hosts: looked").insert(name.to_string());
+        Ok(found)
     }
 
     pub(super) fn all(&self) -> Vec<(String, Arc<HostLink>)> {

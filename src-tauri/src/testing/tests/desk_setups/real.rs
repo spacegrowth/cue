@@ -193,7 +193,7 @@ pub(in super::super) fn the_lead_moves_here_and_back_there() {
 /// The Desk's folder, lead and sessions are all there. Away, its holder says DONE and you write to the lead: both wait,
 /// neither is lost, and once it's back the work lands and the lead answers you once.
 pub(in super::super) fn folder_there_which_goes_away() {
-    let d = Day::start(real("A folder on a real box, away", At::Folder));
+    let mut d = Day::start(real("A folder on a real box, away", At::Folder));
     let lead = d.lead();
     let (header, footer, _) = two_at_work(&d);
     d.goes_away();
@@ -208,6 +208,10 @@ pub(in super::super) fn folder_there_which_goes_away() {
     assert!(asked.is_ok(), "what you write to the lead is kept for it: {asked:?}");
     d.minutes(2);
     d.look("done, and you wrote to the lead, while box is away");
+    d.restart();
+    d.minutes(2);
+    d.is(&footer, "working", "still at work as far as Cue knows");
+    d.look("Cue restarted while box is away");
     d.comes_back();
     d.minutes(4);
     assert_eq!(d.finds_its_lead(), lead, "its own lead all along");
@@ -255,6 +259,25 @@ pub(in super::super) fn gone_right_after_a_done() {
     d.minutes(4);
     lands(&d, &header, "Header jumps");
     d.look("box is back");
+    evening(&d, &[&header]);
+}
+
+/// Cue restarts while box is away, and a session there says it's done meanwhile: once box is back, its DONE is heard
+/// and its work lands by itself.
+pub(in super::super) fn cue_restarted_while_it_is_away() {
+    let mut d = Day::start(real("Cue restarted while a real box is away", At::Sessions));
+    let header = d.files("Header jumps", None);
+    d.writes(&header, "header.txt", "fixed\n");
+    d.goes_away();
+    d.minutes(3);
+    d.done(&header);
+    d.restart();
+    d.minutes(2);
+    d.is(&header, "working", "still at work as far as Cue knows: you have nothing to do");
+    d.comes_back();
+    d.minutes(10);
+    d.waits_for("its DONE to be heard", || d.state(&header) == "to_check");
+    lands(&d, &header, "Header jumps");
     evening(&d, &[&header]);
 }
 

@@ -90,6 +90,14 @@ pub struct FakeHosted {
     old_host: std::sync::atomic::AtomicBool,
     /// What a start handed its new process from the inbox: (session, words).
     handed_at_start: Mutex<Vec<(String, String)>>,
+    /// Machines that don't answer (`machine_away`), and how often each was tried meanwhile.
+    away: Mutex<std::collections::HashMap<String, usize>>,
+    /// Sessions not picked up since Cue restarted, as their machine was away: this Cue doesn't know they run.
+    lost: Mutex<HashSet<String>>,
+    /// What each session said while no Cue heard it (`says_unheard`), reported as it's picked up.
+    unheard: Mutex<std::collections::HashMap<String, Vec<crate::hosted::HostedEvent>>>,
+    /// The World's hub, what's said unheard goes to (`bind`).
+    hub: Mutex<Option<std::sync::Weak<crate::hub::Hub>>>,
 }
 
 /// The process ids the stand-in hands out: none a real process has (they're past the system's largest).
@@ -106,6 +114,65 @@ pub fn codex_log(sid: &str) -> std::path::PathBuf {
 }
 
 impl FakeHosted {
+    /// `machine` stops answering (`true`), or is back.
+    pub fn machine_away(&self, machine: &str, away: bool) {
+        let mut all = crate::locking::lock(&self.away, "fake hosted away");
+        if away {
+            all.insert(machine.into(), 0);
+        } else {
+            all.remove(machine);
+        }
+    }
+
+    /// How often Cue tried `machine` since it went away.
+    pub fn tried_away(&self, machine: &str) -> usize {
+        crate::locking::lock(&self.away, "fake hosted away").get(machine).copied().unwrap_or(0)
+    }
+
+    /// Session `id`, on a machine that's away, goes on without Cue: it says `all`, heard once it's picked up. `ends`:
+    /// its process ends there too.
+    pub fn says_unheard(&self, id: &str, all: Vec<crate::hosted::HostedEvent>, ends: bool) {
+        crate::locking::lock(&self.unheard, "fake hosted unheard").entry(id.into()).or_default().extend(all);
+        if ends {
+            self.exits(id);
+        }
+    }
+
+    /// Whether session `id` is one this Cue hasn't picked up: what it says goes to `says_unheard`.
+    pub fn lost(&self, id: &str) -> bool {
+        crate::locking::lock(&self.lost, "fake hosted lost").contains(id)
+    }
+
+    /// What sessions said unheard goes to `hub`, as a Cue that starts hears it.
+    pub fn bind(&self, hub: &std::sync::Arc<crate::hub::Hub>) {
+        *crate::locking::lock(&self.hub, "fake hosted hub") = Some(std::sync::Arc::downgrade(hub));
+    }
+
+    fn tried(&self, machine: &str) -> Result<(), String> {
+        match crate::locking::lock(&self.away, "fake hosted away").get_mut(machine) {
+            Some(n) => {
+                *n += 1;
+                Err(format!("cue-host on {machine} didn't answer"))
+            }
+            None => Ok(()),
+        }
+    }
+
+    /// Session `id` is Cue's again: what it said meanwhile, to report.
+    fn found(&self, id: &str) -> Box<dyn FnOnce() + Send> {
+        crate::locking::lock(&self.lost, "fake hosted lost").remove(id);
+        let said = crate::locking::lock(&self.unheard, "fake hosted unheard").remove(id).unwrap_or_default();
+        let hub = crate::locking::lock(&self.hub, "fake hosted hub").as_ref().and_then(std::sync::Weak::upgrade);
+        let id = id.to_string();
+        Box::new(move || {
+            let Some(hub) = hub else { return };
+            for e in said {
+                let Some(o) = hub.hosted_origin(&id) else { return };
+                hub.on_hosted(&o, 0.0, e);
+            }
+        })
+    }
+
     /// Sessions keep what's sent to them in an inbox until it's read, as under cue-host (#1345).
     pub fn keep_inbox(&self) {
         self.inbox.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -411,6 +478,16 @@ impl Hosted for FakeHosted {
         if let Some(why) = once {
             return Err(why);
         }
+        self.tried(&spec.machine)?;
+        // Its host runs it: picked up, as `Hosts` does, never a second one.
+        if crate::locking::lock(&self.lost, "fake hosted lost").contains(spec.start.session_id()) {
+            let sid = spec.start.session_id().to_string();
+            let go = self.found(&sid);
+            if self.running(&sid) {
+                go();
+                return Ok(Started { pid: FIRST_PID - 1, in_turn: self.in_turn(&sid), session_id: sid, transcript: None });
+            }
+        }
         let missing = crate::locking::lock(&self.not_on, "fake hosted not on").iter().find(|(a, m, _)| *a == spec.agent && *m == spec.machine).map(|(_, _, w)| w.clone());
         if let Some(why) = missing {
             return Err(why);
@@ -521,7 +598,7 @@ impl Hosted for FakeHosted {
     }
 
     fn running(&self, session_id: &str) -> bool {
-        crate::locking::lock(&self.running, "fake hosted running").contains(session_id)
+        crate::locking::lock(&self.running, "fake hosted running").contains(session_id) && !crate::locking::lock(&self.lost, "fake hosted lost").contains(session_id)
     }
 
     fn end_left(&self, pids: &[i32]) {
@@ -541,12 +618,21 @@ impl Hosted for FakeHosted {
         let all: Vec<String> = running.iter().filter(|s| !host.contains(*s)).cloned().collect();
         running.retain(|s| host.contains(s));
         drop(running);
+        // Those on a machine that's away: the next Cue doesn't know them till it has picked them up.
+        let gone = crate::locking::lock(&self.away, "fake hosted away").clone();
+        let there: Vec<String> = self.launched().into_iter().filter(|l| gone.contains_key(&l.machine)).map(|l| l.start.session_id().to_string()).filter(|s| host.contains(s)).collect();
+        crate::locking::lock(&self.lost, "fake hosted lost").extend(there);
         crate::locking::lock(&self.closed, "fake hosted closes").extend(all);
     }
 
     /// A session cue-host kept running, picked up again: at its prompt, or mid-turn when its agent says so (`mid_turn`).
-    fn reattach(&self, spec: &Spec, _report: Report) -> Option<crate::hosted::Reattached> {
+    /// One on a machine that's away isn't (`machine_away`), until it answers.
+    fn reattach(&self, spec: &Spec, _report: Report) -> Result<Option<crate::hosted::Reattached>, String> {
         let sid = spec.start.session_id().to_string();
+        if let Err(e) = self.tried(&spec.machine) {
+            crate::locking::lock(&self.lost, "fake hosted lost").insert(sid);
+            return Err(e);
+        }
         let ms = {
             let g = crate::locking::lock(&self.reattach_ms, "fake hosted pickup time");
             *g
@@ -556,7 +642,13 @@ impl Hosted for FakeHosted {
         crate::locking::lock(&self.reattaching, "fake hosted pickups").insert(sid.clone());
         std::thread::sleep(std::time::Duration::from_millis(ms));
         crate::locking::lock(&self.reattaching, "fake hosted pickups").remove(&sid);
+        let go = self.found(&sid);
         let kept = crate::locking::lock(&self.in_host, "fake hosted under the host").contains(&sid) && self.running(&sid);
-        kept.then(|| crate::hosted::Reattached { started: Some(Started { pid: FIRST_PID - 1, in_turn: self.in_turn(&sid), session_id: sid, transcript: None }), go: Box::new(|| {}) })
+        let started = kept.then(|| Started { pid: FIRST_PID - 1, in_turn: self.in_turn(&sid), session_id: sid, transcript: None });
+        Ok(Some(crate::hosted::Reattached { started, go }))
+    }
+
+    fn reach(&self, machine: &str) -> Result<(), String> {
+        self.tried(machine)
     }
 }

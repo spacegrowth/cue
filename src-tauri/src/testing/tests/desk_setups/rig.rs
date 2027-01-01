@@ -232,6 +232,11 @@ impl Day {
         if let Some(b) = self.far_sid(sid) {
             return self.says_there(b, sid, text);
         }
+        // On box, which has been away since Cue started: heard once it's back.
+        if self.w.hosted.lost(sid) {
+            let end = HostedEvent::TurnEnded { text: text.into(), failed: false, cost_usd: 0.0, unprompted: false };
+            return self.w.hosted.says_unheard(sid, vec![end], false);
+        }
         self.w.advance(1000);
         self.takes(sid);
         self.w.advance(1000);
@@ -437,7 +442,9 @@ impl Day {
                     None => self.took.borrow().get(sid).copied().unwrap_or(0) < self.sent(sid).len(),
                 };
                 let busy = matches!(st.as_deref(), Some("working" | "deciding" | "agent")) || on_its_way;
-                ok(busy || it["stopped"] == true || has(&it["waiting"]), "its session is at its prompt and nothing says it stopped")
+                // Its row then says its machine doesn't answer.
+                let away = it["remote"]["quiet_since"].as_u64().unwrap_or(0) > 0;
+                ok(busy || away || it["stopped"] == true || has(&it["waiting"]), "its session is at its prompt and nothing says it stopped")
             }
             "needs_you" => ok(!it["ask"].is_null() || has(&it["latest"]) || has(&it["finish"]["question"]), "it waits on you with no question"),
             "needs_resume" => ok(has(&it["latest"]) || !it["holder"].is_null(), "no session named to resume"),

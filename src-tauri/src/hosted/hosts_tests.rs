@@ -167,7 +167,7 @@ fn a_cue_that_quits_mid_turn_and_starts_again_carries_the_turn_on_and_asks_again
     drop(first);
     let again = cue(&p);
     let (r2, rx2) = report();
-    let back = again.reattach(&Spec { start: Start::Resume(sid.clone()), ..s.clone() }, r2).expect("still running under the host");
+    let back = again.reattach(&Spec { start: Start::Resume(sid.clone()), ..s.clone() }, r2).unwrap().expect("still running under the host");
     let started = back.started.as_ref().expect("its process");
     assert_eq!(started.session_id, sid);
     assert!(started.in_turn, "mid-turn");
@@ -259,7 +259,7 @@ fn what_it_said_while_no_cue_was_there_comes_in_once_cue_is_back_and_an_answered
     until_logged(&p, &sid, r#"\"type\":\"result\""#);
     let again = cue(&p);
     let (r2, rx2) = report();
-    let back = again.reattach(&Spec { start: Start::Resume(sid.clone()), ..s }, r2).expect("its agent still runs");
+    let back = again.reattach(&Spec { start: Start::Resume(sid.clone()), ..s }, r2).unwrap().expect("its agent still runs");
     assert!(back.started.as_ref().unwrap().in_turn, "picked up as Cue left it, mid-turn; the turn's end, which came while it was away, follows");
     (back.go)();
     let seen = until_event(&rx2, |e| matches!(e, HostedEvent::TurnEnded { .. }));
@@ -285,7 +285,7 @@ fn a_session_that_ended_while_cue_was_away_says_so_and_isnt_running() {
     until_logged(&p, &sid, r#""exited":4"#);
     let again = cue(&p);
     let (r2, rx2) = report();
-    let back = again.reattach(&Spec { start: Start::Resume(sid.clone()), ..s.clone() }, r2).expect("it has records Cue hasn't read");
+    let back = again.reattach(&Spec { start: Start::Resume(sid.clone()), ..s.clone() }, r2).unwrap().expect("it has records Cue hasn't read");
     assert!(back.started.is_none(), "nothing runs for it");
     (back.go)();
     let HostedEvent::Exited { code, during_turn, last_words } = until_event(&rx2, |e| matches!(e, HostedEvent::Exited { .. })).pop().unwrap() else { unreachable!() };
@@ -298,7 +298,7 @@ fn a_session_that_ended_while_cue_was_away_says_so_and_isnt_running() {
     let read_to = || std::fs::read_to_string(p.seen.join(format!("{sid}.json"))).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()).and_then(|v| v["seq"].as_u64());
     until("Cue's place kept at the end", || read_to() == Some(last));
     let (r3, _rx3) = report();
-    assert!(cue(&p).reattach(&Spec { start: Start::Resume(sid), ..s }, r3).is_none());
+    assert!(cue(&p).reattach(&Spec { start: Start::Resume(sid), ..s }, r3).unwrap().is_none());
 }
 
 /// A record whose handling panics (#1207) is passed over: the session's later records still come, and a Cue that
@@ -331,7 +331,7 @@ fn a_record_that_panics_its_handler_is_passed_over_and_not_read_again_after_a_re
     drop(first);
     let again = cue(&p);
     let (r2, rx2) = report();
-    let back = again.reattach(&Spec { start: Start::Resume(sid.clone()), ..s }, r2).expect("its agent still runs");
+    let back = again.reattach(&Spec { start: Start::Resume(sid.clone()), ..s }, r2).unwrap().expect("its agent still runs");
     assert!(!back.started.as_ref().unwrap().in_turn, "its turn ended before the restart");
     (back.go)();
     let after: Vec<HostedEvent> = std::iter::from_fn(|| rx2.recv_timeout(Duration::from_millis(500)).ok()).collect();
@@ -416,10 +416,10 @@ fn after_an_update_a_session_on_the_older_host_is_picked_up_new_ones_go_to_the_n
     // The updated Cue: its own build's host is `b-now`; the old one is found and kept for what it runs.
     let after = cue(&p);
     let (r, _rx2) = report();
-    let back = after.reattach(&Spec { start: Start::Resume(old_sid.clone()), ..old_spec }, r).expect("picked up from the older host");
+    let back = after.reattach(&Spec { start: Start::Resume(old_sid.clone()), ..old_spec }, r).unwrap().expect("picked up from the older host");
     assert!(back.started.is_some());
     (back.go)();
-    after.settled();
+    after.settled(&[]);
     assert!(old_home.exists(), "it still runs a session: kept");
     assert_eq!(after.host_status()["older"].as_array().map(Vec::len), Some(1));
     // A new session goes to the new build's host, never the old one.
@@ -432,7 +432,7 @@ fn after_an_update_a_session_on_the_older_host_is_picked_up_new_ones_go_to_the_n
     until("the old host's session hears it", || fake.heard().iter().any(|v| v["message"]["content"] == "still there?"));
     // Its agent ends: the old host runs nothing, and goes (its folder with it).
     after.close(&old_sid);
-    after.settled();
+    after.settled(&[]);
     assert!(!old_home.exists(), "the older host's folder is cleared once it runs nothing");
     assert_eq!(after.host_status()["older"].as_array().map(Vec::len), Some(0));
     assert!(after.running(&new_sid), "the new host's session is untouched");
@@ -485,7 +485,7 @@ fn starting_with_a_new_build_never_replays_an_older_hosts_ended_run() {
     // A newer build's Cue: the old host still answers, with the ended run under the same id.
     let now = cue(&p);
     let (r3, rx3) = report();
-    let back = now.reattach(&Spec { start: Start::Resume(sid.clone()), ..s }, r3);
+    let back = now.reattach(&Spec { start: Start::Resume(sid.clone()), ..s }, r3).unwrap();
     assert!(back.is_none(), "the old host's ended run isn't the one Cue's place was kept for: nothing to pick up");
     assert!(rx3.recv_timeout(Duration::from_millis(500)).is_err(), "nothing from the old run is sent again");
 }
@@ -518,7 +518,7 @@ fn an_older_cue_opened_in_between_never_brings_old_turns_again() {
     std::fs::write(&place, json!({ "session": sid, "seq": 2 }).to_string()).unwrap();
     let after = cue(&p);
     let (r2, rx2) = report();
-    let back = after.reattach(&Spec { start: Start::Resume(sid.clone()), ..s }, r2).expect("still running: picked up");
+    let back = after.reattach(&Spec { start: Start::Resume(sid.clone()), ..s }, r2).unwrap().expect("still running: picked up");
     (back.go)();
     after.send(&sid, "three").unwrap();
     let seen = until_event(&rx2, |e| matches!(e, HostedEvent::TurnEnded { text, .. } if text == "a new reply"));
@@ -540,7 +540,7 @@ fn the_first_host_from_before_builds_is_let_go_too_its_files_cleared_and_the_new
     let after = cue(&p);
     assert_eq!(after.host_status()["older"].as_array().map(Vec::len), Some(1), "found in the root");
     // Cue doesn't know its session any more (never picked up): settling closes it, and the host goes.
-    after.settled();
+    after.settled(&[]);
     until("its agent closed", || !p.root.join("host.sock").exists());
     assert!(!p.root.join("sessions").join(&sid).exists(), "its logs are gone");
     assert!(p.home.join("host.sock").exists(), "the new build's host is untouched");
@@ -691,7 +691,7 @@ fn a_session_resumed_under_its_own_id_is_picked_up_not_an_earlier_run_of_it() {
     std::fs::write(p.seen.join("0-earlier-run.json"), json!({ "session": sid, "seq": 99_999 }).to_string()).unwrap();
     let again = cue(&p);
     let (r2, rx2) = report();
-    let back = again.reattach(&Spec { start: Start::Resume(sid.clone()), ..s.clone() }, r2).expect("the run that's going on");
+    let back = again.reattach(&Spec { start: Start::Resume(sid.clone()), ..s.clone() }, r2).unwrap().expect("the run that's going on");
     assert!(back.started.as_ref().is_some_and(|st| st.in_turn), "mid-turn");
     (back.go)();
     let Some(HostedEvent::Ask(a)) = rx2.recv_timeout(Duration::from_secs(5)).ok() else { panic!("the ask, again") };
@@ -769,7 +769,7 @@ fn picking_a_session_up_never_keeps_its_place_lower_than_where_cue_had_read() {
     };
     let again = cue(&p);
     let (r2, rx2) = report();
-    let back = again.reattach(&Spec { start: Start::Resume(sid.clone()), ..s }, r2).expect("its agent still runs");
+    let back = again.reattach(&Spec { start: Start::Resume(sid.clone()), ..s }, r2).unwrap().expect("its agent still runs");
     stop.store(true, std::sync::atomic::Ordering::SeqCst);
     assert_eq!(watch.join().unwrap(), last, "its place kept where Cue had read, all through the pick-up");
     (back.go)();
@@ -803,7 +803,7 @@ fn only_cue_writes_to_a_hosted_session_another_process_without_the_key_is_refuse
     drop(hosts);
     let again = cue(&p);
     let (r, _rx2) = report();
-    let back = again.reattach(&Spec { start: Start::Resume(sid.clone()), ..spec(&fake, Start::fresh()) }, r).expect("picked up again");
+    let back = again.reattach(&Spec { start: Start::Resume(sid.clone()), ..spec(&fake, Start::fresh()) }, r).unwrap().expect("picked up again");
     (back.go)();
     again.send(&sid, "after restart").unwrap();
     until("the session hears the Cue started again", || heard_times(&fake, "after restart") == 1);

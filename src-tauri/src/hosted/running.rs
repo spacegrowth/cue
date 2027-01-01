@@ -160,12 +160,17 @@ pub trait Hosted: Send + Sync {
     /// started), by the conversation's id.
     fn in_cue(&self) -> Vec<String>;
     /// A session started under an earlier Cue that cue-host kept, picked up again. None: the host has nothing for it
-    /// (the way back is a new start).
-    fn reattach(&self, _spec: &Spec, _report: Report) -> Option<Reattached> {
-        None
+    /// (the way back is a new start). Err: its machine doesn't answer now, so nobody knows (tried again later).
+    fn reattach(&self, _spec: &Spec, _report: Report) -> Result<Option<Reattached>, String> {
+        Ok(None)
     }
-    /// Every session Cue knows has been picked up (`reattach`): what's left over can be let go.
-    fn settled(&self) {}
+    /// Whether `machine`'s host answers now, connected to first if need be. Blocking, for as long as ssh waits.
+    fn reach(&self, _machine: &str) -> Result<(), String> {
+        Ok(())
+    }
+    /// Every session Cue knows has been picked up (`reattach`), but for those on the machines `left`: what's left over
+    /// on the others can be let go.
+    fn settled(&self, _left: &[String]) {}
     /// Every host ended, and every agent it runs (Settings → Agents: Restart cue-host): what it did, or why not.
     fn restart_host(&self) -> Result<String, String> {
         Err("Cue doesn't run sessions under cue-host here".into())

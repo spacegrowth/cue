@@ -55,7 +55,7 @@ fn a_dropped_link_to_an_older_host_on_a_machine_keeps_its_working_session_and_wh
     let p = host("olddrop");
     let sock = older_host(&p.home.parent().unwrap().join("m"));
     ssh.host("oldbox", &machine(&sock, &ssh.dir().join("gone")));
-    let older = older_builds::find_there("oldbox", "oldbox", cue_host::proto::BUILD);
+    let older = older_builds::find_there("oldbox", "oldbox", cue_host::proto::BUILD).unwrap();
     assert_eq!(older.len(), 1, "the older build's host there is found");
     let link = older[0].link.clone();
     let hosts = super::hosts_tests::cue_coming_back(&p);
@@ -88,6 +88,23 @@ fn a_dropped_link_to_an_older_host_on_a_machine_keeps_its_working_session_and_wh
     hosts.close(&sid);
 }
 
+/// Cue updated while the machine was away (#2122): its older host isn't taken for none, so it's looked for again and found.
+#[test]
+fn an_older_host_on_a_machine_that_doesnt_answer_yet_is_found_once_it_does() {
+    let _w = World::new();
+    let ssh = FakeSsh::new();
+    let p = host("oldlate");
+    let sock = older_host(&p.home.parent().unwrap().join("m"));
+    ssh.host("latebox", &machine(&sock, &ssh.dir().join("gone")));
+    crate::machines::add("latebox", "").unwrap();
+    ssh.unplug("latebox");
+    let on = super::on_machines::OnMachines::default();
+    assert!(on.older("latebox").is_err(), "nobody knows what runs there");
+    ssh.host("latebox", &machine(&sock, &ssh.dir().join("gone")));
+    assert_eq!(on.older("latebox").map(|o| o.len()), Ok(1));
+    assert_eq!(on.older("latebox").map(|o| o.len()), Ok(0), "once found, it's kept: not looked for again");
+}
+
 #[test]
 fn an_older_host_the_machine_says_is_gone_has_its_session_said_stopped_and_a_new_start_is_safe() {
     let _w = World::new();
@@ -96,7 +113,7 @@ fn an_older_host_the_machine_says_is_gone_has_its_session_said_stopped_and_a_new
     let sock = older_host(&p.home.parent().unwrap().join("m"));
     let gone = ssh.dir().join("gone");
     ssh.host("oldbox", &machine(&sock, &gone));
-    let older = older_builds::find_there("oldbox", "oldbox", cue_host::proto::BUILD);
+    let older = older_builds::find_there("oldbox", "oldbox", cue_host::proto::BUILD).unwrap();
     let link = older[0].link.clone();
     let hosts = super::hosts_tests::cue_coming_back(&p);
     hosts.keep_older(older);

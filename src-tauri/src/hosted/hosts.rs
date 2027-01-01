@@ -24,7 +24,7 @@ use super::session::wait_open;
 use super::{launch, Answer, Spec};
 use cue_host::proto::{Event, Record, SessionInfo};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::channel;
@@ -40,6 +40,25 @@ const CHECK_EVERY: Duration = Duration::from_secs(60);
 
 pub(super) type Remotes = Arc<Mutex<HashMap<String, Arc<Remote>>>>;
 type Olds = Arc<Mutex<Vec<OldHost>>>;
+
+/// Session `.1` being started or picked up, until dropped: by one thread at a time (#2122). Your message can wake a session
+/// on a machine just back as Cue picks it up: both at once, all it said would be reported twice.
+struct Taking(Arc<Mutex<HashSet<String>>>, String);
+
+impl Taking {
+    fn turn(all: &Arc<Mutex<HashSet<String>>>, sid: &str) -> Taking {
+        while !crate::locking::lock(all, "hosts: being taken").insert(sid.to_string()) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        Taking(all.clone(), sid.to_string())
+    }
+}
+
+impl Drop for Taking {
+    fn drop(&mut self) {
+        crate::locking::lock(&self.0, "hosts: being taken").remove(&self.1);
+    }
+}
 
 pub struct Hosts {
     /// Where the host of Cue's own build lives, and how to start it there.
@@ -58,6 +77,8 @@ pub struct Hosts {
     seen: PathBuf,
     /// The hosts on other machines.
     machines: OnMachines,
+    /// Sessions on a machine being started or picked up now (`Taking`).
+    taking: Arc<Mutex<HashSet<String>>>,
 }
 
 impl Hosts {
@@ -67,7 +88,7 @@ impl Hosts {
     pub fn new(root: PathBuf, home: PathBuf, serve: Vec<String>, seen: PathBuf) -> Hosts {
         Cursor::prune(&seen);
         let old: Olds = Arc::new(Mutex::new(older_builds::find(&root, &home)));
-        let hosts = Hosts { home, serve, link: Mutex::new(None), failed_at: Mutex::new(None), old, direct: Running::default(), remotes: Arc::default(), seen, machines: OnMachines::default() };
+        let hosts = Hosts { home, serve, link: Mutex::new(None), failed_at: Mutex::new(None), old, direct: Running::default(), remotes: Arc::default(), seen, machines: OnMachines::default(), taking: Arc::default() };
         hosts.link();
         check_every(&hosts.remotes);
         hosts
@@ -170,8 +191,9 @@ impl Hosts {
 
     /// Session `info` on `link`, as Cue last read it (its cursor), picked up: its current run's records up to there
     /// read again with nothing reported; then (`go`) each ask it still waits on reported again, and what came after.
-    /// None when there's nothing to pick up (it ended, and Cue read all of it).
-    fn pick_up(&self, link: &Arc<HostLink>, info: SessionInfo, spec: &Spec, report: Report) -> Option<Reattached> {
+    /// None when there's nothing to pick up (it ended, and Cue read all of it). Err when its records can't be read now:
+    /// nothing was picked up.
+    fn pick_up(&self, link: &Arc<HostLink>, info: SessionInfo, spec: &Spec, report: Report) -> Result<Option<Reattached>, String> {
         let sid = spec.start.session_id().to_string();
         let host_id = info.session.clone();
         // Where Cue read this run to: only a mark kept for this run on this host. Another host numbers its records on
@@ -183,10 +205,10 @@ impl Hosts {
             // None for this host: an ended run is nothing to pick up; a running one is taken as read up to now, so
             // nothing from before comes again (what it says from here on is reported).
             None if info.running => info.last_seq,
-            None => return None,
+            None => return Ok(None),
         };
         if !info.running && cursor >= info.last_seq {
-            return None;
+            return Ok(None);
         }
         let r = Arc::new(Remote::new(&host_id, Driver::new(spec, sink(report)), link.clone(), &self.seen));
         let from = info.run_first.saturating_sub(1);
@@ -198,7 +220,7 @@ impl Hosts {
         r.named(&sid);
         let mut waiting = vec![];
         if upto > from {
-            let read: Vec<Record> = link.request(json!({ "op": "read", "session": host_id, "after": from, "upto": upto })).ok().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+            let read: Vec<Record> = link.request(json!({ "op": "read", "session": host_id, "after": from, "upto": upto })).or_else(|e| if spec.machine.is_empty() { Ok(Value::Null) } else { Err(e) }).map(|v| serde_json::from_value(v).unwrap_or_default())?;
             waiting = r.driver.catch_up(read.into_iter().filter_map(|rec| logged(rec.what)));
         }
         r.running.store(info.running, Ordering::SeqCst);
@@ -212,7 +234,7 @@ impl Hosts {
                 eprintln!("cue: couldn't attach {}: {e}", r.host_id);
             }
         });
-        Some(Reattached { started, go })
+        Ok(Some(Reattached { started, go }))
     }
 
     /// Whether mark `m` is for session `info` on `link`: read on that host. A mark kept before marks said their host
@@ -225,14 +247,20 @@ impl Hosts {
         }
     }
 
-    /// The hosts on machine `name` that may run a session of Cue's: its host of Cue's build (none if it can't be
-    /// reached now), then any older builds' found there (kept, let finish what they run, like this Mac's).
-    fn links_on(&self, name: &str) -> Vec<Arc<HostLink>> {
-        let current = self.machines.link(name, &self.remotes).map_err(|e| eprintln!("cue: {e}")).ok();
-        let older = self.machines.older(name);
-        let links: Vec<Arc<HostLink>> = older.iter().map(|o| o.link.clone()).collect();
-        self.keep_older(older);
-        current.into_iter().chain(links).collect()
+    /// The hosts on machine `name` that may run a session of Cue's: its host of Cue's build, then any older builds'
+    /// found there (kept, let finish what they run, like this Mac's). Err when it can't be reached now.
+    fn links_on(&self, name: &str) -> Result<Vec<Arc<HostLink>>, String> {
+        let current = self.machines.link(name, &self.remotes)?;
+        self.keep_older(self.machines.older(name)?);
+        let host = crate::machines::get(name).map(|m| m.host).unwrap_or_default();
+        let older = crate::locking::lock(&self.old, "hosts: older hosts").iter().filter(|o| o.on(&host)).map(|o| o.link.clone()).collect::<Vec<_>>();
+        Ok(std::iter::once(current).chain(older).collect())
+    }
+
+    /// Session `id` on a machine as it runs here already: nothing to start or pick up.
+    fn running_here(&self, id: &str) -> Option<Started> {
+        let r = self.remote(id).filter(|r| r.link.connected() && r.running.load(Ordering::SeqCst))?;
+        Some(Started { pid: r.pid.load(Ordering::SeqCst), session_id: r.driver.session_id(), transcript: r.driver.transcript(), in_turn: r.driver.in_turn() })
     }
 
     /// Older hosts found on a machine, kept and let finish what they run. A connection to one that drops is made again,
@@ -453,6 +481,12 @@ fn let_go(remotes: &Remotes, link: &Arc<HostLink>, gone: bool) {
     }
 }
 
+/// Whether the host on `link` has records of its sessions here that Cue hasn't read.
+fn unread(remotes: &Remotes, link: &Arc<HostLink>) -> bool {
+    let all = on_link(remotes, link);
+    older_builds::hello(link).is_ok_and(|h| h.sessions.iter().any(|s| all.iter().any(|r| r.host_id == s.session && r.seq() < s.last_seq)))
+}
+
 /// The older hosts looked at once: each that's gone, or runs nothing any more, let go (and stopped, and its folder
 /// cleared). One out of reach is kept, its sessions with it (#2046). How many are left.
 fn drain(old: &Olds, remotes: &Remotes) -> usize {
@@ -461,6 +495,8 @@ fn drain(old: &Olds, remotes: &Remotes) -> usize {
     for o in olds {
         let gone = match older_builds::standing(&o) {
             Standing::Busy | Standing::Away => continue,
+            // What its sessions said last is still on its way here.
+            Standing::Idle if unread(remotes, &o.link) => continue,
             Standing::Idle => false,
             Standing::Gone => true,
         };
@@ -484,8 +520,15 @@ impl Hosted for Hosts {
     fn start(&self, spec: &Spec, report: Report) -> Result<Started, String> {
         if !spec.machine.is_empty() {
             let link = self.machines.link(&spec.machine, &self.remotes)?;
-            if let Some(info) = running_there(&link, spec.start.session_id()) {
-                let back = self.pick_up(&link, info, spec, report).ok_or("it runs there, but Cue couldn't pick it up")?;
+            let _taking = Taking::turn(&self.taking, spec.start.session_id());
+            // Cue picked it up just now, as this was on its way.
+            if let Some(here) = self.running_here(spec.start.session_id()) {
+                return Ok(here);
+            }
+            // On an older build's host too: Cue may have been updated while the machine was away (#2122).
+            let there = self.links_on(&spec.machine)?.into_iter().find_map(|l| running_there(&l, spec.start.session_id()).map(|i| (l, i)));
+            if let Some((l, info)) = there {
+                let back = self.pick_up(&l, info, spec, report)?.ok_or("it runs there, but Cue couldn't pick it up")?;
                 (back.go)();
                 return back.started.ok_or_else(|| "it ended as Cue picked it up".to_string());
             }
@@ -501,7 +544,7 @@ impl Hosted for Hosts {
         // as on a machine, not refused as already running.
         let id = spec.start.session_id();
         if let Some((l, info)) = self.links().into_iter().find_map(|l| running_there(&l, id).map(|i| (l, i))) {
-            let back = self.pick_up(&l, info, spec, report).ok_or("it runs here, but Cue couldn't pick it up")?;
+            let back = self.pick_up(&l, info, spec, report)?.ok_or("it runs here, but Cue couldn't pick it up")?;
             (back.go)();
             return back.started.ok_or_else(|| "it ended as Cue picked it up".to_string());
         }
@@ -665,34 +708,49 @@ impl Hosted for Hosts {
     /// on reported again, and what came after, as it comes. None when no host has anything for it.
     /// Which host: the one Cue last read it on (its mark says), else one where it runs. Never an older host's ended
     /// run that the mark isn't for (#1383).
-    fn reattach(&self, spec: &Spec, report: Report) -> Option<Reattached> {
-        let mark = Cursor::find(&self.seen, spec.start.session_id())?;
+    fn reattach(&self, spec: &Spec, report: Report) -> Result<Option<Reattached>, String> {
+        let Some(mark) = Cursor::find(&self.seen, spec.start.session_id()) else { return Ok(None) };
         let links = if spec.machine.is_empty() {
             self.link();
             self.links()
         } else {
-            self.links_on(&spec.machine)
+            self.links_on(&spec.machine)?
         };
-        let mut found: Vec<(Arc<HostLink>, SessionInfo)> = links
-            .into_iter()
-            .filter_map(|l| {
-                let info = older_builds::hello(&l).ok()?.sessions.into_iter().find(|s| s.session == mark.host_id)?;
-                Some((l, info))
-            })
-            .collect();
+        let _taking = Taking::turn(&self.taking, spec.start.session_id());
+        if !spec.machine.is_empty() && self.running_here(spec.start.session_id()).is_some() {
+            return Ok(None);
+        }
+        let mut found: Vec<(Arc<HostLink>, SessionInfo)> = vec![];
+        for l in links {
+            let all = match older_builds::hello(&l) {
+                Ok(h) => h.sessions,
+                // Its machine dropped away again.
+                Err(e) if !spec.machine.is_empty() => return Err(e),
+                Err(_) => continue,
+            };
+            found.extend(all.into_iter().find(|s| s.session == mark.host_id).map(|info| (l, info)));
+        }
         let at = found
             .iter()
             .position(|(l, _)| mark.on(&host_key(l)))
             .or_else(|| found.iter().position(|(l, i)| self.fits(&mark, l, i)))
-            .or_else(|| found.iter().position(|(_, i)| i.running))?;
+            .or_else(|| found.iter().position(|(_, i)| i.running));
+        let Some(at) = at else { return Ok(None) };
         let (link, info) = found.swap_remove(at);
         self.pick_up(&link, info, spec, report)
     }
 
+    fn reach(&self, machine: &str) -> Result<(), String> {
+        let link = self.machines.link(machine, &self.remotes)?;
+        older_builds::hello(&link).map(|_| ())
+    }
+
     /// Every session Cue knows has been picked up: what an older host still runs that no session of Cue's is (Cue
     /// forgot it) is closed, so the host can go; older hosts running nothing are stopped now, and the rest watched.
-    fn settled(&self) {
-        let olds: Vec<Arc<HostLink>> = crate::locking::lock(&self.old, "hosts: older hosts").iter().map(|o| o.link.clone()).collect();
+    fn settled(&self, left: &[String]) {
+        // What a machine still to be heard from runs may be a session of Cue's.
+        let left: Vec<String> = left.iter().filter_map(|m| crate::machines::get(m)).map(|m| m.host).collect();
+        let olds: Vec<Arc<HostLink>> = crate::locking::lock(&self.old, "hosts: older hosts").iter().filter(|o| !left.iter().any(|h| o.on(h))).map(|o| o.link.clone()).collect();
         for link in olds {
             let ours: Vec<String> = on_link(&self.remotes, &link).iter().map(|r| r.host_id.clone()).collect();
             let theirs = older_builds::hello(&link).map(|h| h.sessions).unwrap_or_default();

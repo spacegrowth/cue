@@ -343,6 +343,8 @@ impl Hub {
         self.write(|st| {
             st.sessions.set_pid(sid, woken.agent_pid);
             st.sessions.process_ended(sid, crate::clock::now_ms());
+            // Its machine answers: the others there not picked up yet are tried now.
+            st.out_of_reach.heard_from(&origin.machine);
         });
         self.changed();
         // A Pi renamed while paused gets its name now it runs, before your message's reply (pi_commands.rs).
@@ -363,33 +365,34 @@ impl Hub {
         // The Desk leads first, then this Mac's, then the machines' (a round trip away): a message waits only for its
         // own session's pickup (#1109), and these are the ones written to first after a restart.
         hosted.sort_by_key(|o| (!leads.contains(&o.session_id), !o.machine.is_empty()));
+        let may_run = self.pick_up_all(hosted);
         // Markers of brand-new Codexes an earlier Cue started (#1713): kept only for one still running its first
         // process under cue-host, which its hook still reads; the rest cleared.
-        let mut still_running: Vec<String> = vec![];
-        // Each one's mode from + New (pi_commands.rs `kept_permissions`): your settings read once for them all.
-        let config = crate::config::load();
-        for o in hosted {
-            // However this one goes, what waits on it goes after (picking_up.rs).
-            let _picked = super::picking_up::Picked(&self.picking_up, &o.session_id);
-            let Some(agent) = Agent::named(&o.harness) else { continue };
-            let permissions = super::pi_commands::kept_permissions_in(&config, agent, &o.session_id);
-            let spec = Spec { agent, cwd: o.cwd.clone().into(), start: Start::Resume(o.session_id.clone()), permissions, model: None, args: vec![], program: Program::Agent, machine: o.machine.clone() };
-            // Costs aren't kept across restarts: this run's count from zero, as a resumed one's does.
-            let Some(back) = self.ports.hosted.reattach(&spec, self.hosted_report(o.clone(), 0.0)) else { continue };
-            // Its process noted first: what it reports next (an ask again, what it said meanwhile) finds it.
-            if let Some(started) = &back.started {
-                still_running.push(o.session_id.clone());
-                self.write(|st| st.sessions.set_pid(&o.session_id, Some(started.pid)));
-                if started.in_turn {
-                    self.mark_state(&Origin { agent_pid: Some(started.pid), ..o.clone() }, "working");
-                }
-            }
-            (back.go)();
-        }
         // Only those an earlier Cue left: a Codex started since (this runs on its own thread) keeps its marker.
-        crate::hosted::clear_codex_new_markers(&still_running, self.started);
-        self.ports.hosted.settled();
+        crate::hosted::clear_codex_new_markers(&may_run, self.started);
+        self.ports.hosted.settled(&self.machines_left());
         self.changed();
+    }
+
+    /// Hosted session `o`, left by an earlier Cue, picked up from its host: whether it runs there. Err: its machine
+    /// can't be reached now, and nothing was done. `config`: your settings, read once for them all.
+    pub(super) fn pick_up_hosted(&self, o: &Origin, config: &Value) -> Result<bool, String> {
+        let Some(agent) = Agent::named(&o.harness) else { return Ok(false) };
+        // Its mode from + New (pi_commands.rs `kept_permissions`).
+        let permissions = super::pi_commands::kept_permissions_in(config, agent, &o.session_id);
+        let spec = Spec { agent, cwd: o.cwd.clone().into(), start: Start::Resume(o.session_id.clone()), permissions, model: None, args: vec![], program: Program::Agent, machine: o.machine.clone() };
+        // Costs aren't kept across restarts: this run's count from zero, as a resumed one's does.
+        let Some(back) = self.ports.hosted.reattach(&spec, self.hosted_report(o.clone(), 0.0))? else { return Ok(false) };
+        // Its process noted first: what it reports next (an ask again, what it said meanwhile) finds it.
+        if let Some(started) = &back.started {
+            self.write(|st| st.sessions.set_pid(&o.session_id, Some(started.pid)));
+            if started.in_turn {
+                self.mark_state(&Origin { agent_pid: Some(started.pid), ..o.clone() }, "working");
+            }
+        }
+        let runs = back.started.is_some();
+        (back.go)();
+        Ok(runs)
     }
 
     /// The session's origin when Cue hosts it.

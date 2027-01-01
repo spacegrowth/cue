@@ -19,30 +19,10 @@ mod close_cold;
 pub(crate) mod idle_cap;
 pub(crate) mod crew_log;
 pub(crate) use crate::desk::hub::away::pause::pause_view as desk_pause_view;
-/// Since when (ms) Cue hasn't reached `machine`: None while it answers.
-pub(crate) fn machine_quiet_since(st: &Store, machine: &str) -> Option<u64> {
-    st.unreachable.contains(machine).then(|| st.unreachable_since.get(machine).copied().unwrap_or(0)).filter(|s| *s > 0)
-}
-
-/// Since when (ms) `machine` has answered without being able to run Cue's check (#1358): None while it can.
-pub(crate) fn machine_busy_since(st: &Store, machine: &str) -> Option<u64> {
-    st.busy_since.get(machine).copied().filter(|s| *s > 0)
-}
-
-/// `machine` marked as not answering since `since` (ms), as the sweep marks it (a test's).
+pub(crate) mod out_of_reach;
+pub(crate) use out_of_reach::{machine_busy_since, machine_quiet_since, not_heard_since_restart, not_picked_up};
 #[cfg(test)]
-pub(crate) fn machine_quiet_from(st: &mut Store, machine: &str, since: u64) {
-    st.unreachable.insert(machine.to_string());
-    st.unreachable_since.insert(machine.to_string(), since);
-}
-
-/// `machine` answering again, as the sweep marks it (a test's).
-#[cfg(test)]
-pub(crate) fn machine_back(st: &mut Store, machine: &str) {
-    st.unreachable.remove(machine);
-    st.unreachable_since.remove(machine);
-}
-
+pub(crate) use out_of_reach::{machine_back, machine_quiet_from};
 #[cfg(test)]
 pub(crate) fn desk_pause_words() -> &'static str {
     crate::desk::hub::away::pause::PAUSE_WORDS
@@ -296,6 +276,8 @@ pub(crate) struct Store {
     unreachable: HashSet<String>,
     /// Since when (ms) each of those has been out of reach: a Desk item on one quiet too long is the lead's to ask about.
     unreachable_since: HashMap<String, u64>,
+    /// Hosted sessions on machines that didn't answer as Cue started, still to be picked up.
+    pub(crate) out_of_reach: out_of_reach::OutOfReach,
     /// Your machines that answered Cue's last try but couldn't run its check (out of processes or sessions, #1358),
     /// and since when (ms): not out of reach, and their sessions are kept as they were.
     busy_since: HashMap<String, u64>,

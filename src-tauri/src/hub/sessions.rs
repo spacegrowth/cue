@@ -389,7 +389,11 @@ impl Hub {
             let new = !st.busy_since.contains_key(machine);
             st.busy_since.entry(machine.to_string()).or_insert(now);
             st.unreachable_since.remove(machine);
-            (new, st.unreachable.remove(machine) | new)
+            let back = st.unreachable.remove(machine);
+            if back {
+                st.out_of_reach.heard_from(machine);
+            }
+            (new, back | new)
         });
         if changed {
             self.changed();
@@ -409,7 +413,11 @@ impl Hub {
             }
             Some(_) => {
                 st.unreachable_since.remove(machine);
-                st.unreachable.remove(machine)
+                let back = st.unreachable.remove(machine);
+                if back {
+                    st.out_of_reach.heard_from(machine);
+                }
+                back
             }
         };
         let mut gone = vec![];

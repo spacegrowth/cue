@@ -546,7 +546,7 @@ impl Hosted for OnMachines {
         v.extend(self.there().in_cue());
         v
     }
-    fn reattach(&self, spec: &Spec, report: Report) -> Option<Reattached> {
+    fn reattach(&self, spec: &Spec, report: Report) -> Result<Option<Reattached>, String> {
         if spec.machine.is_empty() {
             self.here.reattach(spec, report)
         } else {
@@ -555,9 +555,12 @@ impl Hosted for OnMachines {
             self.there().reattach(spec, self.report(spec))
         }
     }
-    fn settled(&self) {
-        self.here.settled();
-        self.there().settled();
+    fn reach(&self, machine: &str) -> Result<(), String> {
+        self.there().reach(machine)
+    }
+    fn settled(&self, left: &[String]) {
+        self.here.settled(left);
+        self.there().settled(left);
     }
     fn host_status(&self) -> serde_json::Value {
         self.there().host_status()

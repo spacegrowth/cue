@@ -64,3 +64,9 @@ fn the_lead_moved_there_for_the_first_time() {
 fn the_lead_moved_here_and_back_there() {
     real::the_lead_moves_here_and_back_there();
 }
+
+#[test]
+#[ignore = "needs Docker and the machine image: scripts/test-desk-e2e.sh"]
+fn cue_restarted_while_it_is_away() {
+    real::cue_restarted_while_it_is_away();
+}

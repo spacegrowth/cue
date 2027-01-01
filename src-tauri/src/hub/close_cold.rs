@@ -34,7 +34,7 @@ pub(crate) fn can_close(st: &Store, s: &Session, now: u64) -> bool {
     if s.starred_ms > 0 || s.pinned_ms > 0 || st.desk.lead_of(sid).is_some() {
         return false;
     }
-    if !s.origin.machine.is_empty() && st.unreachable.contains(&s.origin.machine) {
+    if super::out_of_reach::cant_hear(st, &s.origin) {
         return false;
     }
     let holds = st.desk.items.iter().any(|i| !matches!(i.state.as_str(), "done" | "dropped") && i.holder.as_ref().is_some_and(|h| h.is(sid)));

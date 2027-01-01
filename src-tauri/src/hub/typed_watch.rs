@@ -198,7 +198,8 @@ impl Hub {
             let logged = log_here(&origin).is_some_and(|log| crate::transcript::prompt_since(log, &e.text, e.at_ms) || crate::transcript::taken_mid_turn(log, &e.text, e.at_ms));
             if logged {
                 self.write(|st| st.sessions.got_message(&sid, &e.text, "its log, read when Cue started"));
-            } else if e.pending {
+            // Held for its machine: it goes once that answers (out_of_reach.rs), however long that is.
+            } else if e.pending && e.step != "connection" {
                 self.write(|st| st.sessions.note_delivery(&sid, &e.text, "Cue started: looking again"));
                 self.confirm_later(sid, origin, e.text, None, e.at_ms);
             }

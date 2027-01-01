@@ -16,8 +16,8 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | What | Count |
 |---|---|
 | `#[tauri::command]` | 239 (3 sync) |
-| Lock declarations (static or field) | 177 |
-| Lock acquisitions | 442 |
+| Lock declarations (static or field) | 179 |
+| Lock acquisitions | 447 |
 | Lock-graph edges | 88 |
 | Spawn sites | 120 |
 | External calls: fs / db / process / notify / login / socket | 857 / 610 / 95 / 4 / 1 / 5 |
@@ -330,11 +330,13 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `hosted/host_link.rs::HostLink.on_back` | `Mutex<Option<Box<dynFn()+Send+Sync>>>` | "cue-host link: on back" (2 sites) |
 | `hosted/host_link.rs::HostLink.key` | `Mutex<Option<String>>` | "cue-host link: key" (2 sites) |
 | `hosted/host_link.rs::Line.written` | `Arc<OnceLock<Instant>>` | — |
+| `hosted/hosts.rs::Taking.0` | `Arc<Mutex<HashSet<String>>>` | "hosts: being taken" (2 sites) |
 | `hosted/hosts.rs::Hosts.link` | `Mutex<Option<Arc<HostLink>>>` | "hosts: link" (5 sites) |
 | `hosted/hosts.rs::Hosts.failed_at` | `Mutex<Option<Instant>>` | "hosts: link tried" (3 sites) |
+| `hosted/hosts.rs::Hosts.taking` | `Arc<Mutex<HashSet<String>>>` | — |
 | `hosted/machine_host.rs::P` | `OnceLock<Mutex<HashSet<String>>>` | — |
 | `hosted/on_machines.rs::OnMachines.links` | `Mutex<HashMap<String,Arc<HostLink>>>` | "machine hosts: links" (4 sites), "machine tails: links" (3 sites) |
-| `hosted/on_machines.rs::OnMachines.looked` | `Mutex<HashSet<String>>` | "machine hosts: looked" (1 sites), "programs looked for" (2 sites) |
+| `hosted/on_machines.rs::OnMachines.looked` | `Mutex<HashSet<String>>` | "machine hosts: looked" (2 sites), "programs looked for" (2 sites) |
 | `hosted/pi_models.rs::K` | `std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String,Vec<PiModel>>>>` | — |
 | `hosted/remote.rs::SENT` | `std::sync::Mutex<VecDeque<(String,String)>>` | "hosts: messages sent" (2 sites) |
 | `hosted/remote.rs::RUN` | `std::sync::OnceLock<u128>` | — |
@@ -455,7 +457,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `voice/talk.rs::LAUNCH` | `Mutex<Option<Launch>>` | "talk launch" (2 sites) |
 | `voice/talk/colors.rs::OWN` | `std::sync::Mutex<(f64,f64)>` | "talk own hue" (2 sites) |
 
-Lock names not matched to a declaration: "FOUND" (4 sites), "agent checks passed" (2 sites), "asked saves" (1 sites), "caches" (5 sites), "codex models kept" (3 sites), "command list reader" (2 sites), "copies" (8 sites), "desk skills plugin" (2 sites), "desk: asks less" (3 sites), "desk: found after-landing steps" (2 sites), "desk: lands undos" (7 sites), "desk: new Desk hellos" (2 sites), "disk ok" (1 sites), "ended sessions read for their edits" (2 sites), "full disks" (2 sites), "full run items" (2 sites), "hosts: a session's queue" (2 sites), "hosts: older hosts" (8 sites), "hosts: sessions" (8 sites), "leads sweeping for Away" (4 sites), "logs read for their edits" (4 sites), "machine hosts placed" (2 sites), "machine questions" (4 sites), "machine tails" (6 sites), "machine tails: expect" (3 sites), "music: Listen's holds" (1 sites), "open_terms" (8 sites), "pi models kept" (2 sites), "remote poll schedule" (2 sites), "shell line: done" (2 sites), "shell line: timed out" (2 sites), "typing gate" (17 sites), "warm check folders" (2 sites), "watchers" (2 sites).
+Lock names not matched to a declaration: "FOUND" (4 sites), "agent checks passed" (2 sites), "asked saves" (1 sites), "caches" (5 sites), "codex models kept" (3 sites), "command list reader" (2 sites), "copies" (8 sites), "desk skills plugin" (2 sites), "desk: asks less" (3 sites), "desk: found after-landing steps" (2 sites), "desk: lands undos" (7 sites), "desk: new Desk hellos" (2 sites), "disk ok" (1 sites), "ended sessions read for their edits" (2 sites), "full disks" (2 sites), "full run items" (2 sites), "hosts: a session's queue" (2 sites), "hosts: older hosts" (9 sites), "hosts: sessions" (8 sites), "leads sweeping for Away" (4 sites), "logs read for their edits" (4 sites), "machine hosts placed" (2 sites), "machine questions" (4 sites), "machine tails" (6 sites), "machine tails: expect" (3 sites), "music: Listen's holds" (1 sites), "open_terms" (8 sites), "pi models kept" (2 sites), "remote poll schedule" (2 sites), "shell line: done" (2 sites), "shell line: timed out" (2 sites), "typing gate" (18 sites), "warm check folders" (2 sites), "watchers" (2 sites).
 
 ## Lock graph
 

@@ -123,6 +123,7 @@ impl World {
         if let Some(m) = &fakes.machines {
             m.bind(&hub);
         }
+        fakes.hosted.bind(&hub);
         let Fakes { terminal, launcher, hosted, machines, notes, window } = fakes;
         let w = Self { client: Client { hub, clock }, terminal, launcher, hosted, machines, notes, window, later, home, thinking_ms: Default::default(), _db: db };
         w.agents_take_what_is_typed();
@@ -162,6 +163,7 @@ impl World {
         crate::hosted::Hosted::close_all(&*self.hosted);
         let fakes = Fakes { terminal: self.terminal.clone(), launcher: self.launcher.clone(), hosted: self.hosted.clone(), machines: self.machines.clone(), notes: self.notes.clone(), window: self.window.clone() };
         self.client.hub = Arc::new(Hub::with_ports(None, fakes.ports(&later)));
+        self.hosted.bind(&self.client.hub);
         if let Some(m) = &self.machines {
             m.cue_restarts();
             m.bind(&self.client.hub);

@@ -171,14 +171,20 @@ impl Day {
     pub(super) fn goes_away(&self) {
         match self.far() {
             Some(b) => self.cut(b, true),
-            None => self.boxed().ssh.as_ref().unwrap().unplug("box"),
+            None => {
+                self.boxed().ssh.as_ref().unwrap().unplug("box");
+                self.w.hosted.machine_away("box", true);
+            }
         }
     }
 
     pub(super) fn comes_back(&self) {
         match self.far() {
             Some(b) => self.cut(b, false),
-            None => drop(self.boxed().ssh.as_ref().unwrap().host("box", &set_disk())),
+            None => {
+                self.boxed().ssh.as_ref().unwrap().host("box", &set_disk());
+                self.w.hosted.machine_away("box", false);
+            }
         }
     }
 
@@ -260,24 +266,16 @@ pub(super) fn day_box_goes_away(s: Setup) {
     }
     d.look("done while box is away");
     let menu = filed_while_away(&d);
-    // On a real box Cue restarts once it's back: one that starts while it's away never hears its sessions there again
-    // (docs/reviews/desk-setups-bugs.md, with its test).
-    let real = d.far().is_some();
-    if !real {
-        d.restart();
-        d.minutes(2);
-        d.finds_its_lead();
-        d.look("Cue restarted while box is away");
-    }
+    d.restart();
+    d.minutes(2);
+    d.finds_its_lead();
+    d.is(&footer, "working", "still at work as far as Cue knows");
+    d.look("Cue restarted while box is away");
 
     d.comes_back();
     d.minutes(4);
     assert_eq!(d.finds_its_lead(), first_lead, "{}: its own lead again", d.s.name);
     d.look_back(&header, there[0]);
-    if real {
-        d.restart();
-        d.look("Cue restarted once box is back");
-    }
     d.is(&footer, "working", "still at work once box is back");
     d.is(&menu, "working", "the one filed meanwhile");
     d.look("box is back");
@@ -421,6 +419,78 @@ fn a_folder_on_box_which_goes_away() {
     }
     let cart = box_fills(&d, false, &lead);
     evening(&d, &[&header, &footer, &menu, &cart]);
+}
+
+/// Cue restarts while box is away, twice, and its session there says DONE or asks meanwhile: nobody is asked anything till
+/// box is back, hours later; then the DONE lands by itself and the question is asked once.
+#[test]
+fn cue_restarted_twice_while_box_is_away_hears_its_sessions_once_its_back() {
+    restarted_while_away(Day::start(on_box("Cue restarted while box is away", At::Sessions)));
+}
+
+/// The same with the lead and the folder there too: it runs the Desk again, and what you wrote is for it alone.
+#[test]
+fn cue_restarted_while_box_is_away_with_the_folder_and_its_lead_there() {
+    let d = Day::start(on_box("Cue restarted while the folder's box is away", At::Folder));
+    let lead = d.lead();
+    let d = restarted_while_away(d);
+    assert_eq!(d.finds_its_lead(), lead, "its own lead all along");
+}
+
+fn restarted_while_away(mut d: Day) -> Day {
+    let (header, footer) = (d.files("Header jumps", None), d.files("Footer is cut off", None));
+    d.writes(&header, "header.txt", "fixed\n");
+    d.writes(&footer, "footer.txt", "half\n");
+    d.goes_away();
+    d.minutes(3);
+    d.restart();
+    d.minutes(2);
+    d.done(&header);
+    d.holder_says(&footer, "Which colour should it be?");
+    d.restart();
+    for _ in 0..3 {
+        d.minutes(60);
+        for id in [&header, &footer] {
+            let it = d.it(id);
+            assert!(it["state"] == "working" && it["stopped"] != true, "#{id}: at work as far as Cue knows: {it}");
+            assert!(it["remote"]["quiet_since"].as_u64().unwrap_or(0) > 0, "#{id} says box doesn't answer: {it}");
+        }
+    }
+    let sent = [&header, &footer].map(|id| d.sent(&d.holder(id)).len());
+    d.comes_back();
+    d.minutes(6);
+    lands(&d, &header, "Header jumps");
+    d.is(&footer, "needs_you", "its question is yours now");
+    assert!(d.it(&footer)["latest"].as_str().unwrap().contains("Which colour"), "{}", d.it(&footer));
+    assert_eq!(d.sent(&d.holder(&footer)).len(), sent[1], "nothing sent to it again");
+    d.look("box is back");
+    d
+}
+
+/// Box is back, but Cue's host there isn't: its items say so, not that they need you.
+#[test]
+fn a_restart_while_boxs_host_is_down_says_box_doesnt_answer() {
+    let mut d = Day::start(on_box("Box's host is down", At::Sessions));
+    let id = d.files("Header jumps", None);
+    d.w.hosted.machine_away("box", true);
+    d.restart();
+    d.minutes(5);
+    d.is(&id, "working", "nobody knows that it stopped");
+    assert!(d.it(&id)["remote"]["quiet_since"].as_u64().unwrap_or(0) > 0, "{}", d.it(&id));
+}
+
+/// You answered its question, and a restart then ended its turn: that question isn't asked again.
+#[test]
+fn a_question_you_answered_isnt_open_again_after_a_restart() {
+    let mut d = Day::start(on_box("Answered, then its session ended", At::Sessions));
+    let id = d.files("Header jumps", None);
+    d.is(&id, "working", "you answered Trust");
+    // Gone with its host, its turn cut.
+    d.w.hosted.exits(&d.holder(&id));
+    d.w.relaunch();
+    d.w.settle();
+    let it = d.it(&id);
+    assert!(it["state"] != "needs_you" && !it["latest"].as_str().unwrap_or("").contains("Trust this folder"), "{it}");
 }
 
 #[test]

@@ -10,6 +10,7 @@ use crate::desk::hub::core::desk::{ask_of, at_work, crew_parts, Effects};
 use crate::desk::hub::landing::trees::{copy_wait_line, in_line};
 use crate::desk::hub::prelude::*;
 use crate::desk::{DeskItem, Holder};
+use crate::model::Exchange;
 use crate::sessions::Session;
 
 /// The live session of `it`'s holder when its turn ended on `it` and it's at its prompt: its last reply came after
@@ -20,16 +21,20 @@ pub(crate) fn stalled<'a>(st: &'a Store, it: &DeskItem, h: &Holder) -> Option<&'
         return None;
     }
     let s = st.sessions.get(&h.sid).filter(|s| matches!(s.state.as_str(), "waiting" | "stopped") && !crew_at_work(s))?;
+    // On a machine that hasn't answered since Cue restarted (#2122): nobody knows that it stopped.
+    if crate::hub::not_heard_since_restart(st, s) {
+        return None;
+    }
     // Its tests, build, install or landing still run in the background (#435, #556): at work on them, not stopped,
     // unless its turn ended asking you something.
-    if !s.running.is_empty() && s.thread.iter().rev().find(|e| e.role == "agent").is_none_or(|e| question_in(&e.text).is_none()) {
+    if !s.running.is_empty() && last_said(s).is_none_or(|e| question_in(&e.text).is_none()) {
         return None;
     }
     // With no stamp, its last change, known only to the second (#1596): a reply in that same second is taken as before
     // it, as a turn on the item can't end that fast, while an older reply from that second would wrongly count as one.
     let held = it.held_from.as_ref().filter(|(by, _)| *by == h.sid).map_or(it.updated * 1000 + 999, |(_, at)| *at);
     let from = st.desk.run.sent_at.get(&it.id).filter(|(by, _)| *by == h.sid).map_or(held, |(_, at)| held.max(*at));
-    s.thread.iter().rev().find(|e| e.role == "agent").filter(|e| e.at_ms > from && !back_mid_turn(st, it, &h.sid, s, e.at_ms)).map(|_| s)
+    last_said(s).filter(|e| e.at_ms > from && !back_mid_turn(st, it, &h.sid, s, e.at_ms)).map(|_| s)
 }
 
 /// Item `it` was sent back to `sid` from your check (reopened) after the turn that ended at `at` began: that turn was
@@ -63,11 +68,24 @@ pub(crate) fn still_at_it(st: &Store, sid: &str) -> bool {
     at_work(st, &h) || st.sessions.get(sid).is_some_and(crew_at_work)
 }
 
+/// The last thing session `s` said itself: an ask noted in its chat (hub/asks.rs asked_line) that you answered since is
+/// settled, not its last words, nor a question still open (#2122: a Trust question answered long ago came back as one,
+/// once a restart had cut the turn after it).
+pub(crate) fn last_said(s: &Session) -> Option<&Exchange> {
+    let mut answered = 0;
+    s.thread.iter().rev().find(|e| {
+        answered += usize::from(e.decision);
+        let settled = e.role == "agent" && answered > 0 && e.text.starts_with("asked: ");
+        answered -= usize::from(settled);
+        e.role == "agent" && !settled && !e.text.trim().is_empty()
+    })
+}
+
 /// The last line of a session's last words.
 /// At work on a turn: only this turn's (#484), as `last_words`.
 pub(crate) fn last_line(s: &Session) -> String {
     let from = if s.state == "working" { s.since_ms } else { 0 };
-    s.thread.iter().rev().find(|e| e.role == "agent" && e.at_ms >= from).and_then(|e| e.text.lines().map(str::trim).rfind(|l| !l.is_empty())).unwrap_or("").chars().take(160).collect()
+    last_said(s).filter(|e| e.at_ms >= from).and_then(|e| e.text.lines().map(str::trim).rfind(|l| !l.is_empty())).unwrap_or("").chars().take(160).collect()
 }
 
 /// How much of a waiting holder's last reply its item's line carries for the lead (#1400).
@@ -83,7 +101,7 @@ pub(crate) fn waiting_reply(st: &Store, it: &DeskItem) -> Option<String> {
 
 /// Session `s`'s last reply on one line, cut to `REPLY_SHOWN` characters; None when it has said nothing.
 pub(crate) fn last_reply(s: &Session) -> Option<String> {
-    let text = s.thread.iter().rev().find(|e| e.role == "agent" && !e.text.trim().is_empty())?.text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let text = last_said(s)?.text.split_whitespace().collect::<Vec<_>>().join(" ");
     let mut c = text.chars();
     let mut out: String = c.by_ref().take(REPLY_SHOWN).collect();
     if c.next().is_some() {
@@ -317,7 +335,7 @@ pub(crate) enum Stop {
 /// Stall `s` on `it` as it's shown at `now`: its turn ended on a question for you (Answer), or the lead has it, until
 /// its time is up or when the Desk has no lead at hand to settle it.
 pub(crate) fn stop_shown(st: &Store, it: &DeskItem, s: &Session, now: u64) -> Stop {
-    let last = s.thread.iter().rev().find(|e| e.role == "agent").map(|e| e.text.as_str()).unwrap_or("");
+    let last = last_said(s).map(|e| e.text.as_str()).unwrap_or("");
     // It said what it waits on: waiting, not stopped, its work committed or not (#249).
     let asks = question_in(last);
     if let Some((_, w)) = it.waits.as_ref().filter(|(u, _)| *u == it.updated && asks.is_none()) {
@@ -346,9 +364,9 @@ pub(crate) fn stop_shown(st: &Store, it: &DeskItem, s: &Session, now: u64) -> St
     Stop::Lead
 }
 
-/// `project`'s Desk lead is running (not ended or parked).
+/// `project`'s Desk lead is running (not ended or parked), or on a machine that hasn't answered since Cue restarted.
 pub(crate) fn lead_live(st: &Store, project: &str) -> bool {
-    st.desk.lead_sid(project).and_then(|l| st.sessions.get(l)).is_some_and(|s| s.state != "stopped")
+    st.desk.lead_sid(project).and_then(|l| st.sessions.get(l)).is_some_and(|s| s.state != "stopped" || crate::hub::not_heard_since_restart(st, s))
 }
 
 /// "Not committed: <its files>", as a stop with work git says isn't committed is shown (#213).

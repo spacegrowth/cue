@@ -259,6 +259,10 @@ it never saw answered is resent on reconnect with the same `msg`; the host refus
 - **Reattach in two steps** (`Hosted::reattach` → `Reattached { started, go }`): the catch-up is silent, the hub notes
   the process (and "working" if mid-turn), then `go` raises the waiting asks and attaches for what came after, so
   nothing reported finds the session without its process.
+- **A machine away as Cue starts** (#2122, `hub/out_of_reach.rs`): `reattach` says it can't be reached, and the sessions
+  there are kept as still to be picked up: tried again from the tick (15 s, doubling to 5 min; at once when the machine
+  is heard from), one try per machine, each picked up once. Meanwhile its items say the machine doesn't answer, and what
+  you had written to one while the connection was down waits and goes then, under the id its host knows it by.
 - **Records are handled on a thread per session**, never on the connection's, because what they set off can write to
   the session and that write's answer comes over the connection.
 - **Fallback.** While the host can't be reached, sessions started meanwhile run as Cue's own children as before
