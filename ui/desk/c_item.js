@@ -1,6 +1,12 @@
 // Cue UI desk — an opened item and the chats in the Desk's middle column (#738 layout): its head words and bar, How
 // to try it, the item's chat and its pending sends, a crew member's page, and a session's chat with its tabs.
 // Split from desk/c.js; loaded right after it (index.html, mini.html).
+/** Waiting for a free slot (#798), in words: "Waiting for a free slot" and, `full`, the session it goes to and why. */
+function deskSlotWhy(i, full) {
+  if (!full) return "waiting for a free slot";
+  const h = i.holder || i.next_for, to = h ? esc(deskHolderOf({ holder: h })) : "";
+  return `Waiting for a free slot${to ? `, then goes to ${to}` : ""}: it starts by itself as one finishes`;
+}
 /** A session's state in a word or two for its header ("Working", "Asks you", "Idle"). */
 const deskHeadWord = (s) => { const n = s && deskSessNow(s.session_id); if (n) return n.short; const w = s ? deskSessWithHelpers(s)[1] : "idle"; return w ? w[0].toUpperCase() + w.slice(1) : ""; };
 /** An opened item's state in a few words, for its head between its number and its title ("Ready to check", "Pick
@@ -14,6 +20,7 @@ function deskCHeadState(i) {
   if (i.state === "needs_you") return "Asks you";
   if (i.state === "done") return "Done";
   if (i.giving_out) return "Cue is giving it out";
+  if (i.lead_asks) return "Waits for your answer";
   if (i.state === "queued" || i.state === "new") return "Up next";
   const w = deskCShort(i)?.[0] || "";
   return /</.test(w) ? "" : w;

@@ -78,7 +78,10 @@ Each wake costs the lead a turn. A row only wakes a lead that's parked (resumes 
    change twice. Each message says its numbers ("Desk changes 41–44"), and the lead's skill gets one line: skip
    numbers you've already seen.
 4. **One sender, off the turn-end thread.** It runs on Cue's own thread (as Away's notes do today), never while the
-   lead is mid-turn or asking you something, and never to a lead that hit its usage limit.
+   lead is mid-turn or asking you something, and never to a lead that hit its usage limit. Since #2181 "asking you
+   something" means a question card that holds the lead's turn (typing would answer it): an item added meanwhile says
+   it waits for your answer. An ASK line, Cue's Yes / No cards and Cue's Trust card leave the lead at its prompt, so
+   rows go to it then, with a line that its question is still open and not to ask it again; Cue's words never close it.
 5. **Rows only, no summary.** Today every message to the lead carries the whole Desk summary, which costs tokens on
    every wake. A feed message carries only its rows. The summary goes only to a new or resumed lead, followed by the
    rows that still apply.

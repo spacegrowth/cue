@@ -102,7 +102,7 @@ mod machine_trust;
 mod mcp;
 mod mcp_there;
 mod mcp_truth;
-pub(crate) use machine_trust::{is_trust_card, waits_only_on_trust};
+pub(crate) use machine_trust::{holds_nothing, is_trust_card, waits_only_on_trust};
 pub(crate) mod machine_rules;
 pub(crate) use starting::{start_hosted, start_session, start_session_with, StartOpts, UNTRUSTED};
 pub(crate) mod team;

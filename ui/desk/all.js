@@ -106,6 +106,8 @@ function deskCUpGroup(i) {
   if (i.slot_wait) return { key: "slot", labelHtml: "Waiting for a free slot" };
   if (i.holder || i.start_failed || deskCopyWaits(i) || (i.route_failed && !i.next_for)) return { key: "", labelHtml: "" };
   if (i.giving_out) return { key: "giving", labelHtml: "Cue is giving these out" };
+  // Its lead's question holds its turn (#2181): given out once you answer it.
+  if (i.lead_asks) return { key: "lead_asks", labelHtml: "Waiting for your answer to the lead" };
   if (i.after) {
     const on = deskAfterName(i), checked = deskOf(i.project)?.lands?.set?.waits === "checked";
     return { key: `after:${i.after}`, labelHtml: on.startsWith("#") ? `After ${esc(on)} ${checked ? "is checked" : "lands"}` : `Waits for ${esc(on)}` };

@@ -25,6 +25,12 @@ pub(crate) fn is_trust_card(i: &crate::model::Item) -> bool {
     i.tool_input.get(KEY).is_some_and(Value::is_object) || i.tool_input.get(crate::desk::hub::lead::lead_trust::KEY).is_some_and(Value::is_object)
 }
 
+/// Card `i` holds nothing of its session's (#2181): a Desk card in a lead's chat (an ASK line, Cue's Yes / No) or Cue's
+/// own Trust card. The session is at its prompt with it open, and Cue's words to it never answer it.
+pub(crate) fn holds_nothing(i: &crate::model::Item) -> bool {
+    i.desk || is_trust_card(i)
+}
+
 /// Session `sid` is asking you only on Cue's own Trust card: its turn ended with it open (turn_end.rs), so it isn't at
 /// work, and a Desk holder's DONE said then goes ahead (desk/hub/core/desk.rs `at_work`).
 pub(crate) fn waits_only_on_trust(st: &super::Store, sid: &str) -> bool {

@@ -1,6 +1,6 @@
 //! The one sender of each Desk's change feed (desk/feed.rs) to its lead. It runs on Cue's own thread (`later`), after
 //! a change that added rows, as the lead's turn ends, and on the finishing tick as a backstop. It never sends while
-//! the lead is mid-turn, asking you something, or stopped by a usage limit (a message would bounce off the limit and
+//! the lead is mid-turn, asking you something on a card that holds its turn (an ASK line doesn't, #2181), or stopped by a usage limit (a message would bounce off the limit and
 //! cancel Cue's carry-on). Each message carries only its rows, numbered; a lead that's new to the feed (a new lead)
 //! gets the Desk's summary first, and a parked one is resumed with it, only for a row that wakes at once.
 
@@ -231,9 +231,40 @@ fn lead_of(st: &Store, desk: &str) -> Option<Lead> {
     if crate::hub::not_picked_up(st, &sid) {
         return Some(Lead::Busy);
     }
-    let asking = s.state == "deciding" || st.items.iter().any(|c| c.status == "pending" && c.kind != "waiting" && c.origin.session_id == sid);
-    let free = matches!(s.state.as_str(), "" | "idle" | "waiting") && s.held.is_none() && s.queued.is_none();
+    // Cards that hold nothing of its (an ASK line, Cue's Yes / No, Cue's Trust card) leave it at its prompt, and Cue's
+    // words never close them (#2181): rows go to it meanwhile. One that holds its turn (typing would answer it) keeps
+    // them back.
+    let open = || st.items.iter().filter(|c| c.status == "pending" && c.kind != "waiting" && c.origin.session_id == sid);
+    let at_its_ask = s.state == "deciding" && open().next().is_some() && open().all(crate::hub::holds_nothing);
+    let asking = (s.state == "deciding" && !at_its_ask) || open().any(|c| !crate::hub::holds_nothing(c));
+    let free = (at_its_ask || matches!(s.state.as_str(), "" | "idle" | "waiting")) && s.held.is_none() && s.queued.is_none();
     Some(if s.state == "limited" || asking || !free { Lead::Busy } else { Lead::Free(sid) })
+}
+
+/// Item `it` is new, held by nobody, and waits only because its Desk's lead asks you something that holds its turn
+/// (a question card: typing into it would answer it) (#2181): it reaches the lead once you answer.
+pub(crate) fn waits_on_leads_question(st: &Store, it: &DeskItem) -> bool {
+    if it.state != "new" || it.holder.is_some() || it.next_for.is_some() {
+        return false;
+    }
+    let Some(sid) = st.desk.lead_sid(&it.project) else { return false };
+    st.sessions.get(sid).is_some_and(|s| s.state == "deciding")
+        && st.items.iter().any(|c| c.status == "pending" && !crate::hub::holds_nothing(c) && !matches!(c.kind.as_str(), "waiting" | "permission") && c.origin.session_id == sid)
+}
+
+/// The words after rows sent to a lead whose own question to you is still open on its card (#2181): it carries on,
+/// and asks nothing again. Empty when none is open.
+fn open_question_words(st: &Store, lead: &str) -> String {
+    let open: Vec<String> = st
+        .items
+        .iter()
+        .filter(|c| c.desk && c.status == "pending" && c.origin.session_id == lead && crate::desk::hub::core::chat_answers::answered_by_chat(&c.tool_input))
+        .filter_map(|c| c.tool_input.pointer("/questions/0/question").and_then(Value::as_str).map(|q| format!("\"{}\"", q.trim())))
+        .collect();
+    if open.is_empty() {
+        return String::new();
+    }
+    format!("Your question to the owner ({}) is still open on its card, waiting on their answer: carry on with these meanwhile, and don't ask it again.", open.join(", "))
 }
 
 /// After a restart, each Desk's feed as it was saved (#2185). Rows the lead took are in its conversation, which goes
@@ -543,6 +574,10 @@ fn go_now(st: &mut Store, desk: &str, now: u64) -> Option<Go> {
         crate::desk::hub::lead::run::summary_routes(st, desk, &lead, &mut routes, now);
         tail.push('\n');
         tail.push_str(routes.trim_end());
+    }
+    let open = open_question_words(st, &lead);
+    if !open.is_empty() {
+        tail = if tail.is_empty() { open } else { format!("{tail}\n\n{open}") };
     }
     let text = feed::message(&live, &tail);
     let stops: Vec<(String, u64)> = live.iter().filter(|r| r.kind == ChangeKind::Stopped).filter_map(|r| Some((r.item.clone(), r.key.parse().ok()?))).collect();

@@ -84,17 +84,22 @@ fn a_lead_mid_turn_hears_of_changes_once_its_turn_ends() {
 }
 
 #[test]
-fn a_lead_asking_you_something_is_sent_nothing() {
+fn a_lead_asking_you_on_an_ask_line_hears_of_changes_and_its_question_stays() {
+    // #2181: an ASK line leaves the lead at its prompt, so a new item isn't held back till you answer. A question card
+    // that holds its turn does hold rows back (desk_lead_asking.rs).
     let w = World::new();
     let (_, project) = holder(&w);
     let l = new_lead(&w, &project);
     ends(&w, &l, "ASK: Which goes first? | choices: Header / Footer");
-    assert!(w.snapshot().0["items"].as_array().unwrap().iter().any(|c| c["status"] == "pending"), "its question waits on you");
-    w.hub().desk_add(&project, "bug", "Header", "", None).unwrap();
+    let open = || w.snapshot().0["items"].as_array().unwrap().iter().filter(|c| c["status"] == "pending" && c.to_string().contains("Which goes first?")).count();
+    assert_eq!(open(), 1, "its question waits on you");
+    let a = w.hub().desk_add(&project, "bug", "Header", "", None).unwrap();
     w.settle();
     w.hub().desk_tick_now();
     w.settle();
-    assert!(changes(&w, &l).is_empty(), "{:?}", sent_to(&w, &l));
+    let told = changes(&w, &l);
+    assert!(told.len() == 1 && told[0].contains(&format!("New item #{}", a.id)) && told[0].contains("still open"), "{:?}", sent_to(&w, &l));
+    assert_eq!(open(), 1, "its question stays open");
 }
 
 #[test]

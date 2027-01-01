@@ -109,8 +109,13 @@ fn a_lead_whose_machine_drops_is_stood_in_for_here_and_gets_the_desk_back_when_i
     ends(&w, &stand, "Standing in: nothing open.");
     crate::ipc::desk_send_with(w.hub(), &project, "Who runs this?").unwrap();
     w.settle();
-    let said = sent_to(&w, &stand).pop().unwrap_or_default();
-    assert!(said.contains("Who runs this?") && said.contains("standing in for"), "{said}");
+    let all = sent_to(&w, &stand);
+    let said = all.last().cloned().unwrap_or_default();
+    assert!(said.contains("Who runs this?"), "{said}");
+    // Its last Desk block says it stands in: with your message, or in the Desk's summary sent just before it (the
+    // feed's note that box takes no work reached it first, #2181, so your message carries no block: nothing changed).
+    let block = all.iter().rev().find(|t| t.contains("<desk ")).unwrap_or_else(|| panic!("{all:?}"));
+    assert!(block.contains("standing in for"), "{block}");
     ends(&w, &stand, "I stand in for the lead on box. One item waits on you.");
 
     // Box back: the lead there runs the Desk again, sent the stand-in's last reply; the stand-in is told.

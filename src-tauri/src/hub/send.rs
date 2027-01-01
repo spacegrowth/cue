@@ -660,7 +660,8 @@ impl Hub {
         // Asking you something it waits on. Not a Desk card in a lead's chat (desk_ask): nobody waits on those, the
         // lead is at its prompt, and your words on one go to it while the card stays open (#651). A permission prompt
         // only (#1582): it's mid-turn, so a message is kept as for a working session and goes when the turn ends.
-        let open = || st.items.iter().filter(|i| i.status == "pending" && i.kind != "waiting" && i.origin.session_id == session_id && !i.desk);
+        // Nor Cue's own Trust card (#2181): nothing of the session's waits on it either.
+        let open = || st.items.iter().filter(|i| i.status == "pending" && i.kind != "waiting" && i.origin.session_id == session_id && !super::holds_nothing(i));
         if deciding && open().any(|i| i.kind != "permission") {
             return Err("it's asking you something first: answer that, then send".to_string());
         }

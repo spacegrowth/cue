@@ -121,6 +121,10 @@ src-tauri/src/hub/kept_asks.rs       rust restart_carries_on desk_ask_chat desk_
 src-tauri/src/db/stuck_told.rs       rust restart_carries_on desk_stuck
 src-tauri/src/desk/hub/stall/stuck.rs  rust restart_carries_on desk_stuck helper_told
 src-tauri/src/testing/tests/restart_carries_on.rs  rust restart_carries_on
+# an item added while the lead asks you something (#2181)
+src-tauri/src/desk/hub/lead/feed.rs  rust desk_lead_asking desk_feed desk_block desk::lands::tests desk_ask_chat desk_your_chat
+src-tauri/src/hub/machine_trust.rs   rust desk_lead_asking machine_trust parity_machines3 desk_lead_trust
+src-tauri/src/testing/tests/desk_lead_asking.rs  rust desk_lead_asking
 # each line of a turn carried out once, across restarts (#2073)
 src-tauri/src/desk/hub/turn/once.rs  rust turn_once desk_to_lead desk_notes desk_lead_lines desk_lead_error desk_peer_ask
 src-tauri/src/desk/hub/stall/**      rust desk::hub::stall:: desk_stuck desk_stops

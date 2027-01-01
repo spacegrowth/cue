@@ -37,6 +37,8 @@ fn shown_now(st: &Store, it: &DeskItem) -> DeskItem {
     // Every one of those places takes no work now (#1398): why, in place of "waits for room".
     out.machine_off = if out.machine_wait.is_empty() { String::new() } else { crate::desk::hub::landing::remote_item::off_words(st, it) };
     out.giving_out = giving_out(st, it);
+    // Waiting for your answer to its lead's question (#2181): the one thing it waits for, said.
+    out.lead_asks = crate::desk::hub::lead::feed::waits_on_leads_question(st, it);
     // Waiting for a free slot (#798): the row says so first, not when a fresh session takes it.
     out.slot_wait = crate::desk::hub::turn::slots::waits(st, it);
     // Start now would go past the limit on items at once (#712): the window warns first.

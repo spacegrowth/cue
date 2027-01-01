@@ -17,6 +17,7 @@ mod desk_block;
 mod desk_e2e;
 mod desk_isolation;
 mod desk_feed;
+mod desk_lead_asking;
 mod desk_answer_shown;
 mod desk_item_lines;
 mod desk_lead_error;

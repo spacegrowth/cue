@@ -20,6 +20,8 @@ mod decision;
 pub use decision::{DeskDecision, DeskDelivery};
 mod parked;
 pub use parked::ParkedFrom;
+mod follow_up;
+pub use follow_up::{FollowUp, StepBack, YesAhead};
 
 pub use super::copies::{CopyOn, InRepo, ItemTree, KeptTree, OnMachine, RemoteWork, StartFull};
 
@@ -499,6 +501,10 @@ pub struct DeskItem {
     /// the lead's turn with it is under way. Only as shown (view.rs `shown`), never saved true.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub giving_out: bool,
+    /// New, held by nobody, and waiting only for your answer to its lead's question that holds the lead's turn (#2181):
+    /// it reaches the lead once you answer. Only as shown (view.rs `shown`), never saved true.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lead_asks: bool,
     /// The Desk lead paused it (#365, PAUSE:): when (secs) and why. Its holder keeps it and its place, stopped at a
     /// clean point; it isn't asked "Done?" and the lead isn't told it stopped, until RESUME: (or a new route, or its
     /// DONE) clears it. Shown as "paused" while it's at work (desk/hub/core/desk.rs `shown`). Since #1727 any state:
@@ -587,42 +593,6 @@ pub struct DeskItem {
     /// What its chat opens with (#2088, desk/summary.rs): the lead's ABOUT, its holder's PLAN, its briefs and moves.
     #[serde(flatten)]
     pub summary: crate::desk::summary::Summary,
-}
-
-/// Your yes kept for an item's step not tried yet (#2009, desk/hub/away/yes_by_lead.rs): the kinds it names, when, your words.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
-pub struct YesAhead {
-    pub kinds: Vec<String>,
-    pub at: u64,
-    pub said: String,
-}
-
-/// One time item went back to be redone (#421, desk/hub/core/steps.rs): the step it was at, why (as its DONE's card keeps
-/// it), when, and that round's step stamps.
-/// One follow-up an item names for an option (#543): `IF PICKED: #<id> | <option> | <kind> | <title> | you'll see: …
-/// | done when: … | by: <me | new | a session's name>`.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
-pub struct FollowUp {
-    /// The option it follows ("B", "M2", "9"), or "any": whichever is picked.
-    pub option: String,
-    pub kind: String,
-    pub title: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub see: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub done_when: String,
-    /// Who takes it: "me" (whoever held the item it follows), "new" (a new session), or a session's name.
-    pub by: String,
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
-pub struct StepBack {
-    pub from: usize,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub why: String,
-    pub at_ms: u64,
-    #[serde(default)]
-    pub steps: Vec<u64>,
 }
 
 /// What an item's holder did last while at work on it (#285), as its row shows it.
