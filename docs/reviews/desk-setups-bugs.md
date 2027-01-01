@@ -16,11 +16,4 @@ whole, with the file it belongs in, and nowhere in the suite, so nothing on main
 | An item filed just as its only machine went away never started | #2118 |
 | A lead told to run on a machine it never ran on stayed put, and was told it had moved | #2106 |
 | After a restart, an item in GitHub's merge queue claimed a folder that was gone | #2100 |
-
-## Seen on the way, still so
-
-Telling a lead to run on a machine it never ran on asks you about the same folder twice: "Move this Desk's lead to …?
-Claude Code hasn't been trusted in … there: trust that folder?" (desk/hub/lead/lead_trust.rs), and once it has moved,
-"Trust this folder on …?" in the new lead's chat (hub/machine_trust.rs, Claude Code's own trust on that machine).
-Everything works once both are answered. `the_lead_moved_by_telling_it_to_a_machine_never_used_before`
-(`desk_setups/machines.rs`) answers both: should one answer ever do, take its `d.trusts_box()` out.
+| A lead told to run on a machine it never ran on asked you about the same folder twice: Cue's trust, then Claude Code's own (one yes now covers both, for that folder, machine and move) | #2106 |

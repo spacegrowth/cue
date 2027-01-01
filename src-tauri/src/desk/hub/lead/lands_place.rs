@@ -112,8 +112,9 @@ impl Hub {
 
     /// Desk `desk`'s lead moved to where its settings now say, once its turn ends: a new lead there, sent the last
     /// one's last reply, then `said` (Cue's line about the change) and any message kept for the last one. `back`: the
-    /// machine it ran on, put back in its settings if the move fails.
-    pub(crate) fn desk_lead_move(&self, desk: &str, said: Option<String>, back: String, trust: bool) {
+    /// machine it ran on, put back in its settings if the move fails. `trust`: the folder there you said yes to
+    /// trusting for this move (lead_trust.rs), None when you weren't asked.
+    pub(crate) fn desk_lead_move(&self, desk: &str, said: Option<String>, back: String, trust: Option<String>) {
         let m = Move { desk: desk.to_string(), said, back, trust, since: now_ms() };
         self.later(0, move |h| lead_move_try(h, m));
     }
@@ -150,13 +151,27 @@ impl Hub {
 }
 
 /// A move of a Desk's lead under way: Cue's line about it (sent once it has moved), the machine it ran on (put back
-/// in Lead runs on if it fails), whether you trusted the folder there (`trust`, lead_trust.rs), and since when.
+/// in Lead runs on if it fails), the folder there you said yes to trusting (`trust`, lead_trust.rs), and since when.
 struct Move {
     desk: String,
     said: Option<String>,
     back: String,
-    trust: bool,
+    trust: Option<String>,
     since: u64,
+}
+
+/// Move `m` of lead `lead` to `machine` goes ahead on your yes to trusting its folder there: Claude Code's own trust
+/// of that folder is marked too (hub/machine_trust.rs), so the new lead isn't asked again. Only for a Claude Code
+/// lead (Codex and Pi have no such trust for Cue to ask about); if it can't be marked, the new lead asks as usual.
+fn agent_trusts_for_move(h: &Hub, m: &Move, machine: &str, lead: Option<&str>) {
+    let Some(dir) = &m.trust else { return };
+    let harness = lead.and_then(|l| h.session_origin(l)).map(|o| o.harness).unwrap_or_default();
+    if machine.is_empty() || !(harness.is_empty() || harness == "claude") {
+        return;
+    }
+    if let Err(e) = h.machine_trust_for_move(machine, dir) {
+        eprintln!("cue: desk: {}'s lead's folder wasn't marked trusted on {machine}: {e}", m.desk);
+    }
 }
 
 /// One look at the Desk's lead: at work, looked at again a moment later (up to `MOVE_GIVE_UP_MS`); free, moved. Only
@@ -173,7 +188,10 @@ fn lead_move_try(h: &Arc<Hub>, m: Move) {
     }
     // Its message kept for it (sent while it worked): it goes to the lead that runs the Desk from now.
     let kept = if busy { None } else { lead.as_deref().and_then(|l| h.write(|st| st.sessions.take_held(l))) };
-    let moved = if busy { Err("its lead stayed at work for half an hour".to_string()) } else { super::lead_place::desk_set_lead_machine(h, &m.desk, &machine, "", m.trust) };
+    if !busy {
+        agent_trusts_for_move(h, &m, &machine, lead.as_deref());
+    }
+    let moved = if busy { Err("its lead stayed at work for half an hour".to_string()) } else { super::lead_place::desk_set_lead_machine(h, &m.desk, &machine, "", m.trust.is_some()) };
     let to = match moved {
         Ok(v) => {
             let to = v["sid"].as_str().map(str::to_string).or(lead);
@@ -189,6 +207,9 @@ fn lead_move_try(h: &Arc<Hub>, m: Move) {
             lead
         }
     };
+    if m.trust.is_some() {
+        h.desk_lead_trust_used(&m.desk);
+    }
     let Some(to) = to else { return };
     if let Some(k) = kept {
         let text = crate::desk::without_block(&k.text).trim().to_string();
@@ -211,7 +232,7 @@ fn lead_move_failed(h: &Arc<Hub>, m: &Move, machine: &str, lead: Option<&str>, e
     }
     h.changed();
     let (to, here) = (health::shown(machine), health::shown(&m.back));
-    let words = match e.strip_prefix(crate::hub::UNTRUSTED).filter(|_| !m.trust) {
+    let words = match e.strip_prefix(crate::hub::UNTRUSTED).filter(|_| m.trust.is_none()) {
         Some(dir) => {
             h.desk_lead_trust_ask(&m.desk, machine, "", dir, m.said.clone());
             format!("Your move to {to} waits for the user's yes: Claude Code hasn't been trusted in {dir} there, and Cue asked them in your chat. You stay on {here} until then, and Lead runs on says so; don't trust it or ask again yourself.")

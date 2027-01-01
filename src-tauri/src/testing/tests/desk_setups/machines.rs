@@ -444,13 +444,18 @@ fn the_lead_moved_by_telling_it_to_a_machine_never_used_before() {
     d.minutes(1);
     assert_eq!(d.desk()["lead_machine"], "box", "{:?}", d.sent(&before).last());
     assert_eq!(d.runs_on(&d.finds_its_lead()), "box", "the lead is on box");
-    // Asked once more about the same folder, for Claude Code's own trust there (docs/reviews/desk-setups-bugs.md).
+    // That one yes covered Claude Code's own trust of the folder there too (#2106): counted as box's one question, so
+    // "Trust this folder on box?" asked now, or by any session there later, fails.
+    d.boxed().asked_trust.set(1);
     d.trusts_box();
+    let twice = |d: &Day| serde_json::to_string(&d.w.snapshot().cards()).unwrap().contains("Trust this folder on box?");
+    assert!(!twice(&d), "asked a second time about the same folder");
     d.look("the lead moved");
     let id = d.files("Header jumps", None);
     d.writes(&id, "header.txt", "fixed\n");
     d.done(&id);
     lands(&d, &id, "Header jumps");
+    assert!(!twice(&d), "never asked again, by the lead or its item's session there");
     d.look("its work landed");
 }
 

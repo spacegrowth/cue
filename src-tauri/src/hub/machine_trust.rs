@@ -57,6 +57,14 @@ impl Hub {
         }
     }
 
+    /// You said yes to moving a Desk's lead to `machine`, trusting `dir` there (desk/hub/lead/lead_trust.rs): that one
+    /// yes covers Claude Code's own trust of that folder on that machine too, marked here just before that move's lead
+    /// starts, so it isn't asked a second time. Never called without that yes, nor for another folder or machine.
+    pub(crate) fn machine_trust_for_move(&self, machine: &str, dir: &str) -> Result<(), String> {
+        let m = crate::machines::get(machine).ok_or_else(|| format!("{machine} isn't one of your machines"))?;
+        write_trust(&m.host, dir)
+    }
+
     /// Whether a card about `dir` on `machine` is open already (two sessions started there at once).
     fn machine_trust_asking(&self, machine: &str, dir: &str) -> bool {
         self.read(|st| st.items.iter().any(|i| i.status == "pending" && i.tool_input[KEY]["machine"] == machine && i.tool_input[KEY]["dir"] == dir))

@@ -79,7 +79,7 @@ landed. "Whole day" below is this day; the other rows follow what is special to 
 | This Mac and another machine both ticked | works, both days | `machines::this_mac_and_box_both_ticked_…` |
 | The folder itself on another machine | works, both days (nothing started there until #2116) | `machines::a_folder_on_box_…`, `start_there::…` |
 | The lead moved by telling it, on a Desk begun with its lead on the other machine | works, both ways | `machines::the_lead_moved_here_and_back_to_box_by_telling_it` |
-| The lead moved by telling it to a machine it never ran on | works : you're asked to trust the folder there first, and once more after it moved (it stayed here and was told it's done, until #2106) | `machines::the_lead_moved_by_telling_it_to_a_machine_never_used_before` |
+| The lead moved by telling it to a machine it never ran on | works : you're asked once to trust the folder there, for Cue and Claude Code both, before it moves (it stayed here and was told it's done, and was asked twice, until #2106) | `machines::the_lead_moved_by_telling_it_to_a_machine_never_used_before` |
 | Where work lands moved to another machine and back by telling the lead | works | `machines::work_lands_on_box_by_telling_the_lead_and_back_here` |
 | An item filed just as the only machine goes away | works: it waits, and starts by itself once it's back (it never did until #2118) | `machines::an_item_filed_just_after_the_only_machine_went_away_starts_once_its_back` |
 | A real second machine, over a real connection | **couldn't test here**: it needs Docker, which wasn't running. Written, and run by `scripts/test-desk-e2e.sh` | `desk_e2e::whole_day::a_whole_day_with_a_session_on_the_machine` |

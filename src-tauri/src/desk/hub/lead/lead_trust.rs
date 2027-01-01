@@ -57,7 +57,8 @@ impl Hub {
 
     /// Desk `desk`'s kept question, put up in its lead's chat unless it's open already.
     fn desk_lead_trust_card(&self, desk: &str) {
-        let Some(a) = kept_all().get(desk).cloned() else { return };
+        // Answered yes already: its move is under way, not asked again.
+        let Some(a) = kept_all().get(desk).cloned().filter(|a| a["yes"] != true) else { return };
         if self.read(|st| st.items.iter().any(|i| i.status == "pending" && i.tool_input[KEY]["desk"] == desk)) {
             return;
         }
@@ -65,10 +66,10 @@ impl Hub {
         let (machine, dir) = (a["machine"].as_str().unwrap_or_default(), a["dir"].as_str().unwrap_or_default());
         let (name, here) = (health::shown(machine), health::shown(&origin.machine));
         let options = json!([
-            { "label": YES, "description": format!("Claude Code runs in {dir} on {name} from now, as if you'd trusted it there yourself; this Desk's lead moves there once its turn ends, with its last reply.") },
+            { "label": YES, "description": format!("Cue and Claude Code both trust {dir} on {name}, as if you'd trusted it there yourself, so the new lead isn't asked again; this Desk's lead moves there once its turn ends, with its last reply.") },
             { "label": NO, "description": format!("Nothing is trusted. The lead stays on {here}.") },
         ]);
-        let question = format!("Move this Desk's lead to {name}? Claude Code hasn't been trusted in {dir} there: trust that folder?");
+        let question = format!("Move this Desk's lead to {name}? Claude Code hasn't been trusted in {dir} there. Yes trusts only that folder, on {name} only, for both Cue and Claude Code: trust it?");
         let input = json!({ "questions": [{ "question": question, "header": "", "options": options, "multiSelect": false }], KEY: { "desk": desk, "machine": machine, "dir": dir } });
         let before = self.read(|st| st.sessions.state(&origin.session_id));
         let ask = NewAsk { kind: "question".into(), tool_name: "AskUserQuestion".into(), tool_input: input, suggestions: Value::Null, context: vec![], agent_id: String::new() };
@@ -87,7 +88,7 @@ impl Hub {
         let answer = d.answers.as_ref().and_then(|a| a.as_object()).and_then(|a| a.values().next()).and_then(|v| v.as_str()).map(|a| crate::desk::parse::plain_choice(a).to_string());
         let yes = d.behavior != "deny" && answer.as_deref() == Some(YES);
         self.close_trust_card(id, &sid, &format!("answered: {}", if yes { YES } else { NO }));
-        let Some(a) = kept_all().get(&desk).cloned() else { return true };
+        let Some(a) = kept_all().get(&desk).cloned().filter(|a| a["yes"] != true) else { return true };
         keep(&desk, None);
         let s = |k: &str| a[k].as_str().unwrap_or_default().to_string();
         let (machine, folder, dir) = (s("machine"), s("folder"), s("dir"));
@@ -101,21 +102,46 @@ impl Hub {
             said(self, format!("The user didn't trust {dir} on {}, so you stay on {}, and Lead runs on says so. Don't ask to move again unless they do.", health::shown(&machine), health::shown(&back)));
             return true;
         }
-        // Your yes: Lead runs on saved, and the move goes ahead as its turn ends, trusting the folder now.
+        // Your yes: Lead runs on saved, and the move goes ahead as its turn ends, trusting the folder for Cue and
+        // Claude Code then. The yes is kept until the move is over, so a restart meanwhile carries it on.
         match super::lead_place::prepare(self, &desk, &machine, &folder) {
             Ok(()) => {
                 self.changed();
-                self.desk_lead_move(&desk, a["said"].as_str().map(str::to_string), back, true);
+                keep(&desk, Some(json!({ "yes": true, "machine": machine, "dir": dir, "said": a["said"], "back": back })));
+                self.write(|st| st.desk.run.lead_trust_moving.insert(desk.clone()));
+                self.desk_lead_move(&desk, a["said"].as_str().map(str::to_string), back, Some(dir));
             }
             Err(e) => said(self, format!("Couldn't move this Desk's lead to {} ({e}): you stay on {}.", health::shown(&machine), health::shown(&back))),
         }
         true
     }
 
-    /// From the Desk's lead tick: a kept question with no card open (Cue restarted) is asked again.
+    /// From the Desk's lead tick: a kept question with no card open (Cue restarted) is asked again, and a move you
+    /// said yes to that a restart cut off goes ahead again, still only for that folder on that machine.
     pub(crate) fn desk_lead_trust_tick(&self) {
-        for desk in kept_all().keys() {
-            self.desk_lead_trust_card(desk);
+        for (desk, a) in kept_all() {
+            if a["yes"] != true {
+                self.desk_lead_trust_card(&desk);
+                continue;
+            }
+            let lead_machine = self.read(|st| st.desk.spaces.get(&desk).map(|_| super::lead_place::lead_machine(st, &desk)));
+            let (machine, dir) = (a["machine"].as_str().unwrap_or_default(), a["dir"].as_str().unwrap_or_default().to_string());
+            // Lead runs on changed since (or the Desk is gone): that yes doesn't carry over to it.
+            if lead_machine.as_deref() != Some(machine) {
+                keep(&desk, None);
+                continue;
+            }
+            if self.write(|st| st.desk.run.lead_trust_moving.insert(desk.clone())) {
+                self.desk_lead_move(&desk, a["said"].as_str().map(str::to_string), a["back"].as_str().unwrap_or_default().to_string(), Some(dir));
+            }
+        }
+    }
+
+    /// Desk `desk`'s move on your yes is over, moved or not: the yes is used up.
+    pub(crate) fn desk_lead_trust_used(&self, desk: &str) {
+        self.write(|st| st.desk.run.lead_trust_moving.remove(desk));
+        if kept_all().get(desk).is_some_and(|a| a["yes"] == true) {
+            keep(desk, None);
         }
     }
 }
