@@ -266,6 +266,11 @@ it never saw answered is resent on reconnect with the same `msg`; the host refus
   open again (`hub/kept_asks.rs`), their lead still asking you; the cards Cue makes again by itself (a CHOICE, a
   Yes / No on a push) aren't, or they'd show twice. Which stuck
   items the lead was told of is saved too (`stuck_told`), so the same quiet spell isn't told again once Cue is back.
+  The Desk's change feed goes on past what its lead took (#2185, `desk/hub/lead/feed.rs` `restored`): a message its
+  chat shows taken is in its conversation, so a holder's question or a machine's notice isn't told again after a
+  restart, however many. Its "sent" mark is saved only once the message went; one kept in Cue for the lead's turn end
+  is still kept (saved with its session), and one handed over but never taken (its agent may have ended with Cue) goes
+  again from "heard", under the same numbers.
 - **A machine away as Cue starts** (#2122, `hub/out_of_reach.rs`): `reattach` says it can't be reached, and the sessions
   there are kept as still to be picked up: tried again from the tick (15 s, doubling to 5 min; at once when the machine
   is heard from), one try per machine, each picked up once. Meanwhile its items say the machine doesn't answer, and what

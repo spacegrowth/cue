@@ -273,11 +273,9 @@ impl Hub {
         crate::db::desk_put_numbered(&st.desk, &changed);
         // Answers a DONE didn't keep before #2098: from their sessions' threads (restored above), or said to be due.
         crate::desk::hub::turn::heard::mend_answers(st);
-        // The change feed: its marks and its rows not heard yet. Sending starts again from "heard" (desk/feed.rs).
+        // The change feed: its marks and its rows not heard yet (desk/feed.rs).
         st.desk.feed = crate::db::desk_feed_load();
-        for f in st.desk.feed.values_mut() {
-            f.sent = f.heard.clone();
-        }
+        crate::desk::hub::lead::feed::restored(st);
         st.desk.lead = leads.into_iter().map(|(p, sid, name)| (p, crate::desk::Lead { harness: crate::db::session_harness(&sid), sid, name })).collect();
         // Calls from before #403 (once the leads are known): the lead's dispatch work sorted off the Decisions list, as new ones are.
         for id in st.desk.sort_calls() {

@@ -236,6 +236,33 @@ fn lead_of(st: &Store, desk: &str) -> Option<Lead> {
     Some(if s.state == "limited" || asking || !free { Lead::Busy } else { Lead::Free(sid) })
 }
 
+/// After a restart, each Desk's feed as it was saved (#2185). Rows the lead took are in its conversation, which goes
+/// on under cue-host (or resumes), so they aren't sent again: sending starts past "sent", and its next turn to end
+/// hears them. Rows kept in Cue for its turn end are still kept (a session's kept message is saved with it), and go
+/// from "heard" again if that message is dropped (`kept_check`). Rows it was handed but never took (its agent may have
+/// ended with Cue) go again from "heard", under the same numbers.
+pub(crate) fn restored(st: &mut Store) {
+    let sessions = &st.sessions;
+    for f in st.desk.feed.values_mut() {
+        let kept = sessions.held(&f.sent.lead).is_some_and(|h| h.text.contains(feed::NUMBERS));
+        if f.sent.n <= f.heard.n || f.sent.lead.is_empty() || !(kept || took(sessions, &f.sent.lead, f.heard.n)) {
+            f.sent = f.heard.clone();
+            continue;
+        }
+        (f.sent_turn, f.sent_kept) = (sessions.turn_ends(&f.sent.lead), kept);
+    }
+}
+
+/// Whether `lead` took the feed's last message to it: the last one in its chat numbers rows past "heard" (`heard`;
+/// messages go one at a time, in order), and isn't still on its way.
+fn took(sessions: &crate::sessions::Sessions, lead: &str, heard: u64) -> bool {
+    let Some(s) = sessions.get(lead) else { return false };
+    let Some(e) = s.thread.iter().rev().find(|e| e.text.contains(feed::NUMBERS)) else { return false };
+    let numbers = e.text.rsplit(feed::NUMBERS).next().unwrap_or("").split(')').next().unwrap_or("");
+    let past = numbers.split(|c: char| !c.is_ascii_digit()).filter_map(|n| n.parse::<u64>().ok()).any(|n| n > heard);
+    !e.pending && !e.unsent && past
+}
+
 /// Desk `desk`'s sent rows were kept for its lead's turn end, and that kept message is gone without going (taken back,
 /// its session ended or resumed afresh): sent again from "heard". A kept message that goes leaves in the same write
 /// as `kept_went`, so one gone here never went.
@@ -302,19 +329,19 @@ impl Hub {
             self.redraw();
         }
         let Some(go) = go else { return };
-        self.desk_feed_save(desk, &go.told, &go.marks);
         // Only the marks moved (nothing left that applies).
         if go.text.is_empty() {
-            return;
+            return self.desk_feed_save(desk, &go.told, &go.marks);
         }
         let sent = self.desk_feed_tell(desk, &go);
         let (marks, again) = self.write(|st| sent_marks(st, desk, &go.lead, &sent));
         if let Err(e) = &sent {
             eprintln!("cue: desk: {desk}'s lead wasn't sent its Desk changes: {e}");
         }
-        if let Some(m) = marks {
-            self.desk_feed_save(desk, &[], &m);
-        }
+        // Saved once they went (#2185): a restart from then on doesn't send them again (`restored`), and one before
+        // it sends them from "heard".
+        let now = self.read(|st| st.desk.feed.get(desk).map(|f| (f.sent.clone(), f.heard.clone())));
+        self.desk_feed_save(desk, &go.told, &marks.or(now).unwrap_or(go.marks));
         if again {
             self.later(0, |h| h.desk_feed_send());
         }

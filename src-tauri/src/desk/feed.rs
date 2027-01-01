@@ -220,7 +220,8 @@ pub struct Feed {
     pub heard: Mark,
     /// How many of the lead's turns had ended (`Session::turn_ends`) when the sent rows reached it, and whether Cue
     /// kept them for the end of the lead's turn then and they haven't gone yet. Only a turn ended after that count,
-    /// with them gone, heard them. Not saved: after a restart, sending starts again from "heard".
+    /// with them gone, heard them. Not saved: after a restart, both are read off the lead's session again
+    /// (desk/hub/lead/feed.rs `restored`, #2185), and sending goes on past "sent".
     pub sent_turn: u64,
     pub sent_kept: bool,
     /// A send to the lead is under way: another for this Desk waits for it (one at a time, so the marks move in
@@ -231,7 +232,7 @@ pub struct Feed {
     /// Quiet rows (#1866, `Feed::sort`): asking nothing of the lead, they never go in a message of the feed; each is
     /// put in Activity once, and its words wait in `notices` for the lead's next Desk block. `sorted`: rows up to
     /// here were sorted; `quiet`: those of them past "heard" that are quiet. Not saved: after a restart, rows past
-    /// "heard" are sorted again (one may show twice in Activity then).
+    /// "sent" are sorted again (one may show twice in Activity then).
     pub sorted: u64,
     pub quiet: Vec<u64>,
     pub notices: Vec<String>,
@@ -245,7 +246,7 @@ impl Feed {
         self.rows.iter().any(|r| r.item == item && r.kind == kind && r.key == key)
     }
 
-    /// Where sending starts for lead `lead`: past "sent" when it went to that lead, else (a new lead, a restart)
+    /// Where sending starts for lead `lead`: past "sent" when it went to that lead, else (a new lead, a send that failed)
     /// past "heard".
     pub fn from_for(&self, lead: &str) -> u64 {
         if self.sent.lead == lead && self.sent.n >= self.heard.n { self.sent.n } else { self.heard.n }

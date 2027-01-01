@@ -392,7 +392,8 @@ src-tauri/src/desk/hub/lead/desk_when_tests.rs rust desk::hub::lead::desk_when
 src-tauri/src/testing/tests/desk_done.rs       rust desk_done
 src-tauri/src/desk/model/inbox_when.rs         rust desk_notify inbox_desk
 src-tauri/src/testing/tests/desk_notify.rs     rust desk_notify
-src-tauri/src/desk/feed.rs                     rust desk::feed desk_feed desk_full_run
+src-tauri/src/desk/feed.rs                     rust desk::feed desk_feed desk_full_run desk_setups::told_once
+src-tauri/src/desk/hub/lead/feed.rs            rust desk_feed desk_block desk_setups::told_once restart_carries_on
 src-tauri/src/desk/across.rs                   rust desk_across
 src-tauri/src/desk/holds.rs                    rust @holds
 src-tauri/src/desk/hold_check.rs               rust @holds
