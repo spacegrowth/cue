@@ -68,16 +68,26 @@ impl Sessions {
             return false;
         }
         s.watch_ms = if on { crate::model::now_ms() } else { 0 };
+        // Off: a sound you asked for in words goes with it (#2182).
+        if !on {
+            s.ring = None;
+        }
         true
     }
 
     /// Its turn ended: whether you asked to be told (and the ask is spent). Not while a crew member of its is still at
-    /// work (#1867): the ask stays for the turn its crew's reports wake.
+    /// work (#1867), nor its own background commands (#2182): the ask stays for the turn their reports wake. A sound
+    /// you asked for once its work is over is spent with it, unless every time.
     pub fn take_watch(&mut self, session_id: &str) -> bool {
-        if self.crew_at_work(session_id) {
+        if self.crew_at_work(session_id) || self.runs_on(session_id) {
             return false;
         }
-        self.0.get_mut(session_id).is_some_and(|s| std::mem::take(&mut s.watch_ms) > 0)
+        let Some(s) = self.0.get_mut(session_id) else { return false };
+        let took = std::mem::take(&mut s.watch_ms) > 0;
+        if took && s.ring.as_ref().is_some_and(|r| r.moment.is_empty() && !r.every) {
+            s.ring = None;
+        }
+        took
     }
 
     /// A crew member of its at work, or in review (#1867): it's at work through them, whatever its own state.

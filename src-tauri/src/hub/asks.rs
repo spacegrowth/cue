@@ -49,6 +49,7 @@ impl Hub {
             },
         };
         let first = read_before_lock(&origin, &mut ask, stopped);
+        let sid = origin.session_id.clone();
         let (tx, rx) = oneshot::channel();
         let (id, title, to_lead) = self.write(|st| Self::post_ask(st, origin, ask, first, request_id, tx))?;
         self.changed();
@@ -57,6 +58,8 @@ impl Hub {
             None if crate::config::flag("/notify/decisions") => self.notify(&id, &title.0, &title.1, ""),
             None => {}
         }
+        // A sound you asked for hasn't come yet: it says it needs you, once (#2182).
+        self.ring_before(&sid, super::ring::Before::Prompt);
         Some((id, rx))
     }
 
@@ -209,7 +212,8 @@ impl Hub {
     /// waiting on its background agents, or with a crew member of its at work, #1867).
     pub fn set_watch(&self, session_id: &str, on: bool) {
         let at_it = |st: &crate::hub::Store| st.sessions.turn_started(session_id).is_some() || st.sessions.crew_at_work(session_id);
-        let changed = self.write(|st| (!on || at_it(st)) && st.sessions.set_watch(session_id, on));
+        // Off: a sound you asked for in words goes too (#2182).
+        let changed = self.write(|st| ((!on || at_it(st)) && st.sessions.set_watch(session_id, on)) | (!on && st.sessions.set_ring(session_id, None)));
         if changed {
             self.changed();
         }

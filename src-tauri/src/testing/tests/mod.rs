@@ -226,6 +226,7 @@ mod kept_release;
 mod launching;
 mod mcp_switches;
 mod needs_sound;
+mod session_ring;
 mod not_reading;
 mod still_starting;
 mod send_at;
