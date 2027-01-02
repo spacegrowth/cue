@@ -112,6 +112,7 @@ impl Play {
             Reroute => lead_free && state == "working" && w.question.is_none() && w.permit.is_none(),
             Helper => self.busy(n).is_some() && here(),
             HelperWrites | HelperEnds | HelperStops => heard && here() && w.permit.is_none() && agent.is_some_and(|a| a.living() > 0),
+            LogStops => holder.is_some() && !here(),
             Compacts => at_prompt,
             HandsOff => heard && w.permit.is_none() && agent.is_some_and(|a| a.living() == 0),
             Reread => at_prompt && agent.is_some_and(|a| a.last_end.is_some()),

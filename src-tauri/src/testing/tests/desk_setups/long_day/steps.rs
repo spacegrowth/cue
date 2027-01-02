@@ -80,6 +80,9 @@ kinds! {
     /// The lead routes it to a new session on purpose, with a new reason (`with` odd: after the newest other item open).
     /// Only in days written out (0: never picked), so the days each seed plays stay as they were.
     Reroute "reroute" 0 true,
+    /// The copy Cue keeps here of its session's log on the other machine stops growing: what it says still comes, its log
+    /// doesn't. Only in days written out, as `reroute` is.
+    LogStops "log-stops" 0 true,
     /// Its session's memory is shortened.
     Compacts "compacts" 3 true,
     /// The lead hands the Desk to a fresh session.

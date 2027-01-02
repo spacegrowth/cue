@@ -100,6 +100,9 @@ impl Play {
     }
 
     fn log(&self, sid: &str) -> Option<Transcript> {
+        if self.t.log_behind.contains(sid) {
+            return None;
+        }
         let path = self.d.w.hub().session_origin(sid)?.transcript_path;
         (!path.is_empty()).then(|| Transcript::at(path))
     }
@@ -397,6 +400,7 @@ impl Play {
                 self.reopened(n);
             }
             Die => self.dies(n),
+            LogStops => drop(self.holder(n).map(|h| self.t.log_behind.insert(h))),
             Compacts => drop(self.holder(n).map(|h| self.compacts(&h))),
             HandsOff => drop(self.holder(n).map(|h| self.hands_off(&h))),
             Reread => {
@@ -439,7 +443,9 @@ impl Play {
             let at = self.d.place(&id).join(&file);
             self.t.wishes.get_mut(&s.on).unwrap().wrote = Some((id.clone(), file.clone(), text.clone(), at.clone()));
             self.d.write(&at, &text);
-            super::super::agents::log_edit(&self.d, &h, &at, &text);
+            if !self.t.log_behind.contains(&h) {
+                super::super::agents::log_edit(&self.d, &h, &at, &text);
+            }
             self.d.commits_there(&id);
         }
         if s.what == What::Write {

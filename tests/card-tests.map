@@ -131,7 +131,7 @@ src-tauri/src/desk/hub/lead/feed.rs  rust desk_lead_asking desk_feed desk_block 
 src-tauri/src/hub/machine_trust.rs   rust desk_lead_asking machine_trust parity_machines3 desk_lead_trust
 src-tauri/src/testing/tests/desk_lead_asking.rs  rust desk_lead_asking
 # each line of a turn carried out once, across restarts (#2073)
-src-tauri/src/desk/hub/turn/once.rs  rust turn_once desk_to_lead desk_notes desk_lead_lines desk_lead_error desk_peer_ask
+src-tauri/src/desk/hub/turn/once.rs  rust turn_once desk_newest_done desk_to_lead desk_notes desk_lead_lines desk_lead_error desk_peer_ask
 src-tauri/src/desk/hub/stall/**      rust desk::hub::stall:: desk_stuck desk_stops
 src-tauri/src/hosted/launch.rs      rust pi_gate pi_commands pi_conversation pi_model
 # Cue's Pi extension: run by node against a stand-in Cue (tests/pi_extension.test.js), and Cue's side of its asks
@@ -348,7 +348,8 @@ src-tauri/src/desk/hub/landing/lands_on.rs     rust desk_lands_on desk_remote de
 src-tauri/src/desk/hub/landing/install_shown.rs rust desk_install desk_install_passed desk_block desk_steps_queue
 src-tauri/src/desk/hub/landing/trees_testing.rs rust @copies
 src-tauri/src/desk/hub/landing/try_first.rs    rust desk_check_first desk_combos desk_try_matrix desk_try_preview desk_try_where
-src-tauri/src/desk/hub/landing/remote_item.rs  rust desk_remote desk_remote_pr
+src-tauri/src/desk/hub/landing/remote_item.rs  rust desk_remote desk_remote_pr desk_newest_done
+src-tauri/src/testing/tests/desk_newest_done.rs rust desk_newest_done
 # a copy gone on while it lands (#1369), and work on another machine moved since it was fetched (#1877)
 src-tauri/src/desk/hub/landing/left_over.rs    rust @copies
 src-tauri/src/desk/hub/landing/went_on.rs      rust @copies desk_remote
@@ -376,7 +377,7 @@ src-tauri/src/desk/hub/turn/for_you.rs         rust desk_your_chat desk_answers_
 src-tauri/src/hub/team/members.rs              rust crew_lines desk_crew_close desk_answers_crew
 src-tauri/src/desk/hub/turn/features.rs        rust desk_features
 src-tauri/src/desk/hub/turn/whose.rs           rust desk_whose desk_talk desk_reopen desk_copy_wait desk_notes send_rules
-src-tauri/src/desk/hub/turn/said.rs            rust lead_chat_whole desk_your_chat desk_lead_lines desk_lead_decides turn_once desk_talk
+src-tauri/src/desk/hub/turn/said.rs            rust desk_newest_done lead_chat_whole desk_your_chat desk_lead_lines desk_lead_decides turn_once desk_talk
 src-tauri/src/desk/hub/turn/said/loop_line.rs  rust desk_loop
 src-tauri/src/desk/hub/turn/said/routing.rs    rust @routing desk_other_repo desk_machine_slots desk_fit desk_model desk_pi desk_codex desk_named_copy desk_work_there
 src-tauri/src/desk/hub/turn/talk.rs            rust desk_talk desk_your_chat desk_answers_back

@@ -422,9 +422,11 @@ fn turn_said(st: &mut Store, sid: &str, text: &str, turn: &[crate::model::TurnPa
     // those its DONE lines name; untagged, to none. A turn that ends untagged with one item at work still
     // stalls there: Cue's ask names the item, so the answer to it is tagged.
     let held = crate::desk::hub::stall::stall::at_work_with(st, sid);
-    let mut on = crate::desk::hub::stall::stall::about(st, text, &held, crate::desk::hub::stall::stall::now_on(st, sid).as_deref());
+    // What it says of its items now: a DONE of this turn carried out before, read again with it, isn't said anew (#2206).
+    let now_said = once::new_dones(st, sid, text, turn.last().map_or("", |p| p.text.as_str()));
+    let mut on = crate::desk::hub::stall::stall::about(st, &now_said, &held, crate::desk::hub::stall::stall::now_on(st, sid).as_deref());
     replied(st, sid, text, turn, &crate::desk::hub::turn::heard::answered_on(st, sid, text, &on), now, &mut fx);
-    crate::desk::hub::turn::asked::answered(st, sid, text, &loose, now, &mut fx);
+    crate::desk::hub::turn::asked::answered(st, sid, &now_said, &loose, now, &mut fx);
     // NOT DONE on an item to check (#627), after its question settled: back at work.
     crate::desk::hub::turn::asked::not_done(st, sid, text, now, &mut fx);
     if on.is_empty() && held.len() == 1 {
@@ -443,9 +445,13 @@ fn turn_said(st: &mut Store, sid: &str, text: &str, turn: &[crate::model::TurnPa
         None => session_items(st, sid, text, now, &mut fx),
     }
     if st.desk.items.iter().any(|i| i.holder.as_ref().is_some_and(|h| h.is(sid))) {
-        holder_said(st, sid, text, lead.is_none(), now, &mut fx);
+        holder_said(st, sid, &now_said, lead.is_none(), now, &mut fx);
+        // One held while its crew works isn't carried out yet.
+        if !st.desk.run.done_held.contains_key(sid) {
+            once::dones_heard(st, sid, text);
+        }
     }
-    crate::desk::hub::stall::stall::stalls_asked(st, sid, text, &on, now, &mut fx);
+    crate::desk::hub::stall::stall::stalls_asked(st, sid, &now_said, &on, now, &mut fx);
     fx
 }
 

@@ -175,6 +175,7 @@ mod desk_numbers;
 mod desk_owner;
 mod desk_waits;
 mod desk_routes;
+mod desk_newest_done;
 mod desk_no_code;
 mod desk_no_code_files;
 mod desk_pick;

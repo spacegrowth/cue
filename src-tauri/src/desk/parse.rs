@@ -633,15 +633,11 @@ fn done(body: &str) -> Option<Line> {
 
 /// What a DONE line for item `id` in `text` names of its work on another machine (#596): its branch and its last
 /// commit, from "DONE: #<id> | branch: <branch> | commit: <sha>" (labels in any case; either may be missing, then "").
-/// None: no DONE line names `id`. A reply often says a bare "DONE: #<id>" and the full line both (#1425): the first
-/// line naming a branch or commit wins over a bare one, whichever comes first.
+/// None: no DONE line names `id`. Of several, the last one naming a branch or commit counts (#2206: what was said first
+/// may be from before a clash was settled); a bare "DONE: #<id>" beside the full line (#1425) takes nothing from it.
 pub fn done_names(text: &str, id: &str) -> Option<(String, String)> {
-    let mut said = read(text).filter_map(|t| done_line_names(t, id));
-    let first = said.next()?;
-    if !first.0.is_empty() || !first.1.is_empty() {
-        return Some(first);
-    }
-    Some(said.find(|(b, c)| !b.is_empty() || !c.is_empty()).unwrap_or(first))
+    let said: Vec<(String, String)> = read(text).filter_map(|t| done_line_names(t, id)).collect();
+    said.iter().rev().find(|(b, c)| !b.is_empty() || !c.is_empty()).or(said.first()).cloned()
 }
 
 /// What one DONE line `t` names for item `id`: its branch and commit ("" each when not said); None: not a DONE for `id`.
@@ -966,6 +962,9 @@ mod tests {
         let sha = "be4e7de7229943341dbc347be5ed7c2824eaf827";
         let text = format!("DONE: #1419\n\nDONE: #1419 | branch: desk/1419 | commit: {sha}\n\nWhen the lead says it, Cue finds it.");
         assert_eq!(done_names(&text, "1419"), Some(("desk/1419".into(), sha.into())));
+        // Said again with a newer commit: the last one counts (#2206).
+        let again = format!("DONE: #1419 | commit: 0123456789\nThen I settled the clash.\nDONE: #1419 | branch: desk/1419 | commit: {sha}");
+        assert_eq!(done_names(&again, "1419"), Some(("desk/1419".into(), sha.into())));
         // Either order, and a DONE for another item between them changes nothing.
         let text = format!("DONE: #1419 | branch: desk/1419 | commit: {sha}\nDONE: #77\nDONE: #1419");
         assert_eq!(done_names(&text, "1419"), Some(("desk/1419".into(), sha.into())));

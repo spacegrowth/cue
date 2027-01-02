@@ -70,6 +70,9 @@ const FOUND: &[(&str, &str)] = &[
     ("#2194", "box: file 9/0; file 11/25; start 11/0; write 11/25; wait 0/12; lead-compacts 0/10; box-away 0/0; start 11/0; wait 0/3"),
     // The same with Cue restarted meanwhile, then the machine back.
     ("#2194", "box: file 9/0; file 11/25; start 11/0; write 11/25; wait 0/12; lead-compacts 0/10; box-away 0/0; restart 0/0; start 11/0; wait 0/3; box-back 0/0; wait 0/5"),
+    // Cue's copy of a session's log on a machine fell behind: each later DONE was read with the old one, whose commit
+    // Cue looked for, and its session was asked again and again for the one it had just named.
+    ("#2206", "box: file 3/0; file 4/0; done 4/0; log-stops 4/0; back 4/0; done 4/0; wait 0/15"),
 ];
 
 /// How a day went: what was played, the new fault that ended it, and the known ones it met on the way, by item.

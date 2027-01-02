@@ -582,7 +582,7 @@ impl Hub {
         let landed = self.finish_set(id, |i| {
             i.tree = Some(t);
             if let Some(r) = i.remote.as_mut() {
-                (r.wait, r.fails) = (String::new(), 0);
+                (r.wait, r.fails, r.asked) = (String::new(), 0, String::new());
             }
             // Cue's own source: the Desk's landing check on this copy first, as for an item worked here (#1434).
             let first = crate::desk::hub::landing::code_first::code_first(i);
@@ -650,7 +650,7 @@ impl Hub {
     /// Item `it` back to its holder on the machine with `question`, at work again: its next DONE goes at once. Its
     /// machine is brought up to its Desk's latest main as the message goes (core/desk.rs `desk_send_out`).
     pub(super) fn remote_back(&self, it: &DeskItem, question: &str) {
-        self.remote_set(&it.id, |r| (r.wait, r.fails) = (String::new(), 0));
+        self.remote_set(&it.id, |r| (r.wait, r.fails, r.asked) = (String::new(), 0, String::new()));
         self.finish_back(it, question, "remote", "", true);
     }
 
@@ -673,9 +673,11 @@ impl Hub {
     }
 
     /// Item `it`'s branch there isn't (yet) the one its DONE names, or isn't there (#596): it waits for its branch,
-    /// tried again by the tick (asking you after `STUCK_AFTER` tries), and its holder is told `what` once.
+    /// tried again by the tick (asking you after `STUCK_AFTER` tries), and its holder is told `what` once, however often
+    /// it's tried or its DONE says the same (#2206).
     fn remote_missing(&self, it: &DeskItem, what: &str) {
-        let told = it.remote.as_ref().is_some_and(|r| r.fails > 0);
+        let told = it.remote.as_ref().is_some_and(|r| r.asked == what);
+        self.remote_set(&it.id, |r| r.asked = what.to_string());
         self.remote_stuck(&it.id, &format!("{NO_BRANCH}: {}", what.split(". ").next().unwrap_or(what)));
         let Some(h) = it.holder.clone().filter(|_| !told) else { return };
         let mut fx = Effects::default();

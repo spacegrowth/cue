@@ -115,6 +115,8 @@ pub(super) struct Truth {
     pub(super) forgets_words: bool,
     pub(super) line_down: bool,
     pub(super) box_away: bool,
+    /// Sessions on the other machine whose log's copy here stopped growing.
+    pub(super) log_behind: BTreeSet<String>,
     pub(super) away: bool,
     pub(super) stopped: bool,
     /// Since when something that may pass has been so, by rule and subject.

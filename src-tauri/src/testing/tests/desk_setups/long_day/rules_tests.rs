@@ -294,6 +294,19 @@ fn an_item_is_quiet_only_since_you_sent_it_back() {
 }
 
 #[test]
+fn a_session_is_told_only_of_the_commit_it_named_last() {
+    let told = "Desk item #5 (Header) waits for its branch: your DONE names commit abc1234, but desk/5 on box is at def5678.";
+    let mut m = moment();
+    m.t.agents.entry("s1".into()).or_default().last_end = Some(("r".into(), "DONE: #5 | branch: desk/5 | commit: def5678".into()));
+    m.says("s1", told, 1);
+    assert_eq!(m.after(0), ["told what isn't so"]);
+    let mut m = moment();
+    m.t.agents.entry("s1".into()).or_default().last_end = Some(("r".into(), "DONE: #5 | branch: desk/5 | commit: abc1234".into()));
+    m.says("s1", told, 1);
+    assert!(m.after(0).is_empty());
+}
+
+#[test]
 fn the_leads_chat_has_no_more_notices_than_things_happened() {
     let mut m = moment();
     for (n, part) in ["a", "b", "c", "d", "e"].into_iter().enumerate() {

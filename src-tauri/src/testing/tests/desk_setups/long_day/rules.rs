@@ -167,7 +167,8 @@ pub(super) fn short(s: &str) -> String {
     s.replace('\n', " / ")
 }
 
-/// A session told the Desk is paused is told so while it is; and an item called quiet has been, since you sent it back.
+/// A session told the Desk is paused is told so while it is; an item called quiet has been, since you sent it back; and a
+/// commit a session is told it named is the one it named last.
 fn told_wrong(_: &Seen, t: &mut Truth) -> Vec<(String, String)> {
     let quiet = |s: &Said| {
         let (id, rest) = s.text.lines().find_map(|l| l.split_once(" looks stuck: ").filter(|(w, _)| w.starts_with('#')))?;
@@ -179,6 +180,12 @@ fn told_wrong(_: &Seen, t: &mut Truth) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = t.said.iter().skip(t.judged).filter(|s| !s.dropped).filter_map(quiet).collect();
     let new = t.said.iter().skip(t.judged).filter(|s| !t.stopped && !s.dropped && s.text.starts_with("The Desk is paused"));
     out.extend(new.map(|s| (s.sid.clone(), format!("told at step {}, with the Desk going: {}", s.step, short(&s.text)))));
+    let named = |s: &Said| {
+        let commit = s.text.split_once("your DONE names commit ")?.1.split(',').next()?;
+        let (_, last) = t.agents.get(&s.sid)?.last_end.as_ref()?;
+        (!last.contains(commit)).then(|| (s.sid.clone(), format!("told at step {} that its DONE names {commit}, which its last one doesn't", s.step)))
+    };
+    out.extend(t.said.iter().skip(t.judged).filter(|s| !s.dropped).filter_map(named));
     out
 }
 

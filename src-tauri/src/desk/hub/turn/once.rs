@@ -102,6 +102,44 @@ pub(crate) fn lines(st: &mut Store, sid: &str, what: &str, text: &str) -> Vec<Li
     fresh(st, sid, what, parse::lines(text), |l| format!("{l:?}"))
 }
 
+/// What names a DONE line carried out, among a turn's lines (`fresh`): the line as it was written, its commit too.
+fn done_key(line: &str) -> Option<String> {
+    let t = line.trim();
+    parse::lines(t).iter().any(|l| matches!(l, Line::Done { .. })).then(|| t.to_string())
+}
+
+/// `text` (session `sid`'s turn, ending on the message `last`) without the DONE lines this turn had carried out before
+/// (#2206). A turn read again holds them still: one that goes on with no new prompt, or one read from a log here that
+/// fell behind, so its new message stands after an old turn's words. Those in `last` are always new.
+pub(crate) fn new_dones(st: &Store, sid: &str, text: &str, last: &str) -> String {
+    let Some(turn) = st.desk.run.turn_sent.get(sid).and_then(|t| t.last()) else { return text.to_string() };
+    let last = last.trim();
+    let Some(before) = text.trim_end().strip_suffix(last).filter(|_| !last.is_empty()) else { return text.to_string() };
+    let mut times: HashMap<String, usize> = HashMap::new();
+    let kept: Vec<&str> = before
+        .split('\n')
+        .filter(|l| {
+            let Some(id) = done_key(l) else { return true };
+            let n = times.entry(id.clone()).or_default();
+            *n += 1;
+            !turn.lines.contains(&format!("done|{n}|{id}"))
+        })
+        .collect();
+    format!("{}{last}", kept.join("\n"))
+}
+
+/// The DONE lines in `text`, session `sid`'s whole turn, were carried out (`new_dones`). Noted for a turn its log doesn't
+/// name too: one that goes on is known by its words (`turn_read`).
+pub(crate) fn dones_heard(st: &mut Store, sid: &str, text: &str) {
+    let Some(turn) = st.desk.run.turn_sent.get_mut(sid).and_then(|t| t.last_mut()) else { return };
+    let mut times: HashMap<String, usize> = HashMap::new();
+    for id in text.lines().filter_map(done_key) {
+        let n = times.entry(id.clone()).or_default();
+        *n += 1;
+        turn.lines.insert(format!("done|{n}|{id}"));
+    }
+}
+
 /// The DECIDED calls in `text` session `sid`'s turn hasn't had noted yet.
 pub(crate) fn calls(st: &mut Store, sid: &str, text: &str) -> Vec<(String, String, bool)> {
     fresh(st, sid, "call", crate::sessions::crew_log::calls_marked(text), |(what, why, _)| format!("{what}|{why}"))

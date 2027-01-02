@@ -50,7 +50,7 @@ It uses one processor core or so and the disk of a small test project, never rea
 - A finished item lands, or says what it waits for.
 - A question you answered doesn't come back; one you haven't is there to answer.
 - No item sits with nobody on it and no reason.
-- No session is told of a pause that isn't.
+- No session is told of a pause that isn't, or that it named another commit than it last did.
 - The lead's chat has no more notices than things happened.
 - What a session wrote is never gone.
 - An item you started while it waited goes on, until its lead moves it on purpose.
@@ -83,7 +83,7 @@ so is "needs you" with nothing asked.
 
 A new kind of step is a row in `steps.rs`, when it can happen in `look.rs` (`may`), and what it does in `play.rs`,
 `lead.rs` or `helpers.rs`. A new row changes which day each seed plays, unless its weight is 0: then it's only in days
-written out, as `reroute` is. The days in `FOUND` are written out, so they stay.
+written out, as `reroute` and `log-stops` are. The days in `FOUND` are written out, so they stay.
 
 ## When it finds a fault
 
@@ -115,6 +115,9 @@ connection to a session on this Mac, never sent once Cue restarted (#2177); your
 copy in use, sent to its session at once and again with its copy (#2176); an item whose work is on another machine, started
 again while that was away, begun on this Mac without it and no word (#2194); the newest item dropped and Cue restarted,
 the next item given the dropped one's number (#2199).
+
+A day written from what happened on a real Desk, its rule added with it: Cue's copy of a session's log on another machine
+fell behind, and the session's old finished version was looked for each time it named the newer one (#2206).
 
 "Needs you" while the record says working was no fault: see the table above.
 
