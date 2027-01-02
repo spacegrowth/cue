@@ -208,6 +208,13 @@ fn a_finished_item_lands_or_says_what_it_waits_for() {
     assert_eq!(m.after(31), ["finished, and neither lands nor says why"]);
     m.item("finishing", "finishing", json!({ "holder": { "sid": "s1" }, "finish": { "step": "landing", "wait": "another item lands first" } }));
     assert!(m.after(31).is_empty());
+    // Back at work, its session at its prompt: only with what it waits for said.
+    m.agent().mid_turn = false;
+    m.session("waiting");
+    m.item("working", "working", json!({ "holder": { "sid": "s1" } }));
+    assert!(m.after(31).contains(&"finished, and neither lands nor says why"));
+    m.item("working", "working", json!({ "holder": { "sid": "s1" }, "waiting": "the connection" }));
+    assert!(m.after(31).is_empty());
 }
 
 #[test]

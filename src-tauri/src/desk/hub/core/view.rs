@@ -231,6 +231,10 @@ fn stops_view(st: &Store, it: &DeskItem, h: &Holder, out: &mut DeskItem) {
         out.waiting = format!("{} isn't answering; Cue picks it up again once it does", crate::machines::display_name(&s.origin.machine));
         out.latest = out.waiting.clone();
     }
+    if out.state == "working" && !out.stopped && out.waiting.is_empty() && held_for_connection(st, h, out) {
+        out.waiting = OFFLINE_WAIT.into();
+        out.latest = out.waiting.clone();
+    }
     if out.state == "working" && !out.stopped && out.waiting.is_empty() && unheard.is_none() {
         // Work handed to a live session is under way while it takes the message, or while its crew finishes.
         let active = if crew_parts(h).is_some() {
@@ -256,6 +260,19 @@ fn stops_view(st: &Store, it: &DeskItem, h: &Holder, out: &mut DeskItem) {
     if out.state == "working" && out.now_on && !out.stopped && out.waiting.is_empty() && out.ask.is_none() {
         out.act = crate::desk::hub::stall::stall::act_of(st, h);
     }
+}
+
+/// What an item says while what its session goes on with is held for the connection (#2209).
+const OFFLINE_WAIT: &str = "its session can't be reached just now; it goes on by itself once the connection is back";
+
+/// Holder `h` sits at its prompt, and what it's to go on with (the Desk's carry-on, a note of yours) is held for the
+/// connection to it (#2209): nothing of it is at work till that's back. An item whose machine is known not to answer
+/// says that instead (`quiet_since`).
+fn held_for_connection(st: &Store, h: &Holder, out: &DeskItem) -> bool {
+    crew_parts(h).is_none()
+        && !out.remote.as_ref().is_some_and(|r| r.quiet_since > 0)
+        && !crate::desk::hub::stall::stall::still_at_it(st, &h.sid)
+        && st.sessions.pending_at(&h.sid, "connection")
 }
 
 /// Holder `h`, a session on this Mac, wrote to its conversation within the last minute: at work, whatever its state

@@ -123,6 +123,7 @@ src-tauri/src/desk/hub/stall/stuck.rs  rust restart_carries_on desk_stuck helper
 src-tauri/src/testing/tests/restart_carries_on.rs  rust restart_carries_on
 src-tauri/src/testing/tests/restart_carries_on_more.rs  rust restart_carries_on_more
 src-tauri/src/testing/tests/desk_setups/restarts.rs  rust desk_setups::restarts::
+src-tauri/src/testing/tests/desk_setups/resumed_offline.rs  rust desk_setups::resumed_offline::
 # what you wrote while the connection was down goes once over a restart, on this Mac too (#2177)
 src-tauri/src/hub/out_of_reach.rs    rust restart_carries_on sent_in_the_drop machine_away_at_start desk_setups:: drops_machines
 src-tauri/src/testing/tests/sent_in_the_drop.rs  rust sent_in_the_drop

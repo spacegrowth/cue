@@ -78,6 +78,10 @@ const FOUND: &[(&str, &str)] = &[
     // Cue restarted with a machine away, and a message to a session at work there: said not to have woken, and its lead
     // told to hand its item to someone else.
     ("#2203", "box: file 3/0; file 4/0; box-away 0/0; restart 0/0; talk 4/0; wait 0/5; box-back 0/0; wait 0/6"),
+    // A finished item asked for again, and the Desk resumed with the connection down: working, with nothing at work and
+    // nothing said. The same with Cue restarted then.
+    ("#2209", "box: add 14/31; done 14/15; again 14/31; stop 0/11; line-down 0/19; go 0/19; wait 0/27"),
+    ("#2209", "box: add 14/31; done 14/15; again 14/31; stop 0/11; line-down 0/19; go 0/19; restart 0/0; wait 0/27"),
 ];
 
 /// How a day went: what was played, the new fault that ended it, and the known ones it met on the way, by item.

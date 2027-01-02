@@ -123,6 +123,9 @@ fell behind, and the session's old finished version was looked for each time it 
 with a machine not answering, and a message to a session at work there said it didn't wake, its lead told to hand the item
 to someone else (#2203).
 
+A finished item asked for again, and the Desk resumed with the connection to its session down: what told the session to
+carry on waited for the connection, and the item said working, with nothing at work and no reason (#2209).
+
 "Needs you" while the record says working was no fault: see the table above.
 
 Open when this was written, by item. The short days are in `known.rs` (`OPEN`):

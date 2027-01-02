@@ -16,6 +16,7 @@ mod pull_requests;
 pub(super) mod real;
 mod refiled;
 mod restarts;
+mod resumed_offline;
 mod rig;
 mod start_there;
 mod still_running;

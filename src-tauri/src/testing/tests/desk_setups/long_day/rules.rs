@@ -459,7 +459,8 @@ fn finished_lands(seen: &Seen, t: &mut Truth) -> Vec<(String, String)> {
         let stuck = said && match text(&i.shown, "state") {
             "finishing" => !says,
             // Said DONE and still at work: its session must have been told why (a clash, a failed check) and be on it.
-            "working" => i.shown["stopped"] != true && !text(&i.shown["holder"], "sid").is_empty() && t.agents.get(text(&i.shown["holder"], "sid")).is_some_and(|a| !a.mid_turn && a.living() == 0),
+            // Or it says what it waits for.
+            "working" => i.shown["stopped"] != true && text(&i.shown, "waiting").is_empty() && !text(&i.shown["holder"], "sid").is_empty() && t.agents.get(text(&i.shown["holder"], "sid")).is_some_and(|a| !a.mid_turn && a.living() == 0),
             _ => false,
         };
         if t.minutes(&format!("finished {}", i.id), stuck && !t.stopped) >= 30 {
