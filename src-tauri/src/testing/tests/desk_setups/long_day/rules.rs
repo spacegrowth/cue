@@ -65,6 +65,7 @@ pub(super) const RULES: &[(&str, Rule)] = &[
     ("told what isn't so", told_wrong),
     ("the lead's chat filled with notices", lead_chat_full),
     ("work gone", work_gone),
+    ("your start undone", start_undone),
 ];
 
 /// Every fault there is now.
@@ -502,4 +503,18 @@ fn nobody(seen: &Seen, t: &mut Truth) -> Vec<(String, String)> {
 
 fn work_gone(seen: &Seen, _: &mut Truth) -> Vec<(String, String)> {
     seen.items.iter().filter_map(|i| i.lost.as_ref().map(|f| (i.id.clone(), format!("what #{}'s session wrote in {f}", i.id)))).collect()
+}
+
+/// An item you started yourself while it waited goes on: it doesn't wait for another again, and its session isn't told
+/// to stop, until its lead routes it on purpose (`Truth::you_started`).
+fn start_undone(seen: &Seen, t: &mut Truth) -> Vec<(String, String)> {
+    let mut out = vec![];
+    for (id, from) in &t.you_started {
+        if let Some(i) = seen.items.iter().find(|i| i.id == *id && i.kept == "queued" && !text(&i.shown, "after").is_empty()) {
+            out.push((id.clone(), format!("you started #{id} yourself, and it waits after #{} again", text(&i.shown, "after"))));
+        }
+        let moved = |s: &&Said| s.text.contains(&format!("Desk item #{id} (")) && s.text.contains("has moved to") && s.text.contains("stop work on it");
+        out.extend(t.said.iter().skip(t.judged.max(*from)).filter(moved).map(|s| (id.clone(), format!("you started #{id} yourself, and its session was told at step {} to stop work on it", s.step))));
+    }
+    out
 }

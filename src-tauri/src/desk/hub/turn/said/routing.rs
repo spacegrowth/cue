@@ -4,14 +4,23 @@
 use super::*;
 use crate::desk::OnMachine;
 use crate::desk::hub::landing::other_repo::OldCopy;
+use crate::desk::hub::turn::your_start;
 
 /// The lead's ROUTE line (`#new`: the reply's last ITEM). On another machine (#500) only a new session starts there,
-/// and only a route made (not refused, so not answered) says on its item where it starts.
+/// and only a route made (not refused, so not answered) says on its item where it starts. `as_new`: the lead wrote `#new`.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn route_line(st: &mut Store, project: &str, by: &By, line: Line, read: (Option<&str>, &ModelNames, &crate::desk::hub::landing::other_repo::Found), now: u64, fx: &mut Effects, answers: &mut Vec<String>) {
+pub(super) fn route_line(st: &mut Store, project: &str, by: &By, line: Line, read: (Option<&str>, &ModelNames, &crate::desk::hub::landing::other_repo::Found), as_new: bool, now: u64, fx: &mut Effects, answers: &mut Vec<String>) {
     let id = if let Line::Route { id, .. } = &line { read.0.filter(|_| id == "new").map_or_else(|| st.desk.canon(id), str::to_string) } else { String::new() };
+    // Said again after you started the item yourself (#2197): your start stands.
+    let ours = st.desk.item(&id).is_some_and(|i| i.project == project);
+    if let Some(told) = ours.then(|| your_start::said_again(st, by, &id, &line, as_new, fx)).flatten() {
+        return answers.extend(told);
+    }
     let before = answers.len();
-    route_made(st, project, by, line, read, now, fx, answers);
+    route_made(st, project, by, line.clone(), read, now, fx, answers);
+    if ours {
+        your_start::routed(st, &id, &line, !answers[before..].iter().any(|a| a.starts_with("Refused:")));
+    }
     // Routed while answering you: its holder's answer comes back to your chat (#2027), as a NOTE's does.
     if answers[before..].iter().all(|a| crate::desk::hub::turn::for_you::only_went_ahead(a)) && st.desk.item(&id).is_some() {
         crate::desk::hub::turn::for_you::route_asked(st, by.sid, &id, now);

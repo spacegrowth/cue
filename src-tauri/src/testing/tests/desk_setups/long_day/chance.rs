@@ -28,9 +28,9 @@ impl Chance {
         self.left = self.left.checked_sub(1)?;
         let open: Vec<usize> = p.t.wishes.keys().copied().filter(|n| !matches!(p.state(*n).as_str(), "" | "done")).collect();
         let all: Vec<usize> = p.t.wishes.keys().copied().collect();
-        // What can happen, each kind once, about an item it can happen to.
+        // What can happen, each kind but those only written out once, about an item it can happen to.
         let mut may = Vec::new();
-        for k in KINDS {
+        for k in KINDS.iter().filter(|k| k.weight > 0) {
             let with = self.dice.below(40);
             let mut step = Step { what: k.what, on: 0, with };
             if k.item {

@@ -107,9 +107,10 @@ fn lead_said(st: &mut Store, project: &str, lsid: &str, text: &str, read: Read<'
     let away = crate::desk::hub::away::away::away_in_force(st, project)
         && crate::desk::hub::stall::unstick::yours_answered(st, lsid).is_none()
         && !crate::desk::hub::turn::for_you::wrote_lately(st, lsid, now);
-    let mut r = Reading { project, lsid, name: &name, last_new: None, answers: Vec::new(), away, back: Vec::new(), items: Vec::new(), added: Vec::new(), now };
+    let mut r = Reading { project, lsid, name: &name, last_new: None, answers: Vec::new(), away, back: Vec::new(), items: Vec::new(), added: Vec::new(), routes_new: false, now };
     for line in once::lead_lines(st, lsid, text) {
         // "#new" means the reply's last ITEM in every line (#1397): resolved here, once, before any line is read.
+        r.routes_new = matches!(&line, Line::Route { id, .. } if id.eq_ignore_ascii_case("new"));
         let line = match with_new(line, r.last_new.as_deref()) {
             Ok(line) => line,
             Err(no) => {
@@ -148,6 +149,8 @@ struct Reading<'a> {
     items: Vec<String>,
     /// The items this reading's ITEM lines made new (#1762): not one already on the Desk that a line matched.
     added: Vec<String>,
+    /// The line read now is a ROUTE of `#new`, as the lead wrote it (#2197).
+    routes_new: bool,
     now: u64,
 }
 
@@ -276,7 +279,7 @@ fn from_loop_said(st: &mut Store, r: &mut Reading<'_>, id: &str, title: &str, fr
 fn work_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, (repos, loops, model_names, routed): Read<'_>, changes: &crate::desk::hold_check::Changes, fx: &mut Effects) {
     let (project, lsid, name, now, by) = (r.project, r.lsid, r.name, r.now, r.by());
     match line {
-        route @ Line::Route { .. } => route_line(st, project, &by, route, (r.last_new.as_deref(), model_names, routed), now, fx, &mut r.answers),
+        route @ Line::Route { .. } => route_line(st, project, &by, route, (r.last_new.as_deref(), model_names, routed), r.routes_new, now, fx, &mut r.answers),
         Line::Ask { question, choices, item } => r.answers.extend(crate::desk::hub::turn::pick_explain::ask_said(st, project, lsid, (question, choices, item), r.away.then_some(&mut r.back), fx)),
         Line::Context { who, what, why } if what == "keep" => r.answers.extend(keep(st, project, &by, &who, &why, now, fx)),
         Line::Context { who, what, .. } => r.answers.push(format!("Refused: CONTEXT: {who} -> {what}: keep is the only thing CONTEXT does (CONTEXT: <session or me> -> keep | why: …).")),

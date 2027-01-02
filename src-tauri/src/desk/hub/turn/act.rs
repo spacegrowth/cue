@@ -33,7 +33,11 @@ fn act_on_with(st: &mut Store, id: &str, act: &str, text: &str, now: u64) -> Res
         _ => act,
     };
     let did = crate::desk::hub::lead::feed::you_did(st, id, said, text);
+    let waited = act == "start_now" && crate::desk::hub::turn::your_start::waiting(st, id);
     let mut fx = acted_on(st, id, act, text, now)?;
+    if waited {
+        crate::desk::hub::turn::your_start::started(st, id);
+    }
     if let Some((project, words)) = did.filter(|(p, _)| st.desk.lead_sid(p).is_some()) {
         crate::desk::feed::add(&mut st.desk.feed, &project, id, crate::desk::feed::ChangeKind::YouDid, words, &now.to_string(), now);
     }
@@ -829,7 +833,9 @@ impl Hub {
         let now = now_ms();
         let fx = self.write(|st| {
             let mut fx = Effects::default();
-            give(st, id, sid, now, &mut fx).map(|_| fx)
+            give(st, id, sid, now, &mut fx)?;
+            crate::desk::hub::turn::your_start::started(st, id);
+            Ok::<_, String>(fx)
         })?;
         // As shown once its sends are stamped (desk_done).
         self.desk_done(fx);

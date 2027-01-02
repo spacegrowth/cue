@@ -77,6 +77,9 @@ kinds! {
     /// The lead's memory is shortened; told how the Desk stands, it files again what you last asked for (`with` % 3: 1 in
     /// the same words, 2 in others).
     LeadCompacts "lead-compacts" 3 false,
+    /// The lead routes it to a new session on purpose, with a new reason (`with` odd: after the newest other item open).
+    /// Only in days written out (0: never picked), so the days each seed plays stay as they were.
+    Reroute "reroute" 0 true,
     /// Its session's memory is shortened.
     Compacts "compacts" 3 true,
     /// The lead hands the Desk to a fresh session.

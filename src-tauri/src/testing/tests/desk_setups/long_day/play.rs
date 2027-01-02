@@ -373,7 +373,7 @@ impl Play {
             File | Two | Add | Again => super::lead::asks(self, s),
             Write | Done | Bad => self.works(s),
             Ask | Quiet | Talk | Answer | Permit | Allow => self.talks(s),
-            LeadAsk | LeadAnswer | LeadCompacts | LeadHandsOff => super::lead::acts(self, s),
+            LeadAsk | LeadAnswer | LeadCompacts | LeadHandsOff | Reroute => super::lead::acts(self, s),
             Helper | HelperWrites | HelperEnds | HelperStops => super::helpers::acts(self, s),
             Back => {
                 if let Some(id) = self.id(n) {
@@ -389,7 +389,11 @@ impl Play {
             Right => drop(self.id(n).map(|id| self.d.w.hub().desk_looks_right(&id))),
             Undo => drop(self.id(n).map(|id| self.d.w.hub().desk_commit_undo(&id))),
             Drop | Pause | Resume | Start => {
+                let waited = s.what == Start && self.state(n) == "queued";
                 let _ = self.act(n, match s.what { Drop => "drop", Pause => "pause", Resume => "resume", _ => "start_now" }, "");
+                if let Some(id) = self.id(n).filter(|_| waited && self.state(n) == "working") {
+                    self.t.you_started.insert(id, self.sent_so_far());
+                }
                 self.reopened(n);
             }
             Die => self.dies(n),

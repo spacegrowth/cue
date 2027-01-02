@@ -120,6 +120,19 @@ pub(super) fn acts(p: &mut Play, s: Step) {
             (p.t.refiles, p.t.forgets_words) = (s.with % 3 != 0, s.with % 3 == 2);
             p.compacts(&lead);
         }
+        What::Reroute => {
+            let Some(id) = p.id(s.on) else { return };
+            let other = |p: &Play, n: usize| n != s.on && matches!(p.state(n).as_str(), "working" | "to_check");
+            let after = (s.with % 2 == 1).then(|| p.t.wishes.keys().rev().copied().find(|n| other(p, *n))).flatten().and_then(|n| p.id(n));
+            let after = after.map(|a| format!(" | after: #{a}")).unwrap_or_default();
+            let why = p.t.next();
+            p.touch(super::rules::LINES);
+            p.t.you_started.remove(&id);
+            p.t.wishes.get_mut(&s.on).unwrap().said_done = None;
+            p.begins(&lead);
+            // Its turn goes on: what it filed earlier in it is read again with this.
+            p.ends(&lead, &format!("ROUTE: #{id} -> new{after} | why: it's better so, for reason {why}"));
+        }
         _ => {
             if let Some(new) = p.hands_off(&lead) {
                 p.d.led_by(&new);

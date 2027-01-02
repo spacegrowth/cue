@@ -590,6 +590,9 @@ pub struct DeskItem {
     /// Your Dismiss on its Needs you row ("ask") or its Ready to check box ("check"), #2072 (hub/core/dismiss.rs). Saved.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub dismissed: BTreeMap<String, crate::desk::hub::core::dismiss::Dismissed>,
+    /// Its lead's routes, and that you started it yourself since (#2197, desk/hub/turn/your_start.rs). Saved.
+    #[serde(flatten)]
+    pub your_start: crate::desk::hub::turn::your_start::YourStart,
     /// What its chat opens with (#2088, desk/summary.rs): the lead's ABOUT, its holder's PLAN, its briefs and moves.
     #[serde(flatten)]
     pub summary: crate::desk::summary::Summary,

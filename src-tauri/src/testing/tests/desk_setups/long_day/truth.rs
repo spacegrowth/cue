@@ -131,6 +131,8 @@ pub(super) struct Truth {
     pub(super) back_queued: Vec<String>,
     /// When you last sent each item back.
     pub(super) sent_back: BTreeMap<String, u64>,
+    /// The items you started while they waited, and no route was given on purpose since: how many messages had been sent then.
+    pub(super) you_started: BTreeMap<String, usize>,
     /// The sessions handed off with the Desk stopped.
     pub(super) handed_stopped: Vec<String>,
     /// What was on its way with the connection down as Cue was restarted, by session.

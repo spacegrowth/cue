@@ -62,7 +62,7 @@ fn all<'a>(st: &'a Store, project: &'a str) -> impl Iterator<Item = &'a DeskItem
 
 /// Whether item `it` was filed from message (`words`, `at`): the same words, and the same message when both times
 /// are known (the same words sent again later are a message of their own).
-fn filed_from(it: &DeskItem, words: &str, at: Option<u64>) -> bool {
+pub(crate) fn filed_from(it: &DeskItem, words: &str, at: Option<u64>) -> bool {
     it.filed_from.as_ref().is_some_and(|m| m.text.trim() == words.trim() && at.is_none_or(|a| a == m.at))
 }
 

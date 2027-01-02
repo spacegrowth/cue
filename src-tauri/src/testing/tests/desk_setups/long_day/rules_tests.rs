@@ -310,3 +310,19 @@ fn work_is_never_gone() {
     m.seen.items[0].lost = Some("header.txt is nowhere".into());
     assert_eq!(m.after(0), ["work gone"]);
 }
+
+#[test]
+fn what_you_started_goes_on_until_its_lead_moves_it_on_purpose() {
+    let mut m = moment();
+    m.item("queued", "queued", json!({ "holder": null, "after": "4" }));
+    assert!(m.after(5).is_empty(), "nobody started it");
+    m.t.you_started.insert("5".into(), 0);
+    assert_eq!(m.after(0), ["your start undone"]);
+    m.item("working", "working", json!({ "holder": { "sid": "s1" } }));
+    assert!(m.after(5).is_empty());
+    m.says("s1", "Desk item #5 (Header jumps) has moved to a new session: stop work on it.", 2);
+    assert_eq!(m.after(0), ["your start undone"]);
+    m.t.you_started.clear();
+    m.says("s1", "Desk item #5 (Header jumps) has moved to menu: stop work on it.", 3);
+    assert!(m.after(0).is_empty(), "moved on purpose");
+}

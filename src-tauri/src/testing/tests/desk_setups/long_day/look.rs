@@ -89,6 +89,8 @@ impl Play {
         let w = &self.t.wishes[&n];
         let holder = self.holder(n);
         let agent = holder.as_ref().and_then(|h| self.t.agents.get(h));
+        let lead = self.d.lead();
+        let lead_free = self.heard(&lead) && self.t.lead_question.is_none() && self.t.agents.get(&lead).is_none_or(|a| !a.mid_turn);
         let heard = holder.as_ref().is_some_and(|h| self.heard(h));
         let here = || holder.as_ref().and_then(|h| self.d.w.hub().session_origin(h)).is_some_and(|o| o.machine.is_empty());
         let at_prompt = heard && agent.is_some_and(|a| !a.mid_turn);
@@ -107,6 +109,7 @@ impl Play {
             Resume => state == "paused" && !self.t.stopped,
             Die => heard && here(),
             Start => matches!(state.as_str(), "needs_resume" | "queued"),
+            Reroute => lead_free && state == "working" && w.question.is_none() && w.permit.is_none(),
             Helper => self.busy(n).is_some() && here(),
             HelperWrites | HelperEnds | HelperStops => heard && here() && w.permit.is_none() && agent.is_some_and(|a| a.living() > 0),
             Compacts => at_prompt,

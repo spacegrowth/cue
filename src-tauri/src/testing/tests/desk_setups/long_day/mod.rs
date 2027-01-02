@@ -49,6 +49,10 @@ const FOUND: &[(&str, &str)] = &[
     ("#2175", "here: file 1/0; ask 1/0; stop 0/0; answer 1/0; wait 0/3"),
     // Resume pressed twice with the Desk paused: its session told twice.
     ("#2175", "box: file 3/0; file 4/0; ask 4/0; box-away 0/0; restart 0/0; answer 4/0; box-back 0/0; stop 0/0; start 4/0; start 4/0; go 0/0"),
+    // You started a waiting item, and the lead, its memory shortened, said its old route again: stopped and back in line.
+    ("#2197", "here: file 9/0; file 11/25; start 11/0; write 11/25; wait 0/12; lead-compacts 0/10; wait 0/20"),
+    // Taken off its session on a machine on purpose, and started again with that away: it goes on there, not here without its work.
+    ("#2194", "box: file 9/0; file 11/25; start 11/0; write 11/25; wait 0/12; reroute 11/25; box-away 0/0; start 11/0; wait 0/3"),
     // An item added with the lead's question to you open, or one of Cue's in its chat: new, with nobody and no word.
     ("#2181", "here: lead-ask 0/0; add 2/0; wait 0/20"),
     ("#2181", "box: file 3/0; file 4/0; done 4/0; right 4/0; wait 0/30; add 5/0; wait 0/20"),

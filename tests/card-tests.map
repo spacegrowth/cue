@@ -364,6 +364,8 @@ src-tauri/src/desk/machine_pref.rs             rust @routing desk_remote_lead de
 src-tauri/src/desk/hub/lead/start_there.rs     rust desk_remote_lead desk_setups::start_there
 src-tauri/src/desk/model_pick.rs               rust @routing
 src-tauri/src/desk/hub/turn/pick.rs            rust desk_pick desk_follow_repo
+# a route said again after you started the item yourself (#2197)
+src-tauri/src/desk/hub/turn/your_start.rs      rust desk_setups::your_start @routing @queue
 # sessions asking each other (#1824)
 src-tauri/src/desk/hub/turn/peer*.rs           rust desk_peer_ask desk_to_lead
 src-tauri/src/desk/parse/peer.rs               rust desk_peer_ask

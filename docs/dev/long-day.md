@@ -12,7 +12,7 @@ A seeded dice picks each next step among those that can happen as things stand. 
 are the table in `steps.rs`: things asked for (one, two at once, the same again), added on the Desk, answered, sent
 back, dropped, paused and taken back; work written, finished, failing the project's check, on a file every item changes;
 questions, permissions, and you writing to a session directly; helpers started, reporting, stopped, replaced, gone quiet;
-the lead and the sessions with their memory shortened and handed off; a session dying; Cue restarted; the connection
+the lead moving an item on purpose; the lead and the sessions with their memory shortened and handed off; a session dying; Cue restarted; the connection
 dropped, the other machine away, and both back; Away, and the whole Desk stopped.
 
 A day is played in one of three places, by its seed: `here` (all on this Mac), `check` (the project has a check of its
@@ -53,6 +53,7 @@ It uses one processor core or so and the disk of a small test project, never rea
 - No session is told of a pause that isn't.
 - The lead's chat has no more notices than things happened.
 - What a session wrote is never gone.
+- An item you started while it waited goes on, until its lead moves it on purpose.
 
 ### Where what's shown may differ from the record
 
@@ -81,7 +82,8 @@ so is "needs you" with nothing asked.
    short steps and read who was told what before calling it a fault.
 
 A new kind of step is a row in `steps.rs`, when it can happen in `look.rs` (`may`), and what it does in `play.rs`,
-`lead.rs` or `helpers.rs`. A new row changes which day each seed plays; the days in `FOUND` are written out, so they stay.
+`lead.rs` or `helpers.rs`. A new row changes which day each seed plays, unless its weight is 0: then it's only in days
+written out, as `reroute` is. The days in `FOUND` are written out, so they stay.
 
 ## When it finds a fault
 
@@ -125,8 +127,8 @@ Open when this was written, by item. The short days are in `known.rs` (`OPEN`):
 | #2198 | You send an item back while its machine is away: the lead is told at once that it's stuck, with the minutes from before | `box: file 8/0; file 9/0; done 9/0; talk 9/0; wait 0/25; box-away 0/0; back 9/0; wait 0/2` |
 | #2195 | You answer an item's question with the Desk paused, and its session is handed off before the Desk resumes: your answer never gets to anyone | `here: file 1/0; ask 1/0; stop 0/0; answer 1/0; hands-off 1/0; go 0/0; wait 0/15` |
 
-Seen on those days too, with no rule that covers it, so it has no lines in `known.rs`: you start a waiting item by hand, and
-the lead, its memory shortened, repeats its old route, which stops that session and queues the item again (#2197).
+Seen on those days too, and fixed since, with a rule of its own and its day in `FOUND`: you start a waiting item by hand, and
+the lead, its memory shortened, repeats its old route, which stopped that session and queued the item again (#2197).
 
 ## What it doesn't play
 
