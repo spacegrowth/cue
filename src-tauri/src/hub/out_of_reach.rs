@@ -46,6 +46,12 @@ impl OutOfReach {
         }
     }
 
+    /// Session `sid` on `machine`, picked up as something was sent to it: the others there are tried on the next tick.
+    pub(super) fn picked_up(&mut self, machine: &str, sid: &str) {
+        self.got(machine, sid);
+        self.heard_from(machine);
+    }
+
     /// The try on `machine` is over: done with it when nothing is left, else when it's tried next.
     fn tried(&mut self, machine: &str, now: u64, mono: u64) {
         let Some(l) = self.0.get_mut(machine) else { return };
@@ -171,6 +177,11 @@ impl Hub {
             // However this one goes, what waits on it goes after (picking_up.rs).
             let _picked = super::picking_up::Picked(&self.picking_up, &o.session_id);
             let runs = match down.contains(&o.machine) {
+                // This Mac's host isn't tried again as a machine's is: what was held for each of its sessions is seen to.
+                true if o.machine.is_empty() => {
+                    self.hand_held(&o);
+                    true
+                }
                 true => true,
                 false => self.pick_up_there(&o, &config).unwrap_or_else(|e| {
                     eprintln!("cue: {e}: its sessions are picked up once it answers");
@@ -202,21 +213,27 @@ impl Hub {
     /// Send again.
     fn hand_held(&self, o: &Origin) {
         let sid = o.session_id.as_str();
-        let held: Vec<Exchange> = self.unread_of(sid).into_iter().filter(|e| e.step == "connection").collect();
-        if held.is_empty() {
+        let waits = || self.unread_of(sid).into_iter().filter(|e| e.step == "connection").collect::<Vec<Exchange>>();
+        if waits().is_empty() {
             return;
         }
         let gate = self.typing_gate(sid);
         let Ok(_typing) = super::send::wait_turn(&gate, true) else { return };
         let runs = self.ports.hosted.running(sid);
-        for e in held {
+        // Looked at again under its gate: a message sent to it meanwhile took them along (wake_waits.rs).
+        for e in waits() {
+            // Handed to nobody yet: its session is started for it.
+            if !runs && super::wake_waits::never_handed(&e) {
+                self.waits_to_be_started(sid);
+                continue;
+            }
             let sent = if !runs {
                 Err("its agent had stopped; send it again to start it".to_string())
-            } else if e.msg_id.is_empty() {
+            } else if e.msg_id.is_empty() && !super::wake_waits::never_handed(&e) {
                 Err("Cue restarted before it could go".to_string())
             } else {
                 let saved: Vec<crate::uploads::Saved> = e.images.iter().map(|p| crate::uploads::Saved { path: p.clone(), mime: crate::uploads::upload_mime(p).into() }).collect();
-                crate::uploads::on_machine(&o.machine, &saved, &|_, _| {}).and_then(|there| self.hand_hosted(o, &crate::uploads::with_paths(&e.text, &there), &saved, Some(&e.msg_id)))
+                crate::uploads::on_machine(&o.machine, &saved, &|_, _| {}).and_then(|there| self.hand_hosted(o, &crate::uploads::with_paths(&e.text, &there), &saved, Some(e.msg_id.as_str()).filter(|id| !id.is_empty())))
             };
             self.write(|st| match sent {
                 Ok(()) => drop(st.sessions.step_to(sid, &e.text, "received", "received: its machine is back, and its host has it")),
@@ -233,6 +250,7 @@ impl Hub {
 
     /// Each second: the machines whose next try is due tried, each on a thread of its own.
     pub(crate) fn out_of_reach_tick(&self) {
+        self.wake_waits_tick();
         let mono = crate::clock::now_mono_ms();
         if self.read(|st| st.out_of_reach.0.is_empty()) {
             return;

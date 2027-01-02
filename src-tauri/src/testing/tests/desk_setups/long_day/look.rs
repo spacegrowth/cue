@@ -20,7 +20,9 @@ impl Play {
             let wish = self.t.wish_of(&title);
             SeenItem { shown: self.d.it(&id), saved: crate::db::desk_get_item(&id).map(|i| i.state).unwrap_or_default(), waits: waits(&id), lost: wish.and_then(|n| self.lost(n, &id)), wish, kept, id }
         });
-        Seen { items: items.collect(), sessions: snap.0["sessions"].as_array().cloned().unwrap_or_default(), cards: snap.cards().into_iter().cloned().collect(), lead: self.d.lead() }
+        let sessions = snap.0["sessions"].as_array().cloned().unwrap_or_default();
+        let running = sessions.iter().filter_map(|s| s["session_id"].as_str()).filter(|s| self.d.w.hosted.runs_there(s)).map(str::to_string).collect();
+        Seen { items: items.collect(), sessions, cards: snap.cards().into_iter().cloned().collect(), lead: self.d.lead(), running }
     }
 
     /// The file wish `n`'s session wrote whose words its item hasn't, and what became of them, if `id` is the item it wrote them for.

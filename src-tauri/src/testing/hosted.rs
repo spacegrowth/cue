@@ -149,6 +149,11 @@ impl FakeHosted {
         crate::locking::lock(&self.lost, "fake hosted lost").contains(id)
     }
 
+    /// Whether session `id`'s process is there, whether or not this Cue has picked it up.
+    pub fn runs_there(&self, id: &str) -> bool {
+        crate::locking::lock(&self.running, "fake hosted running").contains(id)
+    }
+
     /// What sessions said unheard goes to `hub`, as a Cue that starts hears it.
     pub fn bind(&self, hub: &std::sync::Arc<crate::hub::Hub>) {
         *crate::locking::lock(&self.hub, "fake hosted hub") = Some(std::sync::Arc::downgrade(hub));

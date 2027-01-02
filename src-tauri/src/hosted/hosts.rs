@@ -454,9 +454,22 @@ pub(super) fn check_all(remotes: &Remotes) {
     }
 }
 
-/// The session the host on `link` runs under `id`, while it runs.
-fn running_there(link: &HostLink, id: &str) -> Option<SessionInfo> {
-    older_builds::hello(link).ok()?.sessions.into_iter().find(|s| s.session == id && s.running)
+/// Which of `links`' hosts runs the session `start` is for, if any. Err when one that may run it can't be asked now
+/// (#2203): taken for not running there, a session in the middle of its work was started again beside itself. A new
+/// session runs nowhere yet, and a host Cue is done with is never asked again: neither waits for an answer.
+fn find_running(links: Vec<Arc<HostLink>>, start: &super::Start) -> Result<Option<(Arc<HostLink>, SessionInfo)>, String> {
+    for l in links {
+        match older_builds::hello(&l) {
+            Ok(h) => {
+                if let Some(info) = h.sessions.into_iter().find(|s| s.session == start.session_id() && s.running) {
+                    return Ok(Some((l, info)));
+                }
+            }
+            Err(e) if matches!(start, super::Start::Resume(_)) && l.comes_back() => return Err(e),
+            Err(_) => {}
+        }
+    }
+    Ok(None)
 }
 
 fn take_remote(remotes: &Remotes, session_id: &str) -> Option<Arc<Remote>> {
@@ -526,8 +539,7 @@ impl Hosted for Hosts {
                 return Ok(here);
             }
             // On an older build's host too: Cue may have been updated while the machine was away (#2122).
-            let there = self.links_on(&spec.machine)?.into_iter().find_map(|l| running_there(&l, spec.start.session_id()).map(|i| (l, i)));
-            if let Some((l, info)) = there {
+            if let Some((l, info)) = find_running(self.links_on(&spec.machine)?, &spec.start)? {
                 let back = self.pick_up(&l, info, spec, report)?.ok_or("it runs there, but Cue couldn't pick it up")?;
                 (back.go)();
                 return back.started.ok_or_else(|| "it ended as Cue picked it up".to_string());
@@ -542,8 +554,7 @@ impl Hosted for Hosts {
         let Some(link) = self.link() else { return launch::folder_there(spec).and_then(|()| self.direct.start(spec, report)) };
         // A host here already runs it (Cue lost sight of it: picked up from the wrong place at launch): picked up,
         // as on a machine, not refused as already running.
-        let id = spec.start.session_id();
-        if let Some((l, info)) = self.links().into_iter().find_map(|l| running_there(&l, id).map(|i| (l, i))) {
+        if let Some((l, info)) = find_running(self.links(), &spec.start)? {
             let back = self.pick_up(&l, info, spec, report)?.ok_or("it runs here, but Cue couldn't pick it up")?;
             (back.go)();
             return back.started.ok_or_else(|| "it ended as Cue picked it up".to_string());

@@ -307,6 +307,17 @@ fn a_session_is_told_only_of_the_commit_it_named_last() {
 }
 
 #[test]
+fn a_session_that_runs_is_never_said_not_to_have_woken() {
+    let mut m = moment();
+    m.seen.sessions[0]["thread"] = json!([{ "role": "you", "text": "How far are you?", "unsent": true, "no_wake": true }]);
+    assert!(m.after(0).is_empty(), "its process is gone: it really didn't");
+    m.seen.running.push("s1".into());
+    assert_eq!(m.after(0), ["said not to have woken, and it runs"]);
+    m.seen.sessions[0]["thread"] = json!([{ "role": "you", "text": "How far are you?", "pending": true, "step": "connection" }]);
+    assert!(m.after(0).is_empty());
+}
+
+#[test]
 fn the_leads_chat_has_no_more_notices_than_things_happened() {
     let mut m = moment();
     for (n, part) in ["a", "b", "c", "d", "e"].into_iter().enumerate() {

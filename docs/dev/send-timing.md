@@ -32,7 +32,7 @@ ended before reading):
 | waiting    | a resting session waits for a place to start (Cue starts a few at a time)      |
 | starting   | Cue is starting the session for it (or again, after it ended before reading it) |
 | handed     | typed into its terminal, or handed to a session that listens or is hosted      |
-| connection | held: the connection to its machine is down; it goes once that's back          |
+| connection | held: the connection to its machine is down, or Cue can't tell yet whether its session runs (#2203); it goes once that's back |
 | received   | its host has it                                                                |
 | stuck      | the session isn't reading its input: its host said so, or it sat idle ~10 s without taking it (#1361) |
 | restarted  | Cue started that session again by itself: not all in, or no answer (#1361, #2039) |
@@ -50,7 +50,7 @@ ended before reading):
   `SLOW: stalled before <step>`: it never reached that step.
 
 - `(didn't wake: …)`, `(not sent: …)`, `(you stopped it before it read this)`, `(you cancelled it)`: it ended without
-  being taken, and why. Cancel (#1790) shows beside a message still on its way after 5 s.
+  being taken, and why. `didn't wake` is never said of a session that may be running (#2203): that waits. Cancel (#1790) shows beside a message still on its way after 5 s.
 
 `grep SLOW ~/Library/Logs/Cue/sends.log` lists the stuck ones.
 

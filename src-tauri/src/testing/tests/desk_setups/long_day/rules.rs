@@ -33,6 +33,8 @@ pub(super) struct Seen {
     pub(super) sessions: Vec<Value>,
     pub(super) cards: Vec<Value>,
     pub(super) lead: String,
+    /// The sessions whose process is really there, whether or not Cue can tell.
+    pub(super) running: Vec<String>,
 }
 
 impl Seen {
@@ -66,6 +68,7 @@ pub(super) const RULES: &[(&str, Rule)] = &[
     ("the lead's chat filled with notices", lead_chat_full),
     ("work gone", work_gone),
     ("your start undone", start_undone),
+    ("said not to have woken, and it runs", no_wake_running),
 ];
 
 /// Every fault there is now.
@@ -187,6 +190,14 @@ fn told_wrong(_: &Seen, t: &mut Truth) -> Vec<(String, String)> {
     };
     out.extend(t.said.iter().skip(t.judged).filter(|s| !s.dropped).filter_map(named));
     out
+}
+
+/// A session that runs is never said not to have woken for the last message sent to it (#2203): its item's lead would be
+/// told to hand the item to someone else.
+fn no_wake_running(seen: &Seen, _: &mut Truth) -> Vec<(String, String)> {
+    let last = |s: &Value| s["thread"].as_array().and_then(|t| t.iter().rev().find(|e| e["role"] == "you")).cloned().unwrap_or_default();
+    let wrong = seen.sessions.iter().filter(|s| seen.running.iter().any(|r| r == text(s, "session_id"))).map(|s| (s, last(s))).filter(|(_, e)| e["no_wake"] == true);
+    wrong.map(|(s, e)| (text(s, "session_id").to_string(), format!("{} runs, and its chat says it didn't wake for \"{}\"", text(s, "name"), short(text(&e, "text"))))).collect()
 }
 
 /// What Cue sent the lead this last hour, against how much happened.

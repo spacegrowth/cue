@@ -133,9 +133,9 @@ impl Hub {
 }
 
 /// Whether what's kept for session `sid` can go: it's at its prompt, a moment since, asks nothing, and isn't stopped on
-/// a usage limit that still holds.
+/// a usage limit that still holds. Not one Cue has still to pick up after a restart (#2203): it may be mid-turn.
 fn free_for_kept(st: &Store, sid: &str, now: u64) -> bool {
-    let Some(s) = st.sessions.get(sid) else { return false };
+    let Some(s) = st.sessions.get(sid).filter(|_| !super::not_picked_up(st, sid)) else { return false };
     let limited = s.state == "limited" && s.limit.as_ref().is_none_or(|l| l.resets_ms.is_none_or(|r| r > now));
     !limited && now.saturating_sub(s.since_ms) >= SETTLED_MS && matches!(Hub::send_state(st, sid), Ok((Some(_), false, _)))
 }

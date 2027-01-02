@@ -54,6 +54,7 @@ It uses one processor core or so and the disk of a small test project, never rea
 - The lead's chat has no more notices than things happened.
 - What a session wrote is never gone.
 - An item you started while it waited goes on, until its lead moves it on purpose.
+- A session that runs is never said not to have woken for a message.
 
 ### Where what's shown may differ from the record
 
@@ -117,7 +118,9 @@ again while that was away, begun on this Mac without it and no word (#2194); the
 the next item given the dropped one's number (#2199).
 
 A day written from what happened on a real Desk, its rule added with it: Cue's copy of a session's log on another machine
-fell behind, and the session's old finished version was looked for each time it named the newer one (#2206).
+fell behind, and the session's old finished version was looked for each time it named the newer one (#2206). Cue restarted
+with a machine not answering, and a message to a session at work there said it didn't wake, its lead told to hand the item
+to someone else (#2203).
 
 "Needs you" while the record says working was no fault: see the table above.
 

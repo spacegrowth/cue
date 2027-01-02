@@ -41,6 +41,16 @@ thread_local! {
 pub fn set_answer_within(ms: u64) {
     TEST_ANSWER.with(|w| w.set(Some(ms)));
 }
+/// Why a request couldn't be asked: its connection is down and being made again, or dropped before the answer came.
+const RECONNECTING: &str = "Cue is reconnecting to cue-host";
+const LOST: &str = "Cue lost its connection to cue-host";
+
+/// Whether `why`, from starting a session again, leaves open that it's running (#2203): its host says it is, or couldn't
+/// be asked (Cue is still reconnecting, its machine doesn't answer). Not its agent's own last words, whatever they say.
+pub(crate) fn may_still_run(why: &str) -> bool {
+    !why.contains(" exited: ") && (why.ends_with(" is already running") || why.contains(RECONNECTING) || why.contains(LOST) || crate::machines::listing::out_of_reach(why))
+}
+
 /// How much of a line is written at a time.
 const PIECE: usize = 4096;
 /// Pauses between tries to reach a host that's gone.
@@ -246,8 +256,8 @@ impl HostLink {
         let sent = {
             let out = crate::locking::lock(&self.out, "cue-host link: out");
             match out.as_ref() {
-                Some(lines) => lines.send(Line { text: req.to_string(), written: written.clone() }).map_err(|_| "Cue is reconnecting to cue-host".to_string()),
-                None => Err("Cue is reconnecting to cue-host".to_string()),
+                Some(lines) => lines.send(Line { text: req.to_string(), written: written.clone() }).map_err(|_| RECONNECTING.to_string()),
+                None => Err(RECONNECTING.to_string()),
             }
         };
         if let Err(e) = sent {
@@ -311,7 +321,7 @@ impl HostLink {
         self.end_connection();
         let waiting: Vec<_> = crate::locking::lock(&self.waiting, "cue-host link: waiting").drain().map(|(_, tx)| tx).collect();
         for tx in waiting {
-            let _ = tx.send(Err(Failed::Unreachable("Cue lost its connection to cue-host".into())));
+            let _ = tx.send(Err(Failed::Unreachable(LOST.into())));
         }
         // In the send log (development only, #1347): when it dropped, unless Cue let it go, and when it's back.
         let shut = self.shut.load(Ordering::SeqCst);

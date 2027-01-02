@@ -117,3 +117,51 @@ fn a_message_the_host_never_answers_gets_there_though_its_session_says_something
     until_logged(&p, &sid, "still here");
     gets_there_once(&hosts, &relay, &fake, &sid);
 }
+
+/// Cue started again with its host not answering just then (#2203): a session at work there isn't taken for one that
+/// stopped and started a second time. A try to start it says it may be running; once the host answers, it's found.
+#[test]
+fn a_running_session_whose_host_cant_be_asked_is_never_started_again_and_is_found_once_it_can() {
+    let (p, before, relay) = behind_relay("asked");
+    let start = Start::fresh();
+    let sid = start.session_id().to_string();
+    let fake = FakeClaude::new().wait_for("go").say(init(&sid)).say(echo("go")).wait_for("and then").say(result("done"));
+    let (r, _rx) = report();
+    let first = spec(&fake, start);
+    before.start(&first, r).unwrap();
+    before.send(&sid, "go").unwrap();
+    until("it works", || heard_times(&fake, "go") == 1);
+    before.close_all();
+    drop(before);
+    let hosts = cue_coming_back(&p);
+    assert!(!hosts.running(&sid), "not picked up yet");
+    let again = || super::Spec { start: Start::Resume(sid.clone()), ..first.clone() };
+    set_answer_within(300);
+    relay.swallow.store(true, Ordering::SeqCst);
+    for _ in 0..2 {
+        let (r, _rx) = report();
+        let why = hosts.start(&again(), r).expect_err("its host can't be asked");
+        assert!(super::may_still_run(&why), "{why}");
+    }
+    relay.swallow.store(false, Ordering::SeqCst);
+    until("its host is asked again", || {
+        let (r, _rx) = report();
+        hosts.start(&again(), r).map_err(|why| assert!(super::may_still_run(&why), "{why}")).is_ok()
+    });
+    assert!(hosts.in_turn(&sid), "the one at work, as it was");
+    hosts.send(&sid, "and then").unwrap();
+    until("it goes to that one", || heard_times(&fake, "and then") == 1);
+    hosts.close(&sid);
+}
+
+/// What a failed start says tells a session that may be running from one that won't start.
+#[test]
+fn a_start_that_failed_says_whether_the_session_may_be_running() {
+    let may = ["3e2c-71fb is already running", "Cue is reconnecting to cue-host", "Cue lost its connection to cue-host", "cue-host didn't answer", "cue-host on box didn't answer (Cue is reconnecting to cue-host)"];
+    for why in may {
+        assert!(super::may_still_run(why), "{why}");
+    }
+    for why in ["claude: not found", "Claude Code exited: connection refused", "Too many open files (os error 24)", "/srv/app isn't a folder there"] {
+        assert!(!super::may_still_run(why), "{why}");
+    }
+}

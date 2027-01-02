@@ -126,6 +126,9 @@ src-tauri/src/testing/tests/desk_setups/restarts.rs  rust desk_setups::restarts:
 # what you wrote while the connection was down goes once over a restart, on this Mac too (#2177)
 src-tauri/src/hub/out_of_reach.rs    rust restart_carries_on sent_in_the_drop machine_away_at_start desk_setups:: drops_machines
 src-tauri/src/testing/tests/sent_in_the_drop.rs  rust sent_in_the_drop
+# a message to a session Cue can't tell runs waits, never said not to have woken (#2203)
+src-tauri/src/hub/wake_waits.rs      rust desk_setups::still_running hosted_wake sent_in_the_drop machine_away_at_start kept_release desk_feed
+src-tauri/src/testing/tests/desk_setups/still_running.rs  rust desk_setups::still_running::
 # an item added while the lead asks you something (#2181)
 src-tauri/src/desk/hub/lead/feed.rs  rust desk_lead_asking desk_feed desk_block desk::lands::tests desk_ask_chat desk_your_chat
 src-tauri/src/hub/machine_trust.rs   rust desk_lead_asking machine_trust parity_machines3 desk_lead_trust

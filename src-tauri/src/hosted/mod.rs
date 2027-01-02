@@ -30,6 +30,7 @@ mod connectors;
 mod driver;
 mod host_key;
 mod host_link;
+pub(crate) use host_link::may_still_run;
 mod hosts;
 mod launch;
 mod live_blocks;

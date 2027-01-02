@@ -84,6 +84,7 @@ impl Hub {
                 return Err(e);
             }
         };
+        self.found_at_work(origin, &started);
         if let Some(picked) = &new_codex {
             crate::hosted::mark_codex_new(picked, &started.session_id);
         }
@@ -212,6 +213,8 @@ impl Hub {
                 self.changed();
             }
             woke = self.wake_hosted(&o).inspect_err(|_| wake_failed = true)?;
+            // What waited for it goes first (wake_waits.rs).
+            self.hand_waiting(&o, woke);
             // Its agent says it's mid-turn (a turn Cue's message started may show nothing yet): read at its next step.
             mid_turn = woke.is_none() && self.hosted_for(sid).in_turn(sid);
             // On a machine, its images copied there first, so the paths in the message open there.
@@ -226,7 +229,12 @@ impl Hub {
         if self.dropped_if_cancelled(sid, text, &handed) {
             return Err(super::cancel_send::CANCELLED.into());
         }
-        self.handed_over(sid, text, &handed, woke, wake_failed);
+        // It may be running after all: what's for it waits until Cue can tell (wake_waits.rs).
+        if let Some(why) = handed.as_ref().err().filter(|_| wake_failed) {
+            self.write(|st| st.sessions.set_pending(sid, text, true));
+            return if self.not_woken(sid, why) { Ok("waiting for the connection: it goes once Cue hears that session".into()) } else { Err(why.clone()) };
+        }
+        self.handed_over(sid, text, &handed, woke);
         // Handed to it mid-turn: queued (#1345).
         if handed.is_ok() && (busy || mid_turn) && self.write(|st| st.sessions.step_to(sid, text, "queued", "queued: it's mid-turn, and reads this at its next step")) {
             crate::send_timing::step(sid, "queued");
@@ -291,13 +299,12 @@ impl Hub {
     }
 
     /// How the hand-over of `text` to session `sid` went, in its chat: received (`woke`: started again for it, as
-    /// that process; its agent then says delivered and read as each happens, #1345), not woken for (`wake_failed`: its
-    /// agent wouldn't start again, #857), or not sent. No stopwatch: however long it takes, Cue waits and closes nothing.
-    fn handed_over(&self, sid: &str, text: &str, handed: &Result<(), String>, woke: Option<i32>, wake_failed: bool) {
+    /// that process; its agent then says delivered and read as each happens, #1345), or not sent. Not woken for:
+    /// `not_woken`. No stopwatch: however long it takes, Cue waits and closes nothing.
+    fn handed_over(&self, sid: &str, text: &str, handed: &Result<(), String>, woke: Option<i32>) {
         let (step, what) = self.handed_step(sid, woke);
         match handed {
             Ok(()) => crate::send_timing::step(sid, step),
-            Err(e) if wake_failed => crate::send_timing::ended(sid, &format!("didn't wake: {e}")),
             Err(e) => crate::send_timing::ended_one(sid, text, &format!("not sent: {e}")),
         }
         self.write(|st| match handed {
@@ -305,11 +312,6 @@ impl Hub {
                 if !st.sessions.step_to(sid, text, step, what) {
                     st.sessions.note_delivery(sid, text, what);
                 }
-            }
-            Err(e) if wake_failed => {
-                st.sessions.set_pending(sid, text, true);
-                st.sessions.no_wake_pending(sid, &format!("it didn't wake: {e}"));
-                st.sessions.set_queued(sid, None);
             }
             Err(e) => {
                 st.sessions.mark_unsent(sid, text, e);
@@ -321,10 +323,6 @@ impl Hub {
         if let (Ok(()), Some(pid)) = (handed, woke) {
             self.write(|st| st.hosted_waking.insert(sid.to_string(), pid));
         }
-        // Its Desk item's lead hears it (feed.rs holder_gone), off this send's typing gate.
-        if wake_failed {
-            self.later(0, |h| h.desk_feed_watch());
-        }
     }
 
     /// A paused hosted session started again on its conversation, with the model it last used and its MCP
@@ -332,7 +330,7 @@ impl Hub {
     /// Only a few start at once (quiet.rs `start_slot`); meanwhile messages behind this one wait on, not failing.
     pub(crate) fn wake_hosted(&self, origin: &Origin) -> Result<Option<i32>, String> {
         let sid = origin.session_id.as_str();
-        if self.hosted_for(sid).running(sid) {
+        if self.hosted_for(sid).running(sid) || self.picked_up_now(origin)? {
             return Ok(None);
         }
         let gate = self.typing_gate(sid);

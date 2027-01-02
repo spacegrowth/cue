@@ -111,15 +111,8 @@ impl Hub {
         let woke = match self.wake_hosted(&Origin { agent_pid: None, ..origin.clone() }) {
             Ok(w) => w,
             Err(e) => {
-                self.write(|st| {
-                    st.sessions.no_wake_pending(sid, &format!("it didn't wake: {e}"));
-                    st.sessions.set_queued(sid, None);
-                });
-                crate::send_timing::ended(sid, &format!("didn't wake: {e}"));
+                self.not_woken(sid, &e);
                 self.restart_end(sid, Some(&e));
-                self.changed();
-                // Its Desk item's lead hears it (feed.rs holder_gone), off this send's typing gate.
-                self.later(0, |h| h.desk_feed_watch());
                 return Err(e);
             }
         };
@@ -173,13 +166,9 @@ impl Hub {
             }
             Err(e) => {
                 self.restart_end(sid, Some(&e));
-                self.write(|st| {
-                    st.sessions.no_wake_pending(sid, &format!("it didn't wake: {e}"));
-                    st.sessions.set_queued(sid, None);
-                });
-                crate::send_timing::ended(sid, &format!("didn't wake: {e}"));
+                // What waits is Cue's to hand over, and what didn't go isn't its host's either.
+                self.not_woken(sid, &e);
                 self.ports.hosted.took(sid, None);
-                self.later(0, |h| h.desk_feed_watch());
             }
         }
         self.changed();

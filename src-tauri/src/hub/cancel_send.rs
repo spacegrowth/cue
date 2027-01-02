@@ -105,6 +105,9 @@ impl Hub {
                 return Ok(TakenBack::of(&e));
             }
         };
+        if self.cancel_waiting(sid, &e) {
+            return Ok(TakenBack::of(&e));
+        }
         if e.msg_id.is_empty() {
             return Err(HAS_IT.into());
         }

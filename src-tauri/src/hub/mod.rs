@@ -13,6 +13,7 @@ pub(crate) mod activity;
 pub(crate) mod asks;
 pub(crate) mod cache_tick;
 mod cancel_send;
+mod wake_waits;
 #[cfg(test)]
 pub(crate) use cancel_send::CANCELLED;
 mod close_cold;
@@ -287,6 +288,8 @@ pub(crate) struct Store {
     unreachable_since: HashMap<String, u64>,
     /// Hosted sessions on machines that didn't answer as Cue started, still to be picked up.
     pub(crate) out_of_reach: out_of_reach::OutOfReach,
+    /// Sessions with a message waiting until Cue can tell whether they run.
+    wake_waits: wake_waits::WakeWaits,
     /// The network where a session can't connect, as last looked at (#2126).
     pub(crate) ways: no_link::Ways,
     /// Your machines that answered Cue's last try but couldn't run its check (out of processes or sessions, #1358),

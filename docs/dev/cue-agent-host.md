@@ -280,6 +280,13 @@ it never saw answered is resent on reconnect with the same `msg`; the host refus
   you had written to one while the connection was down waits and goes then, under the id its host knows it by.
   A session on this Mac gets the same as it's picked up (#2177): what was held for its host's connection goes, in
   order, under its ids; with its agent gone, or this Mac's host not answering, each says it didn't go, with Send again.
+- **Cue can't tell whether a session runs** (#2203, `hub/wake_waits.rs`): a message to one it hasn't picked up yet has Cue
+  pick it up there and then, and only one found at rest is started. Its host saying "already running", or not to be asked
+  (Cue still reconnecting, the machine not answering: `hosted::may_still_run`), is never the session failing to wake: the
+  message waits for the connection (step "connection", saved with its chat) and is tried again from the tick (5 s,
+  doubling to a minute), then goes once, oldest first, under its id. `Hosts::start` says so too rather than start a
+  second one: a host that can't be asked what it runs isn't one that doesn't run it. What was kept for a turn's end stays
+  kept until the session is picked up. An agent that really won't start is said so (`no_wake`), and its item's lead hears.
 - **Records are handled on a thread per session**, never on the connection's, because what they set off can write to
   the session and that write's answer comes over the connection.
 - **Fallback.** While the host can't be reached, sessions started meanwhile run as Cue's own children as before

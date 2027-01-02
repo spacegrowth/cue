@@ -93,6 +93,16 @@ impl Sessions {
         true
     }
 
+    /// Your message `e` to it, which waited for the connection, is being handed over now (#2203): it says Starting it until
+    /// its host has it. False when it no longer waits (you cancelled it).
+    pub fn goes_now(&mut self, session_id: &str, e: &Exchange) -> bool {
+        let Some(s) = self.0.get_mut(session_id) else { return false };
+        let Some(e) = s.thread.iter_mut().find(|x| x.role == "you" && x.pending && x.step == "connection" && x.at_ms == e.at_ms && x.text == e.text) else { return false };
+        e.step = "starting".into();
+        record(e, "the connection is back: handed over now".into());
+        true
+    }
+
     /// Your newest message to it, the one under id `id` or saying `text`, when it says it didn't go: out of its chat.
     pub fn take_unsent(&mut self, session_id: &str, text: &str, id: &str) -> Option<Exchange> {
         let s = self.0.get_mut(session_id)?;
