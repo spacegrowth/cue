@@ -1,7 +1,8 @@
 //! Pausing a whole Desk (#366): Pause stops every session on it at a safe point and keeps queued items from
 //! starting; Resume picks everything back up. The owner presses it on the Desk; its lead writes PAUSE: / RESUME:.
 //! Kept per Desk in config.json (`desk.paused`: { <desk id>: { since, by, stopped, held, starts } }), so a pause
-//! holds across a restart.
+//! holds across a restart. Each held message is [session, text, kind, the items that session held]: Resume sends it
+//! to whoever holds those items then (#2195: a session handed off meanwhile, its answer goes to the one that took over).
 //!
 //! A safe point: each session at work is sent the pause as a message Claude Code takes in between two steps (as
 //! "Send now" does), so it finishes the step it's on, leaves its work as it is in its copy and ends its turn. Nothing
@@ -87,6 +88,28 @@ pub(crate) fn pause_block(desk: &str, now: u64) -> Option<String> {
 /// then (#808), or gone.
 fn over(st: &Store, id: &str) -> bool {
     crate::desk::hub::turn::route::let_go(st, id)
+}
+
+/// What a saved pause `was` held, as it goes at Resume: each to the session that holds the items it was about now
+/// (#2195: its own was handed off to a fresh one meanwhile, or the item moved), else to the one that carries on for
+/// it. One held before its items were kept, to the one that carries on for it. The same words to the same session once.
+fn held_now(st: &Store, was: &Value) -> Vec<DeskSend> {
+    let mut out: Vec<DeskSend> = Vec::new();
+    for p in was.get("held").and_then(Value::as_array).into_iter().flatten() {
+        let (Some(sid), Some(text)) = (p.get(0).and_then(Value::as_str), p.get(1).and_then(Value::as_str)) else { continue };
+        // Each with the kind it was to go as (#837); one held before kinds were kept, a notice.
+        let kind = Kind::named(p.get(2).and_then(Value::as_str).unwrap_or(""));
+        let ids: Vec<&str> = p.get(3).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
+        let holders: Vec<&str> = ids.iter().filter_map(|id| st.desk.item(id)).filter(|i| i.state != "done").filter_map(|i| i.holder.as_ref().map(|h| h.to())).collect();
+        let to = match holders.iter().find(|h| **h == sid).or_else(|| holders.iter().find(|h| st.sessions.get(h).is_some())) {
+            Some(h) => h.to_string(),
+            None => crate::desk::hub::core::desk::successor(st, sid),
+        };
+        if !out.iter().any(|(t, w, _)| *t == to && w == text) {
+            out.push((to, text.to_string(), kind));
+        }
+    }
+    out
 }
 
 /// Each session Desk `desk`'s Pause stopped, as it resumes: told to carry on with its items, unless what was held for
@@ -206,9 +229,6 @@ impl Hub {
     /// Desk `desk` resumed from its saved pause `was`: what was held is sent, sessions it stopped are told to carry
     /// on, items held from starting start, and items queued after ones that finished meanwhile start.
     fn desk_resumed(&self, desk: &str, was: &Value, now: u64) {
-        // Each with the kind it was to go as (#837); one held before kinds were kept, a notice.
-        let held: Vec<DeskSend> = was.get("held").and_then(Value::as_array).into_iter().flatten()
-            .filter_map(|p| Some((p.get(0)?.as_str()?.to_string(), p.get(1)?.as_str()?.to_string(), Kind::named(p.get(2).and_then(Value::as_str).unwrap_or(""))))).collect();
         let stopped: Vec<String> = was.get("stopped").and_then(Value::as_array).into_iter().flatten().filter_map(|s| s.as_str().map(str::to_string)).collect();
         let starts: Vec<NewStart> = was.get("starts").and_then(Value::as_array).into_iter().flatten().filter_map(|s| {
             let f = |k: &str| s.get(k).and_then(Value::as_str).unwrap_or("").to_string();
@@ -237,7 +257,7 @@ impl Hub {
             for a in afters {
                 release_kept(st, &a, now, &mut fx);
             }
-            fx.sends.extend(held.into_iter().map(|m| crate::desk::hub::landing::back_words::told_to_wait(st, m)));
+            fx.sends.extend(held_now(st, was).into_iter().map(|m| crate::desk::hub::landing::back_words::told_to_wait(st, m)));
             carry_on(st, desk, stopped, &mut fx);
             // Items held from starting: still waiting for a session (nobody took them meanwhile).
             for s in starts {
@@ -277,14 +297,18 @@ impl Hub {
             let lead = st.desk.lead_sid(desk).map(str::to_string);
             st.desk.items.iter().filter(move |i| &i.project == desk && i.state == "working" && i.paused.is_none() && i.holder.as_ref().is_some_and(|h| h.to() == sid) && lead.as_deref() != Some(sid.as_str())).map(|i| (i.project.clone(), i.id.clone()))
         }).collect());
+        // The items on that Desk each one's session holds (#2195): Resume sends it to whoever holds them then.
+        let abouts: Vec<Vec<String>> = self.read(|st| held.iter().map(|(desks, (sid, _, _))| {
+            st.desk.items.iter().filter(|i| desks.first() == Some(&i.project) && i.state != "done" && i.holder.as_ref().is_some_and(|h| h.to() == sid)).map(|i| i.id.clone()).collect()
+        }).collect());
         let saved = crate::config::update_with("desk.paused", |c| {
             let mut map = c.pointer("/desk/paused").cloned().filter(Value::is_object).unwrap_or_else(|| json!({}));
-            for (desks, (sid, text, kind)) in &held {
+            for ((desks, (sid, text, kind)), about) in held.iter().zip(&abouts) {
                 // One copy, with the first paused Desk it's on: Resume of that one sends it. The same words to the
                 // same session once (#2175: Resume pressed twice carries on once).
                 if let Some(list) = desks.first().and_then(|d| map.get_mut(d)).and_then(|d| d.get_mut("held")).and_then(Value::as_array_mut) {
                     if !list.iter().any(|p| p.get(0).and_then(Value::as_str) == Some(sid) && p.get(1).and_then(Value::as_str) == Some(text)) {
-                        list.push(json!([sid, text, kind.as_str()]));
+                        list.push(json!([sid, text, kind.as_str(), about]));
                     }
                 }
             }

@@ -115,7 +115,8 @@ open, or one of Cue's own in its chat, left new with nobody on it and no word (#
 connection to a session on this Mac, never sent once Cue restarted (#2177); your words on an item sent back with every
 copy in use, sent to its session at once and again with its copy (#2176); an item whose work is on another machine, started
 again while that was away, begun on this Mac without it and no word (#2194); the newest item dropped and Cue restarted,
-the next item given the dropped one's number (#2199).
+the next item given the dropped one's number (#2199); your answer with the Desk paused, its session handed off before
+Resume, sent to the one handed off and lost (#2195).
 
 A day written from what happened on a real Desk, its rule added with it: Cue's copy of a session's log on another machine
 fell behind, and the session's old finished version was looked for each time it named the newer one (#2206). Cue restarted
@@ -131,7 +132,6 @@ Open when this was written, by item. The short days are in `known.rs` (`OPEN`):
 | #2196 | A message of yours that didn't go says so, with Send again; after about five more entries in its chat it's shown as any other | `box: file 3/0; file 4/0; ask 4/0; box-away 0/0; answer 4/0; box-back 0/0; start 4/0; talk 4/0; quiet 4/0; talk 4/0; quiet 4/0; wait 0/15` |
 | #2200 | Cue restarts: the lead is told once more that build files can't be cleared on a machine | `box: two 3/0; done 3/0; done 4/0; restart 0/0; two 5/0; done 5/0; done 6/0; wait 0/2` |
 | #2198 | You send an item back while its machine is away: the lead is told at once that it's stuck, with the minutes from before | `box: file 8/0; file 9/0; done 9/0; talk 9/0; wait 0/25; box-away 0/0; back 9/0; wait 0/2` |
-| #2195 | You answer an item's question with the Desk paused, and its session is handed off before the Desk resumes: your answer never gets to anyone | `here: file 1/0; ask 1/0; stop 0/0; answer 1/0; hands-off 1/0; go 0/0; wait 0/15` |
 
 Seen on those days too, and fixed since, with a rule of its own and its day in `FOUND`: you start a waiting item by hand, and
 the lead, its memory shortened, repeats its old route, which stopped that session and queued the item again (#2197).

@@ -10,6 +10,7 @@ mod long_day;
 mod machines;
 mod pairs;
 mod paused;
+mod paused_handoff;
 mod projects;
 mod pull_requests;
 pub(super) mod real;

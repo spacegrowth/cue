@@ -15,14 +15,12 @@ pub(super) struct Known {
 const NOT_SENT: &str = "#2196: a message that didn't go stops saying so after a few more in its chat";
 const BUILD_FILES: &str = "#2200: a restart has the lead told again that build files can't be cleared";
 const AWAY_STUCK: &str = "#2198: sent back while its machine is away, an item is called stuck at once";
-const HANDED_OFF: &str = "#2195: an answer given with the Desk paused is lost when its session is handed off before it resumes";
 
 /// The shortest day that shows each. The long run plays them too, and says when one has gone: its rows come out then.
 pub(super) const OPEN: &[(&str, &str)] = &[
     (NOT_SENT, "box: file 3/0; file 4/0; ask 4/0; box-away 0/0; answer 4/0; box-back 0/0; start 4/0; talk 4/0; quiet 4/0; talk 4/0; quiet 4/0; wait 0/15"),
     (BUILD_FILES, "box: two 3/0; done 3/0; done 4/0; restart 0/0; two 5/0; done 5/0; done 6/0; wait 0/2"),
     (AWAY_STUCK, "box: file 8/0; file 9/0; done 9/0; talk 9/0; wait 0/25; box-away 0/0; back 9/0; wait 0/2"),
-    (HANDED_OFF, "here: file 1/0; ask 1/0; stop 0/0; answer 1/0; hands-off 1/0; go 0/0; wait 0/15"),
 ];
 
 pub(super) const KNOWN: &[Known] = &[
@@ -31,8 +29,6 @@ pub(super) const KNOWN: &[Known] = &[
     Known { item: BUILD_FILES, rule: "said again with nothing new", says: &["Cue restarted in between", "Cue can't clear build files on"] },
     // Your words can't get to its session: the lead is told it's stuck, its minutes counted from long before.
     Known { item: AWAY_STUCK, rule: "told what isn't so", says: &["has been quiet for", "and you sent it back"] },
-    // What you answered waits for the Desk to resume, kept for a session that's gone by then.
-    Known { item: HANDED_OFF, rule: "your message twice, or lost", says: &["never reached", ", handed off while the Desk was stopped"] },
 ];
 
 /// The item `f` is known by, unless this run counts known ones as new (CUE_DAY_KNOWN=0).

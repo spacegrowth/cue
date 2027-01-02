@@ -58,6 +58,8 @@ const FOUND: &[(&str, &str)] = &[
     ("#2181", "box: file 3/0; file 4/0; done 4/0; right 4/0; wait 0/30; add 5/0; wait 0/20"),
     // Your answer held for the connection to a session on this Mac, and Cue restarted: never sent, never said.
     ("#2177", "here: file 1/0; ask 1/0; line-down 0/0; answer 1/0; restart 0/0; wait 0/70"),
+    // Your answer held with the Desk paused, its session handed off before Resume: sent to the one handed off, lost.
+    ("#2195", "here: file 1/0; ask 1/0; stop 0/0; answer 1/0; hands-off 1/0; go 0/0; wait 0/15"),
     // Sent back with every copy in use: your words went at once, and again once a copy was free.
     ("#2176", "here: file 2/0; done 2/0; file 4/0; file 6/0; file 8/0; back 2/0; done 4/0; quiet 2/0; wait 0/2"),
     // The same with the Desk paused and the connection down: twice as it resumed.
