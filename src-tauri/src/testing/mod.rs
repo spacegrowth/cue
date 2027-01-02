@@ -11,6 +11,7 @@
 //! and `now_ms`, not tokio's timers, `Instant` deadlines elsewhere, or file times read through `elapsed()`.
 
 mod agent;
+pub(crate) mod disk;
 pub(crate) mod docker_machine;
 pub(crate) mod fake_claude;
 mod hosted;

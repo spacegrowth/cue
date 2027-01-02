@@ -157,7 +157,11 @@ cue_clear() {
 "#;
 
 pub(crate) fn common() -> String {
-    COMMON.replace("RECENT", RECENT)
+    let words = COMMON.replace("RECENT", RECENT);
+    // In Cue's own tests, the real disk of the Mac they run on is never what's read (#2202).
+    #[cfg(test)]
+    let words = format!("{}{words}", crate::testing::disk::STAND_IN);
+    words
 }
 
 /// Why a folder is left when something changed in it just now, for disk_own.rs's part of the script.

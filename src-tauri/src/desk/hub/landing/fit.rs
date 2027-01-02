@@ -289,6 +289,9 @@ pub(crate) fn ask_script(folder: Option<&str>, programs: &[String]) -> String {
     let progs: String = programs.iter().map(|p| format!("command -v {} >/dev/null 2>&1 && echo CUEFIT:has:{}\n", q(p), q(p))).collect();
     // Free space where the folder is (or home), in KB (#1398).
     let free = "df -Pk . 2>/dev/null </dev/null | awk 'NR==2 {print \"CUEFIT:free:\" $4}'\n";
+    // In Cue's own tests, the real disk of the Mac they run on is never what's read (#2202).
+    #[cfg(test)]
+    let free = format!("{}{free}", crate::testing::disk::STAND_IN);
     format!("{LOGIN_PATH}command -v git >/dev/null 2>&1 && echo CUEFIT:git\n{cd}{progs}{free}true\n")
 }
 

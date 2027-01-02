@@ -36,6 +36,7 @@ extern "C" fn sandbox_home() {
     // No login banner in the shells tests start (Ubuntu's "To run a command as administrator…" lands in their output).
     let _ = std::fs::write(home.join(".hushlogin"), "");
     std::env::set_var("HOME", &home);
+    super::disk::stand_in();
     // Codex's and Pi's folders move with these (hub/log_paths.rs): exported in your shell, tests would read and delete
     // in your real ones. Without them both are under the test home (~/.codex, ~/.pi/agent).
     for moved in ["CODEX_HOME", "PI_CODING_AGENT_DIR"] {
