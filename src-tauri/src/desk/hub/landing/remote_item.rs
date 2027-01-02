@@ -107,7 +107,7 @@ fn direct_line(r: &RemoteWork, id: &str, from: Option<&RemoteWork>) -> String {
 
 /// Whether `folder` on a machine is item `id`'s own copy there (#679, remote_setup.rs `own_copy`), not a clone that
 /// other sessions work in too.
-pub(super) fn is_own_copy_there(folder: &str, id: &str) -> bool {
+pub(crate) fn is_own_copy_there(folder: &str, id: &str) -> bool {
     folder.trim_end_matches('/').ends_with(&format!("/{TREES}/desk-{id}"))
 }
 
@@ -207,7 +207,9 @@ impl Hub {
         // Moved to another holder (here, or on another machine or folder): its old branch there is no longer its work.
         let moved: Vec<String> = self.read(|st| fx.items.iter().filter(|id| st.desk.item(id).is_some_and(|i| i.state == "working" && !holder_has(st, i))).cloned().collect());
         for id in moved {
-            self.remote_drop(&id);
+            if let Some(r) = self.remote_drop(&id) {
+                self.read(|st| crate::desk::hub::landing::work_there::brief_left(st, &id, &r, fx));
+            }
         }
         self.read(|st| rebriefed_there(st, fx));
         let mut asked = self.read(|st| remote_starts_of(st, &fx.items));
@@ -320,6 +322,10 @@ impl Hub {
         let code = self.read(|st| st.desk.item(id).is_some_and(|i| !crate::desk::hub::landing::no_code::rules_out(i)));
         if !code {
             return Ok(folder.to_string());
+        }
+        // Its work is in the clone itself there (#2194): on with it there.
+        if let Some(at) = self.read(|st| crate::desk::hub::landing::work_there::in_the_clone(st, id, machine)) {
+            return Ok(at);
         }
         let keep = self.read(|st| copies_kept_on(st, machine, id));
         let branch = format!("desk/{id}");
@@ -618,30 +624,6 @@ impl Hub {
         Ok(ItemTree { repo: repo.to_string(), path, branch, base: base.to_string(), slot: 0, keep: false, addon_of: String::new(), in_place: false, main_line: String::new(), landed: String::new(), landed_work: String::new(), card_tests, onto: String::new(), line_changed: false, from_remote: false, start: String::new() })
     }
 
-    /// Item `id`'s remote work forgotten (its holder moved): its copy here of that work goes, and what was fetched.
-    fn remote_drop(&self, id: &str) {
-        let old = self.desk_saving(|| {
-            let it = self.write(|st| {
-                let i = st.desk.item_mut(id).filter(|i| i.remote.is_some())?;
-                // Work pushed from there: its next holder starts from it (#598), its fetched commit kept here for that.
-                if let Some(r) = i.remote.take().filter(|r| r.pushed_at > 0 && !r.sha.is_empty()) {
-                    i.pushed_before = Some(r);
-                }
-                let t = i.tree.take_if(|t| is_remote_copy(t, id));
-                Some((i.clone(), t))
-            });
-            if let Some((i, _)) = &it {
-                crate::db::desk_put_item(i);
-            }
-            it
-        });
-        let Some((_, t)) = old else { return };
-        if let Some(t) = t {
-            remove(&t);
-        }
-        self.changed();
-    }
-
     /// `f` done to item `id`'s remote work, saved.
     pub(super) fn remote_set(&self, id: &str, f: impl FnOnce(&mut RemoteWork)) {
         let it = self.desk_saving(|| {
@@ -782,7 +764,8 @@ impl Hub {
                 .desk
                 .items
                 .iter()
-                .filter(|i| matches!(i.state.as_str(), "working" | "finishing"))
+                // Or waiting, with nobody on it, for the machine its work is on (#2194).
+                .filter(|i| matches!(i.state.as_str(), "working" | "finishing") || crate::desk::hub::landing::work_there::waits_for(i).is_some())
                 // Its pull request open on GitHub (#1542): its machine isn't needed until it comes back.
                 .filter(|i| !i.finish.as_ref().is_some_and(|f| f.step == "review"))
                 .filter_map(|i| {
@@ -815,7 +798,7 @@ impl Hub {
                     None => "nothing of it was pushed yet, so it starts over from main".to_string(),
                 };
                 let words = format!(
-                    "#{id} ({title}) is on {}, which hasn't answered for {mins} minutes. Its work there is safe while the machine is. ASK: #{id} | Wait for {0}, or move #{id} to another session ({from})? | Wait | Move it",
+                    "#{id} ({title}) is on {}, which hasn't answered for {mins} minutes. Its work there is safe while the machine is. ASK: #{id} | Wait for {0}, or move #{id} to another session ({from})? | Wait | Move it\nOn Move it: ROUTE: #{id} -> new | on: <this Mac or another machine>; without on: it waits for {0}.",
                     crate::machines::display_name(&machine)
                 );
                 crate::desk::hub::lead::feed::note(st, &project, &id, crate::desk::feed::ChangeKind::Machine, words, &format!("quiet:{since}"), now);

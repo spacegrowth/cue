@@ -112,7 +112,7 @@ function deskCUpGroup(i) {
     const on = deskAfterName(i), checked = deskOf(i.project)?.lands?.set?.waits === "checked";
     return { key: `after:${i.after}`, labelHtml: on.startsWith("#") ? `After ${esc(on)} ${checked ? "is checked" : "lands"}` : `Waits for ${esc(on)}` };
   }
-  if (i.machine_wait) return { key: `room:${i.machine_wait}`, labelHtml: `Waits for room on ${esc(i.machine_wait)}` };
+  if (i.machine_wait) return { key: `${i.machine_off ? "off" : "room"}:${i.machine_wait}`, labelHtml: `Waits for ${i.machine_off ? "" : "room on "}${esc(i.machine_wait)}` };
   if (i.next_for) {
     const to = deskHolderOf({ holder: i.next_for });
     return { key: `next:${i.next_for.sid || to}`, labelHtml: `Next for ${esc(to)}` };

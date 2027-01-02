@@ -486,7 +486,7 @@ function deskCShort(i) {
   if (i.route_failed && !i.holder && !i.next_for) return amber("Couldn't give it out");
   if (i.state === "queued" && i.slot_wait) return ["Waits for a slot", ""];
   if (i.state === "queued" && i.after) return [esc(`Waits for ${deskAfterName(i)}`), ""];
-  if (i.state === "queued" && !i.holder && i.machine_wait) return ["Waits for room", ""];
+  if (i.state === "queued" && !i.holder && i.machine_wait) return [i.machine_off ? `Waits for ${esc(i.machine_wait)}` : "Waits for room", ""];
   if (i.state === "queued" && !i.holder && i.next_for) return ["Waits for its session", ""];
   if (!i.holder && i.giving_out) return [`Cue is giving it out${DESK_TURN}`, ""];
   if (!i.holder && i.lead_asks) return ["Waits for your answer to the lead", ""];
@@ -573,6 +573,8 @@ function deskCWhy(i) {
     return on.startsWith("#") ? `Waits for ${esc(on)} ${point}${then}` : `Waits for ${esc(on)}${then}`;
   }
   // Nobody has it yet, so no machine of its own (#776): the ones it may start on, each full.
+  // None of them takes work now (away, its disk full): why, from Cue's own words.
+  if (i.machine_off) return `Waits: ${esc(i.machine_off)}`;
   if (i.machine_wait) return `Waits for room on ${esc(i.machine_wait)}: ${/ or /.test(i.machine_wait) ? "each" : "it"} already runs all the items it can`;
   if (nf) return `Next for ${nf} once it finishes what it's on${i.fresh_at ? `; a fresh session takes it at ${deskQHm(i.fresh_at)} if not` : ""}`;
   if (i.state === "new") return "Not given out yet: the Desk lead hasn't picked it up";

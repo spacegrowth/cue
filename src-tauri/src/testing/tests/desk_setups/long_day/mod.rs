@@ -58,6 +58,10 @@ const FOUND: &[(&str, &str)] = &[
     ("#2176", "here: file 2/0; done 2/0; file 4/0; file 6/0; file 8/0; back 2/0; done 4/0; quiet 2/0; wait 0/2"),
     // The same with the Desk paused and the connection down: twice as it resumed.
     ("#2176", "here: file 1/0; done 1/0; file 3/0; file 5/0; file 7/0; stop 0/0; line-down 0/0; back 1/0; wait 0/3; go 0/0; wait 0/2"),
+    // Taken off its session on a machine, and started again with that away: it began here without its work there.
+    ("#2194", "box: file 9/0; file 11/25; start 11/0; write 11/25; wait 0/12; lead-compacts 0/10; box-away 0/0; start 11/0; wait 0/3"),
+    // The same with Cue restarted meanwhile, then the machine back.
+    ("#2194", "box: file 9/0; file 11/25; start 11/0; write 11/25; wait 0/12; lead-compacts 0/10; box-away 0/0; restart 0/0; start 11/0; wait 0/3; box-back 0/0; wait 0/5"),
 ];
 
 /// How a day went: what was played, the new fault that ended it, and the known ones it met on the way, by item.

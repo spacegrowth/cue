@@ -187,8 +187,9 @@ impl Hub {
         let note = moved.as_ref().and_then(|(sid, from, _)| sid.as_deref().and_then(crate::db::handoff).filter(|k| !k.note.is_empty() && k.note_ms >= *from)).map(|k| k.note).unwrap_or_default();
         let last = moved.map(|(_, _, last)| last).unwrap_or_default();
         // Started there: that machine's folder is remembered for the Desk's next item on it; for one routed to another
-        // repository (#1182), for that repository's.
-        if let (Some(o), Ok(_)) = (&on, &started) {
+        // repository (#1182), for that repository's. Not the folder it went back to its work in (#2194): the Desk's stays.
+        let back = self.read(|st| st.desk.item(&s.id).is_some_and(|i| crate::desk::hub::landing::work_there::back_to(i).is_some()));
+        if let (Some(o), Ok(_), false) = (&on, &started, back) {
             let key = self.read(|st| st.desk.item(&s.id).and_then(|i| i.in_repo.as_ref().map(|r| r.project.clone()))).unwrap_or_else(|| s.project.clone());
             crate::desk::machine_pref::remember(&key, &o.machine, &o.folder);
         }

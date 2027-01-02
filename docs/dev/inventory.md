@@ -1727,11 +1727,11 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/no_link.rs::Hub::push_waits_tick` | db::drop_push_wait | 3 |
 | `desk/hub/landing/no_link.rs::Hub::push_waits_tick` | db::push_waits | 1 |
 | `desk/hub/landing/own_work.rs::Hub::anothers_helper` | db::handoff | 1 |
-| `desk/hub/landing/remote_item.rs::Hub::remote_drop` | db::desk_put_item | 1 |
 | `desk/hub/landing/trees.rs::Hub::desk_tree_dropped` | db::desk_put_kept | 1 |
 | `desk/hub/landing/trees.rs::Hub::desk_tree_ready` | db::desk_drop_kept | 1 |
 | `desk/hub/landing/went_on.rs::Hub::desk_keep_copy` | db::desk_put_kept | 1 |
 | `desk/hub/landing/went_on.rs::Hub::desk_kept_remove` | db::desk_drop_kept | 1 |
+| `desk/hub/landing/work_there.rs::Hub::remote_drop` | db::desk_put_item | 1 |
 | `desk/hub/lead/desk_done.rs::Hub::desk_members` | db::desk_get_item | 1 |
 | `desk/hub/lead/feed.rs::Hub::desk_feed_flush` | db::desk_save | 1 |
 | `desk/hub/lead/feed.rs::Hub::desk_feed_save` | db::desk_feed_marks | 1 |

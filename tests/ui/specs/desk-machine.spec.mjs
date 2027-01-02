@@ -236,6 +236,22 @@ test("an item waiting for room on a full machine says so on its row", async ({ p
   await expect.poll(() => upHeadOf(page, "w711")).toBe("Waits for room on build-box");
 });
 
+// An item started again while the machine with its work is away (#2194): it waits for that machine and says why, never
+// that the machine is full.
+test("an item whose work is on a machine that's away says it waits for it", async ({ page, cue }) => {
+  await cue.open("desk");
+  const why = "build-box isn't taking work: it didn't answer; its work so far is there";
+  await cue.change((st, [ms, it, off]) => {
+    const d = st.desk.projects.find((x) => x.project === "cue");
+    d.machines = ms;
+    d.items.push({ ...it, id: "w2194", title: "Half done on the box", state: "queued", room_wait: true, machine_wait: "build-box", machine_off: off });
+  }, [machines, fresh, why]);
+  await openDesk(page);
+  await expect.poll(() => upHeadOf(page, "w2194")).toBe("Waits for build-box");
+  await page.locator('.dk-it[data-desk-item="w2194"]').click();
+  await expect(page.getByText(`It waits: ${why}.`)).toBeVisible();
+});
+
 // Up next has no machine on a row nobody has yet (#776): where it starts is picked as it leaves the queue, so the row
 // says only why it waits. At a laptop window and at the smallest.
 for (const [name, size] of [["a laptop window", { width: 1440, height: 900 }], ["the smallest window", { width: 900, height: 600 }]]) {

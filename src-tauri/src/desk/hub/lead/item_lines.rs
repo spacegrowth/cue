@@ -206,7 +206,7 @@ fn item_wait(st: &Store, it: &DeskItem, out: &mut String) {
             format!("{name}: {}", machine_cap(st, &it.project, m).unwrap_or(0))
         }).collect();
         let name = crate::desk::hub::landing::remote_item::room_words(st, it).replace("This Mac", "this Mac");
-        out.push_str(&format!(" | waiting for room on {name} (the owner's setting for this Desk's items at once there: {}): it starts by itself on whichever has room first, picked then", each.join(", ")));
+        out.push_str(&format!(" | waiting for room on {name} (the owner's setting for this Desk's items at once there: {}): it starts by itself on whichever has room first, picked then{}", each.join(", "), crate::desk::hub::landing::work_there::lead_words(it)));
     } else if it.state == "queued" && it.tree_wait {
         out.push_str(&format!(" | {}", crate::desk::hub::landing::trees::copy_wait(st, &it.project, &it.tree_wait_repo)));
     } else if it.state == "working" && it.tree_wait && it.tree.is_none() {

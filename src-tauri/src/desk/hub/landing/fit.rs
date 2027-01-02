@@ -182,7 +182,9 @@ fn shown(machine: &str) -> String {
 /// Why item `it` won't start on some of the places its Desk sends items to, and where it starts instead: (the words,
 /// a key that changes only when that does). None when it isn't kept off any, or you or the lead named its place.
 fn skipped(st: &Store, it: &DeskItem) -> Option<(String, String)> {
-    if it.start_on.is_some() || it.on_machine.is_some() || it.in_repo.is_some() || !has_choice(st, &it.project) {
+    // Nor one going back to its work on a machine (#2194).
+    let back = crate::desk::hub::landing::work_there::back_to(it).is_some();
+    if back || it.start_on.is_some() || it.on_machine.is_some() || it.in_repo.is_some() || !has_choice(st, &it.project) {
         return None;
     }
     let list = spread(&it.project);
@@ -236,7 +238,8 @@ pub(crate) fn start_note(st: &mut Store, id: &str, now: u64) -> bool {
 pub(crate) fn on_instead(st: &Store, id: &str, o: &crate::desk::OnMachine) -> Option<(crate::desk::OnMachine, String)> {
     let it = st.desk.item(id)?;
     // Routed to another repository (#1182): the Desk's landing machine has no clone of it to start in.
-    if it.start_on.is_some() || it.in_repo.is_some() {
+    // Nor moved off its work there (#2194).
+    if it.start_on.is_some() || it.in_repo.is_some() || it.remote.as_ref().is_some_and(|r| r.machine == o.machine) {
         return None;
     }
     let landing = lands_on(st, &it.project);

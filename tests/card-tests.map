@@ -332,7 +332,8 @@ src-tauri/src/desk/hub/landing/helper_files.rs rust desk_helper_files helper_fil
 src-tauri/src/desk/hub/landing/no_code.rs     rust desk_no_code desk_no_code_files no_code::tests desk_helper_files desk_remote desk_lands_on desk_committed desk_pick desk_unstick
 src-tauri/src/desk/hub/landing/committed.rs    rust desk_committed desk_no_code desk_commit
 src-tauri/src/desk/hub/landing/fit.rs          rust desk_fit desk_disk_one desk_machine_slots desk_machine_add
-src-tauri/src/desk/hub/landing/remote_place.rs rust desk_machine_slots desk_disk_one desk_machine_none desk_remote desk_fit
+src-tauri/src/desk/hub/landing/remote_place.rs rust desk_machine_slots desk_disk_one desk_machine_none desk_remote desk_fit desk_work_there
+src-tauri/src/desk/hub/landing/work_there.rs   rust desk_work_there desk_remote desk_machine_away desk_setups::long_day
 src-tauri/src/desk/hub/landing/put_back.rs     rust desk_put_back put_back::tests desk_lead_lines
 src-tauri/src/desk/hub/landing/pr.rs           rust desk_pr desk_landed_before_pr desk_push_passed desk_pr_queue desk_pr_trouble desk_remote_pr desk_main_same desk_pr_auto
 src-tauri/src/desk/hub/landing/pr_auto.rs      rust desk_pr_auto pr_auto::tests desk_pr desk_remote_pr
@@ -375,6 +376,7 @@ src-tauri/src/desk/hub/turn/features.rs        rust desk_features
 src-tauri/src/desk/hub/turn/whose.rs           rust desk_whose desk_talk desk_reopen desk_copy_wait desk_notes send_rules
 src-tauri/src/desk/hub/turn/said.rs            rust lead_chat_whole desk_your_chat desk_lead_lines desk_lead_decides turn_once desk_talk
 src-tauri/src/desk/hub/turn/said/loop_line.rs  rust desk_loop
+src-tauri/src/desk/hub/turn/said/routing.rs    rust @routing desk_other_repo desk_machine_slots desk_fit desk_model desk_pi desk_codex desk_named_copy desk_work_there
 src-tauri/src/desk/hub/turn/talk.rs            rust desk_talk desk_your_chat desk_answers_back
 src-tauri/src/desk/hub/turn/said/talk_said.rs  rust desk_talk desk_answers_back desk_yes_ahead desk_yes_by_lead
 src-tauri/src/desk/hub/turn/mod.rs             rust

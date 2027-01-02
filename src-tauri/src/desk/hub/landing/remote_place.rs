@@ -24,11 +24,16 @@ pub(crate) fn repo_folder_on(r: &crate::desk::InRepo, machine: &str) -> Option<S
 }
 
 /// Where a new session for item `it` starts (#597): None on this Mac, else the machine and its clone's folder there.
-/// The lead's `on:` first, then where you chose for it, then where its Desk's sessions start. Err: why it can't start
+/// The lead's `on:` first, then where you chose for it, then where its work so far is (#2194), then where its Desk's
+/// sessions start. Err: why it can't start
 /// there (no folder known for that machine), as the item says.
 pub(crate) fn start_place(st: &Store, it: &DeskItem) -> Result<Option<OnMachine>, String> {
     if let Some(o) = &it.on_machine {
         return Ok((!o.machine.is_empty()).then(|| o.clone()));
+    }
+    // Worked on a machine already (#2194): back to its work there.
+    if let Some(o) = crate::desk::hub::landing::work_there::back_to(it) {
+        return Ok((!o.machine.is_empty()).then_some(o));
     }
     // Routed to another repository and not sent to a machine by name (#1126, #1182): its checkout on this Mac, never a
     // machine its Desk spreads to, where the folder is a clone of the Desk's own repository.
@@ -147,6 +152,9 @@ pub(crate) fn start_places(st: &Store, it: &DeskItem) -> Vec<String> {
     if let Some(o) = &it.on_machine {
         return vec![o.machine.clone()];
     }
+    if let Some(o) = crate::desk::hub::landing::work_there::back_to(it) {
+        return vec![o.machine];
+    }
     // Its repository's checkout on this Mac, as `start_place` has it.
     if it.in_repo.is_some() {
         return vec![String::new()];
@@ -190,7 +198,11 @@ pub(crate) fn off_words(st: &Store, it: &DeskItem) -> String {
     let places = start_places(st, it);
     // Taking no work, or none of this Desk's new items (#1667: items at once 0).
     let offs: Vec<String> = places.iter().filter_map(|m| off_why(st, it, m)).collect();
-    if places.is_empty() || offs.len() < places.len() { String::new() } else { offs.join("; ") }
+    if places.is_empty() || offs.len() < places.len() {
+        return String::new();
+    }
+    let there = crate::desk::hub::landing::work_there::waits_for(it).map_or("", |_| "; its work so far is there");
+    format!("{}{there}", offs.join("; "))
 }
 
 /// Where item `it`, waiting its turn, would go past its Desk's limit on items at once if started now (#712): one

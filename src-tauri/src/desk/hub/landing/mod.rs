@@ -49,6 +49,7 @@ pub(crate) mod remote_item;
 pub(crate) mod remote_pr;
 pub(crate) mod remote_place;
 pub(crate) mod remote_setup;
+pub(crate) mod work_there;
 pub(crate) mod lands_on;
 pub(crate) mod fit;
 pub(crate) mod health;

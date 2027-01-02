@@ -81,7 +81,8 @@ pub(crate) fn disk_need(st: &Store, machine: &str) -> u64 {
 }
 
 /// The Desks that start new items on `machine`, land there, or whose lead runs there (#1719), or with an item to start
-/// there now though the Desk's own don't (#2117: a place named for it, or its repository's checkout here).
+/// there now though the Desk's own don't (#2117: a place named for it, its repository's checkout here, or its work there,
+/// #2194).
 fn desks_on(st: &Store, machine: &str) -> Vec<String> {
     let mut all: Vec<&String> = st.desk.spaces.keys().chain(st.desk.lead.keys()).collect();
     all.sort();
@@ -90,7 +91,7 @@ fn desks_on(st: &Store, machine: &str) -> Vec<String> {
     let named_there = |d: &str| {
         st.desk.items.iter().any(|i| {
             let to_start = i.project == d && i.holder.is_none() && (i.room_wait || st.desk.run.new_starts.contains(&i.id));
-            to_start && (i.on_machine.is_some() || i.start_on.is_some() || i.in_repo.is_some()) && start_places(st, i).iter().any(|m| m == machine)
+            to_start && (i.on_machine.is_some() || i.start_on.is_some() || i.in_repo.is_some() || i.remote.is_some()) && start_places(st, i).iter().any(|m| m == machine)
         })
     };
     all.into_iter().filter(|d| crate::desk::hub::answer::desk_machines(d).spread().iter().any(|m| m == machine) || lands_on(st, d) == machine || leads_there(d) || named_there(d)).cloned().collect()
@@ -216,7 +217,8 @@ pub(crate) fn due(st: &mut Store, now: u64) -> Vec<(String, String)> {
 /// nor those off already (asked again each minute, `due`).
 fn disks_to_ask(st: &Store, id: &str, since: u64) -> Vec<(String, Option<String>)> {
     let Some(it) = st.desk.item(id) else { return vec![] };
-    let named = it.on_machine.as_ref().map(|o| o.folder.clone()).or_else(|| it.in_repo.as_ref().map(|r| r.repo.clone())).filter(|f| !f.is_empty());
+    let back = crate::desk::hub::landing::work_there::back_to(it);
+    let named = it.on_machine.as_ref().or(back.as_ref()).map(|o| o.folder.clone()).or_else(|| it.in_repo.as_ref().map(|r| r.repo.clone())).filter(|f| !f.is_empty());
     start_places(st, it)
         .into_iter()
         .filter(|m| off(st, m).is_none() && !asked_since(st, &it.project, m, since))

@@ -40,11 +40,7 @@ fn route_made(st: &mut Store, project: &str, by: &By, line: Line, (last_new, mod
         Ok(placed) => placed,
     };
     let fresh = to.eq_ignore_ascii_case("new");
-    // Another repository with no on: (#1126): its new session starts in its checkout here, never where the Desk
-    // spreads its new sessions (another machine's clone of the Desk's own repository) nor where an earlier route sent
-    // it. With on: a machine, in that repository's clone there (#1182).
-    let on_machine = matches!(&set, Some(Some(o)) if !o.machine.is_empty());
-    let set = if works_in.is_some() && fresh && !on_machine { Some(Some(OnMachine::default())) } else { set };
+    let set = repo_here(st, &canon, set, works_in.as_ref(), fresh, on.is_some());
     let agent = match route_agent(st, by, &canon, agent.as_deref(), fresh) {
         Err(no) => return answers.push(no),
         Ok(a) => a,
@@ -78,6 +74,16 @@ fn route_made(st: &mut Store, project: &str, by: &By, line: Line, (last_new, mod
     if let Some(w) = unchecked.filter(|_| made) {
         answers.push(w);
     }
+}
+
+/// Item `canon`, working in another repository (`works_in`), routed to new with no on: (#1126): its new session starts in
+/// that repository's checkout here, never where the Desk spreads its new sessions (another machine's clone of the Desk's
+/// own repository) nor where an earlier route sent it. With on: (`on`) a machine, in that repository's clone there
+/// (#1182); with work on a machine in that same repository, back to it (#2194).
+fn repo_here(st: &Store, canon: &str, set: Option<Option<OnMachine>>, works_in: Option<&crate::desk::InRepo>, fresh: bool, on: bool) -> Option<Option<OnMachine>> {
+    let on_machine = matches!(&set, Some(Some(o)) if !o.machine.is_empty());
+    let back = !on && st.desk.item(canon).is_some_and(|i| i.remote.is_some() && i.in_repo.as_ref() == works_in);
+    if works_in.is_some() && fresh && !on_machine && !back { Some(Some(OnMachine::default())) } else { set }
 }
 
 /// Where a routed item's new session starts (`on`, `in_dir`), and why not where the lead said, if it was moved. Err:
@@ -184,6 +190,16 @@ fn into_repo(st: &mut Store, project: &str, canon: &str, r: crate::desk::InRepo,
         (it.tree, it.copy_failed, it.no_copy_wait) = (None, false, false);
         fx.trees_gone.push(gone);
         let_go = Some(format!("#{canon}'s copy of {} ({}) had no work in it and was let go: it works in a copy of {} from now on.", c.repo, c.path, r.repo));
+    }
+    // Its work on a machine is in the repository it was in (#2194): it stays there, and it starts anew in this one.
+    if let Some(was) = it.remote.take_if(|_| it.in_repo.as_ref() != Some(&r)) {
+        if it.tree.as_ref().is_some_and(|t| crate::desk::hub::landing::remote_item::is_remote_copy(t, canon)) {
+            fx.trees_gone.push(it.clone());
+            it.tree = None;
+        }
+        if !was.machine.is_empty() {
+            let_go = Some(format!("#{canon}'s work on {} stays there, in {}: it's in another repository, and #{canon} starts anew in {}.", crate::machines::display_name(&was.machine), was.folder, r.repo));
+        }
     }
     it.in_repo = Some(r);
     fx.items.push(canon.to_string());
