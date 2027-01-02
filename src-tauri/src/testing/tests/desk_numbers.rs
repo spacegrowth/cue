@@ -16,6 +16,46 @@ fn items_are_numbered_1_2_3_across_projects_and_a_dropped_number_isnt_given_agai
 }
 
 #[test]
+fn a_number_given_once_is_never_given_again_after_a_restart() {
+    let mut w = World::new();
+    let add = |w: &mut World, t: &str| w.hub().desk_add("web", "task", t, "", None).unwrap().id;
+    let a = add(&mut w, "One");
+    assert_eq!(a, "1");
+    w.hub().desk_item_act(&a, "drop", "").unwrap();
+    w.relaunch();
+    assert_eq!(add(&mut w, "Two"), "2", "the newest dropped, then a restart (#2199)");
+    let (c, d) = (add(&mut w, "Three"), add(&mut w, "Four"));
+    w.hub().desk_item_act(&d, "drop", "").unwrap();
+    w.hub().desk_item_act(&c, "drop", "").unwrap();
+    w.relaunch();
+    w.relaunch();
+    assert_eq!(add(&mut w, "Five"), "5", "several dropped, restarted twice");
+    // One done long ago is no longer loaded, or deleted: its number still isn't given again.
+    let mut old = crate::db::desk_get_item("5").unwrap();
+    (old.state, old.updated) = ("done".into(), 1);
+    crate::db::desk_put_item(&old);
+    w.relaunch();
+    assert_eq!(add(&mut w, "Six"), "6", "the newest done long ago and gone");
+}
+
+/// The newest item folded into another by its lead (MERGE:), then a restart: its number isn't given again either.
+#[test]
+fn a_merged_items_number_is_never_given_again_after_a_restart() {
+    use super::desk::{desk, ends, holder, new_lead};
+    let mut w = World::new();
+    let (_, p) = holder(&w);
+    let first = w.hub().desk_add(&p, "bug", "Header jumps", "", None).unwrap().id;
+    let copy = w.hub().desk_add(&p, "bug", "Header still jumps", "", None).unwrap().id;
+    let l = new_lead(&w, &p);
+    ends(&w, &l, &format!("MERGE: #{copy} into #{first} | why: same ask"));
+    w.settle();
+    assert!(desk(&w, &p)["items"].as_array().unwrap().iter().all(|i| i["id"] != copy.as_str()), "folded away");
+    w.relaunch();
+    let next: u64 = w.hub().desk_add(&p, "task", "Menu", "", None).unwrap().id.parse().unwrap();
+    assert!(next > copy.parse().unwrap(), "past the merged one's number: #{next} after #{copy}");
+}
+
+#[test]
 fn items_from_before_numbering_are_numbered_oldest_first_and_keep_their_old_tag() {
     use crate::desk::DeskItem;
     let mut w = World::new();

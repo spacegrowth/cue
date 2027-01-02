@@ -197,6 +197,13 @@ pub fn desk_save(items: &[DeskItem], dropped: &[String], rows: &[crate::desk::fe
                 params![it.id, it.project, it.state, (it.updated * 1000) as i64, data],
             )?;
         }
+        // Its number kept as given (#2199), before any drop below, so it's never given to another.
+        if let Some(high) = items.iter().filter_map(|it| it.id.parse::<i64>().ok()).max() {
+            tx.execute(
+                "INSERT INTO desk_numbers (one, high) VALUES (1, ?1) ON CONFLICT(one) DO UPDATE SET high = MAX(high, excluded.high)",
+                params![high],
+            )?;
+        }
         for id in dropped {
             tx.execute("DELETE FROM desk_items WHERE id = ?1", params![id])?;
         }
@@ -305,6 +312,17 @@ pub fn desk_pieces(id: &str) -> Vec<DeskItem> {
         Ok(rows.flatten().filter_map(|d| serde_json::from_str::<DeskItem>(&d).ok()).filter(|i| i.part_of == id).collect())
     })
     .unwrap_or_default()
+}
+
+/// The highest item number ever given (#2199): the one kept as each item was saved, or any item's still saved, if
+/// higher (one saved before this was kept).
+pub fn desk_number_high() -> u64 {
+    with(|c| {
+        let kept: i64 = c.query_row("SELECT COALESCE(MAX(high), 0) FROM desk_numbers", [], |r| r.get(0))?;
+        let saved: i64 = c.query_row("SELECT COALESCE(MAX(CAST(id AS INTEGER)), 0) FROM desk_items WHERE id GLOB '[0-9]*' AND id NOT GLOB '*[^0-9]*'", [], |r| r.get(0))?;
+        Ok(kept.max(saved).max(0) as u64)
+    })
+    .unwrap_or(0)
 }
 
 /// An item dropped.

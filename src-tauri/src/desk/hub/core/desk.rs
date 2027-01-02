@@ -264,6 +264,8 @@ impl Hub {
         let (items, decisions, leads) = crate::db::desk_load(now_ms());
         st.desk.spaces = crate::db::desk_spaces().into_iter().map(|d| (d.id.clone(), d)).collect();
         st.desk.items = items;
+        // Numbers given before the restart, dropped or done and deleted since, aren't given again (#2199).
+        st.desk.item_high.fetch_max(crate::db::desk_number_high(), std::sync::atomic::Ordering::Relaxed);
         st.desk.decisions = decisions;
         (st.desk.kept, st.desk.run.turn_sent) = (crate::db::desk_kept(), crate::db::turns_said());
         st.desk.run.stuck_told = crate::db::stuck_told();

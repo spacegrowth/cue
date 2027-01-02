@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 449 |
 | Lock-graph edges | 88 |
 | Spawn sites | 121 |
-| External calls: fs / db / process / notify / login / socket | 857 / 629 / 96 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 857 / 631 / 96 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -1422,7 +1422,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::set` | write | 1 |
 | `voice/turn_log.rs::append` | OpenOptions::new | 1 |
 
-### db (629)
+### db (631)
 
 | In | Call | Times |
 |---|---|---|
@@ -1464,6 +1464,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `db/desk.rs::desk_moves_clear` | db::with | 1 |
 | `db/desk.rs::desk_moves_cleared` | db::with | 1 |
 | `db/desk.rs::desk_moves_page` | db::with | 1 |
+| `db/desk.rs::desk_number_high` | db::with | 1 |
 | `db/desk.rs::desk_pieces` | db::with | 1 |
 | `db/desk.rs::desk_prune` | db::with | 1 |
 | `db/desk.rs::desk_put_decision` | db::with | 1 |
@@ -1684,6 +1685,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/core/desk.rs::Hub::desk_restore` | db::desk_load | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_restore` | db::desk_members | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_restore` | db::desk_moves_cleared | 1 |
+| `desk/hub/core/desk.rs::Hub::desk_restore` | db::desk_number_high | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_restore` | db::desk_put_decision | 2 |
 | `desk/hub/core/desk.rs::Hub::desk_restore` | db::desk_put_numbered | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_restore` | db::desk_save_bands | 1 |

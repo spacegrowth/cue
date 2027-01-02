@@ -203,6 +203,12 @@ CREATE TABLE IF NOT EXISTS desk_items (
   updated_ms  INTEGER NOT NULL,
   data        TEXT NOT NULL
 );
+-- The highest item number ever given (#2199), one row, raised in the same write as each item saved: an item dropped,
+-- or done and deleted long ago, never has its number given to another, across restarts too.
+CREATE TABLE IF NOT EXISTS desk_numbers (
+  one   INTEGER PRIMARY KEY CHECK (one = 1),
+  high  INTEGER NOT NULL
+);
 CREATE INDEX IF NOT EXISTS desk_items_project ON desk_items(project, state);
 CREATE INDEX IF NOT EXISTS desk_items_done ON desk_items(project, state, updated_ms);
 

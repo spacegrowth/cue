@@ -12,7 +12,6 @@ pub(super) struct Known {
 }
 
 // One line a fault, by its item: an item may have several, and be done with some of them only.
-const NUMBER_AGAIN: &str = "#2199: a dropped item's number is given to the next after a restart";
 const NOT_SENT: &str = "#2196: a message that didn't go stops saying so after a few more in its chat";
 const BUILD_FILES: &str = "#2200: a restart has the lead told again that build files can't be cleared";
 const AWAY_STUCK: &str = "#2198: sent back while its machine is away, an item is called stuck at once";
@@ -20,7 +19,6 @@ const HANDED_OFF: &str = "#2195: an answer given with the Desk paused is lost wh
 
 /// The shortest day that shows each. The long run plays them too, and says when one has gone: its rows come out then.
 pub(super) const OPEN: &[(&str, &str)] = &[
-    (NUMBER_AGAIN, "here: file 1/0; drop 1/0; restart 0/0; file 2/0"),
     (NOT_SENT, "box: file 3/0; file 4/0; ask 4/0; box-away 0/0; answer 4/0; box-back 0/0; start 4/0; talk 4/0; quiet 4/0; talk 4/0; quiet 4/0; wait 0/15"),
     (BUILD_FILES, "box: two 3/0; done 3/0; done 4/0; restart 0/0; two 5/0; done 5/0; done 6/0; wait 0/2"),
     (AWAY_STUCK, "box: file 8/0; file 9/0; done 9/0; talk 9/0; wait 0/25; box-away 0/0; back 9/0; wait 0/2"),
@@ -28,8 +26,6 @@ pub(super) const OPEN: &[(&str, &str)] = &[
 ];
 
 pub(super) const KNOWN: &[Known] = &[
-    // The newest item dropped, and Cue restarted: the next one filed has its number.
-    Known { item: NUMBER_AGAIN, rule: "one number, two items", says: &["Cue restarted in between"] },
     // Not sent, it says so with Send again; its chat's card keeps the last few entries, and saved ones don't say it.
     Known { item: NOT_SENT, rule: "your message twice, or lost", says: &["never reached", ", said not to have gone before"] },
     Known { item: BUILD_FILES, rule: "said again with nothing new", says: &["Cue restarted in between", "Cue can't clear build files on"] },
